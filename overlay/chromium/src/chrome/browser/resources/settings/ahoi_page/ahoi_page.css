@@ -1,0 +1,600 @@
+/* Copyright 2026 The AhoiBrowser Authors
+ * SPDX-License-Identifier: GPL-3.0-or-later */
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=../settings_shared_lit.css.js
+ * #import=chrome://resources/cr_elements/md_select_lit.css.js
+ * #include=settings-shared-lit md-select-lit
+ * #css_wrapper_metadata_end */
+cr-view-manager [hidden-by-search] {
+  display: none;
+}
+:host {
+  --ahoi-motion-quick: 120ms;
+}
+/* Short description that opens a card; the card title says what it is. */
+.section-intro.cr-row {
+  min-height: 0;
+  padding-block: 14px 12px;
+}
+/* Long areas (shortcuts, link rules, sync details, the checklist) stay
+ * collapsed behind one calm row with the same inset as every other row. */
+.ahoi-disclosure {
+  display: block;
+}
+.ahoi-disclosure > summary {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  gap: 12px;
+  list-style: none;
+  min-height: var(--cr-section-min-height);
+  padding: 8px var(--cr-section-padding);
+}
+.ahoi-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.ahoi-disclosure > summary .flex {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ahoi-disclosure > summary:focus-visible {
+  outline: 2px solid var(--cr-focus-outline-color);
+  outline-offset: -2px;
+}
+.disclosure-chevron {
+  --iron-icon-fill-color: var(--cr-secondary-text-color);
+  flex-shrink: 0;
+  transition: transform var(--ahoi-motion-quick) ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .disclosure-chevron {
+    transition: none;
+  }
+}
+.ahoi-disclosure[open] > summary .disclosure-chevron {
+  transform: rotate(180deg);
+}
+.ahoi-disclosure[open] {
+  padding-bottom: 12px;
+}
+#ahoiPractice > :not(summary) {
+  margin-inline: var(--cr-section-padding);
+}
+#ahoiPractice p {
+  margin-block: 0 8px;
+}
+#ahoiPracticeReset {
+  margin-top: 8px;
+}
+.link-routing-card .ahoi-disclosure > summary {
+  padding-inline: 0;
+}
+.link-routing-master {
+  padding-block: 12px 4px;
+}
+/* Native checkboxes drawn like cr-checkbox, so every option on this page
+ * matches the rest of Settings while keeping their change handlers. */
+input[type=checkbox] {
+  appearance: none;
+  background: transparent;
+  block-size: 16px;
+  border: 2px solid var(--cr-checkbox-unchecked-box-color,
+                        var(--cr-secondary-text-color));
+  border-radius: 2px;
+  box-sizing: border-box;
+  cursor: pointer;
+  flex-shrink: 0;
+  inline-size: 16px;
+  margin: 2px 0 0;
+  position: relative;
+}
+
+input[type=checkbox]:checked,
+input[type=checkbox]:indeterminate {
+  background-color: var(--cr-checked-color);
+  border-color: var(--cr-checked-color);
+}
+
+input[type=checkbox]:checked::after,
+input[type=checkbox]:indeterminate::after {
+  background-color: var(--cr-checkbox-mark-color,
+                        var(--cr-fallback-color-on-primary, white));
+  content: '';
+  inset: 0;
+  position: absolute;
+}
+
+input[type=checkbox]:checked::after {
+  -webkit-mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>') center / 14px no-repeat;
+}
+
+input[type=checkbox]:indeterminate::after {
+  -webkit-mask: linear-gradient(#000 0 0) center / 8px 2px no-repeat;
+}
+
+input[type=checkbox]:disabled {
+  cursor: default;
+  opacity: 0.38;
+}
+
+input[type=checkbox]:focus-visible {
+  outline: 2px solid var(--cr-focus-outline-color);
+  outline-offset: 2px;
+}
+
+.sync-explanation {
+  align-items: flex-start;
+  padding-block: 12px;
+}
+
+.sync-explanation .secondary {
+  margin-top: 4px;
+}
+
+.sync-control-card,
+.browser-settings-sync-card,
+.portable-export-card,
+.remote-pairing-card {
+  margin-inline: var(--cr-section-padding);
+  padding-block: 14px;
+}
+
+.sync-control-status {
+  font-weight: 500;
+  line-height: 22px;
+}
+
+.sync-control-actions,
+.link-routing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sync-control-actions {
+  margin-top: 10px;
+}
+
+.sync-control-options {
+  border-top: 1px solid var(--cr-separator-color);
+  margin-top: 14px;
+  padding-top: 12px;
+}
+
+.sync-control-heading,
+.pairing-title,
+.link-routing-heading {
+  font-weight: 500;
+}
+
+.sync-control-heading {
+  margin-bottom: 10px;
+}
+
+.sync-control-option,
+.browser-settings-sync-option {
+  align-items: start;
+  display: grid;
+  column-gap: 12px;
+  grid-template-columns: 18px minmax(0, 1fr);
+}
+
+.sync-control-option {
+  margin-block: 10px;
+}
+
+.sync-control-option input,
+.browser-settings-sync-option input {
+  accent-color: var(--cr-link-color);
+  block-size: 18px;
+  inline-size: 18px;
+  margin: 3px 0 0;
+}
+
+.sync-control-option .secondary {
+  display: block;
+  margin-top: 3px;
+}
+
+.sync-extension-result {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  margin-inline-start: 30px;
+  min-height: 34px;
+}
+
+.sync-recovery-card:not([hidden]) {
+  border-top: 1px solid var(--cr-separator-color);
+  margin-top: 14px;
+  padding-top: 14px;
+}
+
+.browser-settings-sync-copy > span {
+  display: block;
+}
+
+.browser-settings-sync-title {
+  line-height: 24px;
+}
+
+.browser-settings-sync-status {
+  margin-inline-start: 30px;
+  margin-top: 6px;
+}
+
+.remote-pairing-card {
+  border-top: 1px solid var(--cr-separator-color);
+}
+
+.portable-workspace-list,
+.portable-export-categories {
+  display: grid;
+  gap: 8px;
+}
+
+.portable-export-categories {
+  margin-top: 14px;
+}
+
+.portable-workspace-option,
+.link-routing-option {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  min-height: 28px;
+}
+
+.portable-workspace-option input,
+.link-routing-option input[type=checkbox] {
+  accent-color: var(--cr-link-color);
+  block-size: 18px;
+  inline-size: 18px;
+}
+
+.portable-export-actions,
+.portable-export-preview,
+.portable-export-status {
+  margin-top: 12px;
+}
+
+.portable-export-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.portable-import-section {
+  border-top: 1px solid var(--cr-separator-color);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+
+.portable-import-section .secondary,
+.portable-import-preview {
+  margin-top: 10px;
+}
+
+.portable-import-preview {
+  display: grid;
+  gap: 8px;
+}
+
+.portable-import-preview .secondary {
+  margin: 0;
+}
+
+.pairing-inputs {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 12px;
+}
+
+.remote-pairing-card .action-button {
+  margin-top: 10px;
+}
+
+.pairing-status {
+  color: var(--cr-secondary-text-color);
+  margin-top: 10px;
+}
+
+.approved-devices {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.approved-device-row {
+  align-items: center;
+  background: var(--cr-fallback-color-surface-variant);
+  border-radius: 8px;
+  display: flex;
+  justify-content: space-between;
+  min-height: 36px;
+  padding-inline: 10px 4px;
+}
+
+.link-routing-card {
+  margin-inline: var(--cr-section-padding);
+  padding-block: 14px;
+}
+
+.link-routing-rules {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.link-routing-rule,
+.link-routing-add,
+.link-routing-default,
+.link-routing-example {
+  border: 1px solid var(--cr-separator-color);
+  border-radius: 8px;
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.link-routing-rule.winning {
+  border-color: var(--cr-link-color);
+}
+
+.link-routing-rule.disabled-rule {
+  opacity: 0.7;
+}
+
+.link-routing-add,
+.link-routing-default,
+.link-routing-example {
+  margin-top: 12px;
+}
+
+.link-routing-fields {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
+/* Native text fields styled like cr-input, so every field on this page
+ * matches the rest of Settings. */
+input[type=text],
+input[type=search] {
+  background-color: var(--cr-input-background-color);
+  border: none;
+  border-radius: var(--cr-input-border-radius, 8px);
+  box-sizing: border-box;
+  color: var(--cr-input-color, var(--cr-primary-text-color));
+  font: inherit;
+  min-height: 36px;
+  outline: none;
+  padding-inline: 12px;
+}
+
+input[type=text]:focus-visible,
+input[type=search]:focus-visible {
+  box-shadow: 0 0 0 2px var(--cr-focus-outline-color);
+}
+
+input[type=text]::placeholder,
+input[type=search]::placeholder {
+  color: var(--cr-input-placeholder-color, var(--cr-secondary-text-color));
+}
+
+.link-routing-field {
+  display: grid;
+  gap: 4px;
+}
+
+.link-routing-warning,
+.link-routing-error,
+.ubo-error {
+  color: var(--cr-fallback-color-error, var(--google-red-600));
+}
+
+.link-routing-error {
+  margin-top: 10px;
+}
+
+.shortcut-search {
+  box-sizing: border-box;
+  margin-block-end: 10px;
+  width: 100%;
+}
+
+/* DESIGN_SPEC 2026-09-29: settings rows at least 64 high with a 20 inset,
+ * row title 14/20 medium, helper text 12/17, errors as a 1 pt red outline
+ * plus a written message. */
+.shortcut-list {
+  --ahoi-shortcut-error: #b42332;
+  display: flex;
+  flex-direction: column;
+  margin-block-end: 12px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .shortcut-list {
+    --ahoi-shortcut-error: #ff9aa4;
+  }
+}
+
+.shortcut-card {
+  display: block;
+  margin-inline: var(--cr-section-padding);
+}
+
+.shortcut-row {
+  align-items: center;
+  border-top: var(--cr-separator-line);
+  box-sizing: border-box;
+  column-gap: 8px;
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  min-height: 56px;
+  padding-block: 8px;
+}
+
+/* Icon-only actions; the label stays in title and aria-label. */
+.shortcut-action {
+  --cr-button-height: 32px;
+  --iron-icon-fill-color: var(--cr-secondary-text-color);
+  border: none;
+  border-radius: 50%;
+  min-width: 32px;
+  padding: 0;
+  width: 32px;
+}
+
+.shortcut-action:hover:not([disabled]) {
+  background-color: var(--cr-hover-background-color);
+}
+
+.shortcut-action[disabled] {
+  --iron-icon-fill-color: var(--cr-disabled-text-color,
+                              var(--cr-secondary-text-color));
+  opacity: 0.5;
+}
+
+.disclosure-description {
+  font-weight: normal;
+}
+
+.shortcut-row:first-child {
+  border-top: none;
+}
+
+.shortcut-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shortcut-title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.shortcut-helper {
+  color: var(--cr-secondary-text-color);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+/* Keycap chip; clicking it records a new key. */
+.shortcut-keys {
+  background: var(--cr-hover-background-color);
+  border: 1px solid var(--cr-separator-color);
+  border-radius: 8px;
+  color: var(--cr-primary-text-color);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  min-height: 30px;
+  min-width: 88px;
+  padding: 0 10px;
+}
+
+.shortcut-keys:hover:not(:disabled) {
+  border-color: var(--cr-secondary-text-color);
+}
+
+.shortcut-keys:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.shortcut-keys.recording {
+  outline: 2px solid var(--cr-focus-outline-color);
+}
+
+.shortcut-keys.invalid {
+  outline: 1px solid var(--ahoi-shortcut-error);
+  outline-offset: 1px;
+}
+
+.shortcut-error {
+  color: var(--ahoi-shortcut-error);
+  font-size: 12px;
+  grid-column: 1 / -1;
+  line-height: 17px;
+  margin-top: 6px;
+}
+
+/* Local browser control endpoint (ACP/1). */
+.ahoi-control-dot {
+  background: var(--ahoi-control-active, #1e8e3e);
+  border-radius: 50%;
+  display: inline-block;
+  height: 8px;
+  margin-inline-end: 8px;
+  width: 8px;
+}
+
+.ahoi-control-token {
+  font-family: monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.ahoi-control-scopes,
+.ahoi-control-audit {
+  align-items: stretch;
+  flex-direction: column;
+}
+
+.ahoi-control-audit-path {
+  overflow-wrap: anywhere;
+}
+
+.ahoi-control-audit-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.ahoi-control-audit-row {
+  display: grid;
+  font-size: 12px;
+  gap: 8px;
+  grid-template-columns: 2fr 1fr 1fr;
+  line-height: 17px;
+}
+
+.ahoi-control-audit-method {
+  font-family: monospace;
+}
+
+/* #109 direction A: every row leads with one icon of the settings family. */
+.ahoi-row-icon {
+  --iron-icon-fill-color: var(--cr-secondary-text-color);
+  flex-shrink: 0;
+  height: 20px;
+  margin-inline-end: 20px;
+  width: 20px;
+}
+
+.ahoi-disclosure > summary .ahoi-row-icon,
+.link-routing-option .ahoi-row-icon {
+  margin-inline-end: 8px;
+}
+
+.ahoi-advanced {
+  border-top: var(--cr-separator-line);
+  margin-top: 12px;
+}
+
+.ahoi-advanced > summary {
+  font-weight: 500;
+}

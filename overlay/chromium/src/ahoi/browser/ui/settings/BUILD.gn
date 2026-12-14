@@ -1,0 +1,148 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+# Pure WebUI model of the external-link routing editor.
+source_set("link_routing_settings_model") {
+  sources = [
+    "link_routing_settings_model.cc",
+    "link_routing_settings_model.h",
+  ]
+  public_deps = [
+    "//ahoi/browser/navigation:link_routing",
+    "//base",
+  ]
+  deps = [
+    "//base:i18n",
+    "//url",
+  ]
+}
+
+# Pure WebUI model of the keyboard shortcut editor.
+source_set("shortcut_settings_model") {
+  sources = [
+    "shortcut_settings_model.cc",
+    "shortcut_settings_model.h",
+  ]
+  public_deps = [
+    "//ahoi/browser/navigation:keyboard_shortcuts",
+    "//base",
+    "//ui/base",
+  ]
+  deps = [
+    "//base:i18n",
+    "//components/prefs",
+    "//ui/events",
+  ]
+}
+
+if (is_mac) {
+  source_set("settings_handler") {
+    sources = [
+      "ahoi_settings_background_motion.cc",
+      "ahoi_settings_browser_sync.cc",
+      "ahoi_settings_control.cc",
+      "ahoi_settings_handler.cc",
+      "ahoi_settings_handler.h",
+      "ahoi_settings_link_routing.cc",
+      "ahoi_settings_media_handoff.cc",
+      "ahoi_settings_peek.cc",
+      "ahoi_settings_portability.cc",
+      "ahoi_settings_quick_answers.cc",
+      "ahoi_settings_shortcuts.cc",
+      "ahoi_settings_ubo.cc",
+      "ahoi_settings_view_switches.cc",
+    ]
+    public_deps = [
+      ":link_routing_settings_model",
+      ":shortcut_settings_model",
+      "//ahoi/browser/control:control",
+      "//ahoi/browser/control:control_prefs",
+      "//ahoi/browser/extensions:service",
+      "//ahoi/browser/session:session_bridge_api",
+      "//ahoi/browser/session:workspace_portability",
+      "//ahoi/browser/sync:profile_sync_service",
+      "//ahoi/browser/tab_tree",
+      "//base",
+      "//chrome/browser/profiles:profile",
+      "//chrome/browser/ui/select_file_policy",
+      "//components/prefs",
+      "//content/public/browser",
+      "//ui/shell_dialogs",
+    ]
+    deps = [
+      "//ahoi/browser/command_bar:command_bar_prefs",
+      "//ahoi/browser/media_handoff:policy",
+      "//ahoi/browser/ui/appearance:ambient_motion",
+      "//ahoi/browser/ui/appearance:appearance_preferences",
+      "//ahoi/browser/navigation",
+      "//ahoi/browser/navigation:link_routing",
+      "//ahoi/browser/navigation:navigation_preferences",
+      "//ahoi/browser/popup:link_peek",
+      "//ahoi/browser/privacy:privacy_mode",
+      "//ahoi/browser/session:isolated_profiles",
+      "//base:i18n",
+      "//ui/base/accelerators/global_accelerator_listener",
+    ]
+  }
+}
+
+if (!is_android) {
+  source_set("settings_browser_tests") {
+    testonly = true
+    defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
+    sources = [ "ahoi_settings_browsertest.cc" ]
+    deps = [
+      "//ahoi/browser/developer_toolkit:developer_toolkit_preferences",
+      "//base",
+      "//chrome/browser",
+      "//chrome/test:test_support",
+      "//components/prefs",
+      "//content/test:test_support",
+      "//testing/gtest",
+    ]
+  }
+
+  test("ahoi_settings_private_unittests") {
+    sources = [
+      "link_routing_settings_model_unittest.cc",
+      "settings_private_prefs_unittest.cc",
+      "shortcut_settings_model_unittest.cc",
+    ]
+
+    deps = [
+      ":link_routing_settings_model",
+      ":shortcut_settings_model",
+      "//ahoi/browser/developer_toolkit:developer_toolkit_preferences",
+      "//ahoi/browser/session:session_preferences",
+      "//ahoi/browser/sync:profile_sync_preferences",
+      "//ahoi/browser/ui/appearance:appearance_preferences",
+      "//base",
+      "//base/test:test_support",
+      "//chrome/browser/extensions",
+      "//chrome/test:test_support_unit",
+      "//components/prefs",
+      "//components/prefs:test_support",
+      "//components/sync_preferences:test_support",
+      "//content/test:test_support",
+      "//testing/gtest",
+      "//ui/base/clipboard",
+      "//ui/events",
+      "//ui/views:test_support",
+    ]
+
+    if (is_mac) {
+      data_deps = [ "//third_party/sparkle:sparkle_framework_test_runtime" ]
+    }
+  }
+
+  test("ahoi_settings_browsertests") {
+    deps = [
+      ":settings_browser_tests",
+      "//chrome:packed_resources",
+      "//chrome/test/base:browser_tests_runner",
+      "//chrome/test:test_support",
+    ]
+  }
+}

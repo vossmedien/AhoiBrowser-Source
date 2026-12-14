@@ -1,0 +1,24 @@
+diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
+index 36e1dd5e4334068377d652a31e22cc26fbdf30c3..99bc9c10f9efac5b464c6b2f2a0bef1c2c9c3e6a 100644
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -21722,6 +21722,9 @@ Please help our engineers fix this problem. Tell us what happened right before y
+     <message name="IDS_AHOI_DEVELOPER_PROFILE_ADVANCED_RESPONSE_HEADERS_REQUIRED" desc="Validation error when CSP or CORS response-header overrides are enabled without device-local acknowledgement." meaning="AhoiBrowser developer toolkit">
+       Acknowledge the CSP/CORS security warning before enabling these response-header rules.
+     </message>
++    <message name="IDS_AHOI_DEVELOPER_TAB_CACHE_OFF" desc="Toggle bypassing cache in the current native tab only until that tab closes; toggling reloads through Chromium." meaning="AhoiBrowser developer toolkit">
++      Disable cache in this tab until it closes (reload)
++    </message>
+     <message name="IDS_AHOI_DEVELOPER_PROFILE_CACHE_OFF" desc="Checkbox disabling reads and writes to the HTTP cache for requests from the active origin." meaning="AhoiBrowser developer toolkit">
+       Disable cache for this site (CACHE OFF)
+     </message>
+diff --git a/chrome/app/resources/generated_resources_de.xtb b/chrome/app/resources/generated_resources_de.xtb
+index e74a62419b8c4ae2795e20098c51372f60c15dff..126d59e7e36731c2b9a6b411db5c456ed0cfe9e0 100644
+--- a/chrome/app/resources/generated_resources_de.xtb
++++ b/chrome/app/resources/generated_resources_de.xtb
+@@ -11443,4 +11443,5 @@ Informationen dazu, welche Daten von Google erhoben werden und warum, findest du
+ <translation id="3477672943250760514">Dauer der Headerregeln</translation>
+ <translation id="4595629620678597857">Bis dieser Tab geschlossen wird</translation>
+ <translation id="3570996243294328609">Vorübergehende Headerregeln gelten nur in diesem Tab und werden nicht synchronisiert.</translation>
++<translation id="8375683371978036118">Cache bis zum Schließen dieses Tabs umgehen (lädt neu)</translation>
+ </translationbundle>

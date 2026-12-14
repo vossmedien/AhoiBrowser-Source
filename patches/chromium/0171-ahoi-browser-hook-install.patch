@@ -1,0 +1,47 @@
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index 57513ce74e0900062941b84fe7964b57ba3ef6c3..a91b5b21ff9e3cce798693e5f9c19fe8160d48e2 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1088,6 +1088,7 @@ source_set("core") {
+     ":unexpire_flags",
+     ":universal_web_contents_observers",
+     "//ahoi/browser/developer_toolkit:developer_profile_runtime",
++    "//ahoi/browser/hooks:browser_install",
+     "//ahoi/browser/navigation:navigation_preferences",
+     "//ahoi/browser/popup:link_peek_throttle",
+     "//ahoi/browser/privacy:privacy_mode_runtime",
+diff --git a/chrome/browser/DEPS b/chrome/browser/DEPS
+index 1f3126b028be243dcf153a15d78f9985ab2eed0d..12cb8ca50e716cb527430275bd7cc811792c1d99 100644
+--- a/chrome/browser/DEPS
++++ b/chrome/browser/DEPS
+@@ -1,6 +1,7 @@
+ include_rules = [
+   "+ahoi/browser/developer_toolkit",
+   "+ahoi/browser/extensions",
++  "+ahoi/browser/hooks",
+   "+ahoi/browser/os_crypt",
+   "+ahoi/browser/privacy",
+   "+ahoi/browser/resource_policy",
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+index bc81711521da38fa4919f6fc02a53c5af4a8b494..f1e18aa713c2cf1b18c99ad43162340e8e56a142 100644
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -17,6 +17,7 @@
+ 
+ #include "ahoi/browser/developer_toolkit/developer_network_factory_proxy.h"
+ #include "ahoi/browser/developer_toolkit/developer_profile_url_loader_throttle.h"
++#include "ahoi/browser/hooks/browser_hooks_install.h"
+ #include "ahoi/browser/navigation/navigation_input_prefs.h"
+ #include "ahoi/browser/privacy/privacy_mode_url_loader_factory_proxy.h"
+ #include "ahoi/browser/privacy/privacy_mode_url_loader_throttle.h"
+@@ -1590,6 +1591,10 @@ ChromeContentBrowserClient::GetPopupNavigationDelegateFactoryForTesting() {
+ }
+ 
+ ChromeContentBrowserClient::ChromeContentBrowserClient() {
++  // AhoiBrowser (#70): point the hook seams in Chromium-owned code at the
++  // overlay before any browser window, menu or extension UI exists.
++  ahoi::hooks::InstallBrowserHooks();
++
+ #if BUILDFLAG(ENABLE_PLUGINS)
+   extra_parts_.push_back(
+       std::make_unique<ChromeContentBrowserClientPluginsPart>());

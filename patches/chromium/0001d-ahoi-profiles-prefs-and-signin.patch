@@ -1,0 +1,1099 @@
+diff --git a/chrome/browser/contextual_tasks/contextual_tasks_context_service_factory.cc b/chrome/browser/contextual_tasks/contextual_tasks_context_service_factory.cc
+index 141d2a194d8dc92df47aa2ae329f70f8f9385749..a2b3a748ac4fa73b33b40cbc4dc35777429f5f1e 100644
+--- a/chrome/browser/contextual_tasks/contextual_tasks_context_service_factory.cc
++++ b/chrome/browser/contextual_tasks/contextual_tasks_context_service_factory.cc
+@@ -69,7 +69,6 @@ ContextualTasksContextServiceFactory::BuildServiceInstanceForBrowserContext(
+   if (!passage_embeddings_service_controller) {
+     return nullptr;
+   }
+-
+   auto* optimization_guide_keyed_service =
+       OptimizationGuideKeyedServiceFactory::GetForProfile(profile);
+   if (!optimization_guide_keyed_service) {
+diff --git a/chrome/browser/prefs/BUILD.gn b/chrome/browser/prefs/BUILD.gn
+index 69141d4c13d14f5ce400cf6de4956f7d1eae1c5d..7330b2e99197c2fc5391c7304b422b6743013fb5 100644
+--- a/chrome/browser/prefs/BUILD.gn
++++ b/chrome/browser/prefs/BUILD.gn
+@@ -59,6 +59,7 @@ source_set("impl") {
+   deps = [
+     ":prefs",
+     ":util",
++    "//ahoi/browser/resource_policy",
+     "//chrome/browser:browser_process",
+     "//chrome/browser:browser_process_impl",
+     "//chrome/browser:chrome_content_browser_client",
+@@ -483,6 +484,17 @@ source_set("impl") {
+ 
+   if (!is_android) {
+     deps += [
++      "//ahoi/browser/control:control_prefs",
++      "//ahoi/browser/developer_toolkit:developer_toolkit_preferences",
++      "//ahoi/browser/extensions:policy",
++      "//ahoi/browser/http_auth:preferences",
++      "//ahoi/browser/navigation:navigation_preferences",
++      "//ahoi/browser/privacy:privacy_defaults",
++      "//ahoi/browser/privacy:privacy_mode",
++      "//ahoi/browser/session:session_preferences",
++      "//ahoi/browser/sync:profile_sync_preferences",
++      "//ahoi/browser/ui/appearance:appearance_preferences",
++      "//ahoi/browser/ui/sidebar:sidebar_presentation",
+       "//chrome/browser/indigo",
+       "//chrome/browser/ui/read_anything:prefs",
+       "//chrome/browser/ui/views/frame:glass_frame_service",
+diff --git a/chrome/browser/prefs/DEPS b/chrome/browser/prefs/DEPS
+index d725aa6b9b910dcdecdb8da5038c92a4bd1d2fdb..ef561856fc6a29b7fb09ce75111f7f109a193433 100644
+--- a/chrome/browser/prefs/DEPS
++++ b/chrome/browser/prefs/DEPS
+@@ -1,3 +1,14 @@
++include_rules = [
++  "+ahoi/browser/control",
++  "+ahoi/browser/developer_toolkit",
++  "+ahoi/browser/http_auth",
++  "+ahoi/browser/privacy",
++  "+ahoi/browser/session",
++  "+ahoi/browser/sync",
++  "+ahoi/browser/ui/appearance",
++  "+ahoi/browser/ui/sidebar",
++]
++
+ specific_include_rules = {
+   "profile_pref_store_manager\\.cc": [
+     "+services/preferences/tracked",
+diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
+index 9a3e612b5203b112d7aa874489940a4b32c2bce7..08ad93c5c0c45cd4beb11ee2c487dda1134a0a3f 100644
+--- a/chrome/browser/prefs/browser_prefs.cc
++++ b/chrome/browser/prefs/browser_prefs.cc
+@@ -20,6 +20,21 @@
+ #include "build/android_buildflags.h"
+ #include "build/branding_buildflags.h"
+ #include "build/build_config.h"
++#if !BUILDFLAG(IS_ANDROID)
++#include "ahoi/browser/control/control_prefs.h"
++#include "ahoi/browser/developer_toolkit/developer_toolkit_prefs.h"
++#include "ahoi/browser/extensions/ubo_authorization.h"
++#include "ahoi/browser/http_auth/http_auth_prefs.h"
++#include "ahoi/browser/navigation/navigation_input_prefs.h"
++#include "ahoi/browser/privacy/privacy_defaults.h"
++#include "ahoi/browser/privacy/privacy_mode_service.h"
++#include "ahoi/browser/resource_policy/resource_policy_prefs.h"
++#include "ahoi/browser/session/isolated_profile_registry.h"
++#include "ahoi/browser/session/session_prefs.h"
++#include "ahoi/browser/sync/profile_sync_prefs.h"
++#include "ahoi/browser/ui/appearance/appearance_prefs.h"
++#include "ahoi/browser/ui/sidebar/sidebar_presentation_state.h"
++#endif
+ #include "chrome/browser/about_flags.h"
+ #include "chrome/browser/accessibility/accessibility_labels_service.h"
+ #include "chrome/browser/accessibility/invert_bubble_prefs.h"
+@@ -2143,6 +2158,13 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
+       policy::policy_prefs::kLocalNetworkAccessPermissionsPolicyDefaultEnabled,
+       false);
+ 
++#if !BUILDFLAG(IS_ANDROID)
++  ahoi::privacy::ApplyLocalStateDefaults(registry);
++  ahoi::resource_policy::ApplyLocalStateDefaults(registry);
++  ahoi::session::RegisterIsolatedProfileLocalState(registry);
++  ahoi::sync::RegisterLocalStatePrefs(registry);
++#endif
++
+   // This is intentionally last.
+   RegisterLocalStatePrefsForMigration(registry);
+ }
+@@ -2160,6 +2182,18 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry,
+ #endif
+   AimEligibilityService::RegisterProfilePrefs(registry);
+   AnnouncementNotificationService::RegisterProfilePrefs(registry);
++#if !BUILDFLAG(IS_ANDROID)
++  ahoi::appearance::RegisterProfilePrefs(registry);
++  ahoi::control::RegisterProfilePrefs(registry);
++  ahoi::developer_toolkit_prefs::RegisterProfilePrefs(registry);
++  ahoi::extensions::RegisterProfilePrefs(registry);
++  ahoi::http_auth_prefs::RegisterProfilePrefs(registry);
++  ahoi::navigation_input_prefs::RegisterProfilePrefs(registry);
++  ahoi::privacy::RegisterProfilePrefs(registry);
++  ahoi::session::RegisterProfilePrefs(registry);
++  ahoi::sync::RegisterProfilePrefs(registry);
++  ahoi::sidebar::RegisterProfilePrefs(registry);
++#endif
+   autofill::prefs::RegisterProfilePrefs(registry);
+   browsing_data::prefs::RegisterBrowserUserPrefs(registry);
+   capture_policy::RegisterProfilePrefs(registry);
+@@ -2893,6 +2927,13 @@ void MigrateObsoleteProfilePrefs(PrefService* profile_prefs,
+   // active; obsolete per-account prefs are cleaned up internally within it.
+   SigninPrefs(*profile_prefs).MigrateObsoleteSigninPrefs();
+ 
++#if !BUILDFLAG(IS_ANDROID)
++  // Added 08/2026. Profiles created before the explicit Ahoi developer master
++  // switch persisted only toolbar visibility. Materialize that legacy signal
++  // so runtime chrome and chrome://settings cannot disagree about activation.
++  ahoi::developer_toolkit_prefs::MigrateLegacyActivation(profile_prefs);
++#endif  // !BUILDFLAG(IS_ANDROID)
++
+   // Added 10/2025.
+   profile_prefs->ClearPref(kSessionRestoreTurnOffFromRestartInfoBarTimesShown);
+   profile_prefs->ClearPref(kSessionRestoreTurnOffFromSessionInfoBarTimesShown);
+diff --git a/chrome/browser/profiles/BUILD.gn b/chrome/browser/profiles/BUILD.gn
+index 4b2bbf598df8bad3481b94d44081991ace5e9a7f..142bba4216c18a7d4f29987394bd956d6de48fc0 100644
+--- a/chrome/browser/profiles/BUILD.gn
++++ b/chrome/browser/profiles/BUILD.gn
+@@ -509,6 +509,7 @@ source_set("profile_manager_impl") {
+     ":profile",
+     ":profile_manager",
+     ":profile_util",
++    "//ahoi/browser/privacy:browser_account_policy",
+     "//base",
+     "//chrome/app:branded_strings",
+     "//chrome/app:generated_resources",
+@@ -721,6 +722,7 @@ source_set("profile_util_impl") {
+ 
+   if (!is_android) {
+     deps += [
++      "//ahoi/browser/privacy:privacy_defaults",
+       "//chrome/browser/ui/browser_window",
+       "//chrome/browser/ui/views:dotted_icon",
+     ]
+@@ -750,6 +752,7 @@ source_set("profiles_extra_parts_impl") {
+     ":profile_util",
+     ":profiles_extra_parts",
+     ":renderer_updater",
++    "//ahoi/browser/resource_policy",
+     "//base",
+     "//chrome/browser:browser_process",
+     "//chrome/browser:chrome_browser_main",
+@@ -939,6 +942,21 @@ source_set("profiles_extra_parts_impl") {
+     "//ui/webui:buildflags",
+   ]
+ 
++  if (!is_android) {
++    deps += [
++      "//ahoi/browser/control:control",
++      "//ahoi/browser/extensions:service",
++      "//ahoi/browser/http_auth",
++      "//ahoi/browser/privacy:browser_account_policy",
++      "//ahoi/browser/session",
++      "//ahoi/browser/sync:profile_sync_service",
++    ]
++  }
++
++  if (is_mac) {
++    deps += [ "//ahoi/browser/importer/arc:service" ]
++  }
++
+   public_deps = [ "//chrome/browser/search/background" ]
+ 
+   if (is_android) {
+diff --git a/chrome/browser/profiles/DEPS b/chrome/browser/profiles/DEPS
+index 93832e7e0f6cd129e7bf35ebc90b86a39c536301..e7a8eed6c1fe63a7b2b66e8698bf0ff5ea313c77 100644
+--- a/chrome/browser/profiles/DEPS
++++ b/chrome/browser/profiles/DEPS
+@@ -7,6 +7,14 @@ include_rules = [
+ 
+ specific_include_rules = {
+   "chrome_browser_main_extra_parts_profiles.cc": [
++    "+ahoi/browser/control",
++    "+ahoi/browser/extensions",
++    "+ahoi/browser/http_auth",
++    "+ahoi/browser/importer/arc",
++    "+ahoi/browser/privacy",
++    "+ahoi/browser/resource_policy",
++    "+ahoi/browser/session",
++    "+ahoi/browser/sync",
+     # This is required to create the SiteDataCacheFacadeFactory when a profile
+     # is created. This file isn't part of the PerformanceManager public API and
+     # its include should be explicitly allowed.
+diff --git a/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc b/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
+index f22a092359b4d63e552142e7795b18781e19a03f..9a6b7fa5f05bd1f139609da0d5634745a89e055b 100644
+--- a/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
++++ b/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
+@@ -7,10 +7,25 @@
+ #include <memory>
+ #include <utility>
+ 
++#include "base/command_line.h"
+ #include "base/feature_list.h"
+ #include "base/no_destructor.h"
+ #include "build/build_config.h"
+ #include "build/chromeos_buildflags.h"
++#if BUILDFLAG(IS_MAC)
++#include "ahoi/browser/importer/arc/arc_import_service_factory.h"
++#endif
++#if !BUILDFLAG(IS_ANDROID)
++#include "ahoi/browser/control/control_service.h"
++#include "ahoi/browser/extensions/ubo_service_factory.h"
++#include "ahoi/browser/http_auth/http_auth_credential_service_factory.h"
++#include "ahoi/browser/privacy/browser_account_policy.h"
++#include "ahoi/browser/resource_policy/resource_policy_service_factory.h"
++#include "ahoi/browser/session/command_service_factory.h"
++#include "ahoi/browser/session/session_bridge_factory.h"
++#include "ahoi/browser/session/workspace_service_factory.h"
++#include "ahoi/browser/sync/profile_sync_service_factory.h"
++#endif
+ #include "chrome/browser/accessibility/accessibility_labels_service_factory.h"
+ #include "chrome/browser/accessibility/page_colors_controller_factory.h"
+ #include "chrome/browser/account_settings/account_setting_service_factory.h"
+@@ -867,6 +882,17 @@ void ChromeBrowserMainExtraPartsProfiles::
+ #endif
+ #if !BUILDFLAG(IS_ANDROID)
+   BrowserManagerServiceFactory::GetInstance();
++  ahoi::control::ControlServiceFactory::GetInstance();
++  ahoi::extensions::UboServiceFactory::GetInstance();
++  ahoi::HttpAuthCredentialServiceFactory::GetInstance();
++  ahoi::resource_policy::ResourcePolicyServiceFactory::GetInstance();
++  ahoi::CommandServiceFactory::GetInstance();
++  ahoi::SessionBridgeFactory::GetInstance();
++  ahoi::WorkspaceServiceFactory::GetInstance();
++  ahoi::sync::ProfileSyncServiceFactory::GetInstance();
++#endif
++#if BUILDFLAG(IS_MAC)
++  ahoi::importer::arc::ArcImportServiceFactory::GetInstance();
+ #endif
+   BrowsingDataHistoryObserverService::Factory::GetInstance();
+ #if !BUILDFLAG(IS_ANDROID)
+@@ -1601,5 +1627,9 @@ void ChromeBrowserMainExtraPartsProfiles::
+ }
+ 
+ void ChromeBrowserMainExtraPartsProfiles::PreProfileInit() {
++#if !BUILDFLAG(IS_ANDROID)
++  ahoi::privacy::ApplyBrowserAccountPolicy(
++      *base::CommandLine::ForCurrentProcess());
++#endif
+   EnsureBrowserContextKeyedServiceFactoriesBuilt();
+ }
+diff --git a/chrome/browser/profiles/pref_service_builder_utils.cc b/chrome/browser/profiles/pref_service_builder_utils.cc
+index 8986f4d47cc58ab13493cbafea52e91673e25144..991b2441c05e515a8dc6c2219d6d2c34fa92057b 100644
+--- a/chrome/browser/profiles/pref_service_builder_utils.cc
++++ b/chrome/browser/profiles/pref_service_builder_utils.cc
+@@ -15,7 +15,11 @@
+ #include "base/strings/stringprintf.h"
+ #include "base/task/sequenced_task_runner.h"
+ #include "base/threading/scoped_blocking_call.h"
++#include "build/build_config.h"
+ #include "build/chromeos_buildflags.h"
++#if !BUILDFLAG(IS_ANDROID)
++#include "ahoi/browser/privacy/privacy_defaults.h"
++#endif
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/policy/chrome_browser_policy_connector.h"
+ #include "chrome/browser/prefs/browser_prefs.h"
+@@ -67,9 +71,9 @@ void RegisterProfilePrefs(bool is_signin_profile,
+                           const std::string& locale,
+                           user_prefs::PrefRegistrySyncable* pref_registry) {
+ #if BUILDFLAG(IS_CHROMEOS)
+-  if (is_signin_profile)
++  if (is_signin_profile) {
+     RegisterSigninProfilePrefs(pref_registry, GetCountry());
+-  else
++  } else
+ #endif
+     RegisterUserProfilePrefs(pref_registry, locale);
+ 
+@@ -77,6 +81,12 @@ void RegisterProfilePrefs(bool is_signin_profile,
+       pref_registry);
+   BrowserContextDependencyManager::GetInstance()
+       ->RegisterProfilePrefsForServices(pref_registry);
++
++#if !BUILDFLAG(IS_ANDROID)
++  // Some browser-account prefs are registered by keyed services above. Apply
++  // AhoiBrowser's defaults only after the complete registry is available.
++  ahoi::privacy::ApplyProfileDefaults(pref_registry);
++#endif
+ }
+ 
+ std::unique_ptr<sync_preferences::PrefServiceSyncable> CreateProfilePrefService(
+diff --git a/chrome/browser/profiles/profile_manager.cc b/chrome/browser/profiles/profile_manager.cc
+index 359a6fff5675a8c8b84706e31887f851f63404fd..bd0607b4896311baec347e7c6aa2aa1e3a276288 100644
+--- a/chrome/browser/profiles/profile_manager.cc
++++ b/chrome/browser/profiles/profile_manager.cc
+@@ -15,6 +15,7 @@
+ #include <string>
+ #include <utility>
+ 
++#include "ahoi/browser/privacy/browser_account_policy.h"
+ #include "base/command_line.h"
+ #include "base/debug/crash_logging.h"
+ #include "base/debug/dump_without_crashing.h"
+@@ -265,8 +266,9 @@ int64_t ComputeFilesSize(const base::FilePath& directory,
+   int64_t running_size = 0;
+   base::FileEnumerator iter(directory, false, base::FileEnumerator::FILES,
+                             pattern);
+-  while (!iter.Next().empty())
++  while (!iter.Next().empty()) {
+     running_size += iter.GetInfo().GetSize();
++  }
+   return running_size;
+ }
+ 
+@@ -372,10 +374,12 @@ std::ostream& operator<<(
+   out << "[";
+   bool first = true;
+   for (const auto& pair : keep_alives) {
+-    if (pair.second == 0)
++    if (pair.second == 0) {
+       continue;
+-    if (!first)
++    }
++    if (!first) {
+       out << ", ";
++    }
+     out << pair.first << " (" << pair.second << ")";
+     first = false;
+   }
+@@ -405,8 +409,9 @@ std::optional<bool> IsUserChild(Profile* profile) {
+ 
+ void RunCallbacks(std::vector<base::OnceCallback<void(Profile*)>>& callbacks,
+                   Profile* profile) {
+-  for (base::OnceCallback<void(Profile*)>& callback : callbacks)
++  for (base::OnceCallback<void(Profile*)>& callback : callbacks) {
+     std::move(callback).Run(profile);
++  }
+ }
+ 
+ #if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)
+@@ -414,8 +419,9 @@ void ClearPrimaryAccountForProfile(
+     base::WeakPtr<Profile> weak_profile,
+     signin_metrics::ProfileSignout signout_source_metric) {
+   Profile* profile = weak_profile.get();
+-  if (!profile)
++  if (!profile) {
+     return;
++  }
+ 
+   IdentityManagerFactory::GetForProfile(profile)
+       ->GetPrimaryAccountMutator()
+@@ -452,8 +458,9 @@ ProfileManager::ProfileManager(const base::FilePath& user_data_dir)
+   profile_manager_android_ = std::make_unique<ProfileManagerAndroid>(this);
+ #endif
+ 
+-  if (ProfileShortcutManager::IsFeatureEnabled() && !user_data_dir_.empty())
++  if (ProfileShortcutManager::IsFeatureEnabled() && !user_data_dir_.empty()) {
+     profile_shortcut_manager_ = ProfileShortcutManager::Create(this);
++  }
+ 
+   zombie_metrics_timer_.Start(FROM_HERE, base::Minutes(30), this,
+                               &ProfileManager::RecordZombieMetrics);
+@@ -474,8 +481,9 @@ ProfileManager::~ProfileManager() {
+       const ProfileInfo* profile_info = path_and_profile_info.second.get();
+ 
+       Profile* profile = profile_info->GetRawProfile();
+-      if (profile && !profile->IsRegularProfile())
++      if (profile && !profile->IsRegularProfile()) {
+         continue;
++      }
+ 
+       for (const auto& origin_and_count : profile_info->keep_alives) {
+         ProfileKeepAliveOrigin origin = origin_and_count.first;
+@@ -498,16 +506,19 @@ ProfileManager::~ProfileManager() {
+ // static
+ void ProfileManager::ShutdownSessionServices() {
+   ProfileManager* pm = g_browser_process->profile_manager();
+-  if (!pm)  // Is nullptr when running unit tests.
++  if (!pm) {  // Is nullptr when running unit tests.
+     return;
++  }
+   for (auto* profile : pm->GetLoadedProfiles()) {
+     // Don't construct SessionServices for every type just to
+     // shut them down. If they were never created, just skip.
+-    if (SessionServiceFactory::GetForProfileIfExisting(profile))
++    if (SessionServiceFactory::GetForProfileIfExisting(profile)) {
+       SessionServiceFactory::ShutdownForProfile(profile);
++    }
+ #if BUILDFLAG(ENABLE_SESSION_SERVICE)
+-    if (AppSessionServiceFactory::GetForProfileIfExisting(profile))
++    if (AppSessionServiceFactory::GetForProfileIfExisting(profile)) {
+       AppSessionServiceFactory::ShutdownForProfile(profile);
++    }
+ #endif
+   }
+ }
+@@ -516,13 +527,15 @@ void ProfileManager::ShutdownSessionServices() {
+ // static
+ Profile* ProfileManager::GetLastUsedProfile() {
+   ProfileManager* profile_manager = g_browser_process->profile_manager();
+-  if (!profile_manager)  // Can be null in unit tests.
++  if (!profile_manager) {  // Can be null in unit tests.
+     return nullptr;
++  }
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+   // Use default login profile if user has not logged in yet.
+-  if (!IsLoggedIn())
++  if (!IsLoggedIn()) {
+     return profile_manager->GetActiveUserOrOffTheRecordProfile();
++  }
+ 
+   // CrOS multi-profiles implementation is different so GetLastUsedProfile()
+   // has custom implementation too.
+@@ -553,8 +566,9 @@ Profile* ProfileManager::GetLastUsedProfile() {
+ // static
+ Profile* ProfileManager::GetLastUsedProfileIfLoaded() {
+   ProfileManager* profile_manager = g_browser_process->profile_manager();
+-  if (!profile_manager)  // Can be null in unit tests.
++  if (!profile_manager) {  // Can be null in unit tests.
+     return nullptr;
++  }
+   return profile_manager->GetProfileByPath(
+       profile_manager->GetLastUsedProfileDir());
+ }
+@@ -566,8 +580,9 @@ Profile* ProfileManager::GetLastUsedProfileAllowedByPolicy() {
+ 
+ // static
+ Profile* ProfileManager::MaybeForceOffTheRecordMode(Profile* profile) {
+-  if (!profile)
++  if (!profile) {
+     return nullptr;
++  }
+   if (profile->IsGuestSession() || profile->IsSystemProfile() ||
+       IncognitoModePrefs::GetAvailability(profile) ==
+           policy::IncognitoModeAvailability::kForced) {
+@@ -644,8 +659,9 @@ Profile* ProfileManager::GetPrimaryUserProfile(
+   if (IsLoggedIn()) {
+     user_manager::UserManager* manager = user_manager::UserManager::Get();
+     const user_manager::User* user = manager->GetPrimaryUser();
+-    if (!user)  // Can be null in unit tests.
++    if (!user) {  // Can be null in unit tests.
+       return nullptr;
++    }
+ 
+     if (user->is_profile_created()) {
+       // Note: The ProfileHelper will take care of guest profiles.
+@@ -677,8 +693,9 @@ Profile* ProfileManager::GetPrimaryUserProfile(
+         LocationHash(location));
+ 
+     Profile* profile = ProfileManager::GetActiveUserProfile();
+-    if (profile && manager->IsLoggedInAsGuest())
++    if (profile && manager->IsLoggedInAsGuest()) {
+       profile = profile->GetPrimaryOTRProfile(/*create_if_needed=*/true);
++    }
+     return profile;
+   }
+ 
+@@ -697,8 +714,9 @@ Profile* ProfileManager::GetPrimaryUserProfile(
+ #endif
+ 
+   ProfileManager* profile_manager = g_browser_process->profile_manager();
+-  if (!profile_manager)  // Can be null in unit tests.
++  if (!profile_manager) {  // Can be null in unit tests.
+     return nullptr;
++  }
+ 
+   return profile_manager->GetActiveUserOrOffTheRecordProfile();
+ }
+@@ -711,8 +729,9 @@ Profile* ProfileManager::GetActiveUserProfile(
+ ) {
+   ProfileManager* profile_manager = g_browser_process->profile_manager();
+ #if BUILDFLAG(IS_CHROMEOS)
+-  if (!profile_manager)
++  if (!profile_manager) {
+     return nullptr;
++  }
+ 
+   if (IsLoggedIn()) {
+     user_manager::UserManager* manager = user_manager::UserManager::Get();
+@@ -721,8 +740,9 @@ Profile* ProfileManager::GetActiveUserProfile(
+     // check if the profile of the user was already created. If the profile was
+     // not yet created we load the profile using the profile directly.
+     // TODO: This should be cleaned up with the new profile manager.
+-    if (user && user->is_profile_created())
++    if (user && user->is_profile_created()) {
+       return ash::ProfileHelper::Get()->GetProfileByUser(user);
++    }
+ 
+     LOG(ERROR) << "ProfileManager::GetActiveUserProfile is called "
+                << "in a user session but before initialization completion from "
+@@ -784,8 +804,9 @@ Profile* ProfileManager::GetProfile(const base::FilePath& profile_dir) {
+   // If the profile is already loaded (e.g., chrome.exe launched twice), just
+   // return it.
+   Profile* profile = GetProfileByPath(profile_dir);
+-  if (profile)
++  if (profile) {
+     return profile;
++  }
+   return CreateAndInitializeProfile(
+       profile_dir,
+       // Because the callback is called synchronously, it's safe to use
+@@ -881,15 +902,18 @@ void ProfileManager::CreateProfileAsync(
+       }
+ 
+       // Profile has already been created. Run callback immediately.
+-      if (!initialized_callback.is_null())
++      if (!initialized_callback.is_null()) {
+         std::move(initialized_callback).Run(profile);
++      }
+     } else {
+       // Profile is either already in the process of being created, or new.
+       // Add callback to the list.
+-      if (!initialized_callback.is_null())
++      if (!initialized_callback.is_null()) {
+         info->init_callbacks.push_back(std::move(initialized_callback));
+-      if (!created_callback.is_null())
++      }
++      if (!created_callback.is_null()) {
+         info->created_callbacks.push_back(std::move(created_callback));
++      }
+     }
+   }
+ }
+@@ -898,10 +922,12 @@ bool ProfileManager::IsValidProfile(const void* profile) {
+   for (auto iter = profiles_info_.begin(); iter != profiles_info_.end();
+        ++iter) {
+     Profile* candidate = iter->second->GetCreatedProfile();
+-    if (!candidate)
++    if (!candidate) {
+       continue;
+-    if (candidate == profile)
++    }
++    if (candidate == profile) {
+       return true;
++    }
+     std::vector<Profile*> otr_profiles =
+         candidate->GetAllOffTheRecordProfiles();
+     if (std::ranges::contains(otr_profiles, profile)) {
+@@ -951,8 +977,9 @@ base::FilePath ProfileManager::GetLastUsedProfileBaseName() {
+ base::FilePath ProfileManager::GetProfileDirForEmail(const std::string& email) {
+   for (const auto* entry :
+        GetProfileAttributesStorage().GetAllProfilesAttributes()) {
+-    if (gaia::AreEmailsSame(base::UTF16ToUTF8(entry->GetUserName()), email))
++    if (gaia::AreEmailsSame(base::UTF16ToUTF8(entry->GetUserName()), email)) {
+       return entry->GetPath();
++    }
+   }
+   return base::FilePath();
+ }
+@@ -962,8 +989,9 @@ std::vector<Profile*> ProfileManager::GetLoadedProfiles() const {
+   for (auto iter = profiles_info_.begin(); iter != profiles_info_.end();
+        ++iter) {
+     Profile* profile = iter->second->GetCreatedProfile();
+-    if (profile)
++    if (profile) {
+       profiles.push_back(profile);
++    }
+   }
+   return profiles;
+ }
+@@ -1003,12 +1031,14 @@ Profile* ProfileManager::GetProfileByPath(const base::FilePath& path) const {
+ Profile* ProfileManager::GetProfileFromProfileKey(ProfileKey* profile_key) {
+   Profile* profile = g_browser_process->profile_manager()->GetProfileByPath(
+       profile_key->GetPath());
+-  if (profile->GetProfileKey() == profile_key)
++  if (profile->GetProfileKey() == profile_key) {
+     return profile;
++  }
+ 
+   for (Profile* otr : profile->GetAllOffTheRecordProfiles()) {
+-    if (otr->GetProfileKey() == profile_key)
++    if (otr->GetProfileKey() == profile_key) {
+       return otr;
++    }
+   }
+ 
+   NOTREACHED() << "An invalid profile key is passed.";
+@@ -1211,8 +1241,9 @@ void ProfileManager::InitProfileUserPrefs(Profile* profile) {
+     if (did_supervised_status_change) {
+       ProfileAttributesEntry* entry =
+           storage.GetProfileAttributesWithPath(profile->GetPath());
+-      if (entry)
++      if (entry) {
+         storage.RemoveProfile(profile->GetPath());
++      }
+     }
+     UpdateSupervisedUserPref(profile, user_is_child.value());
+   }
+@@ -1290,8 +1321,9 @@ void ProfileManager::InitProfileUserPrefs(Profile* profile) {
+ 
+   // TODO(crbug.com/40175703): investigate whether these prefs are
+   // actually useful.
+-  if (!profile->GetPrefs()->HasPrefPath(prefs::kProfileAvatarIndex))
++  if (!profile->GetPrefs()->HasPrefPath(prefs::kProfileAvatarIndex)) {
+     profile->GetPrefs()->SetInteger(prefs::kProfileAvatarIndex, avatar_index);
++  }
+ 
+   if (!profile->GetPrefs()->HasPrefPath(prefs::kProfileName)) {
+     profile->GetPrefs()->SetString(prefs::kProfileName, profile_name);
+@@ -1341,8 +1373,9 @@ size_t ProfileManager::GetZombieProfileCount() const {
+   size_t zombie_count = 0;
+   for (const base::FilePath& dir : ever_loaded_profiles_) {
+     const ProfileInfo* info = GetProfileInfoByPath(dir);
+-    if (!info || GetTotalRefCount(info->keep_alives) == 0)
++    if (!info || GetTotalRefCount(info->keep_alives) == 0) {
+       zombie_count++;
++    }
+   }
+   return zombie_count;
+ }
+@@ -1477,8 +1510,9 @@ void ProfileManager::ClearFirstBrowserWindowKeepAlive(Profile* profile) {
+   int& waiting_for_first_browser_window =
+       info->keep_alives[ProfileKeepAliveOrigin::kWaitingForFirstBrowserWindow];
+ 
+-  if (waiting_for_first_browser_window == 0)
++  if (waiting_for_first_browser_window == 0) {
+     return;
++  }
+ 
+   waiting_for_first_browser_window = 0;
+ 
+@@ -1490,21 +1524,24 @@ void ProfileManager::ClearFirstBrowserWindowKeepAlive(Profile* profile) {
+ 
+ void ProfileManager::NotifyOnProfileMarkedForPermanentDeletion(
+     Profile* profile) {
+-  for (auto& observer : observers_)
++  for (auto& observer : observers_) {
+     observer.OnProfileMarkedForPermanentDeletion(profile);
++  }
+ }
+ 
+ void ProfileManager::UnloadProfileIfNoKeepAlive(const ProfileInfo* info) {
+ #if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)
+-  if (GetTotalRefCount(info->keep_alives) != 0)
++  if (GetTotalRefCount(info->keep_alives) != 0) {
+     return;
++  }
+ 
+   could_have_destroyed_profile_ = true;
+ 
+   // When DestroyProfileOnBrowserClose is disabled: record memory metrics, but
+   // don't actually unload the Profile.
+-  if (!base::FeatureList::IsEnabled(features::kDestroyProfileOnBrowserClose))
++  if (!base::FeatureList::IsEnabled(features::kDestroyProfileOnBrowserClose)) {
+     return;
++  }
+ 
+   if (!info->GetCreatedProfile()) {
+     NOTREACHED() << "Attempted to unload profile "
+@@ -1533,8 +1570,9 @@ void ProfileManager::DoFinalInit(ProfileInfo* profile_info,
+   // here, and nowhere else.
+   profile_info->MarkProfileAsCreated(profile);
+ 
+-  for (auto& observer : observers_)
++  for (auto& observer : observers_) {
+     observer.OnProfileAdded(profile);
++  }
+ 
+ #if !BUILDFLAG(IS_ANDROID)
+   // The caret browsing command-line switch toggles caret browsing on
+@@ -1610,8 +1648,15 @@ void ProfileManager::DoFinalInitForServices(Profile* profile,
+   // Ensure NavigationPredictorKeyedService is started.
+   NavigationPredictorKeyedServiceFactory::GetForProfile(profile);
+ 
+-  IdentityManagerFactory::GetForProfile(profile)->OnNetworkInitialized();
+-  AccountReconcilorFactory::GetForProfile(profile);
++  if (ahoi::privacy::IsBrowserAccountNetworkAllowed(
++          *base::CommandLine::ForCurrentProcess())) {
++    IdentityManagerFactory::GetForProfile(profile)->OnNetworkInitialized();
++    // Account reconciliation reads the GAIA cookie jar and can issue a
++    // /ListAccounts request even when browser sign-in itself is disabled.
++    // AhoiBrowser keeps ordinary website authentication intact while leaving
++    // this browser-account-only service unconstructed by default.
++    AccountReconcilorFactory::GetForProfile(profile);
++  }
+ #if BUILDFLAG(IS_ANDROID)
+   // Should be after IdentityManager::OnNetworkInitialized.
+   SigninManagerAndroidFactory::GetForProfile(profile);
+@@ -1633,8 +1678,9 @@ void ProfileManager::DoFinalInitForServices(Profile* profile,
+   // needed and destroy it when no longer needed.
+   auto* accessibility_service =
+       AccessibilityLabelsServiceFactory::GetForProfile(profile);
+-  if (accessibility_service)
++  if (accessibility_service) {
+     accessibility_service->Init();
++  }
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+   ash::AccountManagerPolicyControllerFactory::GetForBrowserContext(profile);
+@@ -1735,8 +1781,9 @@ Profile* ProfileManager::GetActiveUserOrOffTheRecordProfile() {
+     // user data in an unencrypted profile. But doing this makes
+     // many of the browser and ui tests fail. We do return the OTR profile
+     // if the login-profile switch is passed so that we can test this.
+-    if (ShouldGoOffTheRecord(profile))
++    if (ShouldGoOffTheRecord(profile)) {
+       return profile->GetPrimaryOTRProfile(/*create_if_needed=*/true);
++    }
+     CHECK(!user_manager::UserManager::Get()->IsLoggedInAsGuest(),
+           base::NotFatalUntil::M162);
+     return profile;
+@@ -1747,14 +1794,16 @@ Profile* ProfileManager::GetActiveUserOrOffTheRecordProfile() {
+   ProfileInfo* profile_info = GetProfileInfoByPath(default_profile_dir);
+   // Fallback to default off-the-record profile, if user profile has not started
+   // loading or has not fully loaded yet.
+-  if (!profile_info || !profile_info->GetCreatedProfile())
++  if (!profile_info || !profile_info->GetCreatedProfile()) {
+     default_profile_dir = profiles::GetDefaultProfileDir(user_data_dir_);
++  }
+ 
+   Profile* profile = GetProfile(default_profile_dir);
+   // Some unit tests didn't initialize the UserManager.
+   if (user_manager::UserManager::IsInitialized() &&
+-      user_manager::UserManager::Get()->IsLoggedInAsGuest())
++      user_manager::UserManager::Get()->IsLoggedInAsGuest()) {
+     return profile->GetPrimaryOTRProfile(/*create_if_needed=*/true);
++  }
+   return profile;
+ #else
+   base::FilePath default_profile_dir =
+@@ -1778,8 +1827,9 @@ void ProfileManager::UnloadProfile(const base::FilePath& profile_dir) {
+   // destruction.
+   profiles_info_.erase(profile_dir);
+ 
+-  if (!ephemeral && !marked_for_deletion)
++  if (!ephemeral && !marked_for_deletion) {
+     return;
++  }
+ 
+   // If the profile is ephemeral or deleted via ScheduleProfileForDeletion(),
+   // also do some cleanup.
+@@ -1851,8 +1901,9 @@ Profile* ProfileManager::CreateAndInitializeProfile(
+   info->MarkProfileAsCreated(info->GetRawProfile());
+   Profile* profile_ptr = info->GetCreatedProfile();
+ 
+-  if (profile_ptr->IsGuestSession() || profile_ptr->IsSystemProfile())
++  if (profile_ptr->IsGuestSession() || profile_ptr->IsSystemProfile()) {
+     SetNonPersonalProfilePrefs(profile_ptr);
++  }
+ 
+   bool go_off_the_record = ShouldGoOffTheRecord(profile_ptr);
+   DoFinalInit(info, go_off_the_record);
+@@ -1884,14 +1935,16 @@ void ProfileManager::OnProfileCreationFinished(Profile* profile,
+ 
+   // Invoke CREATED callback for normal profiles.
+   bool go_off_the_record = ShouldGoOffTheRecord(profile);
+-  if (success && !go_off_the_record)
++  if (success && !go_off_the_record) {
+     RunCallbacks(created_callbacks, profile);
++  }
+ 
+   // Perform initialization.
+   if (success) {
+     DoFinalInit(info, go_off_the_record);
+-    if (go_off_the_record)
++    if (go_off_the_record) {
+       profile = profile->GetPrimaryOTRProfile(/*create_if_needed=*/true);
++    }
+   } else {
+     profile = nullptr;
+     profiles_info_.erase(iter);
+@@ -1900,12 +1953,14 @@ void ProfileManager::OnProfileCreationFinished(Profile* profile,
+   if (profile) {
+     // If this was the guest or system profile, finish setting its special
+     // status.
+-    if (profile->IsGuestSession() || profile->IsSystemProfile())
++    if (profile->IsGuestSession() || profile->IsSystemProfile()) {
+       SetNonPersonalProfilePrefs(profile->GetOriginalProfile());
++    }
+ 
+     // Invoke CREATED callback for incognito profiles.
+-    if (go_off_the_record)
++    if (go_off_the_record) {
+       RunCallbacks(created_callbacks, profile);
++    }
+   }
+ 
+   // Invoke INITIALIZED for all profiles.
+@@ -1924,8 +1979,9 @@ void ProfileManager::OnProfileCreationStarted(Profile* profile,
+     return;
+   }
+ 
+-  if (profiles_info_.find(profile->GetPath()) != profiles_info_.end())
++  if (profiles_info_.find(profile->GetPath()) != profiles_info_.end()) {
+     return;
++  }
+ 
+   // Make sure the Profile is in |profiles_info_| early enough during Profile
+   // initialization.
+@@ -1941,8 +1997,9 @@ std::optional<base::FilePath> ProfileManager::FindLastActiveProfile(
+     // Skip all profiles forbidden to rollback.
+     base::FilePath entry_path = entry->GetPath();
+     if (!predicate.Run(entry) || entry_path == GetGuestProfilePath() ||
+-        IsProfileDirectoryMarkedForDeletion(entry_path))
++        IsProfileDirectoryMarkedForDeletion(entry_path)) {
+       continue;
++    }
+     // Check if |entry| preferable over |found_entry|.
+     bool entry_loaded = !!GetProfileByPath(entry_path);
+     bool is_better = false;
+@@ -1988,8 +2045,9 @@ ProfileManager::ProfileInfo* ProfileManager::RegisterOwnedProfile(
+   ProfileInfo* info_raw = info.get();
+   profiles_info_.insert(
+       std::make_pair(profile_ptr->GetPath(), std::move(info)));
+-  if (profile_ptr->IsRegularProfile())
++  if (profile_ptr->IsRegularProfile()) {
+     ever_loaded_profiles_.insert(profile_ptr->GetPath());
++  }
+   return info_raw;
+ }
+ 
+@@ -2005,8 +2063,9 @@ ProfileManager::ProfileInfo* ProfileManager::RegisterUnownedProfile(
+   auto info = ProfileInfo::FromUnownedProfile(profile);
+   ProfileInfo* info_raw = info.get();
+   profiles_info_.insert(std::make_pair(path, std::move(info)));
+-  if (profile->IsRegularProfile())
++  if (profile->IsRegularProfile()) {
+     ever_loaded_profiles_.insert(path);
++  }
+   return info_raw;
+ }
+ 
+@@ -2018,8 +2077,9 @@ ProfileManager::ProfileInfo* ProfileManager::GetProfileInfoByPath(
+ 
+ void ProfileManager::AddProfileToStorage(Profile* profile) {
+   TRACE_EVENT0("browser", "ProfileManager::AddProfileToCache");
+-  if (profile->IsGuestSession() || profile->IsSystemProfile())
++  if (profile->IsGuestSession() || profile->IsSystemProfile()) {
+     return;
++  }
+   if (!IsAllowedProfilePath(profile->GetPath())) {
+     LOG(WARNING) << "Failed to add to storage a profile at invalid path: "
+                  << profile->GetPath().AsUTF8Unsafe();
+@@ -2089,8 +2149,9 @@ void ProfileManager::AddProfileToStorage(Profile* profile) {
+ #if BUILDFLAG(IS_CHROMEOS)
+   user_manager::User* user =
+       ash::ProfileHelper::Get()->GetUserByProfile(profile);
+-  if (user)
++  if (user) {
+     init_params.account_id = user->GetAccountId();
++  }
+ #endif
+ 
+   init_params.gaia_id = account_info.gaia;
+@@ -2278,8 +2339,9 @@ void ProfileManager::OnBrowserClosed(BrowserWindowInterface* browser) {
+       browser->GetType() != BrowserWindowInterface::Type::TYPE_APP &&
+       --browser_counts_[profile] == 0) {
+     active_profiles_.erase(std::ranges::find(active_profiles_, profile));
+-    if (!closing_all_browsers_)
++    if (!closing_all_browsers_) {
+       SaveActiveProfiles();
++    }
+   }
+ 
+   Profile* const original_profile = profile->GetOriginalProfile();
+diff --git a/chrome/browser/signin/BUILD.gn b/chrome/browser/signin/BUILD.gn
+index 71d20da12017d28a2589ff7460201c313d451515..927ce9a88f64b5fddae7dc4e6d31734a4ae2ed8b 100644
+--- a/chrome/browser/signin/BUILD.gn
++++ b/chrome/browser/signin/BUILD.gn
+@@ -210,6 +210,7 @@ source_set("impl") {
+   ]
+   public_deps = [ ":signin" ]
+   deps = [
++    "//ahoi/browser/privacy:browser_account_policy",
+     "//base:i18n",
+     "//chrome/browser:browser_process_platform_part",
+     "//chrome/browser:global_features",
+diff --git a/chrome/browser/signin/account_consistency_mode_manager.cc b/chrome/browser/signin/account_consistency_mode_manager.cc
+index c41ff73f9e03ca5bb2d4b57c2e60fb28dc03ebad..852d8f2681f48f1e2fd4862a72a34ad034e1cbea 100644
+--- a/chrome/browser/signin/account_consistency_mode_manager.cc
++++ b/chrome/browser/signin/account_consistency_mode_manager.cc
+@@ -175,6 +175,12 @@ signin::AccountConsistencyMethod ComputeAccountConsistencyMethod(
+ #if BUILDFLAG(ENABLE_MIRROR)
+   return AccountConsistencyMethod::kMirror;
+ #elif BUILDFLAG(ENABLE_DICE_SUPPORT)
++  if (!IsBrowserSigninAllowedByCommandLine()) {
++    VLOG(1) << "Desktop Identity Consistency disabled by the browser sign-in "
++               "command-line policy";
++    return AccountConsistencyMethod::kDisabled;
++  }
++
+   if (!profile->GetPrefs()->GetBoolean(prefs::kSigninAllowed)) {
+     VLOG(1) << "Desktop Identity Consistency disabled as sign-in to Chrome "
+                "is not allowed";
+diff --git a/chrome/browser/signin/account_consistency_mode_manager.h b/chrome/browser/signin/account_consistency_mode_manager.h
+index 4583a6df848467b52603c3948026c3312de8c463..41a25b9031abfb41be491770f1a83fdb77ccaaa8 100644
+--- a/chrome/browser/signin/account_consistency_mode_manager.h
++++ b/chrome/browser/signin/account_consistency_mode_manager.h
+@@ -123,6 +123,8 @@ class AccountConsistencyModeManager : public KeyedService {
+                            AllowBrowserSigninSwitch);
+   FRIEND_TEST_ALL_PREFIXES(AccountConsistencyModeManagerTest,
+                            DiceEnabledForNewProfiles);
++  FRIEND_TEST_ALL_PREFIXES(AhoiManagedBrowserAccountPolicyBrowserTest,
++                           ManagedSigninPrefsCannotBypassProductPolicy);
+ 
+   // Returns the account consistency method for the current profile.
+   signin::AccountConsistencyMethod GetAccountConsistencyMethod();
+diff --git a/chrome/browser/signin/account_investigator_factory.cc b/chrome/browser/signin/account_investigator_factory.cc
+index bf8db216efacee37bf25f38427fe316c4ea6e0f3..3eeea3421c11510c470339072ba2050114bc13dd 100644
+--- a/chrome/browser/signin/account_investigator_factory.cc
++++ b/chrome/browser/signin/account_investigator_factory.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/signin/account_investigator_factory.h"
+ 
++#include "ahoi/browser/privacy/browser_account_policy.h"
++#include "base/command_line.h"
+ #include "base/no_destructor.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/signin/identity_manager_factory.h"
+@@ -40,6 +42,11 @@ AccountInvestigatorFactory::~AccountInvestigatorFactory() = default;
+ std::unique_ptr<KeyedService>
+ AccountInvestigatorFactory::BuildServiceInstanceForBrowserContext(
+     content::BrowserContext* context) const {
++  if (!ahoi::privacy::IsBrowserAccountNetworkAllowed(
++          *base::CommandLine::ForCurrentProcess())) {
++    return nullptr;
++  }
++
+   Profile* profile(Profile::FromBrowserContext(context));
+   std::unique_ptr<AccountInvestigator> investigator =
+       std::make_unique<AccountInvestigator>(
+diff --git a/chrome/browser/signin/account_reconcilor_factory.cc b/chrome/browser/signin/account_reconcilor_factory.cc
+index a29e7a3f3119dcfd318e6df0466b2b9678809ffe..56d3fe38fd29d46ce3170d0033b52d2f9c7ceffe 100644
+--- a/chrome/browser/signin/account_reconcilor_factory.cc
++++ b/chrome/browser/signin/account_reconcilor_factory.cc
+@@ -7,7 +7,9 @@
+ #include <memory>
+ #include <utility>
+ 
++#include "ahoi/browser/privacy/browser_account_policy.h"
+ #include "base/check.h"
++#include "base/command_line.h"
+ #include "base/notreached.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -112,6 +114,11 @@ AccountReconcilorFactory* AccountReconcilorFactory::GetInstance() {
+ std::unique_ptr<KeyedService>
+ AccountReconcilorFactory::BuildServiceInstanceForBrowserContext(
+     content::BrowserContext* context) const {
++  if (!ahoi::privacy::IsBrowserAccountNetworkAllowed(
++          *base::CommandLine::ForCurrentProcess())) {
++    return nullptr;
++  }
++
+   Profile* profile = Profile::FromBrowserContext(context);
+   signin::IdentityManager* identity_manager =
+       IdentityManagerFactory::GetForProfile(profile);
+diff --git a/chrome/browser/ui/prefs/pref_watcher.cc b/chrome/browser/ui/prefs/pref_watcher.cc
+index 38addc7596f99b9e0d539aef8a3d33a894cb58ac..884a3191188e99d6e88db5a3d15fadd89b69df9b 100644
+--- a/chrome/browser/ui/prefs/pref_watcher.cc
++++ b/chrome/browser/ui/prefs/pref_watcher.cc
+@@ -8,6 +8,7 @@
+ #include <string>
+ #include <utility>
+ 
++#include "ahoi/browser/navigation/navigation_input_prefs.h"
+ #include "base/check.h"
+ #include "base/functional/bind.h"
+ #include "base/no_destructor.h"
+@@ -172,6 +173,11 @@ PrefWatcher::PrefWatcher(Profile* profile) : profile_(profile) {
+   for (const auto* pref_name : kWebPrefsToObserve) {
+     profile_pref_change_registrar_.Add(pref_name, webkit_callback);
+   }
++#if !BUILDFLAG(IS_ANDROID)
++  profile_pref_change_registrar_.Add(
++      ahoi::navigation_input_prefs::kMiddleClickAutoscrollEnabled,
++      webkit_callback);
++#endif
+   // LocalState can be NULL in tests.
+   if (g_browser_process->local_state()) {
+     local_state_pref_change_registrar_.Init(g_browser_process->local_state());
+@@ -247,8 +253,7 @@ PrefWatcherFactory::PrefWatcherFactory()
+               // TODO(crbug.com/41488885): Check if this service is needed for
+               // Ash Internals.
+               .WithAshInternals(ProfileSelection::kOwnInstance)
+-              .Build()) {
+-}
++              .Build()) {}
+ 
+ PrefWatcherFactory::~PrefWatcherFactory() = default;
+ 
+diff --git a/chrome/browser/ui/signin/BUILD.gn b/chrome/browser/ui/signin/BUILD.gn
+index 2439c1d283560720c6cc4d82b0fc9e47c3c0d49d..cb6947e82d93893ff0a9b7e82e1a3d97f1b9c8e7 100644
+--- a/chrome/browser/ui/signin/BUILD.gn
++++ b/chrome/browser/ui/signin/BUILD.gn
+@@ -67,6 +67,7 @@ source_set("impl") {
+   ]
+ 
+   deps = [
++    "//ahoi/browser/sync:sync_policy",
+     "//base",
+     "//chrome/app:branded_strings",
+     "//chrome/app:generated_resources",
+diff --git a/chrome/browser/ui/signin/signin_view_controller.cc b/chrome/browser/ui/signin/signin_view_controller.cc
+index 8a22dfdf080fb6f9a95943f37f93c41d9dc7b368..db77ba4ad61ede71e05e8a31e03d06de3f334c60 100644
+--- a/chrome/browser/ui/signin/signin_view_controller.cc
++++ b/chrome/browser/ui/signin/signin_view_controller.cc
+@@ -8,6 +8,7 @@
+ #include <optional>
+ #include <utility>
+ 
++#include "ahoi/browser/sync/sync_policy.h"
+ #include "base/check_deref.h"
+ #include "base/check_op.h"
+ #include "base/feature_list.h"
+@@ -1208,26 +1209,21 @@ void SigninViewController::ShowDiceSigninTab(
+     const std::string& email_hint,
+     const GURL& redirect_url,
+     signin::Flow signin_flow) {
+-#if DCHECK_IS_ON()
+-  if (!AccountConsistencyModeManager::IsDiceEnabledForProfile(GetProfile())) {
+-    // Developers often fall into the trap of not configuring the OAuth client
+-    // ID and client secret and then attempt to sign in to Chromium, which
+-    // fail as the account consistency is disabled. Explicitly check that the
+-    // OAuth client ID are configured when developers attempt to sign in to
+-    // Chromium.
+-    DCHECK(google_apis::HasOAuthClientConfigured())
+-        << "You must configure the OAuth client ID and client secret in order "
+-           "to sign in to Chromium. See instruction at "
+-           "https://www.chromium.org/developers/how-tos/api-keys";
+-
+-    // Account consistency mode does not support signing in to Chrome due to
+-    // some other unexpected reason. Signing in to Chrome is not supported.
+-    NOTREACHED()
+-        << "OAuth client ID and client secret is configured, but "
+-           "the account consistency mode does not support signing in to "
+-           "Chromium.";
++  if (!ahoi::sync::IsChromeAccountSyncSupported() ||
++      !AccountConsistencyModeManager::IsDiceEnabledForProfile(GetProfile())) {
++    // A distributable Chromium derivative commonly has no Google OAuth client
++    // by design. User-facing entry points must fail closed instead of turning
++    // that unsupported configuration into a developer-build crash.
++    LOG(ERROR) << (!ahoi::sync::IsChromeAccountSyncSupported()
++                       ? "Chrome account sync is disabled by AhoiBrowser "
++                         "product policy."
++                   : google_apis::HasOAuthClientConfigured()
++                       ? "Account consistency does not support signing in for "
++                         "this profile."
++                       : "Google OAuth is not configured; Chromium sign-in is "
++                         "unavailable.");
++    return;
+   }
+-#endif
+ 
+   const DiceSigninUrlInfo signin_url_info = GetSigninUrlForDiceSigninTab(
+       *IdentityManagerFactory::GetForProfile(GetProfile()),
+diff --git a/components/sync/service/sync_session_durations_metrics_recorder.cc b/components/sync/service/sync_session_durations_metrics_recorder.cc
+index 4676bd8502a92dcb43daa9e2362856dcc32c4813..09eea0323bf5228d7f46da223122a11601a92b6e 100644
+--- a/components/sync/service/sync_session_durations_metrics_recorder.cc
++++ b/components/sync/service/sync_session_durations_metrics_recorder.cc
+@@ -68,10 +68,11 @@ SyncSessionDurationsMetricsRecorder::SyncSessionDurationsMetricsRecorder(
+   signin_status_ = DetermineBrowserSigninStatus();
+   sync_status_ = DetermineSyncStatus();
+ 
+-  // Check if we already know the signed in cookies. This will trigger a fetch
+-  // if we don't have them yet.
++  // Metrics collection must not initiate account-network traffic. Account
++  // lifecycle services own cookie-jar freshness and notify this observer when
++  // fresh state becomes available.
+   signin::AccountsInCookieJarInfo accounts_in_cookie_jar_info =
+-      identity_manager_->GetAccountsInCookieJar();
++      identity_manager_->GetCachedAccountsInCookieJar();
+   if (accounts_in_cookie_jar_info.AreAccountsFresh()) {
+     OnAccountsInCookieUpdated(accounts_in_cookie_jar_info,
+                               GoogleServiceAuthError::AuthErrorNone());
+diff --git a/components/sync/service/sync_session_durations_metrics_recorder_unittest.cc b/components/sync/service/sync_session_durations_metrics_recorder_unittest.cc
+index 1b95d1a15646e28bb1a4d67267d13c3e8745bf58..51951b4d321b7bde08ae4556de3fa76e0db261d6 100644
+--- a/components/sync/service/sync_session_durations_metrics_recorder_unittest.cc
++++ b/components/sync/service/sync_session_durations_metrics_recorder_unittest.cc
+@@ -139,6 +139,17 @@ TEST_F(SyncSessionDurationsMetricsRecorderTest, WebSignedOut) {
+       "Signin.SessionWithCookieSigninStatusUnknown.Duration", kSessionTime, 0);
+ }
+ 
++TEST_F(SyncSessionDurationsMetricsRecorderTest,
++       ConstructionDoesNotTriggerCookieJarNetworkRequest) {
++  EXPECT_EQ(0, test_url_loader_factory_.NumPending());
++
++  SyncSessionDurationsMetricsRecorder metrics_recorder(
++      &sync_service_, identity_test_env_.identity_manager(),
++      &profile_metrics_service_);
++
++  EXPECT_EQ(0, test_url_loader_factory_.NumPending());
++}
++
+ TEST_F(SyncSessionDurationsMetricsRecorderTest, WebSignedIn) {
+   identity_test_env_.SetCookieAccounts(
+       {{"foo@gmail.com", GaiaId("foo_gaia_id")}});

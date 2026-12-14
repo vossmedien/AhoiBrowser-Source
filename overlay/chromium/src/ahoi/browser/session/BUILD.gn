@@ -1,0 +1,389 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+source_set("shared_tab_target_policy") {
+  sources = [ "shared_tab_target_policy.h" ]
+  public_deps = [ "//ahoi/browser/tab_tree:shared_tab_target_policy" ]
+}
+
+source_set("workspace_session_metadata") {
+  sources = [
+    "workspace_session_metadata.cc",
+    "workspace_session_metadata.h",
+  ]
+  public_deps = [ "//base" ]
+}
+
+source_set("group_page_close") {
+  sources = [
+    "group_page_close.cc",
+    "group_page_close.h",
+  ]
+  public_deps = [
+    "//base",
+    "//content/public/browser",
+  ]
+}
+
+source_set("session_restore_integration") {
+  sources = [
+    "session_restore_integration.cc",
+    "session_restore_integration.h",
+  ]
+  public_deps = [
+    ":session_preferences",
+    ":website_session_context",
+    ":workspace_session_metadata",
+    "//base",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//components/tabs:public",
+  ]
+}
+
+source_set("session_preferences") {
+  sources = [
+    "isolated_profile_registry.cc",
+    "isolated_profile_registry.h",
+    "session_prefs.cc",
+    "session_prefs.h",
+    "workspace_directory_order.cc",
+    "workspace_directory_order.h",
+  ]
+  public_deps = [
+    "//base",
+    "//components/prefs",
+    "//components/sync_preferences",
+  ]
+}
+
+# ADR 0015 (V6): pure rules for linked Workspaces of one separated Profile.
+source_set("linked_profile") {
+  sources = [
+    "linked_profile.cc",
+    "linked_profile.h",
+  ]
+  public_deps = [
+    ":session_preferences",
+    "//ahoi/browser/tab_tree",
+    "//base",
+  ]
+}
+
+source_set("isolated_profiles") {
+  sources = [
+    "isolated_profile_creation.cc",
+    "isolated_profile_creation.h",
+    "isolated_workspace_directory.cc",
+    "isolated_workspace_directory.h",
+    "linked_profile_runtime.cc",
+    "linked_profile_runtime.h",
+  ]
+  public_deps = [
+    ":linked_profile",
+    ":session_preferences",
+    "//ahoi/browser/themes",
+    "//base",
+  ]
+  deps = [
+    ":group_page_close",
+    ":session_bridge_api",
+    ":workspace_portability",
+    "//chrome/browser:browser_process",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/profiles:profile_manager",
+    "//chrome/browser/profiles:profile_util",
+    "//chrome/browser/lifetime",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//components/prefs",
+    "//components/sessions",
+    "//content/public/browser",
+    "//ui/base",
+    "//ui/gfx/geometry",
+  ]
+}
+
+source_set("website_session_context") {
+  sources = [
+    "website_session_context.cc",
+    "website_session_context.h",
+  ]
+  public_deps = [
+    ":session_preferences",
+    "//content/public/browser",
+  ]
+  deps = [
+    "//chrome/browser/profiles:profile",
+    "//crypto",
+  ]
+}
+
+source_set("website_session_browsing_data") {
+  sources = [
+    "website_session_browsing_data.cc",
+    "website_session_browsing_data.h",
+  ]
+  public_deps = [
+    ":session_preferences",
+    "//base",
+    "//content/public/browser",
+  ]
+  deps = [
+    ":website_session_context",
+    "//chrome/browser/profiles:profile",
+    "//components/browsing_data/content",
+    "//components/prefs",
+    "//url",
+  ]
+}
+
+source_set("startup_policy") {
+  sources = [
+    "startup_policy.cc",
+    "startup_policy.h",
+  ]
+  public_deps = [ ":session_preferences" ]
+}
+
+# K10: detects a start that ended while the last session was reopened.
+source_set("restore_attempt_guard") {
+  sources = [
+    "restore_attempt_guard.cc",
+    "restore_attempt_guard.h",
+  ]
+  public_deps = [ "//base" ]
+  deps = [
+    ":session_preferences",
+    "//components/prefs",
+  ]
+}
+
+source_set("command_service_factory") {
+  sources = [
+    "command_service_factory.cc",
+    "command_service_factory.h",
+  ]
+  public_deps = [
+    "//ahoi/browser/navigation",
+    "//base",
+    "//chrome/browser/profiles:profile",
+  ]
+}
+
+source_set("session_bridge_api") {
+  public = [
+    "session_bridge.h",
+    "tab_tree_recovery.h",
+    "session_bridge_factory.h",
+    "workspace_service_factory.h",
+  ]
+  public_deps = [
+    ":cross_level_move",
+    ":group_page_close",
+    ":restore_attempt_guard",
+    ":session_preferences",
+    ":session_restore_integration",
+    ":workspace_session_metadata",
+    ":website_session_context",
+    "//ahoi/browser/navigation",
+    "//ahoi/browser/sync:profile_sync_ui_bridge",
+    "//ahoi/browser/tab_tree",
+    "//ahoi/browser/themes",
+    "//base",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_strip_model_observer",
+    "//components/keyed_service/core",
+    "//components/tabs:public",
+  ]
+}
+
+source_set("workspace_portability") {
+  sources = [
+    "portable_workspace_bundle.h",
+    "portable_workspace_bundle_decode.cc",
+    "portable_workspace_bundle_encode.cc",
+    "portable_workspace_import_destination.cc",
+    "portable_workspace_import_destination.h",
+    "portable_workspace_import_plan.cc",
+    "portable_workspace_import_plan.h",
+    "portable_workspace_structure.cc",
+    "portable_workspace_structure.h",
+    "workspace_structure_state.cc",
+    "workspace_structure_state.h",
+  ]
+  public_deps = [
+    "//ahoi/browser/sync",
+    "//ahoi/browser/tab_tree",
+    "//base",
+  ]
+}
+
+# ADR 0011 WS-ISO-05: moving an item between Profiles, pure planning.
+source_set("cross_level_move") {
+  sources = [
+    "cross_level_move.cc",
+    "cross_level_move.h",
+  ]
+  public_deps = [
+    ":workspace_portability",
+    "//ahoi/browser/tab_tree",
+    "//base",
+    "//url",
+  ]
+}
+
+source_set("session") {
+  sources = [
+    "native_workspace_structure.cc",
+    "native_workspace_structure.h",
+    "session_bridge.cc",
+    "session_bridge_recovery.cc",
+    "session_bridge_cross_level_move.cc",
+    "session_bridge_extension_setup.cc",
+    "session_bridge_factory.cc",
+    "session_bridge_internal.cc",
+    "session_bridge_internal.h",
+    "session_bridge_observers.cc",
+    "session_bridge_runtime.cc",
+    "session_bridge_session.cc",
+    "session_bridge_tab_close.cc",
+    "session_bridge_structure_persistence.cc",
+    "session_bridge_sync_persistence.cc",
+    "session_bridge_workspace.cc",
+    "session_bridge_workspace_conversion.cc",
+    "session_bridge_workspace_link.cc",
+    "session_bridge_website_session_removal.cc",
+    "session_bridge_workspace_merge.cc",
+    "tab_tree_recovery.cc",
+    "workspace_service_factory.cc",
+    "workspace_service_factory.h",
+    "workspace_structure_controller.cc",
+    "workspace_structure_controller.h",
+    "workspace_structure_controller_archive.cc",
+    "workspace_structure_controller_split_capture.cc",
+    "workspace_structure_controller_sync.cc",
+  ]
+
+  public_deps = [
+    ":command_service_factory",
+    ":cross_level_move",
+    ":group_page_close",
+    ":session_bridge_api",
+    ":session_preferences",
+    ":session_restore_integration",
+    ":startup_policy",
+    ":workspace_portability",
+    ":workspace_session_metadata",
+    ":website_session_context",
+    "//ahoi/browser/navigation",
+    "//ahoi/browser/tab_tree",
+    "//base",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_strip_model_observer",
+    "//components/keyed_service/core",
+    "//components/tabs:public",
+  ]
+
+  deps = [
+    ":isolated_profiles",
+    "//ahoi/browser/extensions:native_setup_inventory",
+    "//ahoi/browser/navigation:navigation_preferences",
+    "//ahoi/browser/extensions:native_setup_operation",
+    "//ahoi/browser/extensions:tab_group_sidebar_adapter",
+    "//ahoi/browser/resource_policy",
+    "//ahoi/browser/sync:profile_sync_service",
+    "//chrome/browser:browser_process",
+    "//chrome/browser/lifetime",
+    "//chrome/browser/sessions",
+    "//chrome/browser/ui:browser_manager_service",
+    "//chrome/browser/ui:tab_ui_helper",
+    "//chrome/browser/ui/navigator",
+    "//chrome/browser/ui/tabs/back_to_opener",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//components/keyed_service/content",
+    "//components/sessions",
+    "//components/prefs",
+    "//components/split_tabs",
+    "//content/public/browser",
+    "//extensions/browser",
+    "//services/network/public/mojom",
+  ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "cross_level_move_unittest.cc",
+    "isolated_profile_registry_linked_unittest.cc",
+    "isolated_profile_registry_unittest.cc",
+    "isolated_workspace_directory_unittest.cc",
+    "linked_profile_unittest.cc",
+    "portable_workspace_import_plan_unittest.cc",
+    "restore_attempt_guard_unittest.cc",
+    "session_bridge_tab_binding_unittest.cc",
+    "../extensions/tab_group_sidebar_adapter_unittest.cc",
+    "session_bridge_unittest.cc",
+    "session_bridge_close_unittest.cc",
+    "session_bridge_unittest_support.cc",
+    "session_bridge_unittest_support.h",
+    "tab_tree_recovery_unittest.cc",
+    "session_bridge_workspace_merge_unittest.cc",
+    "session_prefs_unittest.cc",
+    "session_restore_integration_unittest.cc",
+    "shared_tab_target_policy_unittest.cc",
+    "startup_policy_unittest.cc",
+    "website_session_browsing_data_unittest.cc",
+    "workspace_directory_order_unittest.cc",
+    "workspace_session_metadata_unittest.cc",
+    "workspace_structure_invalidation_unittest.cc",
+    "workspace_structure_split_capture_unittest.cc",
+    "workspace_structure_state_unittest.cc",
+  ]
+  deps = [
+    ":cross_level_move",
+    ":isolated_profiles",
+    ":linked_profile",
+    ":restore_attempt_guard",
+    ":session",
+    ":session_preferences",
+    ":shared_tab_target_policy",
+    "//ahoi/browser/extensions:tab_group_sidebar_adapter",
+    ":startup_policy",
+    ":website_session_browsing_data",
+    ":website_session_context",
+    ":workspace_session_metadata",
+    "//ahoi/browser/hooks",
+    "//ahoi/browser/navigation:navigation_preferences",
+    "//base/test:test_support",
+    "//chrome/browser",
+    "//chrome/browser/ui/tabs:tab_model",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/test:test_support",
+    "//chrome/test/base:browser_with_test_window_test",
+    "//components/keyed_service/content",
+    "//components/prefs:test_support",
+    "//components/sync_preferences:test_support",
+    "//components/tabs:public",
+    "//content/test:test_support",
+    "//net",
+    "//services/network/public/mojom",
+    "//testing/gmock",
+    "//testing/gtest",
+    "//url",
+  ]
+  data = [ "../sync/testdata/shared_tab_wire_v3_contract.json" ]
+}
+
+test("ahoi_session_unittests") {
+  data_deps = [ "//third_party/sparkle:sparkle_framework_test_runtime" ]
+  deps = [
+    ":unit_tests",
+    "//chrome/test:test_support_unit",
+    "//testing/gtest",
+  ]
+}

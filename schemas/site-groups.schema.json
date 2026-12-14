@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ahoibrowser.invalid/schemas/site-groups.schema.json",
+  "title": "Ahoi site groups settings",
+  "description": "Device-local site-group rule list shared by desktop (profile pref) and iOS (local app settings). Domains are stored canonical: lowercase ASCII (IDNA/Punycode), no scheme, port, path, wildcard or trailing dot. Contract: handoffs/site-groups-20261017/FEATURE-CONTRACT.md (SG-M*, SG-T*, SG-S*).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "threshold", "rules"],
+  "properties": {
+    "version": {
+      "description": "Schema version of this document.",
+      "const": 1
+    },
+    "threshold": {
+      "description": "Automatic grouping by registrable domain (eTLD+1, private registries included) from N open tabs in one space. 0 disables it (default).",
+      "type": "integer",
+      "anyOf": [
+        {"const": 0},
+        {"minimum": 2, "maximum": 10}
+      ]
+    },
+    "rules": {
+      "description": "Ordered rule list; the order is the visible group order (SG-O1). Within one origin a domain belongs to at most one rule; a user rule may shadow a base rule with the same domain (SG-S2).",
+      "type": "array",
+      "maxItems": 100,
+      "items": {"$ref": "#/$defs/rule"}
+    }
+  },
+  "$defs": {
+    "paletteColor": {
+      "description": "Palette key. Equals Chromium tab_groups::TabGroupColorId names; Ahoi folder accents map red/orange/yellow/green/blue directly and violet to purple.",
+      "enum": ["grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange"]
+    },
+    "domain": {
+      "description": "Canonical registrable host or subdomain: at least two labels, lowercase ASCII LDH labels, Punycode for IDN.",
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 253,
+      "pattern": "^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$"
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "name", "domains", "color", "enabled", "origin"],
+      "properties": {
+        "id": {
+          "description": "Stable rule identifier. Base rules use the reserved prefix 'base-'; 'auto:' is reserved for threshold groups and never stored.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "kind": {"enum": ["site", "collection"]},
+        "name": {"type": "string", "minLength": 1, "maxLength": 80},
+        "domains": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/domain"}
+        },
+        "color": {"$ref": "#/$defs/paletteColor"},
+        "spaces": {
+          "description": "Optional workspace restriction. Absent or empty means every space; each space groups only its own tabs.",
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "enabled": {"type": "boolean"},
+        "origin": {"enum": ["base", "user"]}
+      }
+    }
+  }
+}

@@ -1,0 +1,679 @@
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index fa77fbbc996077bf7185990bd0e4d78feec32bbc..153267ce2793d7bf174b346a8c982bcd44b23044 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1849,6 +1849,7 @@ source_set("core") {
+       ":shutdown_watchdog_mac",
+       "//ahoi/browser/media_handoff:auto_handoff",
+       "//ahoi/browser/navigation:link_routing_dispatch",
++      "//ahoi/browser/os_crypt:safe_storage_guard",
+       "//ahoi/browser/updater",
+       "//chrome/app_shim",
+       "//chrome/browser/apps/app_shim",
+diff --git a/chrome/browser/DEPS b/chrome/browser/DEPS
+index 7e29c3acda58ee1dd0f0042f3e005d088f1dfb37..074f686adec1a48407da74863c04c93a090871d6 100644
+--- a/chrome/browser/DEPS
++++ b/chrome/browser/DEPS
+@@ -1,6 +1,7 @@
+ include_rules = [
+   "+ahoi/browser/developer_toolkit",
+   "+ahoi/browser/extensions",
++  "+ahoi/browser/os_crypt",
+   "+ahoi/browser/privacy",
+   "+ahoi/browser/resource_policy",
+   "+ahoi/browser/updater",
+diff --git a/chrome/browser/browser_process_impl.cc b/chrome/browser/browser_process_impl.cc
+index 6e7068454ca0c473b88c54f89431e92895748aec..6b147801b6bc260de007efa9c46d7a8fb34a2bfa 100644
+--- a/chrome/browser/browser_process_impl.cc
++++ b/chrome/browser/browser_process_impl.cc
+@@ -290,6 +290,7 @@
+ #endif
+ 
+ #if BUILDFLAG(IS_MAC)
++#include "ahoi/browser/os_crypt/safe_storage_guard_mac.h"
+ #include "base/types/expected.h"
+ #include "chrome/common/chrome_paths_internal.h"
+ #include "components/os_crypt/async/browser/key_provider.h"
+@@ -1697,6 +1698,14 @@ void BrowserProcessImpl::PreMainMessageLoopRun() {
+ 
+ #if BUILDFLAG(IS_MAC)
+   if (base::FeatureList::IsEnabled(features::kUseKeychainKeyProvider)) {
++    // Ahoi: installed before the first Keychain read and before this run
++    // creates a profile directory, so the guard sees the data directory as
++    // the previous run left it. An unknown directory counts as holding data.
++    // It covers the v10 key of the default directory and the v11 key of any
++    // other directory: both read the same Keychain item.
++    base::FilePath ahoi_user_data_dir;
++    base::PathService::Get(chrome::DIR_USER_DATA, &ahoi_user_data_dir);
++    ahoi::os_crypt::InstallSafeStorageGuard(ahoi_user_data_dir);
+     if (!base::FeatureList::IsEnabled(
+             features::kKeychainKeyProviderUserDataDirProtection) ||
+         chrome::IsUsingDefaultDataDirectory().value_or(false)) {
+diff --git a/components/os_crypt/async/browser/keychain_key_provider.h b/components/os_crypt/async/browser/keychain_key_provider.h
+index cd7671cbeb9c2467178c84d44fb46cc3748b9372..cad030f10a425fb97641a9c3f84df8b4a980e18b 100644
+--- a/components/os_crypt/async/browser/keychain_key_provider.h
++++ b/components/os_crypt/async/browser/keychain_key_provider.h
+@@ -5,14 +5,18 @@
+ #ifndef COMPONENTS_OS_CRYPT_ASYNC_BROWSER_KEYCHAIN_KEY_PROVIDER_H_
+ #define COMPONENTS_OS_CRYPT_ASYNC_BROWSER_KEYCHAIN_KEY_PROVIDER_H_
+ 
++#include <MacTypes.h>
+ #include <stdint.h>
+ 
+ #include <string>
++#include <string_view>
+ #include <vector>
+ 
+ #include "base/containers/span.h"
++#include "base/functional/callback.h"
+ #include "base/gtest_prod_util.h"
+ #include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
+ #include "base/types/expected.h"
+ #include "components/os_crypt/async/browser/key_provider.h"
+ 
+@@ -34,7 +38,34 @@ class COMPONENT_EXPORT(OS_CRYPT_ASYNC) KeychainKeyProvider
+   KeychainKeyProvider& operator=(const KeychainKeyProvider&) = delete;
+   ~KeychainKeyProvider() override;
+ 
++  // Ahoi: called on the sequence that asked for the key when the Safe Storage
++  // secret is still unreadable after the automatic retries. `status` is the
++  // Keychain status of the last read; `retry` starts another round of reads.
++  // While a handler is installed the provider never reports a missing key:
++  // the key callback stays pending, so no OSCrypt consumer continues without
++  // the key and drops, resets or re-signs data it could not decrypt. The
++  // handler decides how the start ends. Without a handler a failed read is
++  // reported as upstream does.
++  using AhoiUnreadableHandler = void (*)(OSStatus status,
++                                         base::OnceClosure retry);
++  static void SetAhoiUnreadableHandler(AhoiUnreadableHandler handler);
++
++  // Ahoi: asked on the worker thread with every secret that was read, before
++  // a key is derived from it. noErr lets the secret be used. Any other status
++  // is treated like that status from a failed read; kAhoiKeyMismatch says
++  // that the secret is not the one this process's data was encrypted with,
++  // and is not retried automatically. Handing out the wrong key makes
++  // consumers drop or delete what it cannot decrypt. Install the check
++  // together with an unreadable handler; without one a refused secret is
++  // reported like every failed read.
++  using AhoiKeyCheck = OSStatus (*)(std::string_view secret);
++  static void SetAhoiKeyCheck(AhoiKeyCheck check);
++
++  // Ahoi: not a status of the Keychain, which never answers 1.
++  static constexpr OSStatus kAhoiKeyMismatch = 1;
++
+  private:
++  friend class AhoiKeychainKeyProviderTest;
+   friend class KeychainKeyProviderCompatTest;
+   FRIEND_TEST_ALL_PREFIXES(KeychainKeyProviderTest, GetKey_Success);
+   FRIEND_TEST_ALL_PREFIXES(KeychainKeyProviderTest, GetKey_CustomTagAndSalt);
+@@ -52,9 +83,16 @@ class COMPONENT_EXPORT(OS_CRYPT_ASYNC) KeychainKeyProvider
+   void GetKey(KeyCallback callback) override;
+   bool UseForEncryption() override;
+ 
++  // Ahoi: one Keychain read, with `retries_left` automatic retries after it.
++  void ReadKey(KeyCallback callback, int retries_left);
++  void OnKeyRead(KeyCallback callback,
++                 int retries_left,
++                 base::expected<Encryptor::Key, OSStatus> key);
++
+   raw_ptr<crypto::apple::KeychainV2> keychain_for_testing_ = nullptr;
+   const std::string key_tag_;
+   const std::vector<uint8_t> pbkdf2_salt_;
++  base::WeakPtrFactory<KeychainKeyProvider> weak_factory_{this};
+ };
+ 
+ }  // namespace os_crypt_async
+diff --git a/components/os_crypt/async/browser/keychain_key_provider.mm b/components/os_crypt/async/browser/keychain_key_provider.mm
+index 54dca77bf70e15cfb9f613930ebafdd5bdeed375..ca2a2e6ac04ad13334ee38a2229714ce03413eef 100644
+--- a/components/os_crypt/async/browser/keychain_key_provider.mm
++++ b/components/os_crypt/async/browser/keychain_key_provider.mm
+@@ -5,6 +5,7 @@
+ #include "components/os_crypt/async/browser/keychain_key_provider.h"
+ 
+ #include <array>
++#include <atomic>
+ #include <memory>
+ #include <string>
+ #include <utility>
+@@ -15,7 +16,11 @@
+ #include "base/containers/span.h"
+ #include "base/containers/to_vector.h"
+ #include "base/functional/bind.h"
++#include "base/location.h"
++#include "base/logging.h"
++#include "base/task/sequenced_task_runner.h"
+ #include "base/task/thread_pool.h"
++#include "base/time/time.h"
+ #include "base/types/expected.h"
+ #include "components/os_crypt/async/common/algorithm.mojom.h"
+ #include "components/os_crypt/common/keychain_password_mac.h"
+@@ -36,8 +41,29 @@ constexpr auto kDefaultSalt =
+     std::to_array<uint8_t>({'s', 'a', 'l', 't', 'y', 's', 'a', 'l', 't'});
+ constexpr size_t kIterations = 1003;
+ 
++// Ahoi: see KeychainKeyProvider::SetAhoiUnreadableHandler() and
++// SetAhoiKeyCheck(). The check is read on worker threads.
++std::atomic<KeychainKeyProvider::AhoiUnreadableHandler>
++    g_ahoi_unreadable_handler{nullptr};
++std::atomic<KeychainKeyProvider::AhoiKeyCheck> g_ahoi_key_check{nullptr};
++
++// Ahoi: a login keychain that is not available yet answers "not found" or
++// "interaction not allowed" for a moment. Three more reads, a second apart,
++// cover that before the handler is asked.
++constexpr int kAhoiKeychainRetries = 3;
++constexpr base::TimeDelta kAhoiKeychainRetryDelay = base::Seconds(1);
++
++// Ahoi: a refused or cancelled Keychain prompt is the user's answer. Reading
++// again would only show the prompt again. A secret that is the wrong one
++// stays the wrong one.
++bool AhoiShouldRetryAutomatically(OSStatus status) {
++  return status != errSecAuthFailed && status != errSecUserCanceled &&
++         status != KeychainKeyProvider::kAhoiKeyMismatch;
++}
++
+ // This function runs on a worker thread and performs blocking Keychain IO.
+-base::expected<Encryptor::Key, KeyProvider::KeyError> GetKeyTask(
++// Ahoi: a failed read keeps its Keychain status; OnKeyRead() maps it.
++base::expected<Encryptor::Key, OSStatus> GetKeyTask(
+     crypto::SubtlePassKey subtle_passkey,
+     base::span<const uint8_t> pbkdf2_salt,
+     crypto::apple::KeychainV2* keychain_for_testing) {
+@@ -55,17 +81,28 @@ base::expected<Encryptor::Key, KeyProvider::KeyError> GetKeyTask(
+   }
+ 
+   KeychainPassword keychain_password(*keychain_to_use);
+-  std::string password = keychain_password.GetPassword();
++  base::expected<std::string, OSStatus> password =
++      keychain_password.GetPasswordOrStatus();
+ 
+-  // `password` can be an empty string if keychain access is denied by the user
+-  // or some other error occurs.
+-  if (password.empty()) {
+-    return base::unexpected(KeyProvider::KeyError::kTemporarilyUnavailable);
++  // The read fails if keychain access is denied by the user or some other
++  // error occurs.
++  if (!password.has_value()) {
++    return base::unexpected(password.error());
++  }
++  // An empty secret cannot be the one existing data was encrypted with.
++  if (password->empty()) {
++    return base::unexpected(errSecDecode);
++  }
++  if (const KeychainKeyProvider::AhoiKeyCheck key_check =
++          g_ahoi_key_check.load()) {
++    if (const OSStatus refused = key_check(*password); refused != noErr) {
++      return base::unexpected(refused);
++    }
+   }
+ 
+   std::array<uint8_t, kDerivedKeySize> key_bytes;
+   crypto::kdf::Pbkdf2HmacSha1({.iterations = kIterations},
+-                              base::as_byte_span(password), pbkdf2_salt,
++                              base::as_byte_span(*password), pbkdf2_salt,
+                               key_bytes, subtle_passkey);
+ 
+   return Encryptor::Key(key_bytes, mojom::Algorithm::kAES128CBC);
+@@ -94,7 +131,22 @@ KeychainKeyProvider::KeychainKeyProvider(
+ 
+ KeychainKeyProvider::~KeychainKeyProvider() = default;
+ 
++// static
++void KeychainKeyProvider::SetAhoiUnreadableHandler(
++    AhoiUnreadableHandler handler) {
++  g_ahoi_unreadable_handler = handler;
++}
++
++// static
++void KeychainKeyProvider::SetAhoiKeyCheck(AhoiKeyCheck check) {
++  g_ahoi_key_check = check;
++}
++
+ void KeychainKeyProvider::GetKey(KeyCallback callback) {
++  ReadKey(std::move(callback), kAhoiKeychainRetries);
++}
++
++void KeychainKeyProvider::ReadKey(KeyCallback callback, int retries_left) {
+   // Apple's documentation [1] recommends accessing the keychain on a worker
+   // thread. [1]
+   // https://developer.apple.com/documentation/security/secitemcopymatching%28_%3A_%3A%29#Performance-considerations
+@@ -102,7 +154,52 @@ void KeychainKeyProvider::GetKey(KeyCallback callback) {
+       FROM_HERE, {base::TaskPriority::USER_BLOCKING, base::MayBlock()},
+       base::BindOnce(&GetKeyTask, crypto::SubtlePassKey{}, pbkdf2_salt_,
+                      keychain_for_testing_),
+-      base::BindOnce(std::move(callback), key_tag_));
++      base::BindOnce(&KeychainKeyProvider::OnKeyRead,
++                     weak_factory_.GetWeakPtr(), std::move(callback),
++                     retries_left));
++}
++
++void KeychainKeyProvider::OnKeyRead(
++    KeyCallback callback,
++    int retries_left,
++    base::expected<Encryptor::Key, OSStatus> key) {
++  if (key.has_value()) {
++    std::move(callback).Run(key_tag_, std::move(*key));
++    return;
++  }
++
++  const AhoiUnreadableHandler unreadable_handler =
++      g_ahoi_unreadable_handler.load();
++  if (!unreadable_handler) {
++    // Upstream behaviour: the consumers continue without this key.
++    std::move(callback).Run(
++        key_tag_, base::unexpected(KeyError::kTemporarilyUnavailable));
++    return;
++  }
++
++  if (retries_left > 0 && AhoiShouldRetryAutomatically(key.error())) {
++    base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++        FROM_HERE,
++        base::BindOnce(&KeychainKeyProvider::ReadKey,
++                       weak_factory_.GetWeakPtr(), std::move(callback),
++                       retries_left - 1),
++        kAhoiKeychainRetryDelay);
++    return;
++  }
++
++  // Ahoi: `callback` is kept for a later round, not run. Running it without a
++  // key completes OSCrypt's initialization; from then on tracked preferences
++  // whose encrypted hash cannot be checked are reset, which removes every
++  // extension, and data read without the key is treated as undecryptable.
++  if (key.error() == kAhoiKeyMismatch) {
++    LOG(ERROR) << "Safe Storage key does not belong to this data directory";
++  } else {
++    OSSTATUS_LOG(ERROR, key.error()) << "Safe Storage key is unreadable";
++  }
++  unreadable_handler(
++      key.error(),
++      base::BindOnce(&KeychainKeyProvider::ReadKey, weak_factory_.GetWeakPtr(),
++                     std::move(callback), kAhoiKeychainRetries));
+ }
+ 
+ bool KeychainKeyProvider::UseForEncryption() {
+diff --git a/components/os_crypt/common/keychain_password_mac.h b/components/os_crypt/common/keychain_password_mac.h
+index 01656f7e3ea05409caab5c75fa68e21ee03fe9fa..f0a0ce0140f9638a911751659a86d1c49bed3d4b 100644
+--- a/components/os_crypt/common/keychain_password_mac.h
++++ b/components/os_crypt/common/keychain_password_mac.h
+@@ -5,9 +5,12 @@
+ #ifndef COMPONENTS_OS_CRYPT_COMMON_KEYCHAIN_PASSWORD_MAC_H_
+ #define COMPONENTS_OS_CRYPT_COMMON_KEYCHAIN_PASSWORD_MAC_H_
+ 
++#include <MacTypes.h>
++
+ #include <string>
+ 
+ #include "base/memory/raw_ref.h"
++#include "base/types/expected.h"
+ 
+ namespace crypto::apple {
+ class KeychainV2;
+@@ -40,6 +43,21 @@ class KeychainPassword {
+   // empty string is returned.
+   std::string GetPassword() const;
+ 
++  // Ahoi: as GetPassword(), but a failed read keeps its Keychain status, so
++  // the caller can tell a missing item from denied access.
++  base::expected<std::string, OSStatus> GetPasswordOrStatus() const;
++
++  // Ahoi: decides whether a missing Safe Storage item may be written. The
++  // browser installs a gate that allows it only for a data directory without
++  // profile data. Allowed, the item gets a new random secret; refused, the
++  // read fails with errSecItemNotFound and writes nothing. With a gate the
++  // legacy secret is never adopted: the only directories that could need it
++  // hold data, and for those nothing may be written. Without a gate the item
++  // is written as described for GetPassword(). Reads run on a worker thread
++  // and call the gate there.
++  using AhoiNewItemGate = bool (*)();
++  static void SetAhoiNewItemGate(AhoiNewItemGate gate);
++
+   // The service and account names used in Chrome's Safe Storage keychain item.
+   static KeychainNameType& GetServiceName();
+   static KeychainNameType& GetAccountName();
+diff --git a/components/os_crypt/common/keychain_password_mac.mm b/components/os_crypt/common/keychain_password_mac.mm
+index 5618d8771ce957ecf3b14cbc25d1a542e4a63e3f..102bc0745b6f4d22cbc149b7fd09fb23e5dcc8f8 100644
+--- a/components/os_crypt/common/keychain_password_mac.mm
++++ b/components/os_crypt/common/keychain_password_mac.mm
+@@ -6,16 +6,22 @@
+ 
+ #import <Security/Security.h>
+ 
++#include <algorithm>
++#include <atomic>
+ #include <optional>
+ #include <utility>
+ 
+ #include "base/apple/osstatus_logging.h"
+ #include "base/apple/scoped_cftyperef.h"
+ #include "base/base64.h"
++#include "base/check.h"
++#include "base/command_line.h"
+ #include "base/containers/span.h"
+ #include "base/metrics/histogram_functions.h"
+ #include "base/no_destructor.h"
+ #include "base/rand_util.h"
++#include "base/strings/strcat.h"
++#include "base/strings/string_util.h"
+ #include "base/strings/string_view_util.h"
+ #include "base/types/expected.h"
+ #include "build/branding_buildflags.h"
+@@ -62,22 +68,70 @@ enum class FindGenericPasswordResult {
+   kMaxValue = kErrorOccurred,
+ };
+ 
++// Ahoi: see KeychainPassword::SetAhoiNewItemGate(). Read on worker threads.
++std::atomic<KeychainPassword::AhoiNewItemGate> g_ahoi_new_item_gate{nullptr};
++
++// Ahoi: `--ahoi-safe-storage-test-item=<suffix>` makes this process use the
++// item "<default service> Test <suffix>" instead of the real one, so that a
++// run against the real Keychain never reads, prompts for or changes the item
++// that holds the user's key. A test name never equals the real name, and a
++// test item never adopts the legacy secret.
++const char kAhoiTestItemSwitch[] = "ahoi-safe-storage-test-item";
++
++std::string AhoiServiceName() {
++  if (!base::CommandLine::InitializedForCurrentProcess()) {
++    return kDefaultServiceName;
++  }
++  const base::CommandLine* command_line =
++      base::CommandLine::ForCurrentProcess();
++  if (!command_line->HasSwitch(kAhoiTestItemSwitch)) {
++    return kDefaultServiceName;
++  }
++  const std::string suffix =
++      command_line->GetSwitchValueASCII(kAhoiTestItemSwitch);
++  // A malformed test switch must not fall back to the real item.
++  CHECK(!suffix.empty() && suffix.size() <= 32 &&
++        std::ranges::all_of(suffix, [](char c) {
++          return base::IsAsciiAlphaNumeric(c) || c == '-';
++        }));
++  return base::StrCat({kDefaultServiceName, " Test ", suffix});
++}
++
++// Ahoi: reads the item that an add-only write found already in place. That
++// item holds the secret existing data was encrypted with.
++base::expected<std::string, OSStatus> ReadExistingPassword(
++    KeychainV2& keychain,
++    const std::string& service_name,
++    const std::string& account_name) {
++  auto existing = keychain.FindGenericPassword(service_name, account_name);
++  if (!existing.has_value()) {
++    return base::unexpected(existing.error());
++  }
++  return std::string(base::as_string_view(*existing));
++}
++
+ // Generates a random password and adds it to the Keychain.  The added password
+-// is returned from the function.  If an error occurs, an empty password is
+-// returned.
+-std::string AddRandomPasswordToKeychain(KeychainV2& keychain,
+-                                        const std::string& service_name,
+-                                        const std::string& account_name) {
++// is returned from the function.  If an error occurs, its status is returned.
++// Ahoi: the add never overwrites. An item that appeared since the lookup is
++// read back and returned instead of the new password.
++base::expected<std::string, OSStatus> AddRandomPasswordToKeychain(
++    KeychainV2& keychain,
++    const std::string& service_name,
++    const std::string& account_name) {
+   // Generate a password with 128 bits of randomness.
+   const int kBytes = 128 / 8;
+   std::string password = base::Base64Encode(base::RandBytesAsVector(kBytes));
+ 
+-  OSStatus error = keychain.AddGenericPassword(service_name, account_name,
+-                                               base::as_byte_span(password));
++  OSStatus error = keychain.AddGenericPasswordIfAbsent(
++      service_name, account_name, base::as_byte_span(password));
++
++  if (error == errSecDuplicateItem) {
++    return ReadExistingPassword(keychain, service_name, account_name);
++  }
+ 
+   if (error != noErr) {
+     OSSTATUS_DLOG(ERROR, error) << "Keychain add failed";
+-    return std::string();
++    return base::unexpected(error);
+   }
+ 
+   return password;
+@@ -97,6 +151,10 @@ base::expected<std::optional<std::string>, OSStatus> FindLegacyPassword(
+       account_name == kLegacyAccountName) {
+     return std::nullopt;
+   }
++  // Ahoi: only the real item adopts; see AhoiServiceName().
++  if (service_name != kDefaultServiceName) {
++    return std::nullopt;
++  }
+ 
+   auto legacy =
+       keychain.FindGenericPassword(kLegacyServiceName, kLegacyAccountName);
+@@ -116,13 +174,18 @@ base::expected<std::optional<std::string>, OSStatus> FindLegacyPassword(
+ // Ahoi: copies the adopted legacy secret, byte for byte, into the item named
+ // `service_name`/`account_name`, so the derived key and all data encrypted
+ // with it stay valid. The secret is returned even when the copy fails; the
+-// copy is then retried on the next start.
+-std::string AdoptLegacyPassword(KeychainV2& keychain,
+-                                const std::string& service_name,
+-                                const std::string& account_name,
+-                                std::string legacy_password) {
+-  OSStatus error = keychain.AddGenericPassword(
++// copy is then retried on the next start. The copy never overwrites: an item
++// that appeared since the lookup is read back and returned instead.
++base::expected<std::string, OSStatus> AdoptLegacyPassword(
++    KeychainV2& keychain,
++    const std::string& service_name,
++    const std::string& account_name,
++    std::string legacy_password) {
++  OSStatus error = keychain.AddGenericPasswordIfAbsent(
+       service_name, account_name, base::as_byte_span(legacy_password));
++  if (error == errSecDuplicateItem) {
++    return ReadExistingPassword(keychain, service_name, account_name);
++  }
+   if (error != noErr) {
+     OSSTATUS_LOG(WARNING, error)
+         << "Keychain copy of the legacy secret failed; using the legacy item";
+@@ -134,7 +197,7 @@ std::string AdoptLegacyPassword(KeychainV2& keychain,
+ 
+ // static
+ KeychainPassword::KeychainNameType& KeychainPassword::GetServiceName() {
+-  static KeychainNameContainerType service_name(kDefaultServiceName);
++  static KeychainNameContainerType service_name(AhoiServiceName());
+   return *service_name;
+ }
+ 
+@@ -149,7 +212,17 @@ KeychainPassword::KeychainPassword(KeychainV2& keychain)
+ 
+ KeychainPassword::~KeychainPassword() = default;
+ 
++// static
++void KeychainPassword::SetAhoiNewItemGate(AhoiNewItemGate gate) {
++  g_ahoi_new_item_gate = gate;
++}
++
+ std::string KeychainPassword::GetPassword() const {
++  return GetPasswordOrStatus().value_or(std::string());
++}
++
++base::expected<std::string, OSStatus> KeychainPassword::GetPasswordOrStatus()
++    const {
+   FindGenericPasswordResult uma_result;
+   absl::Cleanup log_uma_result = [&uma_result] {
+     base::UmaHistogramEnumeration("OSCrypt.Mac.FindGenericPasswordResult",
+@@ -166,11 +239,24 @@ std::string KeychainPassword::GetPassword() const {
+ 
+   if (password.error() == errSecItemNotFound) {
+     uma_result = FindGenericPasswordResult::kPasswordNotFound;
++    if (const AhoiNewItemGate gate = g_ahoi_new_item_gate.load()) {
++      // Ahoi: a data directory that holds profile data was encrypted with a
++      // secret this lookup did not find. Writing an item now, new or adopted,
++      // would leave that data unreadable for good, so nothing is written.
++      if (!gate()) {
++        return base::unexpected(errSecItemNotFound);
++      }
++      // Ahoi: a directory without profile data has nothing the legacy secret
++      // would keep readable. It gets its own secret; the legacy item is not
++      // looked up, so macOS does not ask for access to it either.
++      return AddRandomPasswordToKeychain(*keychain_, GetServiceName(),
++                                         GetAccountName());
++    }
+     // Ahoi: adopt the legacy secret before ever creating a new one.
+     base::expected<std::optional<std::string>, OSStatus> legacy_password =
+         FindLegacyPassword(*keychain_, GetServiceName(), GetAccountName());
+     if (!legacy_password.has_value()) {
+-      return std::string();
++      return base::unexpected(legacy_password.error());
+     }
+     if (legacy_password->has_value()) {
+       return AdoptLegacyPassword(*keychain_, GetServiceName(),
+@@ -185,5 +271,5 @@ std::string KeychainPassword::GetPassword() const {
+   uma_result = FindGenericPasswordResult::kErrorOccurred;
+   base::UmaHistogramSparse("OSCrypt.Mac.FindGenericPasswordError",
+                            password.error());
+-  return std::string();
++  return base::unexpected(password.error());
+ }
+diff --git a/crypto/apple/fake_keychain_v2.h b/crypto/apple/fake_keychain_v2.h
+index 8b8a7b022bc0b18258ccc2055c94e50836c366a0..83563abdabf86ce9159dd506f8087e54b096269c 100644
+--- a/crypto/apple/fake_keychain_v2.h
++++ b/crypto/apple/fake_keychain_v2.h
+@@ -71,6 +71,10 @@ class CRYPTO_EXPORT FakeKeychainV2 : public KeychainV2 {
+   OSStatus AddGenericPassword(std::string_view service_name,
+                               std::string_view account_name,
+                               base::span<const uint8_t> password) override;
++  OSStatus AddGenericPasswordIfAbsent(
++      std::string_view service_name,
++      std::string_view account_name,
++      base::span<const uint8_t> password) override;
+   base::expected<std::vector<uint8_t>, OSStatus> FindGenericPassword(
+       std::string_view service_name,
+       std::string_view account_name) override;
+diff --git a/crypto/apple/fake_keychain_v2.mm b/crypto/apple/fake_keychain_v2.mm
+index df29b04fa1cc434e33a245df2e287ebc67cc2ceb..c353d566cbdd0e98da097f22fe68944677dc974c 100644
+--- a/crypto/apple/fake_keychain_v2.mm
++++ b/crypto/apple/fake_keychain_v2.mm
+@@ -460,6 +460,18 @@ OSStatus FakeKeychainV2::AddGenericPassword(
+   return noErr;
+ }
+ 
++OSStatus FakeKeychainV2::AddGenericPasswordIfAbsent(
++    std::string_view service_name,
++    std::string_view account_name,
++    base::span<const uint8_t> password) {
++  // Ahoi: through the two virtual calls, so a fake that keeps its own items
++  // stays consistent. Not atomic; a fake has no second writer.
++  if (FindGenericPassword(service_name, account_name).has_value()) {
++    return errSecDuplicateItem;
++  }
++  return AddGenericPassword(service_name, account_name, password);
++}
++
+ std::string FakeKeychainV2::GetEncryptionPassword() const {
+   IncrementKeychainAccessHistogram();
+   return kPassword;
+diff --git a/crypto/apple/keychain_v2.h b/crypto/apple/keychain_v2.h
+index bdf9045f513e2dee24e3f739628550e8ba9a5e2b..5b62a5737a7b312982698a03930b6fb3590fc531 100644
+--- a/crypto/apple/keychain_v2.h
++++ b/crypto/apple/keychain_v2.h
+@@ -70,6 +70,14 @@ class CRYPTO_EXPORT KeychainV2 {
+   virtual OSStatus AddGenericPassword(std::string_view service_name,
+                                       std::string_view account_name,
+                                       base::span<const uint8_t> password);
++  // Ahoi: adds a generic password only when none exists. An existing item is
++  // left as it is and reported as errSecDuplicateItem. AddGenericPassword()
++  // looks the item up again and overwrites it when that lookup succeeds, which
++  // replaces a secret that was only briefly invisible to the first lookup.
++  virtual OSStatus AddGenericPasswordIfAbsent(
++      std::string_view service_name,
++      std::string_view account_name,
++      base::span<const uint8_t> password);
+   virtual base::expected<std::vector<uint8_t>, OSStatus> FindGenericPassword(
+       std::string_view service_name,
+       std::string_view account_name);
+diff --git a/crypto/apple/keychain_v2.mm b/crypto/apple/keychain_v2.mm
+index 28293ea7de7b439e33b08761e152fa4f9b520dc4..454bb23472d48d76a4f8a9cf06e53494c3e5fa7b 100644
+--- a/crypto/apple/keychain_v2.mm
++++ b/crypto/apple/keychain_v2.mm
+@@ -234,6 +234,18 @@ OSStatus KeychainV2::AddGenericPassword(std::string_view service_name,
+   return status;
+ }
+ 
++OSStatus KeychainV2::AddGenericPasswordIfAbsent(
++    std::string_view service_name,
++    std::string_view account_name,
++    base::span<const uint8_t> password) {
++  // Ahoi: SecItemAdd alone, so the Keychain decides atomically whether the
++  // item exists. No lookup and no update path.
++  base::apple::ScopedCFTypeRef<CFDictionaryRef> keychain_data =
++      MakeKeychainData(service_name, account_name, password,
++                       kKeychainActionCreate);
++  return ItemAdd(keychain_data.get(), /*result=*/nullptr);
++}
++
+ base::expected<std::vector<uint8_t>, OSStatus> KeychainV2::FindGenericPassword(
+     std::string_view service_name,
+     std::string_view account_name) {
+diff --git a/services/preferences/tracked/pref_hash_store_impl.cc b/services/preferences/tracked/pref_hash_store_impl.cc
+index da393233d1e4f95da5ca2a11424289dc9be1986c..50d03c75300f0da58604bda4a304f17c89f449f7 100644
+--- a/services/preferences/tracked/pref_hash_store_impl.cc
++++ b/services/preferences/tracked/pref_hash_store_impl.cc
+@@ -42,6 +42,13 @@ std::string GetEncryptedHashKey(const std::string& path) {
+   return path + kEncryptedHashKeySuffix;
+ }
+ 
++// Legacy HMACs are allowed only for the recovery path. Keeping this check in
++// one helper makes the product policy identical for single and split prefs.
++bool AhoiLegacyMacFallbackAllowed() {
++  return !base::FeatureList::IsEnabled(
++      tracked::kDisallowLegacyPrefMacFallback);
++}
++
+ // Returns a deterministic ID for this machine.
+ std::string GenerateDeviceId() {
+   static base::NoDestructor<std::string> cached_device_id;
+@@ -501,8 +508,7 @@ ValueState PrefHashStoreImpl::PrefHashStoreTransactionImpl::CheckValueInternal(
+       }
+     }
+     // Priority 2: Fallback to legacy HMAC for healing.
+-    if (!base::FeatureList::IsEnabled(
+-            tracked::kDisallowLegacyPrefMacFallback)) {
++    if (AhoiLegacyMacFallbackAllowed()) {
+       if (stored_hmac.has_value()) {
+         ValidationResult result = outer_->pref_hash_calculator_.ValidateHmac(
+             path, value, *stored_hmac);
+@@ -709,8 +715,7 @@ PrefHashStoreImpl::PrefHashStoreTransactionImpl::CheckSplitValueInternal(
+     }
+ 
+     // --- Priority 2: Fallback to legacy HMACs for healing.
+-    if (!base::FeatureList::IsEnabled(
+-            tracked::kDisallowLegacyPrefMacFallback)) {
++    if (AhoiLegacyMacFallbackAllowed()) {
+       if (has_hmacs) {
+         std::map<std::string, std::string> current_macs = split_hmacs;
+         if (initial_split_value) {
+diff --git a/services/preferences/tracked/pref_hash_store_impl_unittest.cc b/services/preferences/tracked/pref_hash_store_impl_unittest.cc
+index 7e283242514e0cf7dd15ace0c126bb65738c252f..58511bd380e25bea531fa95b82cd8b23e728bfa4 100644
+--- a/services/preferences/tracked/pref_hash_store_impl_unittest.cc
++++ b/services/preferences/tracked/pref_hash_store_impl_unittest.cc
+@@ -1382,14 +1382,19 @@ TEST_F(PrefHashStoreImplEncryptedTest, CheckValueValidation) {
+     EXPECT_EQ(ValueState::CLEARED_ENCRYPTED,
+               tx->CheckValue(path, null_value_ptr));
+ 
+-    // Scenario 4: Store invalid Encrypted, valid HMAC -> CHANGED (Enc
+-    // preferred)
++    // Scenario 4: Store invalid Encrypted, valid HMAC.
++    // Ahoi: the HMAC decides when the encrypted hash does not verify, so the
++    // value counts as unchanged; a value the HMAC does not cover is still
++    // reported as changed.
+     tx->ClearAuthenticators(path);
+     tx->StoreHmac(path, &value);
+     // Manually seed bad data.
+     dictionary_contents_.SetAtomicPrefAuthenticator(GetEncKey(path),
+                                                     "Invalid Base64");
+-    EXPECT_EQ(ValueState::CHANGED_ENCRYPTED, tx->CheckValue(path, &value));
++    EXPECT_EQ(ValueState::UNCHANGED_VIA_HMAC_FALLBACK,
++              tx->CheckValue(path, &value));
++    EXPECT_EQ(ValueState::CHANGED_ENCRYPTED,
++              tx->CheckValue(path, &wrong_value));
+ 
+     // Scenario 5: Store HMAC for null, check null, check value.
+     tx->ClearAuthenticators(path);

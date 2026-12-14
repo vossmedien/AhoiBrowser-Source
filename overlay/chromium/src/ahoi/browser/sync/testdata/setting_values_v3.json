@@ -1,0 +1,1204 @@
+{
+  "cases": [
+    {
+      "name": "000.ahoi.browser.default_search_engine",
+      "reason": "allowlisted engine",
+      "settingId": "ahoi.browser.default_search_engine",
+      "valid": true,
+      "valueJson": "\"duckDuckGo\""
+    },
+    {
+      "name": "001.ahoi.browser.default_search_engine",
+      "reason": "allowlisted engine",
+      "settingId": "ahoi.browser.default_search_engine",
+      "valid": true,
+      "valueJson": "\"google\""
+    },
+    {
+      "name": "002.ahoi.browser.default_search_engine",
+      "reason": "allowlisted engine",
+      "settingId": "ahoi.browser.default_search_engine",
+      "valid": true,
+      "valueJson": "\"bing\""
+    },
+    {
+      "name": "003.ahoi.browser.default_search_engine",
+      "reason": "engine names are case-sensitive",
+      "settingId": "ahoi.browser.default_search_engine",
+      "valid": false,
+      "valueJson": "\"DuckDuckGo\""
+    },
+    {
+      "name": "004.ahoi.browser.default_search_engine",
+      "reason": "not allowlisted",
+      "settingId": "ahoi.browser.default_search_engine",
+      "valid": false,
+      "valueJson": "\"yahoo\""
+    },
+    {
+      "name": "005.ahoi.browser.default_search_engine",
+      "reason": "engine must be a string",
+      "settingId": "ahoi.browser.default_search_engine",
+      "valid": false,
+      "valueJson": "1"
+    },
+    {
+      "name": "006.ahoi.navigation.floating_auto_hide_delay_ms",
+      "reason": "lower bound inclusive",
+      "settingId": "ahoi.navigation.floating_auto_hide_delay_ms",
+      "valid": true,
+      "valueJson": "100"
+    },
+    {
+      "name": "007.ahoi.navigation.floating_auto_hide_delay_ms",
+      "reason": "upper bound inclusive",
+      "settingId": "ahoi.navigation.floating_auto_hide_delay_ms",
+      "valid": true,
+      "valueJson": "10000"
+    },
+    {
+      "name": "008.ahoi.navigation.floating_auto_hide_delay_ms",
+      "reason": "below lower bound",
+      "settingId": "ahoi.navigation.floating_auto_hide_delay_ms",
+      "valid": false,
+      "valueJson": "99"
+    },
+    {
+      "name": "009.ahoi.navigation.floating_auto_hide_delay_ms",
+      "reason": "above upper bound",
+      "settingId": "ahoi.navigation.floating_auto_hide_delay_ms",
+      "valid": false,
+      "valueJson": "10001"
+    },
+    {
+      "name": "010.ahoi.navigation.floating_auto_hide_delay_ms",
+      "reason": "integral double is an integer",
+      "settingId": "ahoi.navigation.floating_auto_hide_delay_ms",
+      "valid": true,
+      "valueJson": "1500.0"
+    },
+    {
+      "name": "011.ahoi.navigation.floating_auto_hide_delay_ms",
+      "reason": "exponent form of an integer",
+      "settingId": "ahoi.navigation.floating_auto_hide_delay_ms",
+      "valid": true,
+      "valueJson": "1e3"
+    },
+    {
+      "name": "012.ahoi.navigation.floating_auto_hide_delay_ms",
+      "reason": "fraction for an integer setting",
+      "settingId": "ahoi.navigation.floating_auto_hide_delay_ms",
+      "valid": false,
+      "valueJson": "150.5"
+    },
+    {
+      "name": "013.ahoi.navigation.floating_auto_hide_delay_ms",
+      "reason": "boolean is not a number",
+      "settingId": "ahoi.navigation.floating_auto_hide_delay_ms",
+      "valid": false,
+      "valueJson": "true"
+    },
+    {
+      "name": "014.ahoi.navigation.floating_auto_hide_delay_ms",
+      "reason": "string is not a number",
+      "settingId": "ahoi.navigation.floating_auto_hide_delay_ms",
+      "valid": false,
+      "valueJson": "\"500\""
+    },
+    {
+      "name": "015.intl.charset_default",
+      "reason": "canonical charset",
+      "settingId": "intl.charset_default",
+      "valid": true,
+      "valueJson": "\"UTF-8\""
+    },
+    {
+      "name": "016.intl.charset_default",
+      "reason": "canonical charset",
+      "settingId": "intl.charset_default",
+      "valid": true,
+      "valueJson": "\"windows-1252\""
+    },
+    {
+      "name": "017.intl.charset_default",
+      "reason": "aliases are not admitted",
+      "settingId": "intl.charset_default",
+      "valid": false,
+      "valueJson": "\"utf-8\""
+    },
+    {
+      "name": "018.intl.charset_default",
+      "reason": "aliases are not admitted",
+      "settingId": "intl.charset_default",
+      "valid": false,
+      "valueJson": "\"latin1\""
+    },
+    {
+      "name": "019.settings.a11y.read_anything.font_scale",
+      "reason": "lower bound inclusive",
+      "settingId": "settings.a11y.read_anything.font_scale",
+      "valid": true,
+      "valueJson": "0.5"
+    },
+    {
+      "name": "020.settings.a11y.read_anything.font_scale",
+      "reason": "upper bound inclusive",
+      "settingId": "settings.a11y.read_anything.font_scale",
+      "valid": true,
+      "valueJson": "4.5"
+    },
+    {
+      "name": "021.settings.a11y.read_anything.font_scale",
+      "reason": "integer inside the double range",
+      "settingId": "settings.a11y.read_anything.font_scale",
+      "valid": true,
+      "valueJson": "2"
+    },
+    {
+      "name": "022.settings.a11y.read_anything.font_scale",
+      "reason": "below lower bound",
+      "settingId": "settings.a11y.read_anything.font_scale",
+      "valid": false,
+      "valueJson": "0.49"
+    },
+    {
+      "name": "023.settings.a11y.read_anything.font_scale",
+      "reason": "above upper bound",
+      "settingId": "settings.a11y.read_anything.font_scale",
+      "valid": false,
+      "valueJson": "4.51"
+    },
+    {
+      "name": "024.settings.a11y.read_anything.color_info",
+      "reason": "exposed color",
+      "settingId": "settings.a11y.read_anything.color_info",
+      "valid": true,
+      "valueJson": "0"
+    },
+    {
+      "name": "025.settings.a11y.read_anything.color_info",
+      "reason": "exposed color",
+      "settingId": "settings.a11y.read_anything.color_info",
+      "valid": true,
+      "valueJson": "5"
+    },
+    {
+      "name": "026.settings.a11y.read_anything.color_info",
+      "reason": "deprecated low-contrast color",
+      "settingId": "settings.a11y.read_anything.color_info",
+      "valid": false,
+      "valueJson": "6"
+    },
+    {
+      "name": "027.settings.a11y.read_anything.color_info",
+      "reason": "exposed color",
+      "settingId": "settings.a11y.read_anything.color_info",
+      "valid": true,
+      "valueJson": "7"
+    },
+    {
+      "name": "028.settings.a11y.read_anything.color_info",
+      "reason": "exposed color",
+      "settingId": "settings.a11y.read_anything.color_info",
+      "valid": true,
+      "valueJson": "8"
+    },
+    {
+      "name": "029.settings.a11y.read_anything.color_info",
+      "reason": "unknown color",
+      "settingId": "settings.a11y.read_anything.color_info",
+      "valid": false,
+      "valueJson": "9"
+    },
+    {
+      "name": "030.net.network_prediction_options",
+      "reason": "prediction option",
+      "settingId": "net.network_prediction_options",
+      "valid": true,
+      "valueJson": "0"
+    },
+    {
+      "name": "031.net.network_prediction_options",
+      "reason": "registered default",
+      "settingId": "net.network_prediction_options",
+      "valid": true,
+      "valueJson": "1"
+    },
+    {
+      "name": "032.net.network_prediction_options",
+      "reason": "integral double",
+      "settingId": "net.network_prediction_options",
+      "valid": true,
+      "valueJson": "1.0"
+    },
+    {
+      "name": "033.net.network_prediction_options",
+      "reason": "prediction option",
+      "settingId": "net.network_prediction_options",
+      "valid": true,
+      "valueJson": "3"
+    },
+    {
+      "name": "034.net.network_prediction_options",
+      "reason": "unknown option",
+      "settingId": "net.network_prediction_options",
+      "valid": false,
+      "valueJson": "4"
+    },
+    {
+      "name": "035.net.network_prediction_options",
+      "reason": "unknown option",
+      "settingId": "net.network_prediction_options",
+      "valid": false,
+      "valueJson": "-1"
+    },
+    {
+      "name": "036.ahoi.unknown.setting",
+      "reason": "unknown id",
+      "settingId": "ahoi.unknown.setting",
+      "valid": false,
+      "valueJson": "true"
+    },
+    {
+      "name": "037.ahoi.unknown.setting",
+      "reason": "reset only for a known id",
+      "settingId": "ahoi.unknown.setting",
+      "valid": false,
+      "valueJson": "null"
+    },
+    {
+      "name": "038.ahoi.appearance.glass_enabled",
+      "reason": "not JSON",
+      "settingId": "ahoi.appearance.glass_enabled",
+      "valid": false,
+      "valueJson": "tru"
+    },
+    {
+      "name": "039.ahoi.navigation.link_routing",
+      "reason": "empty routing settings",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": true,
+      "valueJson": "{\"version\":1,\"enabled\":true,\"rules\":[],\"default\":{\"target\":\"last_active\",\"mode\":\"normal_tab\"}}"
+    },
+    {
+      "name": "040.ahoi.navigation.link_routing",
+      "reason": "rule to a logical Workspace UUID",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": true,
+      "valueJson": "{\"version\":1,\"enabled\":true,\"rules\":[{\"id\":\"0f6c2a8e-3b1d-4c5e-9a7f-1d2e3f405162\",\"enabled\":true,\"host\":\"example.org\",\"include_subdomains\":true,\"target_workspace_id\":\"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\"mode\":\"quick_window\"}],\"default\":{\"target\":\"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\"mode\":\"normal_tab\"}}"
+    },
+    {
+      "name": "041.ahoi.navigation.link_routing",
+      "reason": "canonical path prefix",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": true,
+      "valueJson": "{\"version\":1,\"enabled\":true,\"rules\":[{\"id\":\"0f6c2a8e-3b1d-4c5e-9a7f-1d2e3f405162\",\"enabled\":true,\"host\":\"example.org\",\"include_subdomains\":true,\"path_prefix\":\"/docs\",\"target_workspace_id\":\"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\"mode\":\"quick_window\"}],\"default\":{\"target\":\"last_active\",\"mode\":\"normal_tab\"}}"
+    },
+    {
+      "name": "042.ahoi.navigation.link_routing",
+      "reason": "bracketed IPv6 literal",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": true,
+      "valueJson": "{\"version\":1,\"enabled\":true,\"rules\":[{\"id\":\"0f6c2a8e-3b1d-4c5e-9a7f-1d2e3f405162\",\"enabled\":true,\"host\":\"[::1]\",\"include_subdomains\":true,\"target_workspace_id\":\"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\"mode\":\"quick_window\"}],\"default\":{\"target\":\"last_active\",\"mode\":\"normal_tab\"}}"
+    },
+    {
+      "name": "043.ahoi.navigation.link_routing",
+      "reason": "empty label kept by GURL",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": true,
+      "valueJson": "{\"version\":1,\"enabled\":true,\"rules\":[{\"id\":\"0f6c2a8e-3b1d-4c5e-9a7f-1d2e3f405162\",\"enabled\":true,\"host\":\".example.org\",\"include_subdomains\":true,\"target_workspace_id\":\"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\"mode\":\"quick_window\"}],\"default\":{\"target\":\"last_active\",\"mode\":\"normal_tab\"}}"
+    },
+    {
+      "name": "044.ahoi.navigation.link_routing",
+      "reason": "punycode host",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": true,
+      "valueJson": "{\"version\":1,\"enabled\":true,\"rules\":[{\"id\":\"0f6c2a8e-3b1d-4c5e-9a7f-1d2e3f405162\",\"enabled\":true,\"host\":\"xn--bcher-kva.example\",\"include_subdomains\":true,\"target_workspace_id\":\"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\"mode\":\"quick_window\"}],\"default\":{\"target\":\"last_active\",\"mode\":\"normal_tab\"}}"
+    },
+    {
+      "name": "045.ahoi.navigation.link_routing",
+      "reason": "host is not canonical lowercase",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": false,
+      "valueJson": "{\"version\":1,\"enabled\":true,\"rules\":[{\"id\":\"0f6c2a8e-3b1d-4c5e-9a7f-1d2e3f405162\",\"enabled\":true,\"host\":\"Example.org\",\"include_subdomains\":true,\"target_workspace_id\":\"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\"mode\":\"quick_window\"}],\"default\":{\"target\":\"last_active\",\"mode\":\"normal_tab\"}}"
+    },
+    {
+      "name": "046.ahoi.navigation.link_routing",
+      "reason": "port in host",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": false,
+      "valueJson": "{\"version\":1,\"enabled\":true,\"rules\":[{\"id\":\"0f6c2a8e-3b1d-4c5e-9a7f-1d2e3f405162\",\"enabled\":true,\"host\":\"example.org:8080\",\"include_subdomains\":true,\"target_workspace_id\":\"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\"mode\":\"quick_window\"}],\"default\":{\"target\":\"last_active\",\"mode\":\"normal_tab\"}}"
+    },
+    {
+      "name": "047.ahoi.navigation.link_routing",
+      "reason": "trailing dot in host",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": false,
+      "valueJson": "{\"version\":1,\"enabled\":true,\"rules\":[{\"id\":\"0f6c2a8e-3b1d-4c5e-9a7f-1d2e3f405162\",\"enabled\":true,\"host\":\"example.org.\",\"include_subdomains\":true,\"target_workspace_id\":\"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\"mode\":\"quick_window\"}],\"default\":{\"target\":\"last_active\",\"mode\":\"normal_tab\"}}"
+    },
+    {
+      "name": "048.ahoi.navigation.link_routing",
+      "reason": "trailing slash in path",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": false,
+      "valueJson": "{\"version\":1,\"enabled\":true,\"rules\":[{\"id\":\"0f6c2a8e-3b1d-4c5e-9a7f-1d2e3f405162\",\"enabled\":true,\"host\":\"example.org\",\"include_subdomains\":true,\"path_prefix\":\"/docs/\",\"target_workspace_id\":\"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\"mode\":\"quick_window\"}],\"default\":{\"target\":\"last_active\",\"mode\":\"normal_tab\"}}"
+    },
+    {
+      "name": "049.ahoi.navigation.link_routing",
+      "reason": "query in path",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": false,
+      "valueJson": "{\"version\":1,\"enabled\":true,\"rules\":[{\"id\":\"0f6c2a8e-3b1d-4c5e-9a7f-1d2e3f405162\",\"enabled\":true,\"host\":\"example.org\",\"include_subdomains\":true,\"path_prefix\":\"/a?b\",\"target_workspace_id\":\"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\"mode\":\"quick_window\"}],\"default\":{\"target\":\"last_active\",\"mode\":\"normal_tab\"}}"
+    },
+    {
+      "name": "050.ahoi.navigation.link_routing",
+      "reason": "unknown rule key",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": false,
+      "valueJson": "{\"version\":1,\"enabled\":true,\"rules\":[{\"id\":\"0f6c2a8e-3b1d-4c5e-9a7f-1d2e3f405162\",\"enabled\":true,\"host\":\"example.org\",\"include_subdomains\":true,\"extra\":1,\"target_workspace_id\":\"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\"mode\":\"quick_window\"}],\"default\":{\"target\":\"last_active\",\"mode\":\"normal_tab\"}}"
+    },
+    {
+      "name": "051.ahoi.navigation.link_routing",
+      "reason": "duplicate rule id",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": false,
+      "valueJson": "{\"version\":1,\"enabled\":true,\"rules\":[{\"id\":\"0f6c2a8e-3b1d-4c5e-9a7f-1d2e3f405162\",\"enabled\":true,\"host\":\"example.org\",\"include_subdomains\":true,\"target_workspace_id\":\"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\"mode\":\"quick_window\"},{\"id\":\"0f6c2a8e-3b1d-4c5e-9a7f-1d2e3f405162\",\"enabled\":true,\"host\":\"example.org\",\"include_subdomains\":true,\"target_workspace_id\":\"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\"mode\":\"quick_window\"}],\"default\":{\"target\":\"last_active\",\"mode\":\"normal_tab\"}}"
+    },
+    {
+      "name": "052.ahoi.navigation.link_routing",
+      "reason": "rule id is not lowercase",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": false,
+      "valueJson": "{\"version\":1,\"enabled\":true,\"rules\":[{\"id\":\"0F6C2A8E-3B1D-4C5E-9A7F-1D2E3F405162\",\"enabled\":true,\"host\":\"example.org\",\"include_subdomains\":true,\"target_workspace_id\":\"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\"mode\":\"quick_window\"}],\"default\":{\"target\":\"last_active\",\"mode\":\"normal_tab\"}}"
+    },
+    {
+      "name": "053.ahoi.navigation.link_routing",
+      "reason": "default target is a name, not a UUID",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": false,
+      "valueJson": "{\"version\":1,\"enabled\":true,\"rules\":[],\"default\":{\"target\":\"Sync-Test\",\"mode\":\"normal_tab\"}}"
+    },
+    {
+      "name": "054.ahoi.navigation.link_routing",
+      "reason": "another routing format version",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": false,
+      "valueJson": "{\"version\":2,\"enabled\":true,\"rules\":[],\"default\":{\"target\":\"last_active\",\"mode\":\"normal_tab\"}}"
+    },
+    {
+      "name": "055.ahoi.navigation.link_routing",
+      "reason": "version must be a JSON integer",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": false,
+      "valueJson": "{\"version\":1.0,\"enabled\":true,\"rules\":[],\"default\":{\"target\":\"last_active\",\"mode\":\"normal_tab\"}}"
+    },
+    {
+      "name": "056.ahoi.navigation.link_routing",
+      "reason": "routing must be a dictionary",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": false,
+      "valueJson": "\"example.org\""
+    },
+    {
+      "name": "057.ahoi.shortcuts.bindings",
+      "reason": "no custom bindings",
+      "settingId": "ahoi.shortcuts.bindings",
+      "valid": true,
+      "valueJson": "{}"
+    },
+    {
+      "name": "058.ahoi.shortcuts.bindings",
+      "reason": "changed command bar",
+      "settingId": "ahoi.shortcuts.bindings",
+      "valid": true,
+      "valueJson": "{\"browser.command-bar\":[\"cmd+shift+75\"]}"
+    },
+    {
+      "name": "059.ahoi.shortcuts.bindings",
+      "reason": "deliberate unbind",
+      "settingId": "ahoi.shortcuts.bindings",
+      "valid": true,
+      "valueJson": "{\"workspace.3\":[]}"
+    },
+    {
+      "name": "060.ahoi.shortcuts.bindings",
+      "reason": "unknown command id stays portable",
+      "settingId": "ahoi.shortcuts.bindings",
+      "valid": true,
+      "valueJson": "{\"future.command\":[\"cmd+ctrl+alt+shift+123\"]}"
+    },
+    {
+      "name": "061.ahoi.shortcuts.bindings",
+      "reason": "modifier order",
+      "settingId": "ahoi.shortcuts.bindings",
+      "valid": false,
+      "valueJson": "{\"browser.command-bar\":[\"shift+cmd+75\"]}"
+    },
+    {
+      "name": "062.ahoi.shortcuts.bindings",
+      "reason": "key code below range",
+      "settingId": "ahoi.shortcuts.bindings",
+      "valid": false,
+      "valueJson": "{\"browser.command-bar\":[\"cmd+0\"]}"
+    },
+    {
+      "name": "063.ahoi.shortcuts.bindings",
+      "reason": "key code above range",
+      "settingId": "ahoi.shortcuts.bindings",
+      "valid": false,
+      "valueJson": "{\"browser.command-bar\":[\"cmd+256\"]}"
+    },
+    {
+      "name": "064.ahoi.shortcuts.bindings",
+      "reason": "key must be a code",
+      "settingId": "ahoi.shortcuts.bindings",
+      "valid": false,
+      "valueJson": "{\"browser.command-bar\":[\"cmd+K\"]}"
+    },
+    {
+      "name": "065.ahoi.shortcuts.bindings",
+      "reason": "duplicate accelerator",
+      "settingId": "ahoi.shortcuts.bindings",
+      "valid": false,
+      "valueJson": "{\"browser.command-bar\":[\"cmd+75\",\"cmd+75\"]}"
+    },
+    {
+      "name": "066.ahoi.shortcuts.bindings",
+      "reason": "accelerators must be a list",
+      "settingId": "ahoi.shortcuts.bindings",
+      "valid": false,
+      "valueJson": "{\"browser.command-bar\":\"cmd+75\"}"
+    },
+    {
+      "name": "067.ahoi.shortcuts.bindings",
+      "reason": "command id is not lowercase",
+      "settingId": "ahoi.shortcuts.bindings",
+      "valid": false,
+      "valueJson": "{\"Browser.Command\":[\"cmd+75\"]}"
+    },
+    {
+      "name": "068.ahoi.shortcuts.bindings",
+      "reason": "bindings must be a dictionary",
+      "settingId": "ahoi.shortcuts.bindings",
+      "valid": false,
+      "valueJson": "[\"cmd+75\"]"
+    },
+    {
+      "name": "069.settings.a11y.read_anything.line_spacing",
+      "reason": "exposed spacing",
+      "settingId": "settings.a11y.read_anything.line_spacing",
+      "valid": true,
+      "valueJson": "1"
+    },
+    {
+      "name": "070.settings.a11y.read_anything.line_spacing",
+      "reason": "exposed spacing",
+      "settingId": "settings.a11y.read_anything.line_spacing",
+      "valid": true,
+      "valueJson": "3"
+    },
+    {
+      "name": "071.settings.a11y.read_anything.line_spacing",
+      "reason": "deprecated tight spacing",
+      "settingId": "settings.a11y.read_anything.line_spacing",
+      "valid": false,
+      "valueJson": "0"
+    },
+    {
+      "name": "072.settings.a11y.read_anything.line_spacing",
+      "reason": "unknown",
+      "settingId": "settings.a11y.read_anything.line_spacing",
+      "valid": false,
+      "valueJson": "4"
+    },
+    {
+      "name": "073.settings.a11y.read_anything.letter_spacing",
+      "reason": "exposed spacing",
+      "settingId": "settings.a11y.read_anything.letter_spacing",
+      "valid": true,
+      "valueJson": "1"
+    },
+    {
+      "name": "074.settings.a11y.read_anything.letter_spacing",
+      "reason": "exposed spacing",
+      "settingId": "settings.a11y.read_anything.letter_spacing",
+      "valid": true,
+      "valueJson": "3"
+    },
+    {
+      "name": "075.settings.a11y.read_anything.letter_spacing",
+      "reason": "deprecated tight spacing",
+      "settingId": "settings.a11y.read_anything.letter_spacing",
+      "valid": false,
+      "valueJson": "0"
+    },
+    {
+      "name": "076.settings.a11y.read_anything.letter_spacing",
+      "reason": "unknown",
+      "settingId": "settings.a11y.read_anything.letter_spacing",
+      "valid": false,
+      "valueJson": "4"
+    },
+    {
+      "name": "077.ahoi.appearance.glass_enabled",
+      "reason": "boolean",
+      "settingId": "ahoi.appearance.glass_enabled",
+      "valid": true,
+      "valueJson": "true"
+    },
+    {
+      "name": "078.ahoi.appearance.glass_enabled",
+      "reason": "boolean",
+      "settingId": "ahoi.appearance.glass_enabled",
+      "valid": true,
+      "valueJson": "false"
+    },
+    {
+      "name": "079.ahoi.appearance.glass_enabled",
+      "reason": "number is not a boolean",
+      "settingId": "ahoi.appearance.glass_enabled",
+      "valid": false,
+      "valueJson": "1"
+    },
+    {
+      "name": "080.ahoi.appearance.glass_enabled",
+      "reason": "string is not a boolean",
+      "settingId": "ahoi.appearance.glass_enabled",
+      "valid": false,
+      "valueJson": "\"true\""
+    },
+    {
+      "name": "081.ahoi.appearance.sidebar_page_tint_enabled",
+      "reason": "boolean",
+      "settingId": "ahoi.appearance.sidebar_page_tint_enabled",
+      "valid": true,
+      "valueJson": "true"
+    },
+    {
+      "name": "082.ahoi.appearance.sidebar_page_tint_enabled",
+      "reason": "boolean",
+      "settingId": "ahoi.appearance.sidebar_page_tint_enabled",
+      "valid": true,
+      "valueJson": "false"
+    },
+    {
+      "name": "083.ahoi.appearance.sidebar_page_tint_enabled",
+      "reason": "number is not a boolean",
+      "settingId": "ahoi.appearance.sidebar_page_tint_enabled",
+      "valid": false,
+      "valueJson": "1"
+    },
+    {
+      "name": "084.ahoi.appearance.sidebar_page_tint_enabled",
+      "reason": "string is not a boolean",
+      "settingId": "ahoi.appearance.sidebar_page_tint_enabled",
+      "valid": false,
+      "valueJson": "\"true\""
+    },
+    {
+      "name": "085.ahoi.navigation.floating_auto_hide_enabled",
+      "reason": "boolean",
+      "settingId": "ahoi.navigation.floating_auto_hide_enabled",
+      "valid": true,
+      "valueJson": "true"
+    },
+    {
+      "name": "086.ahoi.navigation.floating_auto_hide_enabled",
+      "reason": "boolean",
+      "settingId": "ahoi.navigation.floating_auto_hide_enabled",
+      "valid": true,
+      "valueJson": "false"
+    },
+    {
+      "name": "087.ahoi.navigation.floating_auto_hide_enabled",
+      "reason": "number is not a boolean",
+      "settingId": "ahoi.navigation.floating_auto_hide_enabled",
+      "valid": false,
+      "valueJson": "1"
+    },
+    {
+      "name": "088.ahoi.navigation.floating_auto_hide_enabled",
+      "reason": "string is not a boolean",
+      "settingId": "ahoi.navigation.floating_auto_hide_enabled",
+      "valid": false,
+      "valueJson": "\"true\""
+    },
+    {
+      "name": "089.ahoi.navigation.floating_reveal_notch_enabled",
+      "reason": "boolean",
+      "settingId": "ahoi.navigation.floating_reveal_notch_enabled",
+      "valid": true,
+      "valueJson": "true"
+    },
+    {
+      "name": "090.ahoi.navigation.floating_reveal_notch_enabled",
+      "reason": "boolean",
+      "settingId": "ahoi.navigation.floating_reveal_notch_enabled",
+      "valid": true,
+      "valueJson": "false"
+    },
+    {
+      "name": "091.ahoi.navigation.floating_reveal_notch_enabled",
+      "reason": "number is not a boolean",
+      "settingId": "ahoi.navigation.floating_reveal_notch_enabled",
+      "valid": false,
+      "valueJson": "1"
+    },
+    {
+      "name": "092.ahoi.navigation.floating_reveal_notch_enabled",
+      "reason": "string is not a boolean",
+      "settingId": "ahoi.navigation.floating_reveal_notch_enabled",
+      "valid": false,
+      "valueJson": "\"true\""
+    },
+    {
+      "name": "093.browser.show_home_button",
+      "reason": "boolean",
+      "settingId": "browser.show_home_button",
+      "valid": true,
+      "valueJson": "true"
+    },
+    {
+      "name": "094.browser.show_home_button",
+      "reason": "boolean",
+      "settingId": "browser.show_home_button",
+      "valid": true,
+      "valueJson": "false"
+    },
+    {
+      "name": "095.browser.show_home_button",
+      "reason": "number is not a boolean",
+      "settingId": "browser.show_home_button",
+      "valid": false,
+      "valueJson": "1"
+    },
+    {
+      "name": "096.browser.show_home_button",
+      "reason": "string is not a boolean",
+      "settingId": "browser.show_home_button",
+      "valid": false,
+      "valueJson": "\"true\""
+    },
+    {
+      "name": "097.browser.show_forward_button",
+      "reason": "boolean",
+      "settingId": "browser.show_forward_button",
+      "valid": true,
+      "valueJson": "true"
+    },
+    {
+      "name": "098.browser.show_forward_button",
+      "reason": "boolean",
+      "settingId": "browser.show_forward_button",
+      "valid": true,
+      "valueJson": "false"
+    },
+    {
+      "name": "099.browser.show_forward_button",
+      "reason": "number is not a boolean",
+      "settingId": "browser.show_forward_button",
+      "valid": false,
+      "valueJson": "1"
+    },
+    {
+      "name": "100.browser.show_forward_button",
+      "reason": "string is not a boolean",
+      "settingId": "browser.show_forward_button",
+      "valid": false,
+      "valueJson": "\"true\""
+    },
+    {
+      "name": "101.browser.pin_split_tab_button",
+      "reason": "boolean",
+      "settingId": "browser.pin_split_tab_button",
+      "valid": true,
+      "valueJson": "true"
+    },
+    {
+      "name": "102.browser.pin_split_tab_button",
+      "reason": "boolean",
+      "settingId": "browser.pin_split_tab_button",
+      "valid": true,
+      "valueJson": "false"
+    },
+    {
+      "name": "103.browser.pin_split_tab_button",
+      "reason": "number is not a boolean",
+      "settingId": "browser.pin_split_tab_button",
+      "valid": false,
+      "valueJson": "1"
+    },
+    {
+      "name": "104.browser.pin_split_tab_button",
+      "reason": "string is not a boolean",
+      "settingId": "browser.pin_split_tab_button",
+      "valid": false,
+      "valueJson": "\"true\""
+    },
+    {
+      "name": "105.browser.split_view_drag_and_drop_enabled",
+      "reason": "boolean",
+      "settingId": "browser.split_view_drag_and_drop_enabled",
+      "valid": true,
+      "valueJson": "true"
+    },
+    {
+      "name": "106.browser.split_view_drag_and_drop_enabled",
+      "reason": "boolean",
+      "settingId": "browser.split_view_drag_and_drop_enabled",
+      "valid": true,
+      "valueJson": "false"
+    },
+    {
+      "name": "107.browser.split_view_drag_and_drop_enabled",
+      "reason": "number is not a boolean",
+      "settingId": "browser.split_view_drag_and_drop_enabled",
+      "valid": false,
+      "valueJson": "1"
+    },
+    {
+      "name": "108.browser.split_view_drag_and_drop_enabled",
+      "reason": "string is not a boolean",
+      "settingId": "browser.split_view_drag_and_drop_enabled",
+      "valid": false,
+      "valueJson": "\"true\""
+    },
+    {
+      "name": "109.download.prompt_for_download",
+      "reason": "boolean",
+      "settingId": "download.prompt_for_download",
+      "valid": true,
+      "valueJson": "true"
+    },
+    {
+      "name": "110.download.prompt_for_download",
+      "reason": "boolean",
+      "settingId": "download.prompt_for_download",
+      "valid": true,
+      "valueJson": "false"
+    },
+    {
+      "name": "111.download.prompt_for_download",
+      "reason": "number is not a boolean",
+      "settingId": "download.prompt_for_download",
+      "valid": false,
+      "valueJson": "1"
+    },
+    {
+      "name": "112.download.prompt_for_download",
+      "reason": "string is not a boolean",
+      "settingId": "download.prompt_for_download",
+      "valid": false,
+      "valueJson": "\"true\""
+    },
+    {
+      "name": "113.plugins.always_open_pdf_externally",
+      "reason": "boolean",
+      "settingId": "plugins.always_open_pdf_externally",
+      "valid": true,
+      "valueJson": "true"
+    },
+    {
+      "name": "114.plugins.always_open_pdf_externally",
+      "reason": "boolean",
+      "settingId": "plugins.always_open_pdf_externally",
+      "valid": true,
+      "valueJson": "false"
+    },
+    {
+      "name": "115.plugins.always_open_pdf_externally",
+      "reason": "number is not a boolean",
+      "settingId": "plugins.always_open_pdf_externally",
+      "valid": false,
+      "valueJson": "1"
+    },
+    {
+      "name": "116.plugins.always_open_pdf_externally",
+      "reason": "string is not a boolean",
+      "settingId": "plugins.always_open_pdf_externally",
+      "valid": false,
+      "valueJson": "\"true\""
+    },
+    {
+      "name": "117.browser.enable_spellchecking",
+      "reason": "boolean",
+      "settingId": "browser.enable_spellchecking",
+      "valid": true,
+      "valueJson": "true"
+    },
+    {
+      "name": "118.browser.enable_spellchecking",
+      "reason": "boolean",
+      "settingId": "browser.enable_spellchecking",
+      "valid": true,
+      "valueJson": "false"
+    },
+    {
+      "name": "119.browser.enable_spellchecking",
+      "reason": "number is not a boolean",
+      "settingId": "browser.enable_spellchecking",
+      "valid": false,
+      "valueJson": "1"
+    },
+    {
+      "name": "120.browser.enable_spellchecking",
+      "reason": "string is not a boolean",
+      "settingId": "browser.enable_spellchecking",
+      "valid": false,
+      "valueJson": "\"true\""
+    },
+    {
+      "name": "121.translate.enabled",
+      "reason": "boolean",
+      "settingId": "translate.enabled",
+      "valid": true,
+      "valueJson": "true"
+    },
+    {
+      "name": "122.translate.enabled",
+      "reason": "boolean",
+      "settingId": "translate.enabled",
+      "valid": true,
+      "valueJson": "false"
+    },
+    {
+      "name": "123.translate.enabled",
+      "reason": "number is not a boolean",
+      "settingId": "translate.enabled",
+      "valid": false,
+      "valueJson": "1"
+    },
+    {
+      "name": "124.translate.enabled",
+      "reason": "string is not a boolean",
+      "settingId": "translate.enabled",
+      "valid": false,
+      "valueJson": "\"true\""
+    },
+    {
+      "name": "125.settings.a11y.read_anything.links_enabled",
+      "reason": "boolean",
+      "settingId": "settings.a11y.read_anything.links_enabled",
+      "valid": true,
+      "valueJson": "true"
+    },
+    {
+      "name": "126.settings.a11y.read_anything.links_enabled",
+      "reason": "boolean",
+      "settingId": "settings.a11y.read_anything.links_enabled",
+      "valid": true,
+      "valueJson": "false"
+    },
+    {
+      "name": "127.settings.a11y.read_anything.links_enabled",
+      "reason": "number is not a boolean",
+      "settingId": "settings.a11y.read_anything.links_enabled",
+      "valid": false,
+      "valueJson": "1"
+    },
+    {
+      "name": "128.settings.a11y.read_anything.links_enabled",
+      "reason": "string is not a boolean",
+      "settingId": "settings.a11y.read_anything.links_enabled",
+      "valid": false,
+      "valueJson": "\"true\""
+    },
+    {
+      "name": "129.settings.a11y.read_anything.images_enabled",
+      "reason": "boolean",
+      "settingId": "settings.a11y.read_anything.images_enabled",
+      "valid": true,
+      "valueJson": "true"
+    },
+    {
+      "name": "130.settings.a11y.read_anything.images_enabled",
+      "reason": "boolean",
+      "settingId": "settings.a11y.read_anything.images_enabled",
+      "valid": true,
+      "valueJson": "false"
+    },
+    {
+      "name": "131.settings.a11y.read_anything.images_enabled",
+      "reason": "number is not a boolean",
+      "settingId": "settings.a11y.read_anything.images_enabled",
+      "valid": false,
+      "valueJson": "1"
+    },
+    {
+      "name": "132.settings.a11y.read_anything.images_enabled",
+      "reason": "string is not a boolean",
+      "settingId": "settings.a11y.read_anything.images_enabled",
+      "valid": false,
+      "valueJson": "\"true\""
+    },
+    {
+      "name": "133.enable_do_not_track",
+      "reason": "boolean",
+      "settingId": "enable_do_not_track",
+      "valid": true,
+      "valueJson": "true"
+    },
+    {
+      "name": "134.enable_do_not_track",
+      "reason": "boolean",
+      "settingId": "enable_do_not_track",
+      "valid": true,
+      "valueJson": "false"
+    },
+    {
+      "name": "135.enable_do_not_track",
+      "reason": "number is not a boolean",
+      "settingId": "enable_do_not_track",
+      "valid": false,
+      "valueJson": "1"
+    },
+    {
+      "name": "136.enable_do_not_track",
+      "reason": "string is not a boolean",
+      "settingId": "enable_do_not_track",
+      "valid": false,
+      "valueJson": "\"true\""
+    },
+    {
+      "name": "137.search.suggest_enabled",
+      "reason": "boolean",
+      "settingId": "search.suggest_enabled",
+      "valid": true,
+      "valueJson": "true"
+    },
+    {
+      "name": "138.search.suggest_enabled",
+      "reason": "boolean",
+      "settingId": "search.suggest_enabled",
+      "valid": true,
+      "valueJson": "false"
+    },
+    {
+      "name": "139.search.suggest_enabled",
+      "reason": "number is not a boolean",
+      "settingId": "search.suggest_enabled",
+      "valid": false,
+      "valueJson": "1"
+    },
+    {
+      "name": "140.search.suggest_enabled",
+      "reason": "string is not a boolean",
+      "settingId": "search.suggest_enabled",
+      "valid": false,
+      "valueJson": "\"true\""
+    },
+    {
+      "name": "141.ahoi.appearance.glass_enabled",
+      "reason": "explicit reset of a known id",
+      "settingId": "ahoi.appearance.glass_enabled",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "142.ahoi.appearance.sidebar_page_tint_enabled",
+      "reason": "explicit reset of a known id",
+      "settingId": "ahoi.appearance.sidebar_page_tint_enabled",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "143.ahoi.browser.default_search_engine",
+      "reason": "explicit reset of a known id",
+      "settingId": "ahoi.browser.default_search_engine",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "144.ahoi.navigation.floating_auto_hide_delay_ms",
+      "reason": "explicit reset of a known id",
+      "settingId": "ahoi.navigation.floating_auto_hide_delay_ms",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "145.ahoi.navigation.floating_auto_hide_enabled",
+      "reason": "explicit reset of a known id",
+      "settingId": "ahoi.navigation.floating_auto_hide_enabled",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "146.ahoi.navigation.floating_reveal_notch_enabled",
+      "reason": "explicit reset of a known id",
+      "settingId": "ahoi.navigation.floating_reveal_notch_enabled",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "147.ahoi.navigation.link_routing",
+      "reason": "explicit reset of a known id",
+      "settingId": "ahoi.navigation.link_routing",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "148.ahoi.shortcuts.bindings",
+      "reason": "explicit reset of a known id",
+      "settingId": "ahoi.shortcuts.bindings",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "149.browser.enable_spellchecking",
+      "reason": "explicit reset of a known id",
+      "settingId": "browser.enable_spellchecking",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "150.browser.pin_split_tab_button",
+      "reason": "explicit reset of a known id",
+      "settingId": "browser.pin_split_tab_button",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "151.browser.show_forward_button",
+      "reason": "explicit reset of a known id",
+      "settingId": "browser.show_forward_button",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "152.browser.show_home_button",
+      "reason": "explicit reset of a known id",
+      "settingId": "browser.show_home_button",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "153.browser.split_view_drag_and_drop_enabled",
+      "reason": "explicit reset of a known id",
+      "settingId": "browser.split_view_drag_and_drop_enabled",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "154.download.prompt_for_download",
+      "reason": "explicit reset of a known id",
+      "settingId": "download.prompt_for_download",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "155.enable_do_not_track",
+      "reason": "explicit reset of a known id",
+      "settingId": "enable_do_not_track",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "156.intl.charset_default",
+      "reason": "explicit reset of a known id",
+      "settingId": "intl.charset_default",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "157.net.network_prediction_options",
+      "reason": "explicit reset of a known id",
+      "settingId": "net.network_prediction_options",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "158.plugins.always_open_pdf_externally",
+      "reason": "explicit reset of a known id",
+      "settingId": "plugins.always_open_pdf_externally",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "159.search.suggest_enabled",
+      "reason": "explicit reset of a known id",
+      "settingId": "search.suggest_enabled",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "160.settings.a11y.read_anything.color_info",
+      "reason": "explicit reset of a known id",
+      "settingId": "settings.a11y.read_anything.color_info",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "161.settings.a11y.read_anything.font_scale",
+      "reason": "explicit reset of a known id",
+      "settingId": "settings.a11y.read_anything.font_scale",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "162.settings.a11y.read_anything.images_enabled",
+      "reason": "explicit reset of a known id",
+      "settingId": "settings.a11y.read_anything.images_enabled",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "163.settings.a11y.read_anything.letter_spacing",
+      "reason": "explicit reset of a known id",
+      "settingId": "settings.a11y.read_anything.letter_spacing",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "164.settings.a11y.read_anything.line_spacing",
+      "reason": "explicit reset of a known id",
+      "settingId": "settings.a11y.read_anything.line_spacing",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "165.settings.a11y.read_anything.links_enabled",
+      "reason": "explicit reset of a known id",
+      "settingId": "settings.a11y.read_anything.links_enabled",
+      "valid": true,
+      "valueJson": "null"
+    },
+    {
+      "name": "166.translate.enabled",
+      "reason": "explicit reset of a known id",
+      "settingId": "translate.enabled",
+      "valid": true,
+      "valueJson": "null"
+    }
+  ],
+  "catalogueIds": [
+    "ahoi.appearance.glass_enabled",
+    "ahoi.appearance.sidebar_page_tint_enabled",
+    "ahoi.browser.default_search_engine",
+    "ahoi.navigation.floating_auto_hide_delay_ms",
+    "ahoi.navigation.floating_auto_hide_enabled",
+    "ahoi.navigation.floating_reveal_notch_enabled",
+    "ahoi.navigation.link_routing",
+    "ahoi.shortcuts.bindings",
+    "browser.enable_spellchecking",
+    "browser.pin_split_tab_button",
+    "browser.show_forward_button",
+    "browser.show_home_button",
+    "browser.split_view_drag_and_drop_enabled",
+    "download.prompt_for_download",
+    "enable_do_not_track",
+    "intl.charset_default",
+    "net.network_prediction_options",
+    "plugins.always_open_pdf_externally",
+    "search.suggest_enabled",
+    "settings.a11y.read_anything.color_info",
+    "settings.a11y.read_anything.font_scale",
+    "settings.a11y.read_anything.images_enabled",
+    "settings.a11y.read_anything.letter_spacing",
+    "settings.a11y.read_anything.line_spacing",
+    "settings.a11y.read_anything.links_enabled",
+    "translate.enabled"
+  ],
+  "contract": "Ahoi browser-setting catalogue value conformance",
+  "generatedBy": "tools/sync_conformance/generate_setting_value_vectors.py",
+  "schemaVersion": 1
+}

@@ -1,0 +1,114 @@
+diff --git a/chrome/browser/sessions/session_restore.cc b/chrome/browser/sessions/session_restore.cc
+index a345ef65028d527eb009e2cb8bf44d821ed96d84..5d5394e5c2397ffad518bde0769553d16d253db0 100644
+--- a/chrome/browser/sessions/session_restore.cc
++++ b/chrome/browser/sessions/session_restore.cc
+@@ -41,6 +41,7 @@
+ #include "build/build_config.h"
+ #if !BUILDFLAG(IS_ANDROID)
+ #include "ahoi/browser/session/session_restore_integration.h"
++#include "ahoi/browser/session/website_session_context.h"
+ #endif
+ #include "chrome/browser/after_startup_task_utils.h"
+ #include "chrome/browser/browser_process.h"
+@@ -1180,10 +1181,23 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+     scoped_refptr<content::SessionStorageNamespaceHandle>
+         session_storage_namespace;
+     if (!tab.session_storage_persistent_id.empty()) {
++#if !BUILDFLAG(IS_ANDROID)
++      const std::optional<ahoi::session::WebsiteSessionBinding> binding =
++          ahoi::session::ReadRestoredWebsiteSessionBinding(tab.extra_data);
++      if (binding) {
++        content::StoragePartition* partition = profile_->GetStoragePartition(
++            ahoi::session::StoragePartitionConfigForWebsiteSession(profile_,
++                                                                     *binding));
++        session_storage_namespace = partition->GetDOMStorageContext()
++                                        ->RecreateSessionStorage(
++                                            tab.session_storage_persistent_id);
++      }
++#else
+       session_storage_namespace =
+           profile_->GetDefaultStoragePartition()
+               ->GetDOMStorageContext()
+               ->RecreateSessionStorage(tab.session_storage_persistent_id);
++#endif
+     }
+ 
+     // Relabel group IDs to prevent duplicating groups. See crbug.com/40055647.
+diff --git a/chrome/browser/ui/browser_tabrestore.cc b/chrome/browser/ui/browser_tabrestore.cc
+index f2a9542aea8d31977a7918886c41d5d9a49617af..e307128a829992be2cad6afc4914e9937cf69f86 100644
+--- a/chrome/browser/ui/browser_tabrestore.cc
++++ b/chrome/browser/ui/browser_tabrestore.cc
+@@ -6,9 +6,14 @@
+ 
+ #include <map>
+ #include <memory>
++#include <optional>
+ #include <utility>
+ 
++#include "ahoi/browser/session/session_restore_integration.h"
++#include "ahoi/browser/session/website_session_context.h"
+ #include "base/containers/span.h"
++#include "base/logging.h"
++#include "base/uuid.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/apps/app_service/web_contents_app_id_utils.h"
+ #include "chrome/browser/contextual_tasks/contextual_tasks_tab_restore_data.h"
+@@ -36,6 +41,7 @@
+ #include "content/public/browser/render_widget_host_view.h"
+ #include "content/public/browser/restore_type.h"
+ #include "content/public/browser/session_storage_namespace_handle.h"
++#include "content/public/browser/site_instance.h"
+ #include "content/public/browser/web_contents.h"
+ #include "third_party/blink/public/common/user_agent/user_agent_metadata.h"
+ #include "ui/gfx/geometry/size.h"
+@@ -63,15 +69,46 @@ std::unique_ptr<WebContents> CreateRestoredTab(
+     const std::map<std::string, std::string>& extra_data,
+     bool initially_hidden,
+     bool from_session_restore) {
++  GURL restore_url = navigations[selected_navigation].virtual_url();
++  std::optional<ahoi::session::WebsiteSessionBinding> website_binding =
++      ahoi::session::ReadRestoredWebsiteSessionBinding(extra_data);
++  if (!website_binding) {
++    // A corrupt local binding never authorizes a request using the shared
++    // default cookie jar. Preserve the serialized session for recovery and
++    // open this tab in a fresh, separate native partition instead.
++    LOG(ERROR) << "Ahoi restored tab has invalid website-session binding";
++    website_binding = ahoi::session::WebsiteSessionBinding{
++        .context_id = base::Uuid::GenerateRandomV4()};
++    session_storage_namespace = nullptr;
++  }
+   // TODO(ajwong): Remove the temporary session_storage_namespace_map when
+   // we teach session restore to understand that one tab can have multiple
+   // SessionStorageNamespaceHandle objects. Also remove the
+   // session_storage_namespace_handle.h include since we only need that to
+   // assign into the map.
+-  content::SessionStorageNamespaceHandleMap session_storage_namespace_map =
+-      content::CreateMapWithDefaultSessionStorageNamespace(
+-          browser->GetProfile(), session_storage_namespace);
+-  WebContents::CreateParams create_params(browser->GetProfile());
++  content::SessionStorageNamespaceHandleMap session_storage_namespace_map;
++  if (website_binding->is_default()) {
++    session_storage_namespace_map =
++        content::CreateMapWithDefaultSessionStorageNamespace(
++            browser->GetProfile(), session_storage_namespace);
++  } else if (session_storage_namespace) {
++    session_storage_namespace_map.emplace(
++        ahoi::session::StoragePartitionConfigForWebsiteSession(
++            browser->GetProfile(), *website_binding),
++        session_storage_namespace);
++  }
++  // Upstream M154 no longer preselects a SiteInstance for default-partition
++  // restores; only a fixed Ahoi website-session partition needs one.
++  scoped_refptr<content::SiteInstance> website_site_instance;
++  if (!website_binding->is_default()) {
++    website_site_instance =
++        content::SiteInstance::CreateForFixedStoragePartition(
++            browser->GetProfile(), restore_url,
++            ahoi::session::StoragePartitionConfigForWebsiteSession(
++                browser->GetProfile(), *website_binding));
++  }
++  WebContents::CreateParams create_params(browser->GetProfile(),
++                                          std::move(website_site_instance));
+   create_params.initially_hidden = initially_hidden;
+   create_params.desired_renderer_state =
+       WebContents::CreateParams::kNoRendererProcess;

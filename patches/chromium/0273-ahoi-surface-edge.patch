@@ -1,0 +1,85 @@
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -26,6 +26,7 @@
+ #endif
+ #include "ahoi/browser/session/session_bridge.h"
+ #include "ahoi/browser/session/session_bridge_factory.h"
++#include "ahoi/browser/ui/appearance/surface_edge.h"
+ #include "ahoi/browser/ui/developer_toolkit/developer_toolkit_controller.h"
+ #include "ahoi/browser/ui/drag/sidebar_tab_drag_payload.h"
+ #include "ahoi/browser/ui/modal_overlay_controller.h"
+@@ -1337,13 +1338,19 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+         contents_container(), ahoi::visual_style::kContentCardShadowElevation);
+     ahoi_contents_shadow_->SetRoundedCornerRadius(
+         ahoi::visual_style::kContentCardCornerRadius);
++    // A fine edge frames the card instead of a heavy shadow (#112).
++    ahoi::appearance::AttachSurfaceEdge(
++        contents_container(),
++        gfx::RoundedCornersF(ahoi::visual_style::kContentCardCornerRadius,
++                             ahoi::visual_style::kContentCardCornerRadius,
++                             0.0f, 0.0f));
+ 
+     toolbar_->SetPaintToLayer();
+     toolbar_->layer()->SetFillsBoundsOpaquely(false);
+-    ahoi_toolbar_shadow_ = std::make_unique<views::ViewShadow>(
+-        toolbar_, ahoi::visual_style::kNavigationSurfaceShadowElevation);
+-    ahoi_toolbar_shadow_->SetRoundedCornerRadius(
+-        ahoi::visual_style::kNavigationSurfaceCornerRadius);
++    // The floating row casts no shadow, only its fine edge shows (#112).
++    ahoi::appearance::AttachSurfaceEdge(
++        toolbar_, gfx::RoundedCornersF(
++                      ahoi::visual_style::kNavigationSurfaceCornerRadius));
+ 
+     ahoi_navigation_surface_controller_ =
+         std::make_unique<ahoi::NavigationSurfaceController>(
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -9,6 +9,7 @@
+ #include <optional>
+ #include <utility>
+ 
++#include "ahoi/browser/ui/appearance/surface_edge.h"
+ #include "ahoi/browser/ui/visual_style.h"
+ #include "base/functional/bind.h"
+ #include "base/i18n/rtl.h"
+@@ -1942,23 +1943,22 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+     // Apply shadow for expand-on-hover.
+     auto* const shadow_frame =
+         views().vertical_tab_strip_region_view->shadow_frame();
+-    // A floating Ahoi sidebar is an elevated surface rather than part of the
+-    // viewport flow. Keep a stable shadow around the complete surface so its
+-    // overlay boundary remains legible over arbitrary page content. The
+-    // region's existing shadow view is reused; this avoids introducing a
+-    // second host or a second composited WebContents surface.
++    // A floating Ahoi sidebar is a card above the page. It casts no shadow
++    // (user decision 22 Nov, #112): a fine edge keeps its boundary legible
++    // over arbitrary page content while it is revealed; the docked sidebar
++    // is part of the window and has none.
+     if (IsAhoiShell(views())) {
+-      if (views().vertical_tab_strip_region_view->IsAhoiSidebarFloating()) {
+-        shadow_frame->SetShadowCornerRadius(
+-            ahoi::visual_style::kFloatingSidebarCornerRadius);
+-        shadow_frame->SetShadowOpacity(
+-            views()
+-                .vertical_tab_strip_region_view
+-                ->GetAhoiSidebarVisibilityFractionForLayout());
+-        shadow_frame->SetShadowVisible(true);
+-      } else {
+-        shadow_frame->SetShadowVisible(false);
+-      }
++      shadow_frame->SetShadowVisible(false);
++      ahoi::appearance::SetSurfaceEdgeOpacity(
++          views().vertical_tab_strip_region_view->ahoi_sidebar_tree_view(),
++          gfx::RoundedCornersF(
++              ahoi::visual_style::kFloatingSidebarCornerRadius),
++          views().vertical_tab_strip_region_view->IsAhoiSidebarFloating()
++              ? static_cast<float>(
++                    views()
++                        .vertical_tab_strip_region_view
++                        ->GetAhoiSidebarVisibilityFractionForLayout())
++              : 0.0f);
+     } else if (vertical_tabs_bottom_corner_amount > 0.0) {
+       shadow_frame->SetShadowCornerRadius(vertical_tabs_bottom_corner_size);
+       shadow_frame->SetShadowOpacity(vertical_tabs_bottom_corner_amount);

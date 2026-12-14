@@ -1,0 +1,281 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+source_set("quick_window_policy") {
+  sources = [
+    "quick_window.h",
+    "quick_window_policy.cc",
+  ]
+
+  public_deps = [
+    "//base",
+    "//ui/gfx",
+  ]
+
+  deps = [
+    "//ui/base",
+    "//ui/events",
+  ]
+}
+
+# The command bar's two profile switches. Separate from the views target so
+# the sidebar's pref registration seam can depend on it without a cycle.
+source_set("command_bar_prefs") {
+  sources = [
+    "command_bar_prefs.cc",
+    "command_bar_prefs.h",
+  ]
+
+  deps = [
+    "//components/pref_registry",
+    "//components/prefs",
+  ]
+}
+
+source_set("command_bar_core") {
+  sources = [
+    "command_bar_bangs.cc",
+    "command_bar_bangs.h",
+    "command_bar_bookmark_rows.cc",
+    "command_bar_bookmark_rows.h",
+    "command_bar_calculator.cc",
+    "command_bar_calculator.h",
+    "command_bar_decorations.cc",
+    "command_bar_decorations.h",
+    "command_bar_domain_guess.cc",
+    "command_bar_domain_guess.h",
+    "command_bar_inline_completion.cc",
+    "command_bar_inline_completion.h",
+    "command_bar_preview.cc",
+    "command_bar_preview.h",
+    "command_bar_quick_answers.cc",
+    "command_bar_quick_answers.h",
+    "command_bar_result_row.cc",
+    "command_bar_result_row.h",
+    "command_bar_search_rows.cc",
+    "command_bar_search_rows.h",
+    "command_bar_shortcut_items.cc",
+    "command_bar_shortcut_items.h",
+    "command_bar_style.cc",
+    "command_bar_style.h",
+    "command_bar_types.cc",
+    "command_bar_types.h",
+    "command_bar_view.cc",
+    "command_bar_view.h",
+    "command_bar_view_input.cc",
+    "command_bar_web_suggestions.cc",
+    "command_bar_web_suggestions.h",
+    "command_execution_adapter.cc",
+    "command_execution_adapter.h",
+    "command_execution_adapter_internal.h",
+  ]
+
+  public_deps = [
+    "//ahoi/browser/developer_toolkit",
+    "//ahoi/browser/navigation",
+    "//ahoi/browser/navigation:keyboard_shortcuts",
+    "//ahoi/browser/ui/appearance",
+    "//base",
+    "//components/search_engines:search_engine_type",
+  ]
+
+  deps = [
+    "//ahoi/browser/ui:dialog_style",
+    "//ahoi/browser/ui:visual_style",
+    "//base:i18n",
+    "//cc/paint",
+    "//chrome/app:command_ids",
+    "//components/omnibox/browser",
+    "//components/omnibox/browser:location_bar",
+    "//components/vector_icons",
+    "//skia",
+    "//third_party/icu",
+    "//ui/accessibility",
+    "//ui/base",
+    "//ui/base:data_exchange",
+    "//ui/base/clipboard",
+    "//ui/color",
+    "//ui/compositor",
+    "//ui/display",
+    "//ui/events",
+    "//ui/menus",
+    "//ui/touch_selection",
+    "//ui/views",
+    "//url",
+  ]
+}
+
+source_set("command_bar") {
+  sources = [
+    "command_bar_controller.cc",
+    "command_bar_controller.h",
+    "command_bar_controller_browser_commands.cc",
+    "command_bar_controller_preview.cc",
+    "command_bar_controller_rows.cc",
+    "command_bar_controller_web.cc",
+    "command_bar_domain_resolver.cc",
+    "command_bar_domain_resolver.h",
+    "command_bar_live_preview.cc",
+    "command_bar_live_preview.h",
+    "command_bar_web_suggest_fetcher.cc",
+    "command_bar_web_suggest_fetcher.h",
+    "command_execution_adapter_chromium.cc",
+    "quick_window_chromium.cc",
+  ]
+
+  public_deps = [
+    ":command_bar_core",
+    ":quick_window_policy",
+    "//ahoi/browser/http_auth:http_auth_ui",
+    "//components/search_engines",
+  ]
+
+  deps = [
+    ":command_bar_prefs",
+    "//ahoi/browser/developer_toolkit",
+    "//ahoi/browser/http_auth",
+    "//ahoi/browser/navigation:keyboard_shortcuts",
+    "//ahoi/browser/navigation:link_routing_target_chooser",
+    "//ahoi/browser/popup:link_peek",
+    "//ahoi/browser/session:command_service_factory",
+    "//ahoi/browser/session:isolated_profiles",
+    "//ahoi/browser/session:session_bridge_api",
+    "//ahoi/browser/ui:modal_overlay",
+    "//ahoi/browser/ui:visual_style",
+    "//ahoi/browser/ui/appearance",
+    "//ahoi/browser/ui/sidebar:browser_sidebar",
+    "//base:i18n",
+    "//chrome/app:generated_resources",
+    "//ahoi/browser/chromium_deps",
+    "//chrome/browser/autocomplete",
+    "//chrome/browser/bookmarks",
+    "//chrome/browser/favicon",
+    "//chrome/browser/history",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/search_engines",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/navigator",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/browser/ui/thumbnails",
+    "//chrome/browser/ui/views/location_bar",
+    "//chrome/common:constants",
+    "//components/bookmarks/browser",
+    "//components/favicon/content",
+    "//components/favicon/core",
+    "//components/favicon_base",
+    "//components/history/core/browser",
+    "//components/prefs",
+    "//components/query_parser",
+    "//components/tabs:public",
+    "//components/url_formatter",
+    "//components/vector_icons",
+    "//content/public/browser",
+    "//net",
+    "//third_party/blink/public/common",
+    "//ui/views/controls/webview",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//skia",
+    "//ui/base",
+    "//ui/base/clipboard",
+    "//url",
+  ]
+  if (is_mac) {
+    deps += [ "//ahoi/browser/media_handoff" ]
+  }
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "command_bar_bangs_unittest.cc",
+    "command_bar_bookmark_rows_unittest.cc",
+    "command_bar_calculator_unittest.cc",
+    "command_bar_domain_guess_unittest.cc",
+    "command_bar_inline_completion_unittest.cc",
+    "command_bar_preview_unittest.cc",
+    "command_bar_quick_answers_unittest.cc",
+    "command_bar_search_rows_unittest.cc",
+    "command_bar_shortcut_items_unittest.cc",
+    "command_bar_style_unittest.cc",
+    "command_bar_types_unittest.cc",
+    "command_bar_view_completion_unittest.cc",
+    "command_bar_view_pointer_unittest.cc",
+    "command_bar_view_unittest.cc",
+    "command_bar_web_suggestions_unittest.cc",
+    "command_execution_adapter_unittest.cc",
+    "quick_window_policy_unittest.cc",
+  ]
+  deps = [
+    ":command_bar_core",
+    ":quick_window_policy",
+    "//ahoi/browser/navigation:keyboard_shortcuts",
+    "//ahoi/browser/ui:dialog_style_unit_tests",
+    "//chrome/app:generated_resources",
+    "//ahoi/browser/ui:modal_overlay_unit_tests",
+    "//ahoi/browser/ui/motion:unit_tests",
+    "//ahoi/browser/ui:visual_style",
+    "//base/test:test_support",
+    "//components/omnibox/browser:location_bar",
+    "//components/omnibox/browser:test_support",
+    "//testing/gtest",
+    "//ui/events",
+    "//ui/events:test_support",
+    "//skia",
+    "//ui/color",
+    "//ui/gfx:test_support",
+    "//ui/views",
+    "//ui/views:test_support",
+  ]
+}
+
+test("ahoi_command_bar_unittests") {
+  sources = [ "run_all_unittests.cc" ]
+  deps = [
+    ":unit_tests",
+    "//mojo/core/embedder",
+    "//testing/gtest",
+    "//ui/resources:ui_test_pak",
+    "//ui/views:test_support",
+  ]
+  data_deps = [ "//ui/resources:ui_test_pak_data" ]
+}
+
+if (is_mac) {
+  source_set("browser_tests") {
+    testonly = true
+    defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
+    sources = [ "quick_window_browsertest.cc" ]
+    deps = [
+      ":command_bar",
+      "//ahoi/browser/navigation:link_routing_dispatch",
+      "//ahoi/browser/session",
+      "//base",
+      "//base/test:test_support",
+      "//chrome/browser",
+      "//chrome/browser/profiles:profile",
+      "//chrome/browser/ui/tabs:tab_strip",
+      "//chrome/browser/ui/window_feature_controller",
+      "//chrome/test:test_support",
+      "//components/javascript_dialogs",
+      "//components/tabs:public",
+      "//content/public/browser",
+      "//content/test:test_support",
+      "//net:test_support",
+      "//testing/gtest",
+      "//ui/views",
+      "//url",
+    ]
+  }
+
+  test("ahoi_quick_window_browsertests") {
+    deps = [
+      ":browser_tests",
+      "//chrome:packed_resources",
+      "//chrome/test/base:browser_tests_runner",
+      "//chrome/test:test_support",
+    ]
+  }
+}

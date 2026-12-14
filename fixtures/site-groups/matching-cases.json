@@ -1,0 +1,281 @@
+{
+  "version": 1,
+  "description": "Shared SITEGROUPS matching fixture for the desktop SiteGroupPlanner (C++) and the iOS planner (Swift). tools/site_groups/check_fixtures.py recomputes every expectation with a stdlib reference implementation. Semantics: only http/https main-frame URLs are grouped; host is lowercased, port and one trailing dot ignored, IDN compared as Punycode; a rule domain matches its host and every subdomain on a label boundary; the most specific domain (most labels) wins, then origin user before base, then rule order. Threshold groups use the registrable domain (eTLD+1 with private registries, Chromium INCLUDE_PRIVATE_REGISTRIES) of tabs no rule matched, counted per space; an existing automatic group persists while at least two tabs remain (SG-T3); threshold 0 dissolves every automatic group (SG-O4). Settings input (normalizationCases) is trimmed, reduced to its host for http(s) URLs, rejected with a path, port-free otherwise, and one leading 'www.' label is dropped so a pasted address means the site.",
+  "contract": "handoffs/site-groups-20261017/FEATURE-CONTRACT.md",
+  "spaces": {
+    "A": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "B": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+  },
+  "publicSuffixSubset": {
+    "note": "Test-only subset. Production uses net::registry_controlled_domains (desktop) and the iOS planner's public suffix source; a host under no listed suffix has no registrable domain, like Chromium's EXCLUDE_UNKNOWN_REGISTRIES.",
+    "icann": ["com", "org", "net", "de", "ai", "io", "uk", "co.uk", "gov.uk"],
+    "private": ["github.io"]
+  },
+  "ruleSets": {
+    "base": {
+      "extends": "base-set.json"
+    },
+    "custom": {
+      "extends": "base-set.json",
+      "disable": ["base-wikipedia"],
+      "add": [
+        {
+          "id": "user-music",
+          "kind": "site",
+          "name": "YouTube Music",
+          "domains": ["music.youtube.com"],
+          "color": "pink",
+          "enabled": true,
+          "origin": "user"
+        },
+        {
+          "id": "user-videos",
+          "kind": "site",
+          "name": "Videos",
+          "domains": ["youtube.com"],
+          "color": "red",
+          "enabled": true,
+          "origin": "user"
+        },
+        {
+          "id": "user-google",
+          "kind": "site",
+          "name": "Google",
+          "domains": ["google.com"],
+          "color": "green",
+          "enabled": true,
+          "origin": "user"
+        },
+        {
+          "id": "user-buecher",
+          "kind": "site",
+          "name": "Bücher",
+          "domains": ["xn--bcher-kva.de"],
+          "color": "yellow",
+          "enabled": true,
+          "origin": "user"
+        },
+        {
+          "id": "user-github-a",
+          "kind": "site",
+          "name": "GitHub",
+          "domains": ["github.com"],
+          "color": "cyan",
+          "spaces": ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"],
+          "enabled": true,
+          "origin": "user"
+        }
+      ]
+    }
+  },
+  "normalizationCases": [
+    {"id": "N01", "criteria": ["SG-M5", "SG-S3"], "input": "YouTube.com", "expected": "youtube.com"},
+    {"id": "N02", "criteria": ["SG-S3"], "input": "https://www.youtube.com/watch?v=1", "expected": "youtube.com"},
+    {"id": "N03", "criteria": ["SG-S3"], "input": "  reddit.com  ", "expected": "reddit.com"},
+    {"id": "N04", "criteria": ["SG-S3"], "input": "", "error": "empty"},
+    {"id": "N05", "criteria": ["SG-S3"], "input": "youtube.com/watch", "error": "path"},
+    {"id": "N06", "criteria": ["SG-M5", "SG-S3"], "input": "bücher.de", "expected": "xn--bcher-kva.de"},
+    {"id": "N07", "criteria": ["SG-S3"], "input": "*.youtube.com", "error": "invalid"},
+    {"id": "N08", "criteria": ["SG-S3"], "input": "youtube", "error": "single_label"},
+    {"id": "N09", "criteria": ["SG-S3"], "input": "192.168.0.1", "error": "ip_literal"},
+    {"id": "N10", "criteria": ["SG-S3"], "input": "ftp://example.org/", "error": "scheme"},
+    {"id": "N11", "criteria": ["SG-M5", "SG-S3"], "input": "https://YouTube.com:8443/x", "expected": "youtube.com"},
+    {"id": "N12", "criteria": ["SG-S3"], "input": "youtube.com.", "expected": "youtube.com"},
+    {"id": "N13", "criteria": ["SG-S3"], "input": "you tube.com", "error": "invalid"},
+    {"id": "N14", "criteria": ["SG-S3"], "input": "music.youtube.com", "expected": "music.youtube.com"}
+  ],
+  "conflictCases": [
+    {"id": "C01", "criteria": ["SG-M3"], "ruleSet": "custom", "origin": "user", "domain": "music.youtube.com", "expectedConflict": "user-music"},
+    {"id": "C02", "criteria": ["SG-M3"], "ruleSet": "custom", "origin": "user", "domain": "youtube.com", "expectedConflict": "user-videos"},
+    {"id": "C03", "criteria": ["SG-M3", "SG-S2"], "ruleSet": "custom", "origin": "user", "domain": "reddit.com", "expectedConflict": null},
+    {"id": "C04", "criteria": ["SG-M3"], "ruleSet": "base", "origin": "base", "domain": "twitter.com", "expectedConflict": "base-x"}
+  ],
+  "matchCases": [
+    {"id": "M01", "criteria": ["SG-M1"], "ruleSet": "base", "space": "A", "url": "https://www.youtube.com/watch?v=abc", "expectedRule": "base-youtube"},
+    {"id": "M02", "criteria": ["SG-M1"], "ruleSet": "base", "space": "A", "url": "https://m.youtube.com/", "expectedRule": "base-youtube"},
+    {"id": "M03", "criteria": ["SG-M1"], "ruleSet": "base", "space": "A", "url": "https://youtube.com", "expectedRule": "base-youtube"},
+    {"id": "M04", "criteria": ["SG-M1"], "ruleSet": "base", "space": "A", "url": "https://notyoutube.com/", "expectedRule": null},
+    {"id": "M05", "criteria": ["SG-M1"], "ruleSet": "base", "space": "A", "url": "https://youtube.com.evil.example.org/", "expectedRule": null},
+    {"id": "M06", "criteria": ["SG-M5"], "ruleSet": "base", "space": "A", "url": "HTTPS://WWW.YouTube.COM/Watch", "expectedRule": "base-youtube"},
+    {"id": "M07", "criteria": ["SG-M5"], "ruleSet": "base", "space": "A", "url": "https://www.youtube.com:8443/", "expectedRule": "base-youtube"},
+    {"id": "M08", "criteria": ["SG-M4"], "ruleSet": "base", "space": "A", "url": "http://youtube.com/", "expectedRule": "base-youtube"},
+    {"id": "M09", "criteria": ["SG-M5"], "ruleSet": "base", "space": "A", "url": "https://www.youtube.com./", "expectedRule": "base-youtube"},
+    {"id": "M10", "criteria": ["SG-S2"], "ruleSet": "base", "space": "B", "url": "https://old.reddit.com/r/zen_browser", "expectedRule": "base-reddit"},
+    {"id": "M11", "criteria": ["SG-S2"], "ruleSet": "base", "space": "A", "url": "https://de.m.wikipedia.org/wiki/Ahoi", "expectedRule": "base-wikipedia"},
+    {"id": "M12", "criteria": ["SG-S2"], "ruleSet": "base", "space": "A", "url": "https://mobile.twitter.com/home", "expectedRule": "base-x"},
+    {"id": "M13", "criteria": ["SG-S2"], "ruleSet": "base", "space": "A", "url": "https://x.com/", "expectedRule": "base-x"},
+    {"id": "M14", "criteria": ["SG-M1"], "ruleSet": "base", "space": "A", "url": "https://xx.com/", "expectedRule": null},
+    {"id": "M15", "criteria": ["SG-S2", "SG-R1"], "ruleSet": "base", "space": "A", "url": "https://claude.ai/new", "expectedRule": "base-ki"},
+    {"id": "M16", "criteria": ["SG-S2", "SG-R1"], "ruleSet": "base", "space": "B", "url": "https://chatgpt.com/", "expectedRule": "base-ki"},
+    {"id": "M17", "criteria": ["SG-S2"], "ruleSet": "base", "space": "A", "url": "https://gemini.google.com/app", "expectedRule": "base-ki"},
+    {"id": "M18", "criteria": ["SG-M1"], "ruleSet": "base", "space": "A", "url": "https://mail.google.com/", "expectedRule": null},
+    {"id": "M19", "criteria": ["SG-M4"], "ruleSet": "base", "space": "A", "url": "chrome://newtab/", "expectedRule": null},
+    {"id": "M20", "criteria": ["SG-M4"], "ruleSet": "base", "space": "A", "url": "chrome://settings/ahoi", "expectedRule": null},
+    {"id": "M21", "criteria": ["SG-M4"], "ruleSet": "base", "space": "A", "url": "about:blank", "expectedRule": null},
+    {"id": "M22", "criteria": ["SG-M4"], "ruleSet": "base", "space": "A", "url": "file:///Users/test/youtube.com.html", "expectedRule": null},
+    {"id": "M23", "criteria": ["SG-M4"], "ruleSet": "base", "space": "A", "url": "view-source:https://www.youtube.com/", "expectedRule": null},
+    {"id": "M24", "criteria": ["SG-M4"], "ruleSet": "base", "space": "A", "url": "data:text/html,youtube.com", "expectedRule": null},
+    {"id": "M25", "criteria": ["SG-M4"], "ruleSet": "base", "space": "A", "url": "blob:https://www.youtube.com/0b8c3d2e-1111-4222-8333-444455556666", "expectedRule": null},
+    {"id": "M26", "criteria": ["SG-M4"], "ruleSet": "base", "space": "A", "url": "chrome-extension://abcdefghijklmnopabcdefghijklmnop/youtube.com", "expectedRule": null},
+    {"id": "M27", "criteria": ["SG-M4"], "ruleSet": "base", "space": "A", "url": "https://127.0.0.1/", "expectedRule": null},
+    {"id": "M30", "criteria": ["SG-M2"], "ruleSet": "custom", "space": "A", "url": "https://music.youtube.com/", "expectedRule": "user-music"},
+    {"id": "M31", "criteria": ["SG-M2"], "ruleSet": "custom", "space": "A", "url": "https://www.music.youtube.com/watch", "expectedRule": "user-music"},
+    {"id": "M32", "criteria": ["SG-S2"], "ruleSet": "custom", "space": "A", "url": "https://www.youtube.com/", "expectedRule": "user-videos"},
+    {"id": "M33", "criteria": ["SG-S2"], "ruleSet": "custom", "space": "A", "url": "https://mail.google.com/", "expectedRule": "user-google"},
+    {"id": "M34", "criteria": ["SG-M2", "SG-S2"], "ruleSet": "custom", "space": "A", "url": "https://gemini.google.com/", "expectedRule": "base-ki"},
+    {"id": "M35", "criteria": ["SG-S2"], "ruleSet": "custom", "space": "A", "url": "https://de.wikipedia.org/", "expectedRule": null},
+    {"id": "M36", "criteria": ["SG-M5"], "ruleSet": "custom", "space": "A", "url": "https://xn--bcher-kva.de/", "expectedRule": "user-buecher"},
+    {"id": "M37", "criteria": ["SG-M5"], "ruleSet": "custom", "space": "A", "url": "https://bücher.de/katalog", "expectedRule": "user-buecher"},
+    {"id": "M38", "criteria": ["SG-M5"], "ruleSet": "custom", "space": "A", "url": "https://BÜCHER.de/", "expectedRule": "user-buecher"},
+    {"id": "M39", "criteria": ["SG-R2"], "ruleSet": "custom", "space": "A", "url": "https://github.com/", "expectedRule": "user-github-a"},
+    {"id": "M40", "criteria": ["SG-R2"], "ruleSet": "custom", "space": "B", "url": "https://docs.github.com/", "expectedRule": null},
+    {"id": "M41", "criteria": ["SG-R2"], "ruleSet": "custom", "space": "B", "url": "https://github.com/", "expectedRule": null}
+  ],
+  "thresholdCases": [
+    {
+      "id": "T01", "criteria": ["SG-T1"], "ruleSet": "base", "threshold": 0,
+      "tabs": [
+        {"space": "A", "url": "https://example.org/1"},
+        {"space": "A", "url": "https://example.org/2"},
+        {"space": "A", "url": "https://www.example.org/3"},
+        {"space": "A", "url": "https://example.org/4"},
+        {"space": "A", "url": "https://example.org/5"}
+      ],
+      "expected": {"A": {"groups": [], "ungrouped": [0, 1, 2, 3, 4]}}
+    },
+    {
+      "id": "T02", "criteria": ["SG-T2"], "ruleSet": "base", "threshold": 3,
+      "tabs": [
+        {"space": "A", "url": "https://docs.github.com/en"},
+        {"space": "A", "url": "https://example.org/"},
+        {"space": "A", "url": "https://github.com/"},
+        {"space": "A", "url": "https://gist.github.com/x"}
+      ],
+      "expected": {"A": {"groups": [{"key": "auto:github.com", "tabs": [0, 2, 3]}], "ungrouped": [1]}}
+    },
+    {
+      "id": "T03", "criteria": ["SG-T2", "SG-R1"], "ruleSet": "base", "threshold": 3,
+      "tabs": [
+        {"space": "A", "url": "https://github.com/a"},
+        {"space": "B", "url": "https://github.com/b"},
+        {"space": "A", "url": "https://docs.github.com/"},
+        {"space": "B", "url": "https://docs.github.com/"}
+      ],
+      "expected": {
+        "A": {"groups": [], "ungrouped": [0, 2]},
+        "B": {"groups": [], "ungrouped": [1, 3]}
+      }
+    },
+    {
+      "id": "T04", "criteria": ["SG-T2"], "ruleSet": "base", "threshold": 3,
+      "tabs": [
+        {"space": "A", "url": "https://news.bbc.co.uk/"},
+        {"space": "A", "url": "https://www.bbc.co.uk/"},
+        {"space": "A", "url": "https://bbc.co.uk/sport"},
+        {"space": "A", "url": "https://other.co.uk/"},
+        {"space": "A", "url": "https://co.uk/"}
+      ],
+      "expected": {"A": {"groups": [{"key": "auto:bbc.co.uk", "tabs": [0, 1, 2]}], "ungrouped": [3, 4]}}
+    },
+    {
+      "id": "T05", "criteria": ["SG-T2"], "ruleSet": "base", "threshold": 2,
+      "tabs": [
+        {"space": "A", "url": "https://alice.github.io/"},
+        {"space": "A", "url": "https://bob.github.io/"},
+        {"space": "A", "url": "https://carol.github.io/"},
+        {"space": "A", "url": "https://alice.github.io/blog"}
+      ],
+      "expected": {"A": {"groups": [{"key": "auto:alice.github.io", "tabs": [0, 3]}], "ungrouped": [1, 2]}}
+    },
+    {
+      "id": "T06", "criteria": ["SG-T3", "SG-O1"], "ruleSet": "base", "threshold": 2,
+      "tabs": [
+        {"space": "A", "url": "https://example.org/"},
+        {"space": "A", "url": "https://www.youtube.com/1"},
+        {"space": "A", "url": "https://m.youtube.com/2"},
+        {"space": "A", "url": "https://claude.ai/"},
+        {"space": "A", "url": "https://example.org/2"}
+      ],
+      "expected": {"A": {"groups": [
+        {"key": "base-youtube", "tabs": [1, 2]},
+        {"key": "base-ki", "tabs": [3]},
+        {"key": "auto:example.org", "tabs": [0, 4]}
+      ], "ungrouped": []}}
+    },
+    {
+      "id": "T07", "criteria": ["SG-T3"], "ruleSet": "base", "threshold": 3,
+      "existingAutoGroups": {"A": ["github.com"]},
+      "tabs": [
+        {"space": "A", "url": "https://github.com/"},
+        {"space": "A", "url": "https://docs.github.com/"}
+      ],
+      "expected": {"A": {"groups": [{"key": "auto:github.com", "tabs": [0, 1]}], "ungrouped": []}}
+    },
+    {
+      "id": "T08", "criteria": ["SG-T3"], "ruleSet": "base", "threshold": 3,
+      "existingAutoGroups": {"A": ["github.com"]},
+      "tabs": [
+        {"space": "A", "url": "https://github.com/"}
+      ],
+      "expected": {"A": {"groups": [], "ungrouped": [0]}}
+    },
+    {
+      "id": "T09", "criteria": ["SG-O4"], "ruleSet": "base", "threshold": 0,
+      "existingAutoGroups": {"A": ["github.com"]},
+      "tabs": [
+        {"space": "A", "url": "https://github.com/"},
+        {"space": "A", "url": "https://docs.github.com/"},
+        {"space": "A", "url": "https://gist.github.com/"}
+      ],
+      "expected": {"A": {"groups": [], "ungrouped": [0, 1, 2]}}
+    },
+    {
+      "id": "T10", "criteria": ["SG-T3", "SG-R2"], "ruleSet": "custom", "threshold": 3,
+      "tabs": [
+        {"space": "A", "url": "https://github.com/"},
+        {"space": "A", "url": "https://docs.github.com/"},
+        {"space": "B", "url": "https://github.com/"},
+        {"space": "B", "url": "https://docs.github.com/"},
+        {"space": "B", "url": "https://gist.github.com/"},
+        {"space": "A", "url": "https://gist.github.com/"}
+      ],
+      "expected": {
+        "A": {"groups": [{"key": "user-github-a", "tabs": [0, 1, 5]}], "ungrouped": []},
+        "B": {"groups": [{"key": "auto:github.com", "tabs": [2, 3, 4]}], "ungrouped": []}
+      }
+    },
+    {
+      "id": "T11", "criteria": ["SG-T2", "SG-M4"], "ruleSet": "base", "threshold": 2,
+      "tabs": [
+        {"space": "A", "url": "https://127.0.0.1/a"},
+        {"space": "A", "url": "https://127.0.0.1/b"},
+        {"space": "A", "url": "http://localhost/"},
+        {"space": "A", "url": "http://localhost/2"},
+        {"space": "A", "url": "chrome://newtab/"},
+        {"space": "A", "url": "chrome://newtab/"}
+      ],
+      "expected": {"A": {"groups": [], "ungrouped": [0, 1, 2, 3, 4, 5]}}
+    },
+    {
+      "id": "T12", "criteria": ["SG-O1", "SG-O2", "SG-R1"], "ruleSet": "custom", "threshold": 0,
+      "tabs": [
+        {"space": "B", "url": "https://claude.ai/"},
+        {"space": "A", "url": "https://mail.google.com/"},
+        {"space": "A", "url": "https://chatgpt.com/"},
+        {"space": "A", "url": "https://music.youtube.com/"},
+        {"space": "A", "url": "https://www.youtube.com/"},
+        {"space": "B", "url": "https://gemini.google.com/"},
+        {"space": "A", "url": "https://claude.ai/"}
+      ],
+      "expected": {
+        "A": {"groups": [
+          {"key": "base-ki", "tabs": [2, 6]},
+          {"key": "user-music", "tabs": [3]},
+          {"key": "user-videos", "tabs": [4]},
+          {"key": "user-google", "tabs": [1]}
+        ], "ungrouped": []},
+        "B": {"groups": [{"key": "base-ki", "tabs": [0, 5]}], "ungrouped": []}
+      }
+    }
+  ]
+}

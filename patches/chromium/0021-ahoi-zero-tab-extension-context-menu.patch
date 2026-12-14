@@ -1,0 +1,159 @@
+diff --git a/chrome/browser/extensions/extension_context_menu_model.cc b/chrome/browser/extensions/extension_context_menu_model.cc
+index f8fe6693ba2e91f18df6e6f48780cbabd85b69ef..cc443eab84795b0b5ebdc80a4e5e055edc7152ef 100644
+--- a/chrome/browser/extensions/extension_context_menu_model.cc
++++ b/chrome/browser/extensions/extension_context_menu_model.cc
+@@ -298,21 +298,24 @@ void LogToggleVisibility(bool visible) {
+ }
+ 
+ content::WebContents* GetActiveTabWebContents(BrowserWindowInterface* browser) {
+-  tabs::TabInterface* active_tab =
+-      TabListInterface::From(browser)->GetActiveTab();
++  TabListInterface* const tab_list = TabListInterface::From(browser);
++  if (!tab_list) {
++    return nullptr;
++  }
++  tabs::TabInterface* const active_tab = tab_list->GetActiveTab();
+   return active_tab ? active_tab->GetContents() : nullptr;
+ }
+ 
+-void OpenUrl(BrowserWindowInterface* browser, const GURL& url) {
+-  content::WebContents* web_contents = GetActiveTabWebContents(browser);
+-  if (!web_contents) {
++// Ahoi: open through the browser so a window without tabs still works.
++void OpenUrl(content::PageNavigator* navigator, const GURL& url) {
++  if (!navigator) {
+     return;
+   }
+   content::OpenURLParams params =
+       content::OpenURLParams::CreateBrowserInitiated(
+           url, ui::mojom::WindowOpenDisposition::kNewForegroundTab,
+           ui::PAGE_TRANSITION_LINK);
+-  web_contents->OpenURL(params, /*navigation_handle_callback=*/{});
++  navigator->OpenURL(params, /*navigation_handle_callback=*/{});
+ }
+ 
+ // A stub for the uninstall dialog.
+@@ -390,9 +393,9 @@ ExtensionContextMenuModel::ExtensionContextMenuModel(
+ 
+ void ExtensionContextMenuModel::Init(const Extension* extension,
+                                      bool can_show_icon_in_toolbar) {
+-  if (GetActiveWebContents()) {
+-    origin_ =
+-        url::Origin::Create(GetActiveWebContents()->GetLastCommittedURL());
++  content::WebContents* const web_contents = GetActiveWebContents();
++  if (web_contents) {
++    origin_ = url::Origin::Create(web_contents->GetLastCommittedURL());
+   }
+ 
+   if (base::FeatureList::IsEnabled(
+@@ -598,7 +601,7 @@ void ExtensionContextMenuModel::ExecuteCommand(int command_id,
+       // The state of the tab could have changed since we opened the context
+       // menu. This check ensures that the extension has a valid side panel it
+       // can open for `tab_id`.
+-      int tab_id = ExtensionTabUtil::GetTabId(GetActiveWebContents());
++      int tab_id = ExtensionTabUtil::GetTabId(web_contents);
+       if (side_panel_service->HasSidePanelContextMenuActionForTab(*extension,
+                                                                   tab_id)) {
+         side_panel_util::ToggleExtensionSidePanel(browser_, extension->id());
+@@ -781,9 +784,10 @@ void ExtensionContextMenuModel::InitMenuWithFeature(
+   // Show section only when the extension requests host permissions or has
+   // activeTab permission.
+   auto* permissions_manager = PermissionsManager::Get(profile_);
+-  if (permissions_manager->HasRequestedHostPermissions(*extension) ||
+-      permissions_manager->HasRequestedActiveTab(*extension)) {
+-    content::WebContents* web_contents = GetActiveWebContents();
++  content::WebContents* const web_contents = GetActiveWebContents();
++  if (web_contents &&
++      (permissions_manager->HasRequestedHostPermissions(*extension) ||
++       permissions_manager->HasRequestedActiveTab(*extension))) {
+     const GURL& url = web_contents->GetLastCommittedURL();
+     auto site_setting = permissions_manager->GetUserSiteSetting(origin_);
+ 
+@@ -1053,6 +1057,11 @@ void ExtensionContextMenuModel::AddSidePanelEntryIfPresent(
+     return;
+   }
+ 
++  content::WebContents* const web_contents = GetActiveWebContents();
++  if (!web_contents) {
++    return;
++  }
++
+   SidePanelService* const side_panel_service = GetSidePanelService();
+   // side_panel_service can be nullptr in unit tests and is unsupported in
+   // system/guest profiles.
+@@ -1060,7 +1069,7 @@ void ExtensionContextMenuModel::AddSidePanelEntryIfPresent(
+     return;
+   }
+ 
+-  int tab_id = ExtensionTabUtil::GetTabId(GetActiveWebContents());
++  int tab_id = ExtensionTabUtil::GetTabId(web_contents);
+   if (!side_panel_service->HasSidePanelContextMenuActionForTab(extension,
+                                                                tab_id)) {
+     return;
+diff --git a/chrome/browser/extensions/extension_context_menu_model_browsertest.cc b/chrome/browser/extensions/extension_context_menu_model_browsertest.cc
+index 1b68f1674830094a444cf3ddb8166dd10ce15477..240c349e7640655623dee39f7f8fb385d9362753 100644
+--- a/chrome/browser/extensions/extension_context_menu_model_browsertest.cc
++++ b/chrome/browser/extensions/extension_context_menu_model_browsertest.cc
+@@ -28,6 +28,7 @@
+ #include "chrome/browser/extensions/menu_manager_factory.h"
+ #include "chrome/browser/extensions/permissions_url_constants.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/toolbar/toolbar_actions_model.h"
+ #include "chrome/common/chrome_features.h"
+ #include "chrome/common/extensions/api/context_menus.h"
+@@ -2169,6 +2170,54 @@ INSTANTIATE_TEST_SUITE_P(All,
+                          ExtensionContextMenuModelWithUserHostControlsTest,
+                          testing::Bool());
+ 
++IN_PROC_BROWSER_TEST_P(ExtensionContextMenuModelWithUserHostControlsTest,
++                       EmptyTabListKeepsGenericContextMenuSafe) {
++  const Extension* extension =
++      AddExtensionWithHostPermission("extension", manifest_keys::kBrowserAction,
++                                     ManifestLocation::kInternal, "<all_urls>");
++  ToolbarActionsModel* const toolbar_model =
++      ToolbarActionsModel::Get(profile());
++  ASSERT_TRUE(toolbar_model);
++  toolbar_model->SetActionVisibility(extension->id(), true);
++  ASSERT_TRUE(toolbar_model->IsActionPinned(extension->id()));
++
++  ASSERT_EQ(1, browser()->tab_strip_model()->count());
++  browser()->tab_strip_model()->DetachAndDeleteWebContentsAt(0);
++  ASSERT_EQ(0, browser()->tab_strip_model()->count());
++  ASSERT_EQ(nullptr, GetActiveWebContents());
++
++  ExtensionContextMenuModel menu(
++      extension, browser_window_interface(), /*is_pinned=*/true, nullptr,
++      /*can_show_icon_in_toolbar=*/true, ContextMenuSource::kMenuItem);
++
++  EXPECT_EQ(GetCommandState(menu, ExtensionContextMenuModel::MANAGE_EXTENSIONS),
++            CommandState::kEnabled);
++  EXPECT_EQ(GetCommandState(menu, kPageAccessSubmenu), CommandState::kAbsent);
++  EXPECT_EQ(GetCommandState(menu, kPermissionsPage), CommandState::kAbsent);
++  EXPECT_EQ(GetCommandState(
++                menu, ExtensionContextMenuModel::TOGGLE_SIDE_PANEL_VISIBILITY),
++            CommandState::kAbsent);
++  EXPECT_EQ(nullptr, menu.page_access_submenu_for_testing());
++
++  // The redesigned menu exposes pinning from a menu entry. The legacy menu
++  // keeps that command on toolbar-action context menus only.
++  const CommandState pin_state =
++      GetCommandState(menu, ExtensionContextMenuModel::TOGGLE_VISIBILITY);
++  if (GetParam()) {
++    EXPECT_EQ(pin_state, CommandState::kEnabled);
++    menu.ExecuteCommand(ExtensionContextMenuModel::TOGGLE_VISIBILITY, 0);
++    EXPECT_FALSE(toolbar_model->IsActionPinned(extension->id()));
++
++    ExtensionContextMenuModel repin_menu(
++        extension, browser_window_interface(), /*is_pinned=*/false, nullptr,
++        /*can_show_icon_in_toolbar=*/true, ContextMenuSource::kMenuItem);
++    repin_menu.ExecuteCommand(ExtensionContextMenuModel::TOGGLE_VISIBILITY, 0);
++    EXPECT_TRUE(toolbar_model->IsActionPinned(extension->id()));
++  } else {
++    EXPECT_EQ(pin_state, CommandState::kAbsent);
++  }
++}
++
+ IN_PROC_BROWSER_TEST_P(ExtensionContextMenuModelWithUserHostControlsTest,
+                        PageAccessItemsVisibilityBasedOnSiteSettings) {
+   bool is_feature_enabled = GetParam();

@@ -1,0 +1,53 @@
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn b/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn
+index 22f698e3e11d0f87ca79890ecacbf90a3c7dd49b..574655664b27e3c634640fce9736bb354f6fbf8b 100644
+--- a/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn
++++ b/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn
+@@ -12,6 +12,7 @@ if (!is_android) {
+       "browser_web_contents_delegate.h",
+     ]
+     deps = [
++      "//ahoi/browser/popup:link_peek",
+       "//ahoi/browser/session:group_page_close",
+       "//base",
+       "//chrome/browser:file_select_helper",
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+index d9f29c20eeac7e1fad8f33e826f64bc19a9909ae..aba0b3154af04fdff05f5bf7693beb4a386af254 100644
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h"
+ 
++#include "ahoi/browser/popup/link_peek.h"
+ #include "ahoi/browser/session/group_page_close.h"
+ #include "ahoi/browser/ui/popup/popup_overlay_controller.h"
+ #include "base/check_deref.h"
+@@ -74,6 +75,7 @@
+ #include "components/page_load_metrics/browser/metrics_web_contents_observer.h"
+ #include "components/paint_preview/browser/paint_preview_client.h"
+ #include "components/permissions/permission_request_manager.h"
++#include "components/prefs/pref_service.h"
+ #include "components/printing/browser/print_composite_client.h"
+ #include "components/split_tabs/split_tab_id.h"
+ #include "components/tabs/public/split_tab_data.h"
+@@ -618,6 +620,20 @@ content::WebContents* BrowserWebContentsDelegate::OpenURLFromTab(
+                                   std::move(navigation_handle_callback));
+   }
+ 
++  // Ahoi Link-Peek (opt-in): a user's Shift-click on a link previews it over
++  // the page instead of opening a new window. Context-menu and browser
++  // commands are browser-initiated and keep their window.
++  if (source &&
++      params.disposition == ui::mojom::WindowOpenDisposition::kNewWindow &&
++      params.user_gesture && params.is_renderer_initiated &&
++      ui::PageTransitionCoreTypeIs(params.transition,
++                                   ui::PAGE_TRANSITION_LINK) &&
++      browser_->GetProfile()->GetPrefs()->GetBoolean(
++          ahoi::popup::kPeekOnShiftClickPref) &&
++      ahoi::popup::PeekLink(source, params.url)) {
++    return nullptr;
++  }
++
+   tabs::TabInterface* const source_tab =
+       source ? tabs::TabInterface::MaybeGetFromContents(source) : nullptr;
+   const bool is_already_split =

@@ -1,0 +1,151 @@
+diff --git a/components/os_crypt/common/BUILD.gn b/components/os_crypt/common/BUILD.gn
+index 10db0687101b69542f9dd33592d0655c7343e3c8..069408763f874b71d593f3ca1d83674389cfdebb 100644
+--- a/components/os_crypt/common/BUILD.gn
++++ b/components/os_crypt/common/BUILD.gn
+@@ -36,10 +36,14 @@ source_set("unit_tests") {
+   # TODO(crbug.com/547814493): Move to this file.
+   public_deps = [ "//components/os_crypt/async/common:unit_tests" ]
+   if (is_apple) {
+-    sources = [ "keychain_password_mac_unittest.mm" ]
++    sources = [
++      "ahoi_keychain_password_mac_unittest.mm",
++      "keychain_password_mac_unittest.mm",
++    ]
+     deps = [
+       ":keychain_password_mac",
+       "//base",
++      "//build:branding_buildflags",
+       "//crypto:mock_apple_keychain",
+       "//testing/gmock",
+       "//testing/gtest",
+diff --git a/components/os_crypt/common/keychain_password_mac.h b/components/os_crypt/common/keychain_password_mac.h
+index c4cf9c0f8330c282425919927de3da7a5834f148..01656f7e3ea05409caab5c75fa68e21ee03fe9fa 100644
+--- a/components/os_crypt/common/keychain_password_mac.h
++++ b/components/os_crypt/common/keychain_password_mac.h
+@@ -32,6 +32,10 @@ class KeychainPassword {
+   // in the Keychain then one is generated, stored in the Mac keychain, and
+   // returned.
+   // If one exists then it is fetched from the Keychain and returned.
++  // Ahoi: if none exists but the legacy "Chromium Safe Storage" item does, its
++  // secret is copied into Ahoi's item once and returned; the legacy item is
++  // never modified. If that copy fails, the legacy secret is still returned
++  // and the copy is retried on the next call.
+   // If the user disallows access to the Keychain (or an error occurs) then an
+   // empty string is returned.
+   std::string GetPassword() const;
+diff --git a/components/os_crypt/common/keychain_password_mac.mm b/components/os_crypt/common/keychain_password_mac.mm
+index 212b93095214422112afd346e36cd2838891725b..5618d8771ce957ecf3b14cbc25d1a542e4a63e3f 100644
+--- a/components/os_crypt/common/keychain_password_mac.mm
++++ b/components/os_crypt/common/keychain_password_mac.mm
+@@ -6,6 +6,9 @@
+ 
+ #import <Security/Security.h>
+ 
++#include <optional>
++#include <utility>
++
+ #include "base/apple/osstatus_logging.h"
+ #include "base/apple/scoped_cftyperef.h"
+ #include "base/base64.h"
+@@ -14,6 +17,7 @@
+ #include "base/no_destructor.h"
+ #include "base/rand_util.h"
+ #include "base/strings/string_view_util.h"
++#include "base/types/expected.h"
+ #include "build/branding_buildflags.h"
+ #include "crypto/apple/keychain_v2.h"
+ #include "third_party/abseil-cpp/absl/cleanup/cleanup.h"
+@@ -34,9 +38,19 @@
+ #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
+ const char kDefaultServiceName[] = "Chrome Safe Storage";
+ const char kDefaultAccountName[] = "Chrome";
++// Nothing to migrate: the legacy item is the default item.
++const char kLegacyServiceName[] = "Chrome Safe Storage";
++const char kLegacyAccountName[] = "Chrome";
+ #else
+-const char kDefaultServiceName[] = "Chromium Safe Storage";
+-const char kDefaultAccountName[] = "Chromium";
++// Ahoi: its own item, so other Chromium builds on the Mac no longer share
++// the cookie and password key.
++const char kDefaultServiceName[] = "Ahoi Safe Storage";
++const char kDefaultAccountName[] = "Ahoi";
++// Ahoi: the item that every Chromium-branded build shares and that Ahoi used
++// before it had its own. It is only ever read, to adopt its secret once;
++// never changed or deleted, because other builds may own it.
++const char kLegacyServiceName[] = "Chromium Safe Storage";
++const char kLegacyAccountName[] = "Chromium";
+ #endif
+ 
+ // These values are persisted to logs. Entries should not be renumbered and
+@@ -69,6 +83,53 @@
+   return password;
+ }
+ 
++// Ahoi: looks up the legacy item's secret when the item named
++// `service_name`/`account_name` is missing. Returns std::nullopt when there is
++// nothing to adopt (no legacy item, or the names already are the legacy
++// ones). Any other lookup failure, for example a denied Keychain prompt, is
++// returned as an error so that no new random key orphans data that the
++// legacy key encrypted; the next start tries again.
++base::expected<std::optional<std::string>, OSStatus> FindLegacyPassword(
++    KeychainV2& keychain,
++    const std::string& service_name,
++    const std::string& account_name) {
++  if (service_name == kLegacyServiceName &&
++      account_name == kLegacyAccountName) {
++    return std::nullopt;
++  }
++
++  auto legacy =
++      keychain.FindGenericPassword(kLegacyServiceName, kLegacyAccountName);
++  if (legacy.has_value()) {
++    if (legacy->empty()) {
++      return std::nullopt;
++    }
++    return std::string(base::as_string_view(*legacy));
++  }
++  if (legacy.error() == errSecItemNotFound) {
++    return std::nullopt;
++  }
++  OSSTATUS_LOG(ERROR, legacy.error()) << "Legacy keychain lookup failed";
++  return base::unexpected(legacy.error());
++}
++
++// Ahoi: copies the adopted legacy secret, byte for byte, into the item named
++// `service_name`/`account_name`, so the derived key and all data encrypted
++// with it stay valid. The secret is returned even when the copy fails; the
++// copy is then retried on the next start.
++std::string AdoptLegacyPassword(KeychainV2& keychain,
++                                const std::string& service_name,
++                                const std::string& account_name,
++                                std::string legacy_password) {
++  OSStatus error = keychain.AddGenericPassword(
++      service_name, account_name, base::as_byte_span(legacy_password));
++  if (error != noErr) {
++    OSSTATUS_LOG(WARNING, error)
++        << "Keychain copy of the legacy secret failed; using the legacy item";
++  }
++  return legacy_password;
++}
++
+ }  // namespace
+ 
+ // static
+@@ -105,6 +166,17 @@
+ 
+   if (password.error() == errSecItemNotFound) {
+     uma_result = FindGenericPasswordResult::kPasswordNotFound;
++    // Ahoi: adopt the legacy secret before ever creating a new one.
++    base::expected<std::optional<std::string>, OSStatus> legacy_password =
++        FindLegacyPassword(*keychain_, GetServiceName(), GetAccountName());
++    if (!legacy_password.has_value()) {
++      return std::string();
++    }
++    if (legacy_password->has_value()) {
++      return AdoptLegacyPassword(*keychain_, GetServiceName(),
++                                 GetAccountName(),
++                                 std::move(**legacy_password));
++    }
+     return AddRandomPasswordToKeychain(*keychain_, GetServiceName(),
+                                        GetAccountName());
+   }

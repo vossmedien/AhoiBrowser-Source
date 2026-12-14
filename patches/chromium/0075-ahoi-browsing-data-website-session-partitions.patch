@@ -1,0 +1,143 @@
+diff --git a/chrome/browser/browsing_data/BUILD.gn b/chrome/browser/browsing_data/BUILD.gn
+index de381e9a69848155b7de69610058961eb32f90bb..d580aa09e750457ab2bd733a1a5c8d8e0e0fe5d9 100644
+--- a/chrome/browser/browsing_data/BUILD.gn
++++ b/chrome/browser/browsing_data/BUILD.gn
+@@ -213,6 +213,7 @@ source_set("impl") {
+   }
+   if (!is_android) {
+     deps += [
++      "//ahoi/browser/session:website_session_browsing_data",
+       "//chrome/browser/profiles/keep_alive",
+       "//chrome/browser/ui/browser_window",
+       "//chrome/browser/ui/tabs:tab_strip",
+diff --git a/chrome/browser/browsing_data/chrome_browsing_data_remover_delegate.cc b/chrome/browser/browsing_data/chrome_browsing_data_remover_delegate.cc
+index 103ec3f0aa954e1a5f8cce3d5249f68fbf310b3e..c147255b48af34bf6cddf500fd94f1b16805da3c 100644
+--- a/chrome/browser/browsing_data/chrome_browsing_data_remover_delegate.cc
++++ b/chrome/browser/browsing_data/chrome_browsing_data_remover_delegate.cc
+@@ -12,6 +12,7 @@
+ #include <utility>
+ #include <vector>
+ 
++#include "ahoi/browser/session/website_session_browsing_data.h"
+ #include "base/barrier_closure.h"
+ #include "base/check_deref.h"
+ #include "base/containers/flat_set.h"
+@@ -1522,6 +1523,26 @@ void ChromeBrowsingDataRemoverDelegate::RemoveEmbedderData(
+       }
+     }
+   }
++
++  //////////////////////////////////////////////////////////////////////////////
++  // Ahoi Workspace website sessions.
++  // A Workspace with its own website sessions keeps its cookies and site
++  // storage in a persistent non-default StoragePartition. Like the IWA
++  // partitions above, a removal that names no StoragePartition also reaches
++  // every existing one of them; none is created for it. This task ends once
++  // those removals are queued, since nested Remove calls are not supported,
++  // so RemoveAndReply callers (the Settings dialog, chrome.browsingData, BTM)
++  // hear "done" before the Workspace partitions are cleared. The queued
++  // removals hold no keep-alive: clearing on exit may not reach them.
++  if (!filter_builder->GetStoragePartitionConfig().has_value() &&
++      !profile_->IsOffTheRecord()) {
++    ahoi::session::RemoveWebsiteSessionPartitionData(
++        profile_, delete_begin, delete_end, remove_mask, origin_type_mask,
++        *filter_builder,
++        base::IgnoreArgs<std::vector<content::StoragePartitionConfig>>(
++            CreateTaskCompletionClosure(
++                TracingDataType::kAhoiWebsiteSessions)));
++  }
+ #endif  // !BUILDFLAG(IS_ANDROID)
+ 
+   //////////////////////////////////////////////////////////////////////////////
+@@ -1703,6 +1724,8 @@ const char* ChromeBrowsingDataRemoverDelegate::GetHistogramSuffix(
+       return "MediaDeviceSalts";
+     case TracingDataType::kPrivateVerificationTokens:
+       return "PrivateVerificationTokens";
++    case TracingDataType::kAhoiWebsiteSessions:
++      return "AhoiWebsiteSessions";
+   }
+ }
+ // LINT.ThenChange(//tools/metrics/histograms/metadata/history/histograms.xml:History.ClearBrowsingData.Duration.ChromeTask.Task)
+diff --git a/chrome/browser/browsing_data/chrome_browsing_data_remover_delegate.h b/chrome/browser/browsing_data/chrome_browsing_data_remover_delegate.h
+index 8024fdfff0e211bb3b42dd906648f2c157e363e2..ae586babdff9f595cc6f0c0a815e61c7225422bf 100644
+--- a/chrome/browser/browsing_data/chrome_browsing_data_remover_delegate.h
++++ b/chrome/browser/browsing_data/chrome_browsing_data_remover_delegate.h
+@@ -147,8 +147,10 @@ class ChromeBrowsingDataRemoverDelegate
+     // See also kDisableAutoSigninForProfilePasswords.
+     kDisableAutoSigninForAccountPasswords = 46,
+     kPrivateVerificationTokens = 47,
++    // Ahoi: queuing removals for Workspace website-session partitions.
++    kAhoiWebsiteSessions = 48,
+ 
+-    kMaxValue = kPrivateVerificationTokens,
++    kMaxValue = kAhoiWebsiteSessions,
+   };
+   // LINT.ThenChange(//tools/metrics/histograms/metadata/history/enums.xml:ChromeBrowsingDataRemoverTasks)
+ 
+diff --git a/chrome/browser/ui/webui/settings/BUILD.gn b/chrome/browser/ui/webui/settings/BUILD.gn
+index 3c1b38fd694f36aca9d4dc1fb66ece4eb15f3884..cd94644bd5b0c38af1bd5511b5c02c5280af1ac3 100644
+--- a/chrome/browser/ui/webui/settings/BUILD.gn
++++ b/chrome/browser/ui/webui/settings/BUILD.gn
+@@ -401,6 +401,7 @@ source_set("impl") {
+     ]
+     deps += [
+       "//ahoi/browser/importer/arc:settings_handler",
++      "//ahoi/browser/session:website_session_browsing_data",
+       "//ahoi/browser/ui/settings:settings_handler",
+     ]
+   }
+diff --git a/chrome/browser/ui/webui/settings/site_settings_handler.cc b/chrome/browser/ui/webui/settings/site_settings_handler.cc
+index 509215e6671931201ebc9c8e9647eaef128e353d..534a6206f3f190fb216180a7f4a68d47e5f1ffbf 100644
+--- a/chrome/browser/ui/webui/settings/site_settings_handler.cc
++++ b/chrome/browser/ui/webui/settings/site_settings_handler.cc
+@@ -147,6 +147,10 @@
+ #include "chrome/browser/smart_card/smart_card_permission_context_factory.h"
+ #endif
+ 
++#if BUILDFLAG(IS_MAC)
++#include "ahoi/browser/session/website_session_browsing_data.h"
++#endif
++
+ #if BUILDFLAG(IS_WIN)
+ #include "chrome/browser/media/cdm_document_service_impl.h"
+ #endif
+@@ -2657,6 +2661,15 @@ void SiteSettingsHandler::RemoveNonModelData(
+     return;
+   }
+ 
++#if BUILDFLAG(IS_MAC)
++  // Ahoi: the BrowsingDataModel covers only the default StoragePartition.
++  // Workspaces with their own website sessions keep these origins' cookies
++  // and storage in their own partitions; a model of each existing one
++  // removes the same hosts' unpartitioned data there as well.
++  ahoi::session::RemoveWebsiteSessionSiteData(profile_, origins,
++                                              base::DoNothing());
++#endif
++
+   // TODO(crbug.com/40204789): Remove client hint information, which cannot be
+   // associated with Cookie node information as the scheme in the cookie node
+   // may not match due to HTTP / HTTPS distinction issues.
+diff --git a/tools/metrics/histograms/metadata/history/enums.xml b/tools/metrics/histograms/metadata/history/enums.xml
+index 5d557dfb32d826be213e9dc05df7978a065c1294..6cca10278b700fafc016afae374fa78146cb02b0 100644
+--- a/tools/metrics/histograms/metadata/history/enums.xml
++++ b/tools/metrics/histograms/metadata/history/enums.xml
+@@ -127,6 +127,7 @@ chromium-metrics-reviews@google.com.
+   <int value="45" label="kMediaDeviceSalts"/>
+   <int value="46" label="kDisableAutoSigninForAccountPasswords"/>
+   <int value="47" label="kPrivateVerificationTokens"/>
++  <int value="48" label="kAhoiWebsiteSessions"/>
+ </enum>
+ 
+ <!-- LINT.ThenChange(//chrome/browser/browsing_data/chrome_browsing_data_remover_delegate.h:TracingDataType) -->
+diff --git a/tools/metrics/histograms/metadata/history/histograms.xml b/tools/metrics/histograms/metadata/history/histograms.xml
+index 46e3dc5c4e2cc1f8c4919d8dbcecdf00d224cd10..581d856331bbf13e530a2aad00e3e2c344f08f46 100644
+--- a/tools/metrics/histograms/metadata/history/histograms.xml
++++ b/tools/metrics/histograms/metadata/history/histograms.xml
+@@ -198,6 +198,7 @@ chromium-metrics-reviews@google.com.
+ 
+   <token key="Task">
+     <variant name="AccountPasswords" summary="AccountPasswords"/>
++    <variant name="AhoiWebsiteSessions" summary="AhoiWebsiteSessions"/>
+     <variant name="AutofillData" summary="AutofillData"/>
+     <variant name="AutofillOrigins" summary="AutofillOrigins"/>
+     <variant name="CdmLicenses" summary="CdmLicenses"/>

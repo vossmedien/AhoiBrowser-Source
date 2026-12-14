@@ -1,0 +1,14 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+assert(is_mac, "The bundled uBlock Origin package ships only on macOS")
+
+# The pinned uBlock Origin Classic CRX the bundled preinstall reads (V2, ADR
+# 0013). scripts/fetch-ubo.sh downloads and checks it; the browser verifies it
+# again before anything is installed. Lands in the framework's Resources, where
+# base::apple::PathForFrameworkBundleResource() finds it.
+bundle_data("ubo_package_bundle_data") {
+  sources = [ "prebuilt/ubo_classic.crx" ]
+  outputs = [ "{{bundle_resources_dir}}/{{source_file_part}}" ]
+  visibility = [ "//ahoi/browser/extensions:service" ]
+}

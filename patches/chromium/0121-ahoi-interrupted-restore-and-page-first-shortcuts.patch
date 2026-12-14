@@ -1,0 +1,215 @@
+diff --git a/chrome/browser/ui/startup/BUILD.gn b/chrome/browser/ui/startup/BUILD.gn
+index 53b7bb1a63ed762ba4fe29a4543c0b0345da96ed..4c36ebd8333fd3576c12928f3452f4bc03d310e4 100644
+--- a/chrome/browser/ui/startup/BUILD.gn
++++ b/chrome/browser/ui/startup/BUILD.gn
+@@ -210,6 +210,7 @@ source_set("impl") {
+     ]
+     deps += [
+       ":startup_tab",
++      "//ahoi/browser/session:session_bridge_api",
+       "//ahoi/browser/session:session_preferences",
+       "//ahoi/browser/session:startup_policy",
+       "//apps",
+diff --git a/chrome/browser/ui/startup/startup_browser_creator_impl.cc b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
+index 56495507c6be36b80dfdfa2e7a4c09d70405fb2a..2fe62452569834a6e3166bb36dcddbe397a9e0b3 100644
+--- a/chrome/browser/ui/startup/startup_browser_creator_impl.cc
++++ b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
+@@ -13,6 +13,8 @@
+ #include <utility>
+ #include <vector>
+ 
++#include "ahoi/browser/session/session_bridge.h"
++#include "ahoi/browser/session/session_bridge_factory.h"
+ #include "ahoi/browser/session/session_prefs.h"
+ #include "ahoi/browser/session/startup_policy.h"
+ #if defined(TOOLKIT_VIEWS)
+@@ -278,6 +280,42 @@ std::string GetLinuxStartupId(const base::CommandLine& command_line) {
+ }
+ #endif  // BUILDFLAG(IS_LINUX)
+ 
++// AhoiBrowser: reopens the last session into `browser` once the restore
++// attempt mark is on disk, so that a start that ends while the pages reopen
++// is recognised next time (`ahoi::session::RestoreAttemptGuard`).
++void RestoreAhoiSessionGuarded(base::WeakPtr<BrowserWindowInterface> browser,
++                               SessionRestore::BehaviorBitmask restore_options) {
++  base::OnceClosure restore = base::BindOnce(
++      [](base::WeakPtr<BrowserWindowInterface> browser,
++         SessionRestore::BehaviorBitmask restore_options) {
++        if (!browser) {
++          return;
++        }
++        SessionRestore::RestoreSession(browser->GetProfile(), browser.get(),
++                                       restore_options, StartupTabs());
++      },
++      browser, restore_options);
++  ahoi::SessionBridge* bridge =
++      ahoi::SessionBridgeFactory::GetForProfile(browser->GetProfile());
++  if (!bridge) {
++    std::move(restore).Run();
++    return;
++  }
++  bridge->restore_attempt_guard().BeginAttempt(std::move(restore));
++}
++
++// AhoiBrowser: true when the previous start of this regular profile ended
++// while it reopened the last session.
++bool HasInterruptedAhoiRestore(Profile* profile) {
++  if (!profile || profile->IsOffTheRecord()) {
++    return false;
++  }
++  ahoi::SessionBridge* bridge =
++      ahoi::SessionBridgeFactory::GetForProfile(profile);
++  return bridge &&
++         bridge->restore_attempt_guard().previous_attempt_interrupted();
++}
++
+ #if defined(TOOLKIT_VIEWS)
+ void OnAhoiStartupChoice(base::WeakPtr<BrowserWindowInterface> browser,
+                          SessionRestore::BehaviorBitmask restore_options,
+@@ -301,11 +339,15 @@ void OnAhoiStartupChoice(base::WeakPtr<BrowserWindowInterface> browser,
+     // zero-tab browser lets Chromium populate it without clobbering a fake NTP.
+     restore_options &= ~static_cast<SessionRestore::BehaviorBitmask>(
+         SessionRestore::SYNCHRONOUS);
+-    SessionRestore::RestoreSession(profile, browser.get(), restore_options,
+-                                   StartupTabs());
++    RestoreAhoiSessionGuarded(browser, restore_options);
+     return;
+   }
+ 
++  // The user starts without the tabs; an interrupted attempt is settled.
++  if (ahoi::SessionBridge* bridge =
++          ahoi::SessionBridgeFactory::GetForProfile(profile)) {
++    bridge->restore_attempt_guard().DeclineInterruptedSession();
++  }
+   // This mirrors Chromium's normal non-crash clean-start cleanup without
+   // deleting the session history itself. A future explicit continue remains
+   // possible until the session service rotates it normally.
+@@ -342,8 +384,7 @@ void OnGotAhoiStartupSession(
+       // zero-tab browser alive and let the normal restore pipeline populate it.
+       restore_options &= ~static_cast<SessionRestore::BehaviorBitmask>(
+           SessionRestore::SYNCHRONOUS);
+-      SessionRestore::RestoreSession(profile, browser.get(), restore_options,
+-                                     StartupTabs());
++      RestoreAhoiSessionGuarded(browser, restore_options);
+       break;
+     case ahoi::session::StartupDisposition::kShowChoice:
+ #if defined(TOOLKIT_VIEWS)
+@@ -749,6 +790,8 @@ void StartupBrowserCreatorImpl::DetermineURLsAndLaunch(
+       .is_post_crash_launch = is_post_crash_launch,
+       .is_first_run = is_first_run_ == chrome::startup::IsFirstRun::kYes,
+       .has_restorable_session = false,
++      .has_interrupted_restore =
++          !is_incognito_or_guest && HasInterruptedAhoiRestore(profile_),
+   };
+   const ahoi::session::StartupDisposition without_session_disposition =
+       ahoi::session::ResolveStartupDisposition(startup_context);
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index d417095464535163d544e3f815cdedc499be3d19..7840bd67dc8a1bb43626aa17494b06ef3100fffe 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -21,6 +21,7 @@
+ #include "ahoi/browser/navigation/keyboard_shortcut_registration.h"
+ #include "ahoi/browser/navigation/keyboard_shortcuts.h"
+ #include "ahoi/browser/navigation/navigation_input_prefs.h"
++#include "ahoi/browser/navigation/page_first_shortcut_gate.h"
+ #include "ahoi/browser/navigation/workspace_swipe_event_handler.h"
+ #endif
+ #include "ahoi/browser/session/session_bridge.h"
+@@ -3844,6 +3845,45 @@ content::KeyboardEventProcessingResult BrowserView::PreHandleKeyboardEvent(
+   }
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+ 
++#if BUILDFLAG(IS_MAC)
++  // AhoiBrowser: a rebindable Ahoi shortcut goes to the page first. A page
++  // that does not use it hands it back (HandleKeyboardEvent) and the command
++  // runs as before; a page that keeps it gets the command on a second press
++  // (#68). Chromium's own accelerator-table commands are not affected.
++  // In an editable field the keys keep their previous meaning (Ahoi first,
++  // e.g. ⌃T instead of Cocoa's transpose), and sidebar Undo is never a
++  // second press of the page's own ⌘Z. This runs before the widget: on macOS
++  // the widget reports every main-menu key equivalent as a shortcut, Ahoi's
++  // ⌘K among them, and would offer the second press to the page again.
++  {
++    const std::optional<std::string> ahoi_command =
++        event.GetType() == blink::WebInputEvent::Type::kRawKeyDown &&
++                ahoi_shortcuts_ && ahoi_page_first_shortcut_gate_ &&
++                !ahoi::shortcuts::IsRecordingActive()
++            ? ahoi_shortcuts_->CommandFor(accelerator)
++            : std::nullopt;
++    content::WebContents* page = GetActiveWebContents();
++    int browser_command_id;
++    if (ahoi_command && *ahoi_command != ahoi::shortcuts::kSidebarUndo &&
++        page && !page->IsFocusedElementEditable() &&
++        !FindCommandIdForAccelerator(accelerator, &browser_command_id)) {
++      const bool is_auto_repeat =
++          (event.GetModifiers() & blink::WebInputEvent::kIsAutoRepeat) != 0;
++      if (ahoi_page_first_shortcut_gate_->OnShortcutPressed(
++              reinterpret_cast<uintptr_t>(page), accelerator, is_auto_repeat,
++              base::TimeTicks::Now()) ==
++          ahoi::shortcuts::PageFirstShortcutGate::Decision::kOfferToPage) {
++        return content::KeyboardEventProcessingResult::NOT_HANDLED_IS_SHORTCUT;
++      }
++      // The page kept the first press: run the Ahoi command now, without
++      // offering this press to the page.
++      if (focus_manager->ProcessAccelerator(accelerator)) {
++        return content::KeyboardEventProcessingResult::HANDLED;
++      }
++    }
++  }
++#endif  // BUILDFLAG(IS_MAC)
++
+   content::KeyboardEventProcessingResult result =
+       browser_widget_->PreHandleKeyboardEvent(event);
+   if (result != content::KeyboardEventProcessingResult::NOT_HANDLED) {
+@@ -3912,6 +3952,19 @@ void BrowserView::HandleDragEnded() {
+ }
+ 
+ bool BrowserView::HandleKeyboardEvent(const NativeWebKeyboardEvent& event) {
++#if BUILDFLAG(IS_MAC)
++  // AhoiBrowser: the page did not use an Ahoi shortcut it was offered first.
++  // The redispatch below runs the command now (#68); the next press is a
++  // first press again. On macOS the redispatch reports the key as handled,
++  // so this has to come before it.
++  if (ahoi_page_first_shortcut_gate_ &&
++      event.GetType() == blink::WebInputEvent::Type::kRawKeyDown) {
++    ahoi_page_first_shortcut_gate_->OnReturnedUnhandled(
++        reinterpret_cast<uintptr_t>(GetActiveWebContents()),
++        ui::GetAcceleratorFromNativeWebKeyboardEvent(event));
++  }
++#endif  // BUILDFLAG(IS_MAC)
++
+   if (browser_widget_->HandleKeyboardEvent(event)) {
+     return true;
+   }
+@@ -7195,6 +7248,8 @@ void BrowserView::LoadAccelerators() {
+           base::Unretained(this)));
+   ahoi_shortcuts_->SetChangedCallback(base::BindRepeating(
+       &BrowserView::ApplyAhoiAppWideShortcuts, base::Unretained(this)));
++  ahoi_page_first_shortcut_gate_ =
++      std::make_unique<ahoi::shortcuts::PageFirstShortcutGate>();
+   ApplyAhoiAppWideShortcuts();
+ #endif
+ 
+diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
+index 4cf136a58d6ca751d8cee9010b00f082b0111fce..15f5eac4288409399c55e5a54b6c9e370ff7bc0a 100644
+--- a/chrome/browser/ui/views/frame/browser_view.h
++++ b/chrome/browser/ui/views/frame/browser_view.h
+@@ -136,6 +136,7 @@ namespace popup_ui {
+ class PopupOverlayController;
+ }  // namespace popup_ui
+ namespace shortcuts {
++class PageFirstShortcutGate;
+ class ShortcutRegistration;
+ }  // namespace shortcuts
+ }  // namespace ahoi
+@@ -1422,6 +1423,10 @@ class BrowserView : public BrowserWindow,
+   // follows the user's bindings.
+   std::unique_ptr<ahoi::shortcuts::ShortcutRegistration> ahoi_shortcuts_;
+ 
++  // Gives the page the first press of a rebindable Ahoi shortcut (#68).
++  std::unique_ptr<ahoi::shortcuts::PageFirstShortcutGate>
++      ahoi_page_first_shortcut_gate_;
++
+   // Lazily created on first use. Normal browsing therefore adds no developer
+   // toolkit renderer hooks, observers or background work.
+   std::unique_ptr<ahoi::DeveloperToolkitController>

@@ -1,0 +1,671 @@
+diff --git a/chrome/browser/extensions/chrome_extension_registrar_delegate.cc b/chrome/browser/extensions/chrome_extension_registrar_delegate.cc
+index b021abf0f46924f6c9aa8b2f4286ff294d9c1089..223a5b853cafa812199d0f9283b4f04c34e965fd 100644
+--- a/chrome/browser/extensions/chrome_extension_registrar_delegate.cc
++++ b/chrome/browser/extensions/chrome_extension_registrar_delegate.cc
+@@ -380,6 +380,9 @@ ChromeExtensionRegistrarDelegate::GetDisableReasonsOnInstalled(
+     disable_reasons.erase(disable_reason::DISABLE_UPDATE_REQUIRED_BY_POLICY);
+   }
+ 
++  if (install_flags & kInstallFlagInstallDisabled) {
++    disable_reasons.insert(disable_reason::DISABLE_USER_ACTION);
++  }
+   return disable_reasons;
+ }
+ 
+@@ -388,6 +391,11 @@ void ChromeExtensionRegistrarDelegate::OnExtensionInstalled(
+     const syncer::StringOrdinal& page_ordinal,
+     int install_flags,
+     base::DictValue ruleset_install_prefs) {
++  if ((install_flags & kInstallFlagInstallDisabled) &&
++      system_->management_policy()->MustRemainEnabled(extension, nullptr)) {
++    // Restoring disabled must not briefly activate or override required policy.
++    return;
++  }
+   const std::string& id = extension->id();
+   std::string install_parameter;
+   auto* pending_extension_manager = PendingExtensionManager::Get(profile_);
+@@ -467,6 +475,11 @@ void ChromeExtensionRegistrarDelegate::OnExtensionInstalled(
+           std::move(ruleset_install_prefs));
+       return;
+     case InstallGate::DELAY:
++      if (install_flags & kInstallFlagDisallowDelayedInstall) {
++        // Operation-scoped authorization is never stored for a later retry.
++        // CrxInstaller reports abort when native registration did not occur.
++        return;
++      }
+       extension_prefs_->SetDelayedInstallInfo(
+           extension, {install_flags, delay_reason, page_ordinal,
+                       install_parameter, std::move(ruleset_install_prefs)});
+diff --git a/chrome/browser/extensions/webstore_standalone_installer.cc b/chrome/browser/extensions/webstore_standalone_installer.cc
+index 9f81446f00309d93a698409035d03fdcc5d694bd..e271e3ee3e57a3db09b7ee9a91b3989c03112ee0 100644
+--- a/chrome/browser/extensions/webstore_standalone_installer.cc
++++ b/chrome/browser/extensions/webstore_standalone_installer.cc
+@@ -199,6 +199,11 @@ void WebstoreStandaloneInstaller::OnInstallPromptDone(
+         base::NotFatalUntil::M161);
+ 
+   std::unique_ptr<InstallApproval> approval = CreateApproval();
++  if (approval->activation_authorization &&
++      !approval->activation_authorization.Run()) {
++    CompleteInstall(webstore_install::ABORTED, std::string());
++    return;
++  }
+ 
+   ExtensionRegistry* extension_registry = ExtensionRegistry::Get(profile_);
+   const Extension* installed_extension =
+@@ -213,9 +218,15 @@ void WebstoreStandaloneInstaller::OnInstallPromptDone(
+       // Don't install a blocklisted extension.
+       install_result = webstore_install::BLOCKLISTED;
+       install_message = webstore_install::kExtensionIsBlocklisted;
+-    } else if (!extension_registrar->IsExtensionEnabled(id_)) {
++    } else if (!approval->install_disabled &&
++               !extension_registrar->IsExtensionEnabled(id_)) {
+       // If the extension is installed but disabled, and not blocklisted,
+       // enable it.
++      if (approval->activation_authorization &&
++          !approval->activation_authorization.Run()) {
++        CompleteInstall(webstore_install::ABORTED, std::string());
++        return;
++      }
+       extension_registrar->EnableExtension(id_);
+     }  // else extension is installed and enabled; no work to be done.
+ 
+diff --git a/chrome/browser/ui/extensions/extension_enable_flow.cc b/chrome/browser/ui/extensions/extension_enable_flow.cc
+index ee62ae491d85b8a2649571b23780a5c7b7a31b88..1e2a60cf0bd319485dec732bc99041da7ccf738a 100644
+--- a/chrome/browser/ui/extensions/extension_enable_flow.cc
++++ b/chrome/browser/ui/extensions/extension_enable_flow.cc
+@@ -5,6 +5,7 @@
+ #include "chrome/browser/ui/extensions/extension_enable_flow.h"
+ 
+ #include <memory>
++#include <utility>
+ 
+ #include "base/check.h"
+ #include "base/functional/bind.h"
+@@ -58,6 +59,38 @@ ExtensionEnableFlow::ExtensionEnableFlow(Profile* profile,
+ 
+ ExtensionEnableFlow::~ExtensionEnableFlow() = default;
+ 
++void ExtensionEnableFlow::set_activation_authorization(
++    base::RepeatingCallback<bool()> callback) {
++  CHECK(!started_);
++  CHECK(callback);
++  CHECK(!activation_authorization_);
++  activation_authorization_ = std::move(callback);
++}
++
++bool ExtensionEnableFlow::CheckActivationAuthorization() {
++  if (authorization_aborted_) {
++    return false;
++  }
++  if (!activation_authorization_) {
++    return true;
++  }
++  // Keep the predicate alive even if a caller invalidates its owning flow.
++  const auto authorization = activation_authorization_;
++  const auto weak_this = weak_ptr_factory_.GetWeakPtr();
++  const bool allowed = authorization.Run();
++  if (!weak_this) {
++    return false;
++  }
++  if (allowed) {
++    return true;
++  }
++  authorization_aborted_ = true;
++  StopObserving();
++  weak_ptr_factory_.InvalidateWeakPtrs();
++  delegate_->ExtensionEnableFlowAborted(/*user_initiated=*/false);
++  return false;  // The delegate may have deleted this object.
++}
++
+ void ExtensionEnableFlow::StartForWebContents(
+     content::WebContents* parent_contents) {
+   parent_contents_ = parent_contents;
+@@ -77,6 +110,10 @@ void ExtensionEnableFlow::Start() {
+ }
+ 
+ void ExtensionEnableFlow::Run() {
++  started_ = true;
++  if (!CheckActivationAuthorization()) {
++    return;
++  }
+   extensions::ExtensionRegistry* registry =
+       extensions::ExtensionRegistry::Get(profile_);
+   const Extension* extension =
+@@ -89,8 +126,15 @@ void ExtensionEnableFlow::Run() {
+       return;
+     }
+     // If the app was terminated, reload it first.
++    if (!CheckActivationAuthorization()) {
++      return;
++    }
++    const auto weak_this = weak_ptr_factory_.GetWeakPtr();
+     extensions::ExtensionRegistrar::Get(profile_)->ReloadExtension(
+         extension_id_);
++    if (!weak_this) {
++      return;
++    }
+ 
+     // ReloadExtension reallocates the Extension object.
+     extension = registry->disabled_extensions().GetByID(extension_id_);
+@@ -107,6 +151,9 @@ void ExtensionEnableFlow::Run() {
+ }
+ 
+ void ExtensionEnableFlow::CheckPermissionAndMaybePromptUser() {
++  if (!CheckActivationAuthorization()) {
++    return;
++  }
+   auto* system = extensions::ExtensionSystem::Get(profile_);
+   auto* registrar = extensions::ExtensionRegistrar::Get(profile_);
+   auto* registry = extensions::ExtensionRegistry::Get(profile_);
+@@ -165,7 +212,14 @@ void ExtensionEnableFlow::CheckPermissionAndMaybePromptUser() {
+   if (!prefs->DidExtensionEscalatePermissions(extension_id_)) {
+     // Enable the extension immediately if its privileges weren't escalated.
+     // This is a no-op if the extension was previously terminated.
++    if (!CheckActivationAuthorization()) {
++      return;
++    }
++    const auto weak_this = weak_ptr_factory_.GetWeakPtr();
+     registrar->EnableExtension(extension_id_);
++    if (!weak_this) {
++      return;
++    }
+ 
+     CHECK(registrar->IsExtensionEnabled(extension_id_),
+           base::NotFatalUntil::M162);
+@@ -251,11 +305,15 @@ void ExtensionEnableFlow::OnExtensionUninstalled(
+ }
+ 
+ void ExtensionEnableFlow::EnableExtension() {
++  if (!CheckActivationAuthorization()) {
++    return;
++  }
++  const auto weak_this = weak_ptr_factory_.GetWeakPtr();
+   extensions::ExtensionRegistry* registry =
+       extensions::ExtensionRegistry::Get(profile_);
+   // The extension can be uninstalled in another window while the UI was
+   // showing. Treat it as a cancellation and notify |delegate_|.
+-  const Extension* extension =
++  scoped_refptr<const Extension> extension =
+       registry->disabled_extensions().GetByID(extension_id_);
+   if (!extension) {
+     delegate_->ExtensionEnableFlowAborted(
+@@ -271,6 +329,9 @@ void ExtensionEnableFlow::EnableExtension() {
+                 ->GetSupervisedUserExtensionsDelegate();
+     CHECK(supervised_user_extensions_delegate);
+     supervised_user_extensions_delegate->AddExtensionApproval(*extension);
++    if (!weak_this) {
++      return;
++    }
+     supervised_user_extensions_delegate->MaybeRecordPermissionsIncreaseMetrics(
+         *extension);
+     supervised_user_extensions_delegate->RecordExtensionEnablementUmaMetrics(
+@@ -287,8 +348,29 @@ void ExtensionEnableFlow::EnableExtension() {
+     return;
+   }
+ 
++  if (!CheckActivationAuthorization()) {
++    return;
++  }
+   auto* registrar = extensions::ExtensionRegistrar::Get(profile_);
+-  registrar->GrantPermissionsAndEnableExtension(*extension);
++  if (activation_authorization_) {
++    const bool enabled = registrar->GrantPermissionsAndEnableExtension(
++        *extension, activation_authorization_);
++    if (!weak_this) {
++      return;
++    }
++    if (!enabled) {
++      authorization_aborted_ = true;
++      StopObserving();
++      weak_ptr_factory_.InvalidateWeakPtrs();
++      delegate_->ExtensionEnableFlowAborted(/*user_initiated=*/false);
++      return;
++    }
++  } else {
++    registrar->GrantPermissionsAndEnableExtension(*extension);
++    if (!weak_this) {
++      return;
++    }
++  }
+ 
+   CHECK(registrar->IsExtensionEnabled(extension_id_),
+         base::NotFatalUntil::M162);
+diff --git a/chrome/browser/ui/extensions/extension_enable_flow.h b/chrome/browser/ui/extensions/extension_enable_flow.h
+index c5196f4879d17949ddd03267338ca4d27f4e51bf..ce656b46ff7ec955e1af4c5ae43ceac774e81307 100644
+--- a/chrome/browser/ui/extensions/extension_enable_flow.h
++++ b/chrome/browser/ui/extensions/extension_enable_flow.h
+@@ -55,6 +55,11 @@ class ExtensionEnableFlow : public extensions::LoadErrorReporter::Observer,
+   void StartForNativeWindow(gfx::NativeWindow parent_window);
+   void Start();
+ 
++  // Set once before Start*. Empty/default flows retain normal Chromium
++  // behavior. The original side-effect-free UI predicate must remain false
++  // after revocation; a later approval cannot revive this operation.
++  void set_activation_authorization(base::RepeatingCallback<bool()> callback);
++
+   const extensions::ExtensionId& extension_id() const { return extension_id_; }
+ 
+   // LoadErrorReporter::Observer:
+@@ -68,6 +73,9 @@ class ExtensionEnableFlow : public extensions::LoadErrorReporter::Observer,
+   // load to finish before continuing the flow. Otherwise, calls
+   // CheckPermissionAndMaybePromptUser finish the flow.
+   void Run();
++  // Returns false after notifying the delegate of a scope cancellation.
++  // The delegate may delete this object synchronously.
++  bool CheckActivationAuthorization();
+ 
+   // Checks if the extension can be re-enabled and whether user confirmation is
+   // needed. If privileges weren't escalated and the extension only has
+@@ -113,6 +121,10 @@ class ExtensionEnableFlow : public extensions::LoadErrorReporter::Observer,
+ 
+   std::unique_ptr<ExtensionInstallPrompt> prompt_;
+ 
++  base::RepeatingCallback<bool()> activation_authorization_;
++  bool started_ = false;
++  bool authorization_aborted_ = false;
++
+   // Listen to extension load notification.
+   base::ScopedObservation<extensions::ExtensionRegistry,
+                           extensions::ExtensionRegistryObserver>
+diff --git a/extensions/browser/crx_installer.cc b/extensions/browser/crx_installer.cc
+index 9b74f8f0b9e87901f6168b5bc2aac4f565a3f906..6658a999d4106bb34749be2e738597a138011fea 100644
+--- a/extensions/browser/crx_installer.cc
++++ b/extensions/browser/crx_installer.cc
+@@ -35,6 +35,7 @@
+ #include "extensions/browser/blocklist.h"
+ #include "extensions/browser/blocklist_check.h"
+ #include "extensions/browser/content_verifier/content_verifier.h"
++#include "extensions/browser/delayed_install_manager.h"
+ #include "extensions/browser/event_router_factory.h"
+ #include "extensions/browser/extension_assets_manager.h"
+ #include "extensions/browser/extension_file_task_runner.h"
+@@ -56,6 +57,7 @@
+ #include "extensions/browser/install_stage.h"
+ #include "extensions/browser/install_tracker.h"
+ #include "extensions/browser/load_error_reporter.h"
++#include "extensions/browser/management_policy.h"
+ #include "extensions/browser/permissions/permissions_updater.h"
+ #include "extensions/browser/policy_check.h"
+ #include "extensions/browser/preload_check_group.h"
+@@ -223,6 +225,10 @@ CrxInstaller::CrxInstaller(content::BrowserContext* context,
+   if (approval->bypassed_safebrowsing_friction) {
+     install_flags_ = kInstallFlagBypassedSafeBrowsingFriction;
+   }
++  if (approval->activation_authorization) {
++    set_activation_authorization(approval->activation_authorization);
++  }
++  set_install_disabled(approval->install_disabled);
+ }
+ 
+ CrxInstaller::~CrxInstaller() {
+@@ -794,6 +800,12 @@ void CrxInstaller::ConfirmInstall() {
+     return;
+   }
+ 
++  if (activation_authorization_ && !activation_authorization_.Run()) {
++    ReportFailureFromUIThread(CrxInstallError(
++        CrxInstallErrorType::OTHER, CrxInstallErrorDetail::USER_ABORTED));
++    return;
++  }
++
+   if (KioskModeInfo::IsKioskOnly(extension())) {
+     bool in_kiosk_mode = false;
+ #if BUILDFLAG(IS_CHROMEOS)
+@@ -871,13 +883,27 @@ void CrxInstaller::OnInstallPromptDone(
+         return;
+       }
+ 
++      if (activation_authorization_ && !activation_authorization_.Run()) {
++        ReportFailureFromUIThread(CrxInstallError(
++            CrxInstallErrorType::OTHER, CrxInstallErrorDetail::USER_ABORTED));
++        break;
++      }
+       // Install (or re-enable) the extension with full permissions.
+       if (update_from_settings_page_) {
+         // TODO(crbug.com/40636075): Add support for withholding permissions on
+         // the re-enable prompt here once we know how that should be handled.
+         DCHECK_NE(payload.result, ExtensionInstallPromptClient::Result::
+                                       ACCEPTED_WITH_WITHHELD_PERMISSIONS);
+-        registrar_->GrantPermissionsAndEnableExtension(*extension());
++        if (activation_authorization_) {
++          if (!registrar_->GrantPermissionsAndEnableExtension(
++                  *extension(), activation_authorization_)) {
++            ReportFailureFromUIThread(
++                CrxInstallError(CrxInstallErrorType::OTHER,
++                                CrxInstallErrorDetail::USER_ABORTED));
++          }
++        } else {
++          registrar_->GrantPermissionsAndEnableExtension(*extension());
++        }
+       } else {
+         WithholdingBehavior withholding_behavior =
+             payload.result == ExtensionInstallPromptClient::Result::
+@@ -933,6 +959,11 @@ void CrxInstaller::InitializeCreationFlagsForUpdate(const Extension* extension,
+ 
+ void CrxInstaller::UpdateCreationFlagsAndCompleteInstall(
+     WithholdingBehavior withholding_behavior) {
++  if (!CanActivateGuardedInstall()) {
++    ReportFailureFromUIThread(CrxInstallError(
++        CrxInstallErrorType::OTHER, CrxInstallErrorDetail::USER_ABORTED));
++    return;
++  }
+   creation_flags_ = extension()->creation_flags() | Extension::REQUIRE_KEY;
+   // If the extension was already installed and had file access, also grant file
+   // access to the updated extension.
+@@ -973,6 +1004,11 @@ void CrxInstaller::CompleteInstall(
+ 
+   ExtensionAssetsManager* assets_manager =
+       ExtensionsBrowserClient::Get()->GetAssetsManager();
++  if (activation_authorization_ && !activation_authorization_.Run()) {
++    ReportFailureFromSharedFileThread(CrxInstallError(
++        CrxInstallErrorType::OTHER, CrxInstallErrorDetail::USER_ABORTED));
++    return;
++  }
+   assets_manager->InstallExtension(
+       extension(), unpacked_extension_root_, install_directory_,
+       browser_context(),
+@@ -1132,18 +1168,50 @@ void CrxInstaller::ReportSuccessFromSharedFileThread() {
+   CleanupTempFiles();
+ }
+ 
++bool CrxInstaller::CanActivateGuardedInstall() {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  if (!browser_context_) {
++    return false;
++  }
++  if ((install_flags_ & kInstallFlagInstallDisabled) &&
++      ExtensionSystem::Get(browser_context())
++          ->management_policy()
++          ->MustRemainEnabled(extension(), nullptr)) {
++    return false;
++  }
++  if (!activation_authorization_) {
++    return true;
++  }
++  if (!activation_authorization_.Run()) {
++    return false;
++  }
++  auto* delayed = DelayedInstallManager::Get(browser_context());
++  ExtensionPrefs::DelayReason reason;
++  return delayed &&
++         delayed->ShouldDelayExtensionInstall(
++             extension(), !!(install_flags_ & kInstallFlagInstallImmediately),
++             &reason) == InstallGate::INSTALL &&
++         activation_authorization_.Run();
++}
++
+ void CrxInstaller::ReportSuccessFromUIThread() {
+   DCHECK_CURRENTLY_ON(BrowserThread::UI);
+ 
+   if (!browser_context_) {
+     return;
+   }
++  if (!CanActivateGuardedInstall()) {
++    ReportFailureFromUIThread(CrxInstallError(
++        CrxInstallErrorType::OTHER, CrxInstallErrorDetail::USER_ABORTED));
++    return;
++  }
+ 
+   extension()->permissions_data()->BindToCurrentThread();
+ 
+   if (!update_from_settings_page_) {
+-    // If there is a client, tell the client about installation.
+-    if (client_) {
++    // Guarded installs report success only after actual native registration.
++    // Preserve the existing order for callers without an operation scope.
++    if (client_ && !activation_authorization_) {
+       client_->OnInstallSuccess(extension_, install_icon_.get());
+     }
+ 
+@@ -1155,6 +1223,11 @@ void CrxInstaller::ReportSuccessFromUIThread() {
+          expected_version_ == extension()->version())) {
+       PermissionsUpdater perms_updater(browser_context());
+       perms_updater.InitializePermissions(extension());
++      if (!CanActivateGuardedInstall()) {
++        ReportFailureFromUIThread(CrxInstallError(
++            CrxInstallErrorType::OTHER, CrxInstallErrorDetail::USER_ABORTED));
++        return;
++      }
+       perms_updater.GrantActivePermissions(extension());
+     }
+   }
+@@ -1165,9 +1238,34 @@ void CrxInstaller::ReportSuccessFromUIThread() {
+                               true);
+   }
+ 
++  // Permission notifications can re-enter the browser. Recheck the original
++  // scope immediately before the registrar; its no-delay flag closes the
++  // remaining native delay decision without persisting an authorization.
++  if (!CanActivateGuardedInstall()) {
++    ReportFailureFromUIThread(CrxInstallError(
++        CrxInstallErrorType::OTHER, CrxInstallErrorDetail::USER_ABORTED));
++    return;
++  }
+   registrar_->OnExtensionInstalled(extension(), page_ordinal_, install_flags_,
+                                    std::move(ruleset_install_prefs_));
+ 
++  if (activation_authorization_) {
++    if (!browser_context_) {
++      return;
++    }
++    if (ExtensionRegistry::Get(browser_context())
++            ->GetInstalledExtension(extension()->id()) != extension()) {
++      ReportFailureFromUIThread(CrxInstallError(
++          CrxInstallErrorType::OTHER, CrxInstallErrorDetail::USER_ABORTED));
++      return;
++    }
++    if (client_ && !update_from_settings_page_) {
++      client_->OnInstallSuccess(extension_, install_icon_.get());
++      if (!browser_context_) {
++        return;
++      }
++    }
++  }
+   NotifyCrxInstallComplete(std::nullopt);
+ }
+ 
+@@ -1215,6 +1313,7 @@ bool CrxInstaller::AcquireKeepAlive() {
+ }
+ 
+ void CrxInstaller::NotifyCrxInstallBegin() {
++  install_started_ = true;
+   ExtensionsBrowserClient::Get()
+       ->GetInstallTracker(browser_context())
+       ->OnBeginCrxInstall(expected_id_);
+@@ -1342,7 +1441,8 @@ void CrxInstaller::ConfirmReEnable() {
+     return;
+   }
+ 
+-  if (!update_from_settings_page_) {
++  if (!update_from_settings_page_ ||
++      (install_flags_ & kInstallFlagInstallDisabled)) {
+     return;
+   }
+ 
+@@ -1397,6 +1497,22 @@ void CrxInstaller::set_expectations_verified_callback(
+   expectations_verified_callback_ = std::move(callback);
+ }
+ 
++void CrxInstaller::set_activation_authorization(
++    base::RepeatingCallback<bool()> callback) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  CHECK(!install_started_);
++  CHECK(callback);
++  CHECK(!activation_authorization_);
++  activation_authorization_ = std::move(callback);
++  set_install_flag(kInstallFlagDisallowDelayedInstall, true);
++}
++
++void CrxInstaller::set_install_disabled(bool disabled) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  CHECK(!install_started_);
++  set_install_flag(kInstallFlagInstallDisabled, disabled);
++}
++
+ void CrxInstaller::Shutdown() {
+   profile_keep_alive_.reset();
+   browser_context_ = nullptr;
+diff --git a/extensions/browser/crx_installer.h b/extensions/browser/crx_installer.h
+index 16c144a7c0eb7b16e66bf5e6290f447c077213e9..56d6f4b1ed3bf39d32e394fa6ebc74dd354afd3f 100644
+--- a/extensions/browser/crx_installer.h
++++ b/extensions/browser/crx_installer.h
+@@ -13,6 +13,7 @@
+ 
+ #include "base/callback_list.h"
+ #include "base/files/file_path.h"
++#include "base/functional/callback.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/scoped_refptr.h"
+ #include "base/scoped_observation.h"
+@@ -285,6 +286,15 @@ class CrxInstaller : public SandboxedUnpackerClient {
+   void set_expectations_verified_callback(
+       ExpectationsVerifiedCallback callback);
+ 
++  // Set once before starting. The predicate is copied, never refreshed from
++  // a later approval. It must be thread-safe, side-effect-free and permanently
++  // false after revocation; checks run on UI and shared-file sequences.
++  void set_activation_authorization(base::RepeatingCallback<bool()> callback);
++
++  // Set before starting. The extension is first registered with the native
++  // user-disabled reason; this does not bypass the permission prompt.
++  void set_install_disabled(bool disabled);
++
+   bool did_handle_successfully() const { return did_handle_successfully_; }
+ 
+   content::BrowserContext* browser_context() { return browser_context_; }
+@@ -376,6 +386,8 @@ class CrxInstaller : public SandboxedUnpackerClient {
+   void ReportFailureFromUIThread(const CrxInstallError& error);
+   void ReportSuccessFromSharedFileThread();
+   void ReportSuccessFromUIThread();
++  // UI-only final gate. Guarded installs may not enqueue delayed activation.
++  bool CanActivateGuardedInstall();
+   // Always report from the UI thread.
+   void ReportInstallationStage(InstallationStage stage);
+   // Returns false if it cannot acquire resources.
+@@ -601,6 +613,10 @@ class CrxInstaller : public SandboxedUnpackerClient {
+   // after unpack success.
+   ExpectationsVerifiedCallback expectations_verified_callback_;
+ 
++  // Configured on UI before start, then immutable across installer sequences.
++  base::RepeatingCallback<bool()> activation_authorization_;
++  bool install_started_ = false;
++
+   // Subscription for a callback that runs when the BrowserContext is
+   // destroyed.
+   base::CallbackListSubscription browser_context_shutdown_subscription_;
+diff --git a/extensions/browser/extension_registrar.cc b/extensions/browser/extension_registrar.cc
+index 49fa880c1f2df48acb273c12596de36244591f86..16e08a8426e8b9bf77bbfcbc19ff6c239f167c3e 100644
+--- a/extensions/browser/extension_registrar.cc
++++ b/extensions/browser/extension_registrar.cc
+@@ -1025,6 +1025,24 @@ void ExtensionRegistrar::GrantPermissionsAndEnableExtension(
+   EnableExtension(extension.id());
+ }
+ 
++bool ExtensionRegistrar::GrantPermissionsAndEnableExtension(
++    const Extension& extension,
++    base::RepeatingCallback<bool()> activation_authorization) {
++  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
++  CHECK(activation_authorization);
++  scoped_refptr<const Extension> retained_extension = &extension;
++  const auto weak_this = weak_factory_.GetWeakPtr();
++  if (!activation_authorization.Run()) {
++    return false;
++  }
++  delegate_->GrantActivePermissions(retained_extension.get());
++  if (!weak_this || !activation_authorization.Run()) {
++    return false;
++  }
++  EnableExtension(retained_extension->id());
++  return weak_this && IsExtensionEnabled(retained_extension->id());
++}
++
+ void ExtensionRegistrar::AddDisableFlagExemptedExtension(
+     const ExtensionId& extension_id) {
+   disable_flag_exempted_extensions_.insert(extension_id);
+diff --git a/extensions/browser/extension_registrar.h b/extensions/browser/extension_registrar.h
+index 11c4aaf94187648d4184c027c1f028ff8bf1a4ca..a8427f3bc57972de8f8edfd26df5b855749c4764 100644
+--- a/extensions/browser/extension_registrar.h
++++ b/extensions/browser/extension_registrar.h
+@@ -11,6 +11,7 @@
+ #include "base/auto_reset.h"
+ #include "base/containers/span.h"
+ #include "base/files/file_path.h"
++#include "base/functional/callback.h"
+ #include "base/functional/callback_helpers.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/scoped_refptr.h"
+@@ -368,6 +369,12 @@ class ExtensionRegistrar : public KeyedService,
+   // permissions in the `extension`s manifest and re-enables the
+   // extension.
+   void GrantPermissionsAndEnableExtension(const Extension& extension);
++  // Optional operation-scoped form. Native permission notifications may
++  // re-enter the browser, so recheck before enabling and retain the extension.
++  // Existing callers keep the one-argument path unchanged.
++  bool GrantPermissionsAndEnableExtension(
++      const Extension& extension,
++      base::RepeatingCallback<bool()> activation_authorization);
+ 
+   // Adds to the set of allowlisted enabled extensions loaded from the
+   // --disable-extensions-except command line flag.
+diff --git a/extensions/browser/install_approval.h b/extensions/browser/install_approval.h
+index 00a98e0c32293c7e03e7825c925dc1259f2b9d19..debb4d07417d7dd43a515023628a2197033cf648 100644
+--- a/extensions/browser/install_approval.h
++++ b/extensions/browser/install_approval.h
+@@ -8,6 +8,7 @@
+ #include <memory>
+ #include <string>
+ 
++#include "base/functional/callback.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/scoped_refptr.h"
+ #include "base/supports_user_data.h"
+@@ -106,6 +107,15 @@ struct InstallApproval : public base::SupportsUserData::Data {
+   // are granted at installation.
+   bool withhold_permissions = false;
+ 
++  // Optional original operation scope. Empty preserves the normal install
++  // path. Must be thread-safe, side-effect-free and permanently false after
++  // revocation: CrxInstaller checks it on UI and shared-file sequences.
++  base::RepeatingCallback<bool()> activation_authorization;
++
++  // Register the main extension disabled from the outset, without running it
++  // briefly first. This is not inherited by shared-module dependencies.
++  bool install_disabled = false;
++
+  private:
+   InstallApproval();
+ };
+diff --git a/extensions/browser/install_flag.h b/extensions/browser/install_flag.h
+index 6882b24aa6316e5f0962670fd57a753b633fa15c..5101e40c23878eb0f8695a26ad7f3b89cd9298a2 100644
+--- a/extensions/browser/install_flag.h
++++ b/extensions/browser/install_flag.h
+@@ -32,6 +32,13 @@ enum InstallFlag {
+   // not included in the Enhanced Safe Browsing CRX allowlist and the user has
+   // enabled Enhanced Protection.
+   kInstallFlagBypassedSafeBrowsingFriction = 1 << 5,
++
++  // An operation-bound authorization cannot survive a delayed-install queue.
++  // A guarded install must either register now or abort without queuing.
++  kInstallFlagDisallowDelayedInstall = 1 << 6,
++
++  // Deliberate native setup restoration; never briefly activate on install.
++  kInstallFlagInstallDisabled = 1 << 7,
+ };
+ 
+ }  // namespace extensions
+diff --git a/extensions/browser/webstore_installer.cc b/extensions/browser/webstore_installer.cc
+index fd67930f53114be959b83e59ef715811b17e652b..94adbb9fc59e4f79e38eb575e38320df7ba08d40 100644
+--- a/extensions/browser/webstore_installer.cc
++++ b/extensions/browser/webstore_installer.cc
+@@ -395,6 +395,11 @@ void WebstoreInstaller::OnDownloadStarted(
+     // We are downloading a shared module. We need create an approval for it.
+     std::unique_ptr<InstallApproval> approval =
+         InstallApproval::CreateForSharedModule(browser_context_);
++    if (approval_) {
++      // Dependencies share the original operation scope, not the main
++      // extension's requested disabled state.
++      approval->activation_authorization = approval_->activation_authorization;
++    }
+     const SharedModuleInfo::ImportInfo& info = pending_modules_.front();
+     approval->extension_id = info.extension_id;
+     const base::Version version_required(info.minimum_version);

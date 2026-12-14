@@ -1,0 +1,108 @@
+diff --git a/components/sessions/core/command_storage_backend.cc b/components/sessions/core/command_storage_backend.cc
+index 14dffc8774dd74724fa387ad1044a647ca0b2f97..f8efb9a50a3e03f1109080282dbe0adfdfeabab4 100644
+--- a/components/sessions/core/command_storage_backend.cc
++++ b/components/sessions/core/command_storage_backend.cc
+@@ -641,20 +641,20 @@ CommandStorageBackend::FlushAndReadCurrentSessionCommands() {
+   if (!open_file_ || !open_file_->file || !open_file_->file->IsValid() ||
+       !open_file_->did_write_marker) {
+     CloseFile();
+-    result.error_reading = true;
++    result.status = CommandStorageReadStatus::kFileInvalid;
+     return result;
+   }
+   if (is_encrypted() && (!encryptor_->IsEncryptionAvailable() ||
+                          !encryptor_->IsDecryptionAvailable())) {
+     CloseFile();
+-    result.error_reading = true;
++    result.status = CommandStorageReadStatus::kFileInvalid;
+     return result;
+   }
+ 
+   const base::FilePath current_path = open_file_->path;
+   if (!open_file_->file->Flush() || !FlushContainingDirectory(current_path)) {
+     CloseFile();
+-    result.error_reading = true;
++    result.status = CommandStorageReadStatus::kFileInvalid;
+     return result;
+   }
+ 
+@@ -667,11 +667,11 @@ CommandStorageBackend::FlushAndReadCurrentSessionCommands() {
+       SessionFileReader::Read(current_path, encryptor_.get());
+   if (!read_result.has_marker) {
+     read_result.commands.clear();
+-    read_result.status = ReadStatus::kInvalidCommand;
++    read_result.status = CommandStorageReadStatus::kInvalidCommand;
+   }
+-  if (IsError(read_result.status)) {
++  if (IsCommandStorageReadError(read_result.status)) {
+     CloseFile();
+-    result.error_reading = true;
++    result.status = CommandStorageReadStatus::kFileInvalid;
+     return result;
+   }
+ 
+@@ -682,12 +682,13 @@ CommandStorageBackend::FlushAndReadCurrentSessionCommands() {
+   if (!append_file->IsValid() || !open_file_ ||
+       open_file_->path != current_path) {
+     CloseFile();
+-    result.error_reading = true;
++    result.status = CommandStorageReadStatus::kFileInvalid;
+     return result;
+   }
+   open_file_->file = std::move(append_file);
+ 
+   result.commands = std::move(read_result.commands);
++  result.status = read_result.status;
+   return result;
+ }
+ 
+@@ -834,6 +835,9 @@ std::unique_ptr<base::File> CommandStorageBackend::OpenAndWriteHeader(
+                 base::File::FLAG_WIN_EXCLUSIVE_WRITE |
+                 base::File::FLAG_WIN_EXCLUSIVE_READ);
+   if (!file->IsValid()) {
++    // AhoiBrowser: the reason is otherwise invisible (see AppendCommands).
++    LOG(WARNING) << "Session file not created: "
++                 << base::File::ErrorToString(file->error_details());
+     return nullptr;
+   }
+   FileHeader header;
+diff --git a/components/sessions/core/command_storage_backend_unittest.cc b/components/sessions/core/command_storage_backend_unittest.cc
+index 8dcf43ecd904845ad40c096e47b7f773cb5e4846..b72a942bc310feebf2ff2ef4cef63cd54589308b 100644
+--- a/components/sessions/core/command_storage_backend_unittest.cc
++++ b/components/sessions/core/command_storage_backend_unittest.cc
+@@ -680,7 +680,7 @@ TEST_P(CommandStorageBackendParamTest, FlushAndReadCurrentSessionCommands) {
+ 
+   ReadCommandsResult result = backend->FlushAndReadCurrentSessionCommands();
+ 
+-  EXPECT_FALSE(result.error_reading);
++  EXPECT_FALSE(IsCommandStorageReadError(result.status));
+   ASSERT_EQ(data.size(), result.commands.size());
+   AssertCommandEqualsData(data[0], result.commands[0].get());
+   AssertCommandEqualsData(data[1], result.commands[1].get());
+@@ -693,7 +693,7 @@ TEST_P(CommandStorageBackendParamTest,
+ 
+   ReadCommandsResult result = backend->FlushAndReadCurrentSessionCommands();
+ 
+-  EXPECT_TRUE(result.error_reading);
++  EXPECT_TRUE(IsCommandStorageReadError(result.status));
+   EXPECT_TRUE(result.commands.empty());
+   EXPECT_FALSE(backend->IsFileOpenForTesting());
+ }
+@@ -710,7 +710,7 @@ TEST_P(CommandStorageBackendParamTest,
+ 
+   ReadCommandsResult result = backend->FlushAndReadCurrentSessionCommands();
+ 
+-  EXPECT_TRUE(result.error_reading);
++  EXPECT_TRUE(IsCommandStorageReadError(result.status));
+   EXPECT_TRUE(result.commands.empty());
+   EXPECT_FALSE(backend->IsFileOpenForTesting());
+ 
+@@ -718,7 +718,7 @@ TEST_P(CommandStorageBackendParamTest,
+   backend->AppendCommands(std::move(commands), /*truncate=*/true,
+                           base::DoNothing());
+   result = backend->FlushAndReadCurrentSessionCommands();
+-  EXPECT_FALSE(result.error_reading);
++  EXPECT_FALSE(IsCommandStorageReadError(result.status));
+   ASSERT_EQ(1u, result.commands.size());
+   EXPECT_EQ(102u, result.commands.front()->id());
+ }

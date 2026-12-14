@@ -1,0 +1,97 @@
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 60364205a6b82513ec7d3f64b5d93f79259cd83f..d1ae27f992b3545e0ad2d4bdd45aa899d7088562 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -191,6 +191,7 @@
+ #include "chrome/browser/ui/views/frame/contents_container_view.h"
+ #include "chrome/browser/ui/views/frame/contents_separator.h"
+ #include "chrome/browser/ui/views/frame/contents_web_view.h"
++#include "chrome/browser/ui/views/frame/custom_corners_background.h"
+ #include "chrome/browser/ui/views/frame/custom_floating_corner.h"
+ #include "chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.h"
+ #include "chrome/browser/ui/views/frame/layout/browser_view_layout.h"
+@@ -1306,7 +1307,45 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+         std::make_unique<ahoi::NavigationSurfaceController>(
+             this, top_container_, toolbar_,
+             l10n_util::GetStringUTF16(IDS_AHOI_REVEAL_NAVIGATION),
+-            browser_->GetProfile()->GetPrefs());
++            browser_->GetProfile()->GetPrefs(),
++            base::BindRepeating(
++                [](base::WeakPtr<BrowserView> view,
++                   const ahoi::appearance::SurfaceAppearance& surface) {
++                  // Construction and teardown can lack widget ownership.
++                  // The controller replays its saved material after layout.
++                  // An Ahoi window keeps its floating row in full screen
++                  // (#113), so only other windows skip it there.
++                  if (!view || !view->toolbar_ || !view->GetWidget() ||
++                      !view->browser_widget() ||
++                      (view->IsFullscreen() &&
++                       !view->IsAhoiBrowserSurface())) {
++                    return;
++                  }
++                  auto* const painter = view->toolbar_->background();
++                  auto* const background =
++                      painter ? painter->AsA<CustomCornersBackground>() : nullptr;
++                  if (!background) {
++                    // ToolbarView::Init has not installed its native painter
++                    // yet. NavigationSurfaceController retries after layout.
++                    return;
++                  }
++                  background->SetPrimaryColor(
++                      CustomCornersBackground::ColorChoiceWithAlpha(
++                          surface.background_color, surface.opacity));
++                  CustomCornersBackground::Corners corners;
++                  for (CornerOrientation corner : {
++                           CornerOrientation::kTopLeading,
++                           CornerOrientation::kTopTrailing,
++                           CornerOrientation::kBottomTrailing,
++                           CornerOrientation::kBottomLeading,
++                       }) {
++                    corners[corner].type =
++                        CustomCornersBackground::CornerType::kRounded;
++                    corners[corner].radius = surface.corner_radius;
++                  }
++                  background->SetCorners(corners);
++                },
++                weak_ptr_factory_.GetWeakPtr()));
+ 
+     vertical_tab_strip_top_corner_ =
+         AddChildView(std::make_unique<CustomFloatingCorner>(
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+index 601451a42d279fc4f67ad148aa043962c1d85a4c..4c6e3fd3431b07ca497947d5ecab4279d6b68427 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -1482,10 +1482,18 @@ gfx::Rect BrowserViewTabbedLayoutImpl::CalculateTopContainerLayout(
+       if (IsAhoiShell(views()) && !is_fullscreen(layout_data_->window_state)) {
+         // Preserve the toolbar's preferred height. The previous top inset
+         // achieved spacing by clipping the controls, which made the floating
+-        // surface cramped and its reveal animation appear to jump.
+-        toolbar_bounds.Inset(gfx::Insets::VH(
+-            0, ahoi::visual_style::kNavigationSurfaceHorizontalInset));
+-        toolbar_bounds.Offset(0, ahoi::visual_style::kNavigationSurfaceTopGap);
++        // surface cramped and its reveal animation appear to jump. The row
++        // floats inside the content card, inset from its edges, instead of
++        // sitting flush on the card's top edge.
++        toolbar_bounds.Inset(gfx::Insets::TLBR(
++            0,
++            ahoi::visual_style::NavigationSurfaceLeadingInset(
++                views()
++                    .vertical_tab_strip_region_view
++                    ->GetAhoiContentCardLeadingInsetForLayout()),
++            0, ahoi::visual_style::kNavigationSurfaceTrailingInset));
++        toolbar_bounds.Offset(0,
++                              ahoi::visual_style::kNavigationSurfaceTopInset);
+       }
+       params.SetTop(toolbar_bounds.bottom());
+       needs_exclusion = false;
+@@ -1846,7 +1854,9 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+   // Set toolbar corners.
+   CustomCornersBackground::Corners toolbar_corners;
+   if (IsAhoiShell(views()) && !is_fullscreen(layout_data_->window_state)) {
+-    toolbar_background->SetPrimaryColor(ahoi::visual_style::kRaisedSurface);
++    // The navigation material callback updates this native painter after
++    // initialization/layout and on appearance changes. Do not replace its
++    // resolved alpha with an opaque color on every layout.
+     for (CornerOrientation corner : {
+              CornerOrientation::kTopLeading,
+              CornerOrientation::kTopTrailing,

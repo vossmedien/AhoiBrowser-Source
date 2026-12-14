@@ -1,0 +1,38 @@
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index 929c11096a1f1beb68080f033b8127700d54b188..57513ce74e0900062941b84fe7964b57ba3ef6c3 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1767,6 +1767,9 @@ source_set("core") {
+     # AhoiBrowser: app_controller_mac.mm installs the background test mode.
+     deps += [ "//ahoi/browser/ui/shell:background_test_mode_mac" ]
+ 
++    # AhoiBrowser: the Dock menu lists the Workspaces (#81).
++    deps += [ "//ahoi/browser/ui/shell:app_window" ]
++
+     frameworks = [
+       "Accelerate.framework",
+       "AudioUnit.framework",
+diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
+index 557efdb938cac5c00bbc1e928f6de5fbd3ca412f..5790ba8ae63a2e987bf6bdb19b89e21dcbc680a0 100644
+--- a/chrome/browser/app_controller_mac.mm
++++ b/chrome/browser/app_controller_mac.mm
+@@ -16,6 +16,7 @@
+ #include <vector>
+ 
+ #include "ahoi/browser/ui/shell/background_test_mode_mac.h"
++#include "ahoi/browser/ui/shell/dock_menu_mac.h"
+ #include "base/apple/bridging.h"
+ #include "base/apple/foundation_util.h"
+ #include "base/apple/scoped_cftyperef.h"
+@@ -2199,6 +2200,11 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+     [dockMenu addItem:[NSMenuItem separatorItem]];
+   }
+ 
++  // AhoiBrowser: every Workspace of the switcher opens in a window (#81).
++  if (ahoi::workspace_window::AddWorkspaceItemsToDockMenu(dockMenu)) {
++    [dockMenu addItem:[NSMenuItem separatorItem]];
++  }
++
+   NSString* titleStr = l10n_util::GetNSStringWithFixup(IDS_NEW_WINDOW_MAC);
+   NSMenuItem* item =
+       [[NSMenuItem alloc] initWithTitle:titleStr

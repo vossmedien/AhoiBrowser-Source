@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Sign up</title></head>
+<body>
+  <h1>Sign up for the newsletter</h1>
+  <form id="signup">
+    <label>Name <input id="name" name="name" required></label>
+    <label>E-mail <input id="email" name="email" type="email" required></label>
+    <label><input id="agree" name="agree" type="checkbox"> I agree to the terms</label>
+    <button type="submit">Subscribe</button>
+  </form>
+  <p id="result" role="status"></p>
+  <script>
+    document.getElementById('signup').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const form = event.target;
+      const ok = form.agree.checked && form.name.value && form.email.value;
+      document.getElementById('result').textContent = ok
+        ? `Thanks, ${form.name.value}` : 'Please fill in every field';
+    });
+  </script>
+</body>
+</html>

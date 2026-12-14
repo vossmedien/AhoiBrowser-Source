@@ -1,0 +1,37 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# #110: the one icon pipeline of every Ahoi menu and the Workspace marks in
+# menu lists. Free of views and of Ahoi state, so the sidebar, the link
+# context menu and the tab-group adapter can all share it.
+source_set("menu_icons") {
+  sources = [
+    "menu_icons.cc",
+    "menu_icons.h",
+  ]
+  public_deps = [
+    "//base",
+    "//skia",
+    "//ui/base",
+    "//ui/color:color_headers",
+    "//ui/menus",
+  ]
+  deps = [
+    "//base:i18n",
+    "//cc/paint",
+    "//ui/gfx",
+  ]
+}
+
+# Linked into ahoi_sidebar_tree_unittests (ui/sidebar/BUILD.gn).
+source_set("unit_tests") {
+  testonly = true
+  sources = [ "menu_icons_unittest.cc" ]
+  deps = [
+    ":menu_icons",
+    "//components/vector_icons",
+    "//testing/gtest",
+    "//ui/gfx",
+    "//ui/menus",
+  ]
+}

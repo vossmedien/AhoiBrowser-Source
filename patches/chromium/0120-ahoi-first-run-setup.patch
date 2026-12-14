@@ -1,0 +1,174 @@
+diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.ts b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
+index 44d79ebcc531f683d44c89ad943eaa8f84da4d75..b91905e84bebdd9a5f2bd7ade256827d099f0bb7 100644
+--- a/chrome/browser/resources/settings/people_page/import_data_dialog.ts
++++ b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
+@@ -122,7 +122,7 @@ export class SettingsImportDataDialogElement extends
+       }
+     });
+ 
+-    this.browserProxy_.initializeImportDialog().then(data => {
++    this.browserProxy_.initializeImportDialog().then(async data => {
+       if (!this.isConnected) {
+         // Element was disconnected while waiting for the backend call to
+         // return. Do nothing.
+@@ -130,11 +130,21 @@ export class SettingsImportDataDialogElement extends
+       }
+ 
+       this.browserProfiles_ = data;
+-      // A disabled source cannot be the initial choice.
+-      this.selected_ =
++      // The first-run setup names its source (`?ahoiSource=<key>`). A disabled
++      // source cannot be the initial choice.
++      this.selected_ = this.findRequestedSource_() ||
+           this.browserProfiles_.find(profile => profile.available !== false) ||
+           this.browserProfiles_[0];
+       this.arcImportSelected_ = this.isArcImportSelected_();
++      // The select is not bound to `selected_`; once its options exist it has
++      // to show the source that the checkboxes and the import use.
++      await this.updateComplete;
++      if (!this.isConnected) {
++        return;
++      }
++      if (this.selected_) {
++        this.$.browserSelect.value = String(this.selected_.index);
++      }
+ 
+       // Show the dialog only after the browser profiles data is populated
+       // to avoid UI flicker.
+@@ -279,6 +289,33 @@ export class SettingsImportDataDialogElement extends
+         this.browserProfiles_.length - 1;
+   }
+ 
++  // The source the first-run setup asked for, if it is offered and available.
++  // The keys are those of `GetFirstRunSourceInfo` (ahoi/browser/ui/startup).
++  private findRequestedSource_(): BrowserProfile|undefined {
++    const key = new URLSearchParams(window.location.search).get('ahoiSource');
++    if (!key) {
++      return undefined;
++    }
++    const names: Record<string, string> = {
++      chrome: 'Google Chrome',
++      brave: 'Brave',
++      vivaldi: 'Vivaldi',
++      edge: 'Microsoft Edge',
++      safari: 'Safari',
++      firefox: 'Firefox',
++    };
++    return this.browserProfiles_.find(profile => {
++      if (profile.available === false) {
++        return false;
++      }
++      if (key === 'arc' || key === 'zen') {
++        return profile.ahoiImportKind === key;
++      }
++      const name = names[key];
++      return !!name && profile.name.includes(name);
++    });
++  }
++
+   private isArcImportSelected_(): boolean {
+     return this.selected_.ahoiImportKind === 'arc';
+   }
+diff --git a/chrome/browser/ui/startup/BUILD.gn b/chrome/browser/ui/startup/BUILD.gn
+index e58c22c20b4c8b08c6f4feff73fb73dfa417d031..fe6e5eabef5f8f933986cda10d77734af0708b36 100644
+--- a/chrome/browser/ui/startup/BUILD.gn
++++ b/chrome/browser/ui/startup/BUILD.gn
+@@ -277,7 +277,10 @@ source_set("impl") {
+       "//printing/buildflags",
+     ]
+     if (toolkit_views) {
+-      deps += [ "//ahoi/browser/ui/startup:startup_choice_ui" ]
++      deps += [
++        "//ahoi/browser/ui/startup:first_run",
++        "//ahoi/browser/ui/startup:startup_choice_ui",
++      ]
+     }
+     if (is_chromeos) {
+       deps += [
+diff --git a/chrome/browser/ui/startup/startup_browser_creator_impl.cc b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
+index 91aabab56d32507d52152f72cad39a6b4826197d..11b74ceb8ec33401c1aa974ab1e45428624be3a0 100644
+--- a/chrome/browser/ui/startup/startup_browser_creator_impl.cc
++++ b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
+@@ -14,6 +14,7 @@
+ #include "ahoi/browser/session/session_prefs.h"
+ #include "ahoi/browser/session/startup_policy.h"
+ #if defined(TOOLKIT_VIEWS)
++#include "ahoi/browser/ui/startup/first_run_dialog.h"
+ #include "ahoi/browser/ui/startup/startup_choice_dialog.h"
+ #endif
+ #include "base/auto_reset.h"
+@@ -848,6 +849,18 @@ void StartupBrowserCreatorImpl::DetermineURLsAndLaunch(
+         }
+         browser = RestoreOrCreateBrowser(tabs, behavior, restore_options,
+                                          process_startup, is_post_crash_launch);
++#if defined(TOOLKIT_VIEWS)
++        // AhoiBrowser: the first-run setup needs the first window and only
++        // here is it known that this launch is a first run. It checks the
++        // profile and accepts a null browser itself.
++        ahoi::startup::MaybeShowFirstRun(
++            browser,
++            {.is_first_run = startup_context.is_first_run,
++             .is_process_startup =
++                 process_startup == chrome::startup::IsProcessStartup::kYes,
++             .has_explicit_command_line_intent =
++                 startup_context.has_explicit_command_line_intent});
++#endif  // defined(TOOLKIT_VIEWS)
+         break;
+       }
+     }
+diff --git a/chrome/browser/ui/webui/settings/settings_ui.cc b/chrome/browser/ui/webui/settings/settings_ui.cc
+index 24632a89f796b12e27e04f07b20443cedc55a609..1f2b5c8a9fc8830903a06ea63188e6c43a68af02 100644
+--- a/chrome/browser/ui/webui/settings/settings_ui.cc
++++ b/chrome/browser/ui/webui/settings/settings_ui.cc
+@@ -261,7 +261,8 @@ void SettingsUI::RegisterProfilePrefs(
+   registry->RegisterBooleanPref(prefs::kImportDialogAutofillFormData, true);
+   registry->RegisterBooleanPref(prefs::kImportDialogBookmarks, true);
+   registry->RegisterBooleanPref(prefs::kImportDialogHistory, true);
+-  registry->RegisterBooleanPref(prefs::kImportDialogSavedPasswords, true);
++  // AhoiBrowser: passwords are imported only after an explicit choice.
++  registry->RegisterBooleanPref(prefs::kImportDialogSavedPasswords, false);
+   registry->RegisterBooleanPref(prefs::kImportDialogSearchEngine, true);
+ }
+ 
+diff --git a/chrome/test/data/webui/settings/import_data_dialog_test.ts b/chrome/test/data/webui/settings/import_data_dialog_test.ts
+index 7fd4b4d69b87526731ea8f1a97d451fc45f420b2..ef601cb3cbe993ad929c60219405118b5c418026 100644
+--- a/chrome/test/data/webui/settings/import_data_dialog_test.ts
++++ b/chrome/test/data/webui/settings/import_data_dialog_test.ts
+@@ -166,6 +166,37 @@ suite('ImportDataDialog', function() {
+         dialog.$.browserSelect.options.length - 1);
+   }
+ 
++  // <if expr="is_macosx">
++  // The first-run setup names its source in the URL (`?ahoiSource=<key>`).
++  async function createDialogForSource(key: string) {
++    window.history.replaceState({}, '', `?ahoiSource=${key}`);
++    browserProxy.reset();
++    document.body.innerHTML = window.trustedTypes!.emptyHTML;
++    dialog = document.createElement('settings-import-data-dialog');
++    document.body.appendChild(dialog);
++    await browserProxy.whenCalled('initializeImportDialog');
++    await microtasksFinished();
++    window.history.replaceState({}, '', '?');
++  }
++
++  test('AhoiPreselectsTheRequestedSource', async function() {
++    await createDialogForSource('arc');
++    assertEquals(2, dialog.$.browserSelect.selectedIndex);
++    assertEquals('2', dialog.$.browserSelect.value);
++
++    await createDialogForSource('firefox');
++    assertEquals(0, dialog.$.browserSelect.selectedIndex);
++  });
++
++  test('AhoiFallsBackWithoutTheRequestedSource', async function() {
++    await createDialogForSource('vivaldi');
++    assertEquals(0, dialog.$.browserSelect.selectedIndex);
++
++    await createDialogForSource('unknown');
++    assertEquals(0, dialog.$.browserSelect.selectedIndex);
++  });
++  // </if>
++
+   test('Initialization', function() {
+     assertFalse(dialog.$.import.hidden);
+     assertFalse(dialog.$.import.disabled);

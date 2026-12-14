@@ -1,0 +1,402 @@
+# Copyright 2026 The AhoiBrowser Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//testing/test.gni")
+
+source_set("sync_policy") {
+  sources = [ "sync_policy.h" ]
+  public_deps = [ "//base" ]
+}
+
+source_set("shared_tab_types") {
+  public = [
+    "profile_sync_types.h",
+    "shared_tab_sync_types.h",
+    "shared_tab_target_types.h",
+    "shared_workspace_structure_types.h",
+  ]
+  public_deps = [ "//base" ]
+}
+
+source_set("profile_sync_preferences") {
+  sources = [
+    "profile_sync_prefs.cc",
+    "profile_sync_prefs.h",
+  ]
+  public_deps = [
+    "//components/pref_registry",
+    "//components/prefs",
+  ]
+}
+
+source_set("extension_setup_types") {
+  sources = [
+    "extension_setup_types.cc",
+    "extension_setup_types.h",
+    "sync_authorization.h",
+  ]
+  public_deps = [ "//base" ]
+}
+
+source_set("extension_storage_types") {
+  sources = [
+    "extension_storage_types.cc",
+    "extension_storage_types.h",
+    "sync_authorization.h",
+  ]
+  public_deps = [ "//base" ]
+}
+
+source_set("profile_sync_ui_bridge") {
+  public = [ "profile_sync_ui_bridge.h" ]
+  sources = [ "profile_sync_ui_bridge.cc" ]
+  public_deps = [
+    ":extension_setup_types",
+    ":shared_tab_types",
+    "//ahoi/browser/tab_tree",
+    "//base",
+    "//url",
+  ]
+}
+
+source_set("sync") {
+  sources = [
+    "bookmark_native_observation.cc",
+    "bookmark_native_observation.h",
+    "bookmark_sync_bridge_types.cc",
+    "bookmark_sync_bridge_types.h",
+    "bookmark_sync_journal.cc",
+    "bookmark_sync_journal.h",
+    "bookmark_sync_journal_receipts.cc",
+    "bookmark_sync_serialization.cc",
+    "bookmark_sync_serialization.h",
+    "browser_setting_catalog.cc",
+    "browser_setting_catalog.h",
+    "navigation_setting_values.cc",
+    "navigation_setting_values.h",
+    "browser_settings_sync_types.cc",
+    "browser_settings_sync_types.h",
+    "cloudkit_sync_quarantine.cc",
+    "cloudkit_sync_quarantine.h",
+    "device_tabs_service.cc",
+    "device_tabs_service.h",
+    "extension_setup_setting.cc",
+    "extension_setup_setting.h",
+    "extension_storage_setting.cc",
+    "extension_storage_setting.h",
+    "history_sync_filter.cc",
+    "history_sync_filter.h",
+    "hybrid_logical_clock.cc",
+    "hybrid_logical_clock.h",
+    "remote_command_security.cc",
+    "remote_command_security.h",
+    "sync_account_fence.cc",
+    "sync_account_fence.h",
+    "sync_authorization.h",
+    "sync_field_merge.cc",
+    "sync_field_values.cc",
+    "sync_field_values.h",
+    "sync_merge.cc",
+    "sync_merge.h",
+    "sync_model.cc",
+    "sync_model.h",
+    "linked_workspace_membership.cc",
+    "linked_workspace_membership.h",
+    "sync_namespace.cc",
+    "sync_namespace.h",
+    "sync_payload_cryptor.cc",
+    "sync_payload_cryptor.h",
+    "sync_provider.cc",
+    "sync_provider.h",
+    "sync_pump.cc",
+    "sync_pump.h",
+    "sync_record_limits.cc",
+    "sync_record_limits.h",
+    "sync_serialization.cc",
+    "sync_serialization.h",
+    "sync_serialization_internal.cc",
+    "sync_serialization_internal.h",
+    "sync_status_presentation.cc",
+    "sync_status_presentation.h",
+    "sync_store.cc",
+    "sync_store.h",
+    "sync_store_acknowledgements.cc",
+    "sync_store_local.cc",
+    "sync_store_maintenance.cc",
+    "sync_store_replay.cc",
+    "sync_store_schema.cc",
+    "sync_unified_validation.cc",
+    "sync_unified_validation.h",
+    "tab_tree_sync_adapter.cc",
+    "tab_tree_sync_adapter.h",
+    "workspace_structure_sync.cc",
+    "workspace_structure_sync.h",
+    "workspace_structure_sync_types.h",
+  ]
+
+  public_deps = [
+    ":extension_setup_types",
+    ":extension_storage_types",
+    ":shared_tab_types",
+    ":sync_policy",
+    "//ahoi/browser/tab_tree",
+    "//ahoi/browser/themes",
+    "//base",
+    "//crypto",
+    "//sql",
+    "//url",
+  ]
+
+  deps = [ "//third_party/boringssl" ]
+
+  if (is_mac) {
+    sources += [
+      "cloudkit_sync_configuration_mac.h",
+      "cloudkit_sync_configuration_mac.mm",
+      "cloudkit_sync_key_bootstrap_mac.h",
+      "cloudkit_sync_key_bootstrap_mac.mm",
+      "cloudkit_sync_provider_mac.h",
+      "cloudkit_sync_provider_mac.mm",
+      "cloudkit_sync_provider_mac_consent.mm",
+      "cloudkit_sync_provider_mac_inbox.mm",
+      "cloudkit_sync_provider_mac_internal.h",
+      "cloudkit_sync_provider_mac_lifecycle.mm",
+      "cloudkit_sync_provider_mac_persistence.mm",
+      "cloudkit_sync_provider_mac_testing.mm",
+      "cloudkit_sync_provider_mac_upload.mm",
+      "cloudkit_sync_record_codec_mac.h",
+      "cloudkit_sync_record_codec_mac.mm",
+      "cloudkit_sync_subscription_mac.h",
+      "cloudkit_sync_subscription_mac.mm",
+      "cloudkit_sync_util_mac.h",
+      "cloudkit_sync_util_mac.mm",
+      "keychain_sync_bootstrap_mac.h",
+      "keychain_sync_bootstrap_mac.mm",
+      "keychain_sync_key_mac.h",
+      "keychain_sync_key_mac.mm",
+    ]
+    frameworks = [
+      "CloudKit.framework",
+      "Foundation.framework",
+      "Security.framework",
+    ]
+  }
+}
+
+source_set("profile_sync_service") {
+  sources = [
+    "browser_setting_consent.cc",
+    "browser_setting_consent.h",
+    "native_bookmark_sync_adapter.cc",
+    "native_bookmark_sync_adapter.h",
+    "native_bookmark_sync_apply.cc",
+    "native_extension_setup_controller.cc",
+    "native_extension_setup_controller.h",
+    "native_extension_storage_adapter.cc",
+    "native_extension_storage_adapter.h",
+    "native_extension_storage_controller.cc",
+    "native_extension_storage_controller.h",
+    "native_extension_storage_io.cc",
+    "native_extension_storage_io.h",
+    "native_search_engine_setting.cc",
+    "native_search_engine_setting.h",
+    "native_tree_sync_journal.cc",
+    "native_tree_sync_journal.h",
+    "profile_shared_tab_types.h",
+    "profile_sync_backend.cc",
+    "profile_sync_backend.h",
+    "profile_sync_backend_account_transition.cc",
+    "profile_sync_backend_bookmarks.cc",
+    "profile_sync_backend_provider.cc",
+    "profile_sync_backend_settings.cc",
+    "profile_sync_backend_shared_tabs.cc",
+    "profile_sync_backend_structure.cc",
+    "profile_sync_service.cc",
+    "profile_sync_service.h",
+    "profile_sync_service_authorization.cc",
+    "profile_sync_service_bookmarks.cc",
+    "profile_sync_service_extension_setup.cc",
+    "profile_sync_service_extension_storage.cc",
+    "profile_sync_service_factory.cc",
+    "profile_sync_service_factory.h",
+    "profile_sync_service_history.cc",
+    "profile_sync_service_product.cc",
+    "profile_sync_service_search_setting.cc",
+    "profile_sync_service_settings.cc",
+    "profile_sync_service_shared_capture.cc",
+    "profile_sync_service_shared_projection.cc",
+    "profile_sync_service_structure.cc",
+    "profile_sync_types.h",
+    "sync_product_settings.cc",
+    "sync_product_settings.h",
+    "workspace_zone_retirement.cc",
+    "workspace_zone_retirement.h",
+  ]
+  if (is_mac) {
+    sources += [ "workspace_zone_retirement_mac.mm" ]
+    frameworks = [
+      "CloudKit.framework",
+      "Foundation.framework",
+      "Security.framework",
+    ]
+  }
+  public_deps = [
+    ":profile_sync_ui_bridge",
+    ":sync",
+    "//base",
+    "//chrome/browser/profiles:profile",
+    "//components/keyed_service/core",
+    "//extensions/browser",
+  ]
+  deps = [
+    ":profile_sync_preferences",
+    "//ahoi/browser/session:session_preferences",
+    "//ahoi/browser/tab_tree",
+    "//ahoi/browser/ui/appearance:appearance_preferences",
+    "//chrome/browser:browser_process",
+    "//chrome/browser/bookmarks",
+    "//chrome/browser/extensions",
+    "//chrome/browser/history",
+    "//chrome/browser/search_engines",
+    "//chrome/browser/themes",
+    "//chrome/common",
+    "//components/bookmarks/browser",
+    "//components/history/core/browser",
+    "//components/keyed_service/content",
+    "//components/pref_registry",
+    "//components/prefs",
+    "//components/sync/base",
+    "//components/value_store",
+    "//crypto",
+    "//extensions/common",
+    "//net",
+    "//skia",
+    "//ui/base",
+    "//url",
+  ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "bookmark_profile_consent_unittest.cc",
+    "bookmark_sync_authorization_unittest.cc",
+    "bookmark_sync_bridge_types_unittest.cc",
+    "bookmark_sync_consent_unittest.cc",
+    "bookmark_sync_journal_unittest.cc",
+    "bookmark_sync_model_unittest.cc",
+    "bookmark_sync_recovery_unittest.cc",
+    "bookmark_sync_serialization_unittest.cc",
+    "bookmark_sync_store_unittest.cc",
+    "extension_setup_types_unittest.cc",
+    "native_bookmark_sync_adapter_unittest.cc",
+    "profile_sync_backend_account_transition_unittest.cc",
+    "profile_sync_backend_history_unittest.cc",
+    "profile_sync_backend_no_store_unittest.cc",
+    "profile_sync_service_unittest.cc",
+    "sync_account_fence_unittest.cc",
+    "sync_convergence_unittest.cc",
+    "sync_merge_conformance_unittest.cc",
+    "linked_workspace_membership_unittest.cc",
+    "sync_namespace_unittest.cc",
+    "navigation_setting_values_unittest.cc",
+    "sync_product_settings_unittest.cc",
+    "sync_pump_merge_unittest.cc",
+    "sync_record_limits_unittest.cc",
+    "sync_secret_boundary_unittest.cc",
+    "sync_security_tree_unittest.cc",
+    "sync_status_presentation_unittest.cc",
+    "sync_workspace_merge_unittest.cc",
+    "sync_workspace_theme_unittest.cc",
+    "sync_workspace_projection_conformance_unittest.cc",
+    "sync_unified_serialization_unittest.cc",
+    "sync_unified_store_unittest.cc",
+    "sync_unittest.cc",
+    "sync_unittest_support.h",
+    "workspace_zone_retirement_unittest.cc",
+  ]
+  data = [
+    "testdata/bookmark_wire_v2.json",
+    "testdata/merge_v3.json",
+    "testdata/merge_utf8_sort_keys_v3.json",
+    "testdata/merge_inventory_asset_v3.json",
+    "testdata/merge_remaining_entities_v3.json",
+    "testdata/merge_sequences_v3.json",
+    "testdata/merge_domain_groups_v3.json",
+    "testdata/setting_values_v3.json",
+    "testdata/sync_wire_v3.json",
+    "testdata/workspace_merge_projection_v3.json",
+    "testdata/workspace_merge_marker_collision_v3.json",
+  ]
+  if (is_mac) {
+    sources += [
+      "cloudkit_bookmark_sync_consent_unittest.mm",
+      "cloudkit_sync_provider_mac_unittest.cc",
+      "cloudkit_sync_subscription_mac_unittest.mm",
+    ]
+  }
+  deps = [
+    ":extension_setup_types",
+    ":profile_sync_preferences",
+    ":profile_sync_service",
+    ":sync",
+    "//ahoi/browser/session:session_preferences",
+    "//ahoi/browser/ui/appearance:appearance_preferences",
+    "//base/test:test_support",
+    "//chrome/browser/bookmarks",
+    "//chrome/test:test_support",
+    "//components/bookmarks/test",
+    "//components/history/core/browser",
+    "//components/prefs",
+    "//components/prefs:test_support",
+    "//components/sync_preferences:test_support",
+    "//content/test:test_support",
+    "//crypto",
+    "//sql",
+    "//sql:test_support",
+    "//testing/gtest",
+    "//ui/base",
+  ]
+}
+
+test("ahoi_sync_unittests") {
+  deps = [
+    ":unit_tests",
+    "//chrome/test:test_support_unit",
+    "//testing/gtest",
+  ]
+}
+
+# A self-contained contract test. The development configuration builds no test
+# targets, so the extension-setup contract carries its own small gtest binary
+# instead of requiring the chrome test support link. The decode/setting sources
+# are part of it on purpose: the Lite -> Classic mapping must be proven through
+# the synced-record boundary, not only on the helper.
+test("ahoi_extension_setup_types_unittest") {
+  sources = [
+    "browser_setting_catalog.cc",
+    "browser_setting_catalog.h",
+    "navigation_setting_values.cc",
+    "navigation_setting_values.h",
+    "browser_settings_sync_types.cc",
+    "browser_settings_sync_types.h",
+    "extension_setup_setting.cc",
+    "extension_setup_setting.h",
+    "extension_setup_types.cc",
+    "extension_setup_types.h",
+    "extension_setup_types_unittest.cc",
+    "extension_setup_wish_unittest.cc",
+    "extension_storage_setting.cc",
+    "extension_storage_setting.h",
+    "extension_storage_types.cc",
+    "extension_storage_types.h",
+  ]
+  deps = [
+    "//ahoi/browser/themes",
+    "//base",
+    "//crypto",
+    "//testing/gtest",
+    "//testing/gtest:gtest_main",
+  ]
+}

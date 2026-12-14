@@ -1,0 +1,141 @@
+/* Copyright 2026 The AhoiBrowser Authors
+ * SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=chrome://resources/cr_elements/md_select_lit.css.js
+ * #import=../settings_shared_lit.css.js
+ * #include=md-select-lit settings-shared-lit
+ * #css_wrapper_metadata_end */
+
+:host {
+  display: block;
+  margin-top: 14px;
+}
+
+:host([hidden]) {
+  display: none;
+}
+
+.section-title,
+.subheading {
+  font-weight: 500;
+}
+
+.section-title + .secondary {
+  margin-top: 4px;
+}
+
+.subheading {
+  margin-top: 16px;
+}
+
+.action-button {
+  margin-top: 12px;
+}
+
+.status:not(:empty),
+.warning,
+.exclusions,
+.backup-notice,
+.mirror,
+.result {
+  margin-top: 12px;
+}
+
+.mirror {
+  border-top: 1px solid var(--cr-separator-color);
+  padding-top: 8px;
+}
+
+#ahoiArcMirrorToggle {
+  margin-top: 8px;
+}
+
+.warning {
+  background: var(--cr-fallback-color-error-container);
+  border-radius: 8px;
+  color: var(--cr-fallback-color-on-error-container);
+  padding: 12px;
+}
+
+.recovery {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 8px;
+  padding: 16px;
+}
+
+#ahoiArcRecoveryNotice {
+  line-height: 1.5;
+}
+
+.counts {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.counts > li {
+  background: var(--cr-fallback-color-surface-variant);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.count-value {
+  display: block;
+  font-size: 18px;
+  margin-top: 3px;
+}
+
+.targets {
+  margin-block: 6px 0;
+  overflow-wrap: anywhere;
+  padding-inline-start: 24px;
+}
+
+.options {
+  border: 0;
+  margin: 14px 0 0;
+  padding: 0;
+}
+
+.arc-import-checkbox {
+  --cr-checkbox-label-padding-start: 12px;
+  align-items: flex-start;
+  display: flex;
+  margin-top: 8px;
+  min-height: 20px;
+  padding-block: 2px;
+}
+
+.arc-import-checkbox::part(label-container) {
+  line-height: 20px;
+  /* Center the native 16px control on the first line, including wrapped text. */
+  margin-block-start: calc((var(--cr-checkbox-size, 16px) - 20px) / 2);
+  min-width: 0;
+}
+
+.select-label {
+  display: block;
+  margin-top: 14px;
+}
+
+#ahoiArcConflictPolicy {
+  margin-block: 7px;
+  min-width: 180px;
+}
+
+.exclusions {
+  border-inline-start: 3px solid var(--cr-separator-color);
+  padding-inline-start: 10px;
+}
+
+.result-counts {
+  margin-bottom: 4px;
+}

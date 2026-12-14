@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "threshold": 0,
+  "rules": [
+    {
+      "id": "base-youtube",
+      "kind": "site",
+      "name": "YouTube",
+      "domains": ["youtube.com"],
+      "color": "red",
+      "enabled": true,
+      "origin": "base"
+    },
+    {
+      "id": "base-reddit",
+      "kind": "site",
+      "name": "Reddit",
+      "domains": ["reddit.com"],
+      "color": "orange",
+      "enabled": true,
+      "origin": "base"
+    },
+    {
+      "id": "base-wikipedia",
+      "kind": "site",
+      "name": "Wikipedia",
+      "domains": ["wikipedia.org"],
+      "color": "grey",
+      "enabled": true,
+      "origin": "base"
+    },
+    {
+      "id": "base-x",
+      "kind": "site",
+      "name": "X",
+      "domains": ["x.com", "twitter.com"],
+      "color": "blue",
+      "enabled": true,
+      "origin": "base"
+    },
+    {
+      "id": "base-ki",
+      "kind": "collection",
+      "name": "KI",
+      "domains": ["chatgpt.com", "claude.ai", "gemini.google.com"],
+      "color": "purple",
+      "enabled": true,
+      "origin": "base"
+    }
+  ]
+}

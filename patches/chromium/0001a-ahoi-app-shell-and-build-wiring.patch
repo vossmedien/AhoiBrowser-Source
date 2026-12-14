@@ -1,0 +1,621 @@
+diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
+index 6149578b26303588af89e5f9230b3f65fc727296..49e23cd4e42c8dd2daf8364ae90ec653a8ade84a 100644
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -312,6 +312,7 @@ if (!is_android && !is_mac) {
+         # On Linux, link the dependencies (libraries) that make up actual
+         # Chromium functionality directly into the executable.
+         ":dependencies",
++        "//ahoi/app:startup_policy",
+         "//chrome/app:chrome_crash_reporter_client",
+         "//chrome/browser:chrome_content_browser_client",
+         "//chrome/browser:chrome_process_singleton",
+@@ -453,6 +454,7 @@ if (is_win) {
+       ":chrome_dll_manifest",
+       ":chrome_dll_version",
+       ":dependencies",
++      "//ahoi/app:startup_policy",
+       "//chrome/app:chrome_dll_resources",
+       "//chrome/app:command_ids",
+       "//chrome/app:startup_timestamps_win",
+@@ -575,6 +577,7 @@ if (is_win) {
+       "//build/config/compiler:compiler_buildflags",
+       "//chrome/common:buildflags",
+       "//content/public/app:aperitif",
++      "//third_party/sparkle:sparkle_framework_bundle_data",
+     ]
+ 
+     # Links the framework's shared library directly, after libaperitif, so
+@@ -1290,6 +1293,7 @@ if (is_win) {
+ 
+     deps = [
+       ":dependencies",
++      "//ahoi/app:startup_policy",
+       "//build:chromeos_buildflags",
+       "//chrome/app:chrome_crash_user_streams",
+       "//chrome/app:command_ids",
+@@ -1774,6 +1778,7 @@ if (is_android) {
+ 
+     deps = [
+       ":dependencies",
++      "//ahoi/app:startup_policy",
+       "//chrome/app:chrome_crash_reporter_client",
+       "//chrome/browser:chrome_content_browser_client",
+       "//chrome/browser:defaults",
+diff --git a/chrome/app/BUILD.gn b/chrome/app/BUILD.gn
+index 0f12df6a7045342f85c94a79d5365715754409a1..4ebddf1b306d184ec506fad1e2fd03c6401ca610 100644
+--- a/chrome/app/BUILD.gn
++++ b/chrome/app/BUILD.gn
+@@ -181,6 +181,7 @@ static_library("test_support") {
+   ]
+ 
+   deps = [
++    "//ahoi/app:startup_policy",
+     "//base",
+     "//chrome/browser",
+     "//chrome/browser:buildflags",
+diff --git a/chrome/app/DEPS b/chrome/app/DEPS
+index 628fa3d52166771dc4e4942c3964b4c960dade38..129c0c80b53efff984bff33d3bf1401379128a89 100644
+--- a/chrome/app/DEPS
++++ b/chrome/app/DEPS
+@@ -1,4 +1,5 @@
+ include_rules = [
++  "+ahoi/app",
+   "+ash/constants",
+   "+ash/public",
+   "+chrome/browser",
+diff --git a/chrome/app/app-Info.plist b/chrome/app/app-Info.plist
+index 6fada0a2b1a1f4b5675fc657a3a7b2337e43c4a1..50437cea64e769eee7690df2eca2e8fa30113cb6 100644
+--- a/chrome/app/app-Info.plist
++++ b/chrome/app/app-Info.plist
+@@ -2,6 +2,8 @@
+ <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+ <plist version="1.0">
+ <dict>
++	<key>CrProductDirName</key>
++	<string>${CHROMIUM_SHORT_NAME}</string>
+ 	<key>CFBundleDevelopmentRegion</key>
+ 	<string>en</string>
+ 	<key>CFBundleDisplayName</key>
+diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
+index c0914fd561e7de9bef0771d87d9562128eead200..86d125c461a87213c32bbd28431b7969e087a28b 100644
+--- a/chrome/app/chrome_command_ids.h
++++ b/chrome/app/chrome_command_ids.h
+@@ -286,6 +286,8 @@
+ #define IDC_CHROME_ENTERPRISE_RELEASE_NOTES 40305
+ #define IDC_SHOW_TTC_MENU 40306
+ #define IDC_OPEN_OTHER_DEVICE_TAB 40307
++// AhoiBrowser: explicit verified uBlock Origin Classic management surface.
++#define IDC_AHOI_UBO_CLASSIC 40380
+ 
+ // Spell-check
+ #define IDC_SPELLCHECK_SUGGESTION_0     41000
+diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
+index ca52815ca277e192e29cd1b90f7480ea09439ed4..de5fb5aea51679ed553b929372bcd785671613a6 100644
+--- a/chrome/app/chrome_main_delegate.cc
++++ b/chrome/app/chrome_main_delegate.cc
+@@ -9,6 +9,7 @@
+ #include <string>
+ #include <variant>
+ 
++#include "ahoi/app/startup_policy.h"
+ #include "base/base_paths.h"
+ #include "base/check.h"
+ #include "base/command_line.h"
+@@ -834,9 +835,7 @@ void RecordMainStartupMetrics(const StartupTimestamps& timestamps) {
+ 
+ #if BUILDFLAG(IS_WIN) && !defined(BUILDING_CHROME_RENDERER)
+ constexpr wchar_t kOnResourceExhaustedMessage[] =
+-    L"Your computer has run out of resources and cannot start "
+-    PRODUCT_SHORTNAME_STRING
+-    L". Sign out of Windows or restart your computer and try again.";
++    L"Your computer has run out of resources and cannot start " PRODUCT_SHORTNAME_STRING L". Sign out of Windows or restart your computer and try again.";
+ 
+ void OnResourceExhausted() {
+   // RegisterClassEx will fail if the session's pool of ATOMs is exhausted. This
+@@ -1245,8 +1244,12 @@ std::optional<int> ChromeMainDelegate::BasicStartupComplete() {
+ #endif
+ 
+ #if !defined(BUILDING_CHROME_RENDERER)
+-  const base::CommandLine& command_line =
++  base::CommandLine& mutable_command_line =
+       *base::CommandLine::ForCurrentProcess();
++  if (!mutable_command_line.HasSwitch(switches::kProcessType)) {
++    ahoi::startup::ApplyEarlyStartupPolicy(mutable_command_line);
++  }
++  const base::CommandLine& command_line = mutable_command_line;
+ #endif  // !defined(BUILDING_CHROME_RENDERER)
+ 
+   // Only allow disabling web security via the command-line flag if the user has
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index b2a20a729e8ccc1cb85e9fa0391d15e8dc605d47..362550dd6bbee7484287912a0153498235d59058 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1089,6 +1089,10 @@ source_set("core") {
+     ":startup_data",
+     ":unexpire_flags",
+     ":universal_web_contents_observers",
++    "//ahoi/browser/developer_toolkit:developer_profile_runtime",
++    "//ahoi/browser/navigation:navigation_preferences",
++    "//ahoi/browser/privacy:privacy_mode_runtime",
++    "//ahoi/browser/resource_policy",
+     "//base/allocator:buildflags",
+     "//build/config/linux/dbus:buildflags",
+     "//chrome/browser/accessibility",
+@@ -1842,6 +1846,7 @@ source_set("core") {
+       ":fullscreen",
+       ":global_keyboard_shortcuts_mac",
+       ":shutdown_watchdog_mac",
++      "//ahoi/browser/updater",
+       "//chrome/app_shim",
+       "//chrome/browser/apps/app_shim",
+       "//chrome/browser/enterprise/connectors/device_trust/key_management/core/mac",
+@@ -3849,6 +3854,14 @@ source_set("browser") {
+       "//chrome/browser/background/extensions:impl",
+     ]
+   }
++
++  if (!is_android) {
++    deps += [
++      "//ahoi/browser/http_auth",
++      "//ahoi/browser/session:session_restore_integration",
++    ]
++  }
++
+   if (is_mac || is_win) {
+     deps += [
+       "//chrome/browser/ui/startup/default_browser_prompt/pin_infobar:impl",
+@@ -4053,6 +4066,7 @@ source_set("browser") {
+   if (is_mac) {
+     deps += [
+       ":app_controller_mac",
++      "//ahoi/browser/ui/appearance",
+       ":chrome_browser_application_mac",
+       ":global_keyboard_shortcuts_mac",
+       "//chrome/browser/apps/app_shim",
+@@ -4258,6 +4272,26 @@ source_set("browser") {
+     ]
+   }
+   if (toolkit_views) {
++    deps += [
++      "//ahoi/browser/command_bar",
++      "//ahoi/browser/developer_toolkit",
++      "//ahoi/browser/developer_toolkit:developer_profile_runtime",
++      "//ahoi/browser/extensions:service",
++      "//ahoi/browser/session:session_bridge_api",
++      "//ahoi/browser/ui:modal_overlay",
++      "//ahoi/browser/ui:visual_style",
++      "//ahoi/browser/ui/developer_toolkit:developer_toolkit_ui",
++      "//ahoi/browser/ui/drag:sidebar_tab_drag_payload",
++      "//ahoi/browser/ui/empty_state",
++      "//ahoi/browser/ui/extensions:ubo_install_dialog",
++      "//ahoi/browser/ui/extensions:ubo_install_presenter",
++      "//ahoi/browser/ui/popup:popup_overlay",
++      "//ahoi/browser/ui/privacy:privacy_mode_ui",
++      "//ahoi/browser/ui/shell:navigation_surface_controller",
++      "//ahoi/browser/ui/sidebar:browser_sidebar",
++      "//ahoi/browser/ui/split_drop",
++    ]
++
+     deps += [
+       ":resources",
+       "//chrome/browser/collaboration",
+diff --git a/chrome/browser/DEPS b/chrome/browser/DEPS
+index e6d4faa7793e7eae6be05a020b98dc6271dc1088..7e29c3acda58ee1dd0f0042f3e005d088f1dfb37 100644
+--- a/chrome/browser/DEPS
++++ b/chrome/browser/DEPS
+@@ -1,4 +1,9 @@
+ include_rules = [
++  "+ahoi/browser/developer_toolkit",
++  "+ahoi/browser/extensions",
++  "+ahoi/browser/privacy",
++  "+ahoi/browser/resource_policy",
++  "+ahoi/browser/updater",
+   "+apps",
+   "+cc/input/browser_controls_state.h",
+   "+cc/input/android/offset_tag_android.h",
+diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
+index 448c4bbef8f005b7cb1ae62a813281a2c9ce051e..a3a30ac3b7a9fa44b0e7db942831e7140f3db096 100644
+--- a/chrome/browser/app_controller_mac.mm
++++ b/chrome/browser/app_controller_mac.mm
+@@ -4,6 +4,8 @@
+ 
+ #import "chrome/browser/app_controller_mac.h"
+ 
++#import "ahoi/browser/updater/sparkle_runtime_mac.h"
++
+ #include <AppKit/AppKit.h>
+ #include <dispatch/dispatch.h>
+ #include <stddef.h>
+@@ -918,6 +920,11 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+ 
+   // Initialize the Profile menu.
+   [self initProfileMenu];
++
++  // AhoiBrowser owns its native update surface. The controller performs no
++  // network work here and starts only after launch-time configuration has
++  // passed its fail-closed security checks.
++  [AhoiSparkleRuntime.sharedRuntime installMainMenuItems];
+ }
+ 
+ - (void)unregisterEventHandlers {
+@@ -1305,6 +1312,7 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+   CHECK(!_startupComplete);
+ 
+   [self setUpdateCheckInterval];
++  [AhoiSparkleRuntime.sharedRuntime start];
+ 
+   // If enabled, keep Chrome alive when apps are open instead of quitting all
+   // apps.
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+index 3e90c02af7d76a1e24a8214ff2ec73f1eaafa316..676861a1e819f28592ae7869dc0370615175df34 100644
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -15,6 +15,9 @@
+ #include <utility>
+ #include <vector>
+ 
++#include "ahoi/browser/developer_toolkit/developer_profile_url_loader_throttle.h"
++#include "ahoi/browser/navigation/navigation_input_prefs.h"
++#include "ahoi/browser/privacy/privacy_mode_url_loader_throttle.h"
+ #include "base/base_switches.h"
+ #include "base/byte_size.h"
+ #include "base/check.h"
+@@ -4892,6 +4895,10 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
+   web_prefs->javascript_can_access_clipboard =
+       prefs->GetBoolean(prefs::kWebKitJavascriptCanAccessClipboard);
+   web_prefs->tabs_to_links = prefs->GetBoolean(prefs::kWebkitTabsToLinks);
++#if !BUILDFLAG(IS_ANDROID)
++  web_prefs->middle_click_autoscroll_enabled =
++      ahoi::navigation_input_prefs::IsMiddleClickAutoscrollEnabled(*prefs);
++#endif
+ 
+   if (!prefs->GetBoolean(prefs::kWebKitJavascriptEnabled)) {
+     web_prefs->javascript_enabled = false;
+@@ -6388,6 +6395,25 @@ ChromeContentBrowserClient::CreateURLLoaderThrottles(
+       std::make_unique<offline_pages::OfflinePageURLLoaderThrottle>());
+ #endif
+ 
++#if !BUILDFLAG(IS_ANDROID)
++  if (auto privacy_mode_throttle =
++          ahoi::privacy::MaybeCreatePrivacyModeURLLoaderThrottle(
++              request, profile->GetPrefs(), profile->IsOffTheRecord());
++      privacy_mode_throttle) {
++    result.push_back(std::move(privacy_mode_throttle));
++  }
++#endif
++
++  if (!profile->IsOffTheRecord() &&
++      !profile->GetPrefs()->GetDict(ahoi::kDeveloperProfilesPref).empty()) {
++    if (auto developer_profile_throttle =
++            ahoi::MaybeCreateDeveloperProfileURLLoaderThrottle(
++                request, profile->GetPrefs(), /*is_off_the_record=*/false,
++                wc_getter.Run())) {
++      result.push_back(std::move(developer_profile_throttle));
++    }
++  }
++
+   ChromeNavigationUIData* chrome_navigation_ui_data =
+       static_cast<ChromeNavigationUIData*>(navigation_ui_data);
+ 
+diff --git a/chrome/browser/chrome_content_browser_client_navigation_throttles.cc b/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
+index 0a69955f0619d1f7c451d03d4534cab7f30c904b..d951e665093ffae1da9eaaa6315bda7b78dd1449 100644
+--- a/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
++++ b/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/chrome_content_browser_client_navigation_throttles.h"
+ 
++#include "ahoi/browser/developer_toolkit/developer_profile_runtime.h"
+ #include "base/command_line.h"
+ #include "base/feature_list.h"
+ #include "build/build_config.h"
+@@ -297,6 +298,7 @@ void CreateAndAddChromeThrottlesForNavigation(
+     return;
+   }
+ 
++  ahoi::DeveloperProfileNavigationThrottle::MaybeCreateAndAdd(registry);
+   if (handle.IsInMainFrame()) {
+     // MetricsNavigationThrottle requires that it runs before
+     // NavigationThrottles that may delay or cancel navigations, so only
+diff --git a/chrome/browser/metrics/chrome_feature_list_creator.cc b/chrome/browser/metrics/chrome_feature_list_creator.cc
+index 19001ca39dd0d3b4319e49082495ef67e0be420a..c1e4de9c2a867512a4d31e2613e47575d043d4ae 100644
+--- a/chrome/browser/metrics/chrome_feature_list_creator.cc
++++ b/chrome/browser/metrics/chrome_feature_list_creator.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/metrics/chrome_feature_list_creator.h"
+ 
++#include <functional>
+ #include <memory>
+ #include <string>
+ #include <utility>
+@@ -20,6 +21,7 @@
+ #include "chrome/browser/prefs/browser_prefs.h"
+ #include "chrome/browser/prefs/chrome_command_line_pref_store.h"
+ #include "chrome/browser/prefs/chrome_pref_service_factory.h"
++#include "chrome/browser/ui/ui_features.h"
+ #include "chrome/common/chrome_paths.h"
+ #include "chrome/common/crash_keys.h"
+ #include "components/network_time/network_time_tracker.h"
+@@ -246,5 +248,13 @@ ChromeFeatureListCreator::GetPlatformFieldTrials() {
+ std::vector<base::FeatureList::FeatureOverrideInfo>
+ ChromeFeatureListCreator::GetExtraFeatureOverrides(
+     const base::CommandLine& command_line) {
+-  return content::GetSwitchDependentFeatureOverrides(command_line);
++  auto overrides = content::GetSwitchDependentFeatureOverrides(command_line);
++#if BUILDFLAG(IS_MAC)
++  // Ahoi's saved/runtime sidebar previews use Chromium's existing thumbnail
++  // pipeline. The extra override is applied before FeatureList finalization;
++  // explicit command-line and flag choices retain Chromium's precedence.
++  overrides.emplace_back(std::cref(features::kTabHoverCardImages),
++                         base::FeatureList::OVERRIDE_ENABLE_FEATURE);
++#endif
++  return overrides;
+ }
+diff --git a/chrome/browser/ui/DEPS b/chrome/browser/ui/DEPS
+index 547763a9ec18661baeead172bc7f4c7bed6dac16..778c9373799e7996bef173282b13c7e25244899d 100644
+--- a/chrome/browser/ui/DEPS
++++ b/chrome/browser/ui/DEPS
+@@ -1,4 +1,14 @@
+ include_rules = [
++  "+ahoi/browser/command_bar",
++  "+ahoi/browser/developer_toolkit",
++  "+ahoi/browser/http_auth",
++  "+ahoi/browser/session",
++  "+ahoi/browser/ui/developer_toolkit",
++  "+ahoi/browser/ui/empty_state",
++  "+ahoi/browser/ui/extensions",
++  "+ahoi/browser/ui/popup",
++  "+ahoi/browser/ui/sidebar",
++  "+ahoi/browser/ui/startup",
+   "+chrome/browser/share",
+   "+components/browser_ui/client_certificate",
+   "+components/browser_ui/device_lock/android",
+diff --git a/chrome/browser/ui/actions/chrome_action_id.h b/chrome/browser/ui/actions/chrome_action_id.h
+index 9598e87ed0caa94e1673059f5c99ffc66c56de0b..6d5e949838a8cf1e1883620b28e9fe4a51ca0f99 100644
+--- a/chrome/browser/ui/actions/chrome_action_id.h
++++ b/chrome/browser/ui/actions/chrome_action_id.h
+@@ -217,6 +217,7 @@
+     IDC_EXTENSIONS_SUBMENU_VISIT_CHROME_WEB_STORE) \
+   E(kActionManageSkills, IDC_MANAGE_SKILLS) \
+   E(kActionBrowseSkills, IDC_BROWSE_SKILLS) \
++  E(kActionAhoiUboClassic, IDC_AHOI_UBO_CLASSIC) \
+   E(kActionReadingListMenuAddTab, IDC_READING_LIST_MENU_ADD_TAB) \
+   E(kActionRecentTabsSeeDeviceTabs, \
+     IDC_RECENT_TABS_SEE_DEVICE_TABS) \
+diff --git a/chrome/test/BUILD.gn b/chrome/test/BUILD.gn
+index 6f6d03b77d7c248657eadaca891554b1b5dc8396..ae50c04970852a12efef94de81e19530220ed8f7 100644
+--- a/chrome/test/BUILD.gn
++++ b/chrome/test/BUILD.gn
+@@ -1237,6 +1237,8 @@ if (!is_android) {
+ 
+     deps = [
+       ":platform_browser_tests",
++      "//ahoi/browser/extensions:browser_tests",
++      "//ahoi/browser/ui/popup:browser_tests",
+       "//chrome:packed_resources",
+       "//chrome/app:browser_tests",
+       "//chrome/browser:core_browser_tests",
+diff --git a/chrome/test/base/browser_tests_main.cc b/chrome/test/base/browser_tests_main.cc
+index 9564e5ab9cd9d8caf92952c37fe9fb73ea590747..5552d33f87e50e96e0531cf80533cdad72c8a3a7 100644
+--- a/chrome/test/base/browser_tests_main.cc
++++ b/chrome/test/base/browser_tests_main.cc
+@@ -11,6 +11,15 @@
+ #include "content/public/test/test_launcher.h"
+ #include "ui/compositor/compositor_switches.h"
+ 
++#if BUILDFLAG(IS_MAC)
++#include "base/base_paths.h"
++#include "base/check.h"
++#include "base/environment.h"
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/path_service.h"
++#endif
++
+ #if BUILDFLAG(IS_WIN)
+ #include "base/win/dark_mode_support.h"
+ #include "base/win/win_util.h"
+@@ -18,6 +27,20 @@
+ 
+ int main(int argc, char** argv) {
+   base::CommandLine::Init(argc, argv);
++#if BUILDFLAG(IS_MAC)
++  // macOS does not register the CR_SOURCE_ROOT environment provider. Opt in
++  // before test construction when using the guarded external output directory.
++  const auto source_root =
++      base::Environment::Create()->GetVar("AHOI_TEST_SOURCE_ROOT");
++  if (source_root && !base::CommandLine::ForCurrentProcess()->HasSwitch(
++                         switches::kProcessType)) {
++    const base::FilePath root(*source_root);
++    CHECK(root.IsAbsolute());
++    CHECK(base::PathExists(root.AppendASCII("chrome/test/data/title1.html")));
++    CHECK(base::DirectoryExists(root.AppendASCII("net/data/ssl/certificates")));
++    CHECK(base::PathService::Override(base::DIR_SRC_TEST_DATA_ROOT, root));
++  }
++#endif
+   size_t parallel_jobs = content::NumParallelJobsForBrowserTests();
+   if (parallel_jobs == 0U) {
+     return 1;
+diff --git a/chrome/test/base/interactive_ui_tests_main.cc b/chrome/test/base/interactive_ui_tests_main.cc
+index 5a0c52cd675baa5c284191853b37702d902b6cc9..0f5ae2afc9b99f611f5c27e934183371a780838c 100644
+--- a/chrome/test/base/interactive_ui_tests_main.cc
++++ b/chrome/test/base/interactive_ui_tests_main.cc
+@@ -24,6 +24,15 @@
+ #include "ui/base/test/ui_controls.h"
+ #include "ui/compositor/compositor_switches.h"
+ 
++#if BUILDFLAG(IS_MAC)
++#include "base/base_paths.h"
++#include "base/check.h"
++#include "base/environment.h"
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/path_service.h"
++#endif
++
+ #if BUILDFLAG(IS_LINUX)
+ #include "ui/base/ui_base_switches.h"
+ #include "ui/linux/display_server_utils.h"
+@@ -225,6 +234,21 @@ int main(int argc, char** argv) {
+   command_line->AppendSwitch(switches::kDisableGtkIme);
+ #endif
+ 
++#if BUILDFLAG(IS_MAC)
++  // macOS does not register the CR_SOURCE_ROOT environment provider. Opt in
++  // before test construction when using the guarded external output directory,
++  // as browser_tests_main.cc does: test servers read their certificates there.
++  const auto source_root =
++      base::Environment::Create()->GetVar("AHOI_TEST_SOURCE_ROOT");
++  if (source_root && !command_line->HasSwitch(switches::kProcessType)) {
++    const base::FilePath root(*source_root);
++    CHECK(root.IsAbsolute());
++    CHECK(base::PathExists(root.AppendASCII("chrome/test/data/title1.html")));
++    CHECK(base::DirectoryExists(root.AppendASCII("net/data/ssl/certificates")));
++    CHECK(base::PathService::Override(base::DIR_SRC_TEST_DATA_ROOT, root));
++  }
++#endif
++
+ #if BUILDFLAG(IS_CHROMEOS) && defined(MEMORY_SANITIZER)
+   // Force software-gl. This is necessary for mus tests to avoid an msan warning
+   // in gl init.
+diff --git a/chrome/utility/BUILD.gn b/chrome/utility/BUILD.gn
+index d319142b7044a3b9185ae14224aa57dbcf4614cb..966776feafaf0185609e3956028c0d5705ed4528 100644
+--- a/chrome/utility/BUILD.gn
++++ b/chrome/utility/BUILD.gn
+@@ -30,6 +30,8 @@ static_library("utility") {
+ 
+   public_deps = []
+   deps = [
++    "//ahoi/browser/developer_toolkit:developer_style_compiler_service",
++    "//ahoi/browser/developer_toolkit/public/mojom",
+     "//base",
+     "//build:chromeos_buildflags",
+     "//chrome:resources",
+diff --git a/chrome/utility/DEPS b/chrome/utility/DEPS
+index 48417b107649d2288faf7bcd1a7162fb8a659fe5..14fb9f9938df3c36f3a0a8e892ecaee41b033044 100644
+--- a/chrome/utility/DEPS
++++ b/chrome/utility/DEPS
+@@ -1,4 +1,5 @@
+ include_rules = [
++  "+ahoi/browser/developer_toolkit",
+   "+chrome/grit",
+   "+chrome/installer/util",
+   "+chrome/common/request_header_integrity/buildflags.h",
+diff --git a/chrome/utility/services.cc b/chrome/utility/services.cc
+index 648d54cb843e8b20c1e7489bece5179d04657bcc..b1616d48358027934ea6ac379fa06f7a893bc0cb 100644
+--- a/chrome/utility/services.cc
++++ b/chrome/utility/services.cc
+@@ -7,6 +7,8 @@
+ #include <memory>
+ #include <utility>
+ 
++#include "ahoi/browser/developer_toolkit/developer_style_compiler_service.h"
++#include "ahoi/browser/developer_toolkit/public/mojom/developer_style_compiler.mojom.h"
+ #include "build/build_config.h"
+ #include "chrome/common/request_header_integrity/buildflags.h"
+ #include "chrome/services/file_util/buildflags.h"
+@@ -177,6 +179,13 @@ auto RunCSVPasswordParser(
+       std::move(receiver));
+ }
+ 
++auto RunAhoiDeveloperStyleCompiler(
++    mojo::PendingReceiver<
++        ahoi::developer_toolkit::mojom::DeveloperStyleCompiler> receiver) {
++  return std::make_unique<ahoi::DeveloperStyleCompilerServiceImpl>(
++      std::move(receiver));
++}
++
+ auto ContentBookmarkParser(
+     mojo::PendingReceiver<user_data_importer::mojom::BookmarkHtmlParser>
+         receiver) {
+@@ -513,6 +522,7 @@ void RegisterElevatedMainThreadServices(mojo::ServiceFactory& services) {
+ }
+ 
+ void RegisterMainThreadServices(mojo::ServiceFactory& services) {
++  services.Add(RunAhoiDeveloperStyleCompiler);
+   services.Add(RunFilePatcher);
+   services.Add(RunUnzipper);
+   services.Add(RunCSVPasswordParser);
+diff --git a/components/embedder_support/user_agent_utils.cc b/components/embedder_support/user_agent_utils.cc
+index afd1e4c4d2a8818be87dabce8b38ac1eac865da5..0f182f76d1ea120da229ccd9f8bafcf29380f729 100644
+--- a/components/embedder_support/user_agent_utils.cc
++++ b/components/embedder_support/user_agent_utils.cc
+@@ -162,9 +162,10 @@ const blink::UserAgentBrandList GetUserAgentBrandList(
+   bool parse_result = base::StringToInt(major_version, &major_version_number);
+   DCHECK(parse_result);
+   std::optional<std::string> brand;
+-#if !BUILDFLAG(CHROMIUM_BRANDING)
+-  brand = version_info::GetProductName();
+-#endif
++  const std::string product_brand(version_info::GetProductName());
++  if (product_brand != "Chromium") {
++    brand = product_brand;
++  }
+ 
+   std::string brand_version =
+       output_version_type == blink::UserAgentBrandVersionType::kFullVersion
+diff --git a/components/policy/resources/policy_templates.py b/components/policy/resources/policy_templates.py
+index 84b6587702556427598de34e5a62ce0560133316..aad253937a6efc930cbb6bad17b28854d1a44db6 100755
+--- a/components/policy/resources/policy_templates.py
++++ b/components/policy/resources/policy_templates.py
+@@ -499,10 +499,15 @@ def _WriteDepFile(dep_file, target, source_files):
+       target: The build target.
+       source_files: A list of the dependencies for the build target.
+     '''
++    def escape_path(path):
++        return (path.replace('\\', '\\\\')
++                .replace(' ', '\\ ')
++                .replace('#', '\\#'))
++
+     with open(dep_file, "w") as f:
+-        f.write(target)
++        f.write(escape_path(target))
+         f.write(": ")
+-        f.write(' '.join(source_files))
++        f.write(' '.join(escape_path(path) for path in source_files))
+ 
+ 
+ def main():
+diff --git a/tools/metrics/histograms/histograms_xml_files.gni b/tools/metrics/histograms/histograms_xml_files.gni
+index efc52d5a6fd3317473ceb703ef769345e0c7878d..eb1eae3f359981b65435bbd4f6efea128db755e3 100644
+--- a/tools/metrics/histograms/histograms_xml_files.gni
++++ b/tools/metrics/histograms/histograms_xml_files.gni
+@@ -158,6 +158,7 @@ common_enums_xml_files = [
+ 
+ histograms_and_variants_xml_files = [
+   "//tools/metrics/histograms/metadata/accessibility/histograms.xml",
++  "//tools/metrics/histograms/metadata/ahoi/histograms.xml",
+   "//tools/metrics/histograms/metadata/account_manager/histograms.xml",
+   "//tools/metrics/histograms/metadata/activity_reporter/histograms.xml",
+   "//tools/metrics/histograms/metadata/actor/histograms.xml",
+diff --git a/tools/metrics/histograms/metadata/sql/histograms.xml b/tools/metrics/histograms/metadata/sql/histograms.xml
+index b9332779e5bf5e41179004f155ba6cf143f5f3f6..e75fc05f2d3a726353a6a2a6008bbbcec1385fc5 100644
+--- a/tools/metrics/histograms/metadata/sql/histograms.xml
++++ b/tools/metrics/histograms/metadata/sql/histograms.xml
+@@ -34,6 +34,7 @@ chromium-metrics-reviews@google.com.
+       summary="AccessibilityAnnotator (deprecated 08/2026)"/>
+   <variant name="Activity" summary="Activity"/>
+   <variant name="Affiliation" summary="Affiliation"/>
++  <variant name="AhoiTabTree" summary="AhoiBrowser persistent tab tree"/>
+   <variant name="AnnotationStorage" summary="AnnotationStorage"/>
+   <variant name="ArcContentUrlDatabase" summary="ArcContentUrlDatabase"/>
+   <variant name="BackgroundRequestQueue" summary="BackgroundRequestQueue"/>
+diff --git a/ui/base/ui_base_features.cc b/ui/base/ui_base_features.cc
+index e519de7acc66f8820e8189e5e0ac65bfc73eb4d5..7a5b9269aa9d43c5f4e5d9fb33377c380f2dc7cd 100644
+--- a/ui/base/ui_base_features.cc
++++ b/ui/base/ui_base_features.cc
+@@ -515,7 +515,11 @@ BASE_FEATURE_PARAM(int,
+ 
+ BASE_FEATURE(kDesktopGlowUp, base::FEATURE_DISABLED_BY_DEFAULT);
+ 
+-BASE_FEATURE(kGlassFrame, base::FEATURE_DISABLED_BY_DEFAULT);
++// AhoiBrowser uses Chromium's native macOS 26 glass frame as its default shell
++// material. IsGlassFrameEnabled() still gates this by OS availability, and
++// Ahoi's AppearancePolicy provides the accessibility/performance fallback for
++// individual product surfaces.
++BASE_FEATURE(kGlassFrame, base::FEATURE_ENABLED_BY_DEFAULT);
+ BASE_FEATURE_PARAM(bool, kGlassExpandOnHoverEnabled, &kGlassFrame, true);
+ BASE_FEATURE_PARAM(bool, kGlassFrameEnabledByDefault, &kGlassFrame, true);
+ 

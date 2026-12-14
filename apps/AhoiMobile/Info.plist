@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>AHOI_CLOUDKIT_CONTAINER_ID</key>
+	<string>$(AHOI_CLOUDKIT_CONTAINER_ID)</string>
+	<key>AHOI_CLOUDKIT_SUBSCRIPTION_ID</key>
+	<string>$(AHOI_CLOUDKIT_SUBSCRIPTION_ID)</string>
+	<key>AHOI_CLOUDKIT_ZONE_NAME</key>
+	<string>$(AHOI_CLOUDKIT_ZONE_NAME)</string>
+	<key>AHOI_COMMAND_KEYCHAIN_ACCESS_GROUP</key>
+	<string>$(AHOI_COMMAND_KEYCHAIN_ACCESS_GROUP)</string>
+	<key>AHOI_COMMAND_KEYCHAIN_ACCOUNT</key>
+	<string>$(AHOI_COMMAND_KEYCHAIN_ACCOUNT)</string>
+	<key>AHOI_COMMAND_KEYCHAIN_SERVICE</key>
+	<string>$(AHOI_COMMAND_KEYCHAIN_SERVICE)</string>
+	<key>AHOI_SYNC_KEYCHAIN_ACCESS_GROUP</key>
+	<string>$(AHOI_SYNC_KEYCHAIN_ACCESS_GROUP)</string>
+	<key>AHOI_SYNC_KEYCHAIN_ACCOUNT</key>
+	<string>$(AHOI_SYNC_KEYCHAIN_ACCOUNT)</string>
+	<key>AHOI_SYNC_KEYCHAIN_SERVICE</key>
+	<string>$(AHOI_SYNC_KEYCHAIN_SERVICE)</string>
+	<key>AHOI_SYNC_KEY_VERSION</key>
+	<string>$(AHOI_SYNC_KEY_VERSION)</string>
+	<key>AhoiAppGroupIdentifier</key>
+	<string>$(AHOI_APP_GROUP_ID)</string>
+	<key>AhoiBuildMode</key>
+	<string>$(AHOI_BUILD_MODE)</string>
+	<key>AhoiCloudKitE2ERealMutationOptIn</key>
+	<string>$(AHOI_CLOUDKIT_E2E_REAL_MUTATION_OPT_IN)</string>
+	<key>AhoiCloudKitE2ERunToken</key>
+	<string>$(AHOI_CLOUDKIT_E2E_RUN_TOKEN)</string>
+	<key>AhoiOptimizationLevel</key>
+	<string>$(SWIFT_OPTIMIZATION_LEVEL)</string>
+	<key>AhoiSourceCommit</key>
+	<string>$(AHOI_SOURCE_COMMIT)</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>AhoiBrowser</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(AHOI_MOBILE_MARKETING_VERSION)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>AhoiBrowser Web Links</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>http</string>
+				<string>https</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>$(AHOI_MOBILE_BUILD_NUMBER)</string>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>AhoiBrowser asks only when a website you are using requests the camera.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>AhoiBrowser uses Face ID only when you choose to unlock private browsing.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>AhoiBrowser connects to devices on your local network, such as a router or NAS, only when you open their address.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>AhoiBrowser asks only when a website you are using requests your location.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>AhoiBrowser asks only when a website you are using requests the microphone.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>AhoiBrowser asks only when a website you are using requests motion sensors.</string>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>example.ahoibrowser.handoff.tab</string>
+	</array>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>UILaunchScreen</key>
+	<dict/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+</dict>
+</plist>

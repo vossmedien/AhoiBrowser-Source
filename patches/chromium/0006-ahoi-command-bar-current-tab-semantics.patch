@@ -1,0 +1,38 @@
+diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
+index c2ecafd8f4b58857d0ce5744e0969e195dc8a662..18100ca7e719516daa4f7eb45325c5f215eeeeb2 100644
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -21531,6 +21531,9 @@ Please help our engineers fix this problem. Tell us what happened right before y
+     <message name="IDS_AHOI_DEVELOPER_ASSET_SCOPE_TAB" desc="Developer asset scope limited to the current tab." meaning="AhoiBrowser developer toolkit">
+       Current tab
+     </message>
++    <message name="IDS_AHOI_COMMAND_BAR_CURRENT_TAB" desc="Accessible description for the currently active browser tab in AhoiBrowser's command bar." meaning="AhoiBrowser command bar">
++      Current tab
++    </message>
+     <message name="IDS_AHOI_DEVELOPER_ASSET_SCOPE_ORIGIN" desc="Developer asset scope limited to the current exact origin." meaning="AhoiBrowser developer toolkit">
+       Exact origin
+     </message>
+diff --git a/chrome/app/resources/generated_resources_de.xtb b/chrome/app/resources/generated_resources_de.xtb
+index 7454e3e1f5f9d8f79929a04d573835cbd9c2e7b1..fa090a8da12df18d28c6aba9368f4635446340ba 100644
+--- a/chrome/app/resources/generated_resources_de.xtb
++++ b/chrome/app/resources/generated_resources_de.xtb
+@@ -11321,6 +11321,7 @@ Informationen dazu, welche Daten von Google erhoben werden und warum, findest du
+ <translation id="1534074917150785690">Verschlüsselten Sync für dieses Asset erlauben</translation>
+ <translation id="956437958128566241">URL-Geltungsbereich</translation>
+ <translation id="5720325548335527619">Aktueller Tab</translation>
++<translation id="3062223442052030743">Aktueller Tab</translation>
+ <translation id="7592279450846348181">Exakter Ursprung</translation>
+ <translation id="6364878297740434630">Domain und Subdomains</translation>
+ <translation id="2056065112898830396">Pfadpräfix</translation>
+diff --git a/chrome/app/resources/generated_resources_en-GB.xtb b/chrome/app/resources/generated_resources_en-GB.xtb
+index 42fe5f7f136263a3f4fc7144ba9d06ad6b5a397a..c94956b89843bb4c56c9d665ba0217dcaa73abf6 100644
+--- a/chrome/app/resources/generated_resources_en-GB.xtb
++++ b/chrome/app/resources/generated_resources_en-GB.xtb
+@@ -11156,6 +11156,7 @@ This can include information about installed software, files, your browser, the
+ <translation id="1534074917150785690">Allow encrypted sync for this asset</translation>
+ <translation id="956437958128566241">URL scope</translation>
+ <translation id="5720325548335527619">Current tab</translation>
++<translation id="3062223442052030743">Current tab</translation>
+ <translation id="7592279450846348181">Exact origin</translation>
+ <translation id="6364878297740434630">Domain and subdomains</translation>
+ <translation id="2056065112898830396">Path prefix</translation>

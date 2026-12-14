@@ -1,0 +1,113 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+source_set("policy") {
+  sources = [
+    "media_handoff.h",
+    "media_handoff_policy.cc",
+    "media_handoff_prefs.cc",
+    "media_handoff_prefs.h",
+  ]
+  public_deps = [
+    "//ui/gfx",
+    "//url",
+  ]
+  deps = [
+    "//base",
+    "//components/pref_registry",
+    "//components/prefs",
+    "//net",
+  ]
+}
+
+if (is_mac) {
+  source_set("media_handoff") {
+    sources = [
+      "media_handoff_chromium.cc",
+      "media_handoff_mac.mm",
+      "media_handoff_mac_testing.h",
+      "media_handoff_safari_mac.mm",
+    ]
+    public_deps = [ ":policy" ]
+    deps = [
+      "//base",
+      "//base:i18n",
+      "//ahoi/browser/chromium_deps",
+      "//chrome/browser/profiles:profile",
+      "//chrome/browser/ui/browser_window",
+      "//chrome/browser/ui/tabs:tab_strip",
+      "//content/public/browser",
+      "//ui/base",
+    ]
+    frameworks = [ "AppKit.framework" ]
+  }
+
+  # Automatic Safari handoff (ADR 0014): rule throttle, in-tab notice and
+  # playback signals. Registered by patch 0114.
+  source_set("auto_handoff") {
+    sources = [
+      "media_handoff_notice.cc",
+      "media_handoff_notice.h",
+      "playback_signal_observer.cc",
+      "playback_signal_observer.h",
+      "safari_rule_throttle.cc",
+      "safari_rule_throttle.h",
+    ]
+    public_deps = [
+      "//components/page_load_metrics/browser",
+      "//content/public/browser",
+    ]
+    deps = [
+      ":media_handoff",
+      ":policy",
+      "//base",
+      "//base:i18n",
+      "//chrome/browser/infobars",
+      "//chrome/browser/profiles:profile",
+      "//chrome/browser/ui/browser_window",
+      "//chrome/browser/ui/tabs:tab_strip",
+      "//components/infobars/content",
+      "//components/infobars/core",
+      "//components/prefs",
+      "//components/tabs:public",
+      "//third_party/blink/public/common",
+      "//net",
+      "//third_party/blink/public/mojom:mojom_platform",
+      "//ui/base",
+      "//url",
+    ]
+  }
+}
+
+test("ahoi_media_handoff_unittests") {
+  sources = [
+    "media_handoff_policy_unittest.cc",
+    "media_handoff_prefs_unittest.cc",
+  ]
+  deps = [
+    ":policy",
+    "//base/test:run_all_unittests",
+    "//components/pref_registry",
+    "//components/sync_preferences:test_support",
+    "//testing/gtest",
+  ]
+  if (is_mac) {
+    # Exercise the actual native implementation without pulling the Chromium
+    # active-page adapter and its browser dependencies into this focused test.
+    sources += [
+      "media_handoff_mac.mm",
+      "media_handoff_mac_testing.h",
+      "media_handoff_mac_unittest.mm",
+      "media_handoff_safari_mac.mm",
+    ]
+    deps += [
+      "//base",
+      "//base:i18n",
+      "//base/test:test_support",
+      "//ui/base:test_support",
+    ]
+    frameworks = [ "AppKit.framework" ]
+  }
+}

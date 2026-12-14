@@ -1,0 +1,88 @@
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -1471,6 +1471,35 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+       toolbar_height = is_fullscreen(layout_data_->window_state)
+                            ? 0
+                            : ahoi::visual_style::kSidebarTitlebarHeight;
++      // In immersive fullscreen the pointer at the top edge makes AppKit show
++      // the menu bar, the titlebar row with the window controls and the
++      // overlay widget's toolbar over the browser view, also over the
++      // sidebar's top. While that surface is on screen a docked sidebar and
++      // a card at the leading edge start below it (#106 K2), with the same
++      // revealed state that moves the infobar (#103). The surface's real
++      // position counts, so each display's menu bar height is included.
++      const ImmersiveModeController* const immersive_mode_controller =
++          delegate().GetImmersiveModeController();
++      if (is_fullscreen(layout_data_->window_state) &&
++          immersive_mode_controller &&
++          immersive_mode_controller->IsRevealed() &&
++          !IsParentedTo(views().top_container, views().browser_view) &&
++          views().top_container->GetWidget() &&
++          views().top_container->GetWidget()->IsVisible()) {
++        const gfx::Rect revealed_bounds =
++            views().top_container->GetBoundsInScreen();
++        gfx::Point revealed_origin = revealed_bounds.origin();
++        views::View::ConvertPointFromScreen(views().browser_view,
++                                            &revealed_origin);
++        const gfx::Rect revealed_in_view(revealed_origin,
++                                         revealed_bounds.size());
++        // A surface left on another display or beside the sidebar covers
++        // nothing of it.
++        if (revealed_in_view.Intersects(*tabstrip_bounds)) {
++          toolbar_height = std::max(
++              toolbar_height, revealed_in_view.bottom() - tabstrip_bounds->y());
++        }
++      }
+       caption_button_width =
+           base::ClampCeil(browser_params.leading_exclusion.content.width()) -
+           tabstrip_bounds->x();
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -97,6 +97,17 @@ constexpr int kCollapsedResizeAreaWidth = 2;
+ constexpr int kKeyboardResizeWidth = 50;
+ constexpr int kSnapDistance = 15;
+ 
++// A floating card at the leading edge starts below the band that holds the
++// macOS window controls (`toolbar_height`, as for the docked sidebar), so the
++// controls never cover its header (#106 K2). At the trailing edge it keeps its
++// compact outer inset.
++int GetAhoiFloatingSidebarTop(int toolbar_height, bool trailing_edge) {
++  return trailing_edge
++             ? ahoi::visual_style::kFloatingSidebarOuterInset
++             : std::max(ahoi::visual_style::kFloatingSidebarOuterInset,
++                        toolbar_height);
++}
++
+ gfx::Insets GetAhoiSidebarMargins(bool floating,
+                                   bool edge_revealed,
+                                   int toolbar_height,
+@@ -108,7 +119,8 @@ gfx::Insets GetAhoiSidebarMargins(bool floating,
+     // The window-edge inset stays at the window edge on either side.
+     const int window_edge_inset = leading_inset;
+     const int content_inset = ahoi::visual_style::kFloatingSidebarTrailingInset;
+-    return gfx::Insets::TLBR(ahoi::visual_style::kFloatingSidebarOuterInset,
++    return gfx::Insets::TLBR(GetAhoiFloatingSidebarTop(toolbar_height,
++                                                       trailing_edge),
+                              trailing_edge ? content_inset : window_edge_inset,
+                              ahoi::visual_style::kFloatingSidebarOuterInset,
+                              trailing_edge ? window_edge_inset : content_inset);
+@@ -766,11 +778,13 @@ bool VerticalTabStripRegionView::IsPositionInWindowCaption(
+   }
+ 
+   // A docked sidebar reserves only the current native titlebar band. In
+-  // fullscreen there is none; a floating card uses its compact outer inset
+-  // instead so the workspace controls never become caption drag targets.
++  // fullscreen there is none; a floating card's caption ends at its own top
++  // edge so the workspace controls never become caption drag targets.
+   const int caption_height =
+-      IsAhoiSidebarFloating() ? ahoi::visual_style::kFloatingSidebarOuterInset
+-                              : toolbar_height_for_layout_;
++      IsAhoiSidebarFloating()
++          ? GetAhoiFloatingSidebarTop(toolbar_height_for_layout_,
++                                      IsAhoiSidebarOnTrailingEdge())
++          : toolbar_height_for_layout_;
+   if (ahoi_sidebar_tree_view_ && point.y() < caption_height) {
+     return true;
+   }

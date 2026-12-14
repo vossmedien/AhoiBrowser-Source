@@ -1,0 +1,1798 @@
+diff --git a/chrome/browser/ui/tab_ui_helper.cc b/chrome/browser/ui/tab_ui_helper.cc
+index c3554a48d637518b627230ca310663e1bdcdd8d3..bbcee0bc00fd3ec513f4b26e39e083347db63016 100644
+--- a/chrome/browser/ui/tab_ui_helper.cc
++++ b/chrome/browser/ui/tab_ui_helper.cc
+@@ -41,6 +41,7 @@
+ #include "components/tabs/public/tab_network_state.h"
+ #include "content/public/browser/navigation_controller.h"
+ #include "content/public/browser/navigation_entry.h"
++#include "content/public/browser/navigation_handle.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/common/url_constants.h"
+ #include "ui/base/l10n/l10n_util.h"
+@@ -367,6 +368,19 @@ void TabUIHelper::WasDiscarded() {
+   }
+ }
+ 
++void TabUIHelper::DidStartNavigation(
++    content::NavigationHandle* navigation_handle) {
++  if (!navigation_handle->IsInPrimaryMainFrame() ||
++      GetVisibleURL() == GetLastCommittedURL()) {
++    return;
++  }
++
++  // Browser-initiated navigations install their pending entry before
++  // DidStartNavigation. Notify URL consumers now that the controller exposes
++  // that entry, matching the omnibox during the pending navigation.
++  tab_ui_change_callbacks_.Notify();
++}
++
+ void TabUIHelper::DidFinishNavigation(
+     content::NavigationHandle* navigation_handle) {
+   // Navigation committed so the visible URL might have changed.
+diff --git a/chrome/browser/ui/tab_ui_helper.h b/chrome/browser/ui/tab_ui_helper.h
+index 12d9873e1aa374a1e878b4567a6e8a2444b3384c..a601a0e27563421a2aadb9ddf7a2ef829f4990ff 100644
+--- a/chrome/browser/ui/tab_ui_helper.h
++++ b/chrome/browser/ui/tab_ui_helper.h
+@@ -98,6 +98,8 @@ class TabUIHelper : public tabs::ContentsObservingTabFeature {
+   void DidStopLoading() override;
+   void OnVisibilityChanged(content::Visibility visiblity) override;
+   void WasDiscarded() override;
++  void DidStartNavigation(
++      content::NavigationHandle* navigation_handle) override;
+   void DidFinishNavigation(
+       content::NavigationHandle* navigation_handle) override;
+   void PrimaryMainFrameRenderProcessGone(
+diff --git a/chrome/browser/ui/tabs/BUILD.gn b/chrome/browser/ui/tabs/BUILD.gn
+index 858b0716678bf3e46546f8f4163c5b456ab32879..66bb01a7f848866fdc8a1dd428548af4ebc216b1 100644
+--- a/chrome/browser/ui/tabs/BUILD.gn
++++ b/chrome/browser/ui/tabs/BUILD.gn
+@@ -554,6 +554,7 @@ if (!is_android) {
+       ":tab_strip",
+       ":tabs",
+       ":utils",
++      "//ahoi/browser/developer_toolkit:developer_profile_runtime",
+       "//chrome/app:command_ids",
+       "//chrome/app/vector_icons",
+       "//chrome/browser:browser_process",
+diff --git a/chrome/browser/ui/tabs/public/tab_features.h b/chrome/browser/ui/tabs/public/tab_features.h
+index c1f57c0f8c0fb5f85b3f51664b50b8befbeab573..333859eb7b7c21a744cdcedfd0f6c4b90cc337de 100644
+--- a/chrome/browser/ui/tabs/public/tab_features.h
++++ b/chrome/browser/ui/tabs/public/tab_features.h
+@@ -111,6 +111,10 @@ class TranslatePageActionController;
+ class UMABrowsingActivityTabHelper;
+ class ZeroSuggestPrefetchTabHelper;
+ 
++namespace ahoi {
++class DeveloperProfileTabHelper;
++}
++
+ namespace skills {
+ class SkillsUiTabControllerInterface;
+ }  // namespace skills
+@@ -445,6 +449,14 @@ class TabFeatures {
+   // Called exactly once to initialize features.
+   void Init(TabInterface& tab, Profile* profile);
+ 
++  // Ahoi: attaches the WebContents-scoped helpers of Init() to the detached
++  // WebContents of a popup overlay. It has no TabInterface until it is moved
++  // into a tab strip, so Init() has not run; Init() then finds these helpers
++  // already attached. Helpers that Init() binds to a tab stay absent until
++  // then. Compare with Init() on every roll.
++  static void AttachAhoiDetachedPopupHelpers(content::WebContents* contents,
++                                             Profile* profile);
++
+   static ui::UserDataFactoryWithOwner<TabInterface>&
+   GetUserDataFactoryForTesting();
+ 
+@@ -833,6 +845,11 @@ class TabFeatures {
+   std::unique_ptr<multistep_filter::ChromeFilterNavigationObserver>
+       filter_navigation_observer_;
+ 
++#if !BUILDFLAG(IS_ANDROID)
++  std::unique_ptr<ahoi::DeveloperProfileTabHelper>
++      ahoi_developer_profile_tab_helper_;
++#endif
++
+   std::unique_ptr<TabAttachmentTracker> tab_attachment_tracker_;
+ 
+   // Prefetches zero-prefix suggestions on opening or switching to an NTP.
+diff --git a/chrome/browser/ui/tabs/split_tab_menu_model.cc b/chrome/browser/ui/tabs/split_tab_menu_model.cc
+index dec4bf8a82a60e67da8010c6db37aee5adda36df..9d7e325c5a85ceb42181c0eb5f1d78ef685e36ad 100644
+--- a/chrome/browser/ui/tabs/split_tab_menu_model.cc
++++ b/chrome/browser/ui/tabs/split_tab_menu_model.cc
+@@ -83,6 +83,22 @@ std::string_view GetMetricsSuffixForCommand(
+       return "SendFeedback";
+     case SplitTabMenuModel::CommandId::kToggleOrientation:
+       return "ToggleOrientation";
++    case SplitTabMenuModel::CommandId::kThreeColumns:
++      return "ThreeColumns";
++    case SplitTabMenuModel::CommandId::kThreeRows:
++      return "ThreeRows";
++    case SplitTabMenuModel::CommandId::kThreeMainLeft:
++      return "ThreeMainLeft";
++    case SplitTabMenuModel::CommandId::kThreeMainRight:
++      return "ThreeMainRight";
++    case SplitTabMenuModel::CommandId::kThreeMainTop:
++      return "ThreeMainTop";
++    case SplitTabMenuModel::CommandId::kThreeMainBottom:
++      return "ThreeMainBottom";
++    case SplitTabMenuModel::CommandId::kFourGridColumnsFirst:
++      return "FourGridColumnsFirst";
++    case SplitTabMenuModel::CommandId::kFourGridRowsFirst:
++      return "FourGridRowsFirst";
+   }
+ }
+ 
+@@ -161,6 +177,30 @@ SplitTabMenuModel::SplitTabMenuModel(TabStripModel* tab_strip_model,
+           .value(),
+       kToggleOrientationMenuItem);
+ 
++  const size_t pane_count =
++      tab_strip_model_->GetSplitData(GetSplitTabId())->ListTabs().size();
++  if (pane_count == 3u) {
++    AddSeparator(ui::MenuSeparatorType::NORMAL_SEPARATOR);
++    AddCheckItemWithStringId(GetCommandIdInt(CommandId::kThreeColumns),
++                             IDS_AHOI_SPLIT_LAYOUT_THREE_COLUMNS);
++    AddCheckItemWithStringId(GetCommandIdInt(CommandId::kThreeRows),
++                             IDS_AHOI_SPLIT_LAYOUT_THREE_ROWS);
++    AddCheckItemWithStringId(GetCommandIdInt(CommandId::kThreeMainLeft),
++                             IDS_AHOI_SPLIT_LAYOUT_MAIN_LEFT);
++    AddCheckItemWithStringId(GetCommandIdInt(CommandId::kThreeMainRight),
++                             IDS_AHOI_SPLIT_LAYOUT_MAIN_RIGHT);
++    AddCheckItemWithStringId(GetCommandIdInt(CommandId::kThreeMainTop),
++                             IDS_AHOI_SPLIT_LAYOUT_MAIN_TOP);
++    AddCheckItemWithStringId(GetCommandIdInt(CommandId::kThreeMainBottom),
++                             IDS_AHOI_SPLIT_LAYOUT_MAIN_BOTTOM);
++  } else if (pane_count == 4u) {
++    AddSeparator(ui::MenuSeparatorType::NORMAL_SEPARATOR);
++    AddCheckItemWithStringId(GetCommandIdInt(CommandId::kFourGridColumnsFirst),
++                             IDS_AHOI_SPLIT_LAYOUT_FOUR_GRID_COLUMNS_FIRST);
++    AddCheckItemWithStringId(GetCommandIdInt(CommandId::kFourGridRowsFirst),
++                             IDS_AHOI_SPLIT_LAYOUT_FOUR_GRID_ROWS_FIRST);
++  }
++
+   AddItem(GetCommandIdInt(CommandId::kReversePosition), std::u16string());
+ 
+   SetElementIdentifierAt(
+@@ -202,6 +242,42 @@ bool SplitTabMenuModel::IsItemForCommandIdDynamic(int command_id) const {
+          id == CommandId::kCloseEndTab || id == CommandId::kToggleOrientation;
+ }
+ 
++bool SplitTabMenuModel::IsCommandIdChecked(int command_id) const {
++  const CommandId id = GetCommandIdEnum(command_id);
++  const split_tabs::SplitTabVisualData* const visual_data =
++      tab_strip_model_->GetSplitData(GetSplitTabId())->visual_data();
++  const split_tabs::SplitTabLayout layout = visual_data->split_layout();
++  const split_tabs::SplitTabArrangement arrangement =
++      visual_data->arrangement();
++
++  switch (id) {
++    case CommandId::kThreeColumns:
++      return layout == split_tabs::SplitTabLayout::kSideBySide &&
++             arrangement == split_tabs::SplitTabArrangement::kLinear;
++    case CommandId::kThreeRows:
++      return layout == split_tabs::SplitTabLayout::kStacked &&
++             arrangement == split_tabs::SplitTabArrangement::kLinear;
++    case CommandId::kThreeMainLeft:
++      return layout == split_tabs::SplitTabLayout::kSideBySide &&
++             arrangement == split_tabs::SplitTabArrangement::kMainStart;
++    case CommandId::kThreeMainRight:
++      return layout == split_tabs::SplitTabLayout::kSideBySide &&
++             arrangement == split_tabs::SplitTabArrangement::kMainEnd;
++    case CommandId::kThreeMainTop:
++      return layout == split_tabs::SplitTabLayout::kStacked &&
++             arrangement == split_tabs::SplitTabArrangement::kMainStart;
++    case CommandId::kThreeMainBottom:
++      return layout == split_tabs::SplitTabLayout::kStacked &&
++             arrangement == split_tabs::SplitTabArrangement::kMainEnd;
++    case CommandId::kFourGridColumnsFirst:
++      return layout == split_tabs::SplitTabLayout::kSideBySide;
++    case CommandId::kFourGridRowsFirst:
++      return layout == split_tabs::SplitTabLayout::kStacked;
++    default:
++      return false;
++  }
++}
++
+ std::u16string SplitTabMenuModel::GetLabelForCommandId(int command_id) const {
+   const CommandId id = GetCommandIdEnum(command_id);
+ 
+@@ -267,7 +343,7 @@ void SplitTabMenuModel::ExecuteCommand(int command_id, int event_flags) {
+   split_tabs::SplitTabData* const split_tab_data =
+       tab_strip_model_->GetSplitData(split_id);
+   std::vector<tabs::TabInterface*> tabs_in_split = split_tab_data->ListTabs();
+-  CHECK_EQ(tabs_in_split.size(), 2U);
++  CHECK_GE(tabs_in_split.size(), 2U);
+   CommandId split_command_id = GetCommandIdEnum(command_id);
+   switch (split_command_id) {
+     case CommandId::kReversePosition:
+@@ -280,13 +356,13 @@ void SplitTabMenuModel::ExecuteCommand(int command_id, int event_flags) {
+       break;
+     }
+     case CommandId::kCloseStartTab: {
+-      int startIndex = base::i18n::IsRTL() ? 1 : 0;
+-      CloseWebContents(tabs_in_split[startIndex]->GetContents());
++      size_t start_index = base::i18n::IsRTL() ? tabs_in_split.size() - 1 : 0;
++      CloseWebContents(tabs_in_split[start_index]->GetContents());
+       break;
+     }
+     case CommandId::kCloseEndTab: {
+-      int endIndex = base::i18n::IsRTL() ? 0 : 1;
+-      CloseWebContents(tabs_in_split[endIndex]->GetContents());
++      size_t end_index = base::i18n::IsRTL() ? 0 : tabs_in_split.size() - 1;
++      CloseWebContents(tabs_in_split[end_index]->GetContents());
+       break;
+     }
+     case CommandId::kExitSplit:
+@@ -312,9 +388,67 @@ void SplitTabMenuModel::ExecuteCommand(int command_id, int event_flags) {
+           NOTREACHED() << "Unknown menu source";
+       }
+       tab_strip_model_->UpdateSplitLayout(split_id, new_layout, source);
+-      tab_strip_model_->UpdateSplitRatio(split_id, 0.5);
++      const bool has_secondary_axis = tabs_in_split.size() >= 3u;
++      const auto arrangement = split_tab_data->visual_data()->arrangement();
++      tab_strip_model_->UpdateSplitRatio(
++          split_id, 0,
++          tabs_in_split.size() == 3u &&
++                  arrangement == split_tabs::SplitTabArrangement::kLinear
++              ? 1.0 / 3.0
++              : 0.5);
++      if (has_secondary_axis) {
++        tab_strip_model_->UpdateSplitRatio(split_id, 1, 0.5);
++      }
+       break;
+     }
++    case CommandId::kThreeColumns:
++      if (tabs_in_split.size() == 3u) {
++        ApplyLayoutPreset(split_tabs::SplitTabLayout::kSideBySide,
++                          split_tabs::SplitTabArrangement::kLinear, 3u);
++      }
++      break;
++    case CommandId::kThreeRows:
++      if (tabs_in_split.size() == 3u) {
++        ApplyLayoutPreset(split_tabs::SplitTabLayout::kStacked,
++                          split_tabs::SplitTabArrangement::kLinear, 3u);
++      }
++      break;
++    case CommandId::kThreeMainLeft:
++      if (tabs_in_split.size() == 3u) {
++        ApplyLayoutPreset(split_tabs::SplitTabLayout::kSideBySide,
++                          split_tabs::SplitTabArrangement::kMainStart, 3u);
++      }
++      break;
++    case CommandId::kThreeMainRight:
++      if (tabs_in_split.size() == 3u) {
++        ApplyLayoutPreset(split_tabs::SplitTabLayout::kSideBySide,
++                          split_tabs::SplitTabArrangement::kMainEnd, 3u);
++      }
++      break;
++    case CommandId::kThreeMainTop:
++      if (tabs_in_split.size() == 3u) {
++        ApplyLayoutPreset(split_tabs::SplitTabLayout::kStacked,
++                          split_tabs::SplitTabArrangement::kMainStart, 3u);
++      }
++      break;
++    case CommandId::kThreeMainBottom:
++      if (tabs_in_split.size() == 3u) {
++        ApplyLayoutPreset(split_tabs::SplitTabLayout::kStacked,
++                          split_tabs::SplitTabArrangement::kMainEnd, 3u);
++      }
++      break;
++    case CommandId::kFourGridColumnsFirst:
++      if (tabs_in_split.size() == 4u) {
++        ApplyLayoutPreset(split_tabs::SplitTabLayout::kSideBySide,
++                          split_tabs::SplitTabArrangement::kLinear, 4u);
++      }
++      break;
++    case CommandId::kFourGridRowsFirst:
++      if (tabs_in_split.size() == 4u) {
++        ApplyLayoutPreset(split_tabs::SplitTabLayout::kStacked,
++                          split_tabs::SplitTabArrangement::kLinear, 4u);
++      }
++      break;
+   }
+ 
+   base::UmaHistogramEnumeration(
+@@ -359,6 +493,29 @@ split_tabs::SplitTabLayout SplitTabMenuModel::GetSplitLayout() const {
+   return visual_data->split_layout();
+ }
+ 
++void SplitTabMenuModel::ApplyLayoutPreset(
++    split_tabs::SplitTabLayout layout,
++    split_tabs::SplitTabArrangement arrangement,
++    size_t pane_count) {
++  CHECK(pane_count == 3u || pane_count == 4u);
++  const split_tabs::SplitTabId split_id = GetSplitTabId();
++  const split_tabs::SplitTabVisualData preset =
++      pane_count == 3u
++          ? split_tabs::SplitTabVisualData::ForThreePane(layout, arrangement)
++          : split_tabs::SplitTabVisualData::ForFourPane(layout);
++
++  split_tabs::SplitTabOrientationChangeSource source =
++      split_tabs::SplitTabOrientationChangeSource::kToolbarButton;
++  if (menu_source_ == MenuSource::kTabContextMenu) {
++    source = split_tabs::SplitTabOrientationChangeSource::kTabContextMenu;
++  }
++  tab_strip_model_->UpdateSplitLayout(split_id, preset.split_layout(), source);
++  tab_strip_model_->UpdateSplitArrangement(split_id, preset.arrangement());
++  tab_strip_model_->UpdateSplitRatio(split_id, 0, preset.split_ratio());
++  tab_strip_model_->UpdateSplitRatio(split_id, 1,
++                                     preset.secondary_split_ratio());
++}
++
+ void SplitTabMenuModel::CloseWebContents(content::WebContents* contents) {
+   tab_strip_model_->CloseWebContents(
+       contents, TabCloseTypes::CLOSE_USER_GESTURE |
+diff --git a/chrome/browser/ui/tabs/split_tab_menu_model.h b/chrome/browser/ui/tabs/split_tab_menu_model.h
+index 51a7e83841f9369516db41abf36718d37323efd3..b011fdf6bbc2180b1eaca11b4889e3209e5f24aa 100644
+--- a/chrome/browser/ui/tabs/split_tab_menu_model.h
++++ b/chrome/browser/ui/tabs/split_tab_menu_model.h
+@@ -30,6 +30,7 @@ struct VectorIcon;
+ namespace split_tabs {
+ class SplitTabId;
+ enum class SplitTabActiveLocation;
++enum class SplitTabArrangement;
+ enum class SplitTabLayout;
+ }  // namespace split_tabs
+ 
+@@ -56,7 +57,15 @@ class SplitTabMenuModel : public ui::SimpleMenuModel,
+     kExitSplit,
+     kSendFeedback,
+     kToggleOrientation,
+-    kMaxValue = kToggleOrientation,
++    kThreeColumns,
++    kThreeRows,
++    kThreeMainLeft,
++    kThreeMainRight,
++    kThreeMainTop,
++    kThreeMainBottom,
++    kFourGridColumnsFirst,
++    kFourGridRowsFirst,
++    kMaxValue = kFourGridRowsFirst,
+   };
+   // LINT.ThenChange(//tools/metrics/histograms/metadata/tab/enums.xml:SplitViewMenuEntry)
+ 
+@@ -79,6 +88,7 @@ class SplitTabMenuModel : public ui::SimpleMenuModel,
+ 
+   // ui::SimpleMenuModel::Delegate override
+   bool IsItemForCommandIdDynamic(int command_id) const override;
++  bool IsCommandIdChecked(int command_id) const override;
+   std::u16string GetLabelForCommandId(int command_id) const override;
+   ui::ImageModel GetIconForCommandId(int command_id) const override;
+   void ExecuteCommand(int command_id, int event_flags) override;
+@@ -89,6 +99,9 @@ class SplitTabMenuModel : public ui::SimpleMenuModel,
+   const gfx::VectorIcon& GetReversePositionIcon(
+       split_tabs::SplitTabActiveLocation active_split_tab_location) const;
+   split_tabs::SplitTabLayout GetSplitLayout() const;
++  void ApplyLayoutPreset(split_tabs::SplitTabLayout layout,
++                         split_tabs::SplitTabArrangement arrangement,
++                         size_t pane_count);
+   void CloseWebContents(content::WebContents* contents);
+   void SendFeedback();
+ 
+diff --git a/chrome/browser/ui/tabs/split_tab_metrics.cc b/chrome/browser/ui/tabs/split_tab_metrics.cc
+index d2d3a1db11a77e8ce2f071e6681b86cc25f4f698..1a67c2a2e4c083c4ce4dc2a0e625e4e2b8e403da 100644
+--- a/chrome/browser/ui/tabs/split_tab_metrics.cc
++++ b/chrome/browser/ui/tabs/split_tab_metrics.cc
+@@ -15,6 +15,7 @@
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "components/split_tabs/split_tab_id.h"
+ #include "components/split_tabs/split_tab_visual_data.h"
++#include "components/tabs/public/split_tab_collection.h"
+ #include "components/tabs/public/split_tab_data.h"
+ #include "components/tabs/public/tab_interface.h"
+ #include "content/public/browser/web_contents.h"
+@@ -94,7 +95,8 @@ void LogSplitViewCreatedUKM(const TabStripModel* tab_strip_model,
+                             const SplitTabId split_id) {
+   SplitTabData* split_data = tab_strip_model->GetSplitData(split_id);
+   std::vector<tabs::TabInterface*> split_tabs = split_data->ListTabs();
+-  CHECK(split_tabs.size() == 2);
++  CHECK_GE(split_tabs.size(), 2u);
++  CHECK_LE(split_tabs.size(), tabs::SplitTabCollection::kMaxTabs);
+ 
+   int64_t split_event_id = base::RandUint64();
+ 
+@@ -112,7 +114,8 @@ void LogSplitViewUpdatedUKM(const TabStripModel* tab_strip_model,
+                             const SplitTabId split_id) {
+   SplitTabData* split_data = tab_strip_model->GetSplitData(split_id);
+   std::vector<tabs::TabInterface*> split_tabs = split_data->ListTabs();
+-  CHECK(split_tabs.size() == 2);
++  CHECK_GE(split_tabs.size(), 2u);
++  CHECK_LE(split_tabs.size(), tabs::SplitTabCollection::kMaxTabs);
+ 
+   int64_t split_event_id = base::RandUint64();
+ 
+diff --git a/chrome/browser/ui/tabs/split_tab_swap_menu_model.cc b/chrome/browser/ui/tabs/split_tab_swap_menu_model.cc
+index 228b78ac66be16f9379d464ec31157667a3d0683..a6ba5dbc20e575710eb45d0626afda337c9c0953 100644
+--- a/chrome/browser/ui/tabs/split_tab_swap_menu_model.cc
++++ b/chrome/browser/ui/tabs/split_tab_swap_menu_model.cc
+@@ -110,14 +110,14 @@ void SplitTabSwapMenuModel::ExecuteCommand(int command_id, int event_flags) {
+   split_tabs::SplitTabData* const split_tab_data =
+       tab_strip_model_->GetSplitData(*split_id);
+   std::vector<tabs::TabInterface*> tabs_in_split = split_tab_data->ListTabs();
+-  CHECK_EQ(tabs_in_split.size(), 2U);
++  CHECK_GE(tabs_in_split.size(), 2U);
+ 
+   if (id == CommandId::kSwapStartTab) {
+     tab_strip_model_->UpdateTabInSplit(tabs_in_split[0]->GetHandle(),
+                                        context_tab_,
+                                        TabStripModel::SplitUpdateType::kSwap);
+   } else if (id == CommandId::kSwapEndTab) {
+-    tab_strip_model_->UpdateTabInSplit(tabs_in_split[1]->GetHandle(),
++    tab_strip_model_->UpdateTabInSplit(tabs_in_split.back()->GetHandle(),
+                                        context_tab_,
+                                        TabStripModel::SplitUpdateType::kSwap);
+   }
+diff --git a/chrome/browser/ui/tabs/split_tab_util.cc b/chrome/browser/ui/tabs/split_tab_util.cc
+index 6382385b3f5f85ddcf3d12d9dd56cd5429486faa..53f4daec362c657f25b1579d6624497a34d7b18b 100644
+--- a/chrome/browser/ui/tabs/split_tab_util.cc
++++ b/chrome/browser/ui/tabs/split_tab_util.cc
+@@ -51,22 +51,33 @@ SplitTabActiveLocation GetLastActiveTabLocation(
+   split_tabs::SplitTabData* const split_tab_data =
+       tab_strip_model->GetSplitData(split_id);
+   std::vector<tabs::TabInterface*> tabs_in_split = split_tab_data->ListTabs();
+-  CHECK_EQ(tabs_in_split.size(), 2U);
++  CHECK_GE(tabs_in_split.size(), 2U);
+ 
+   const int last_active_index =
+       GetIndexOfLastActiveTab(tab_strip_model, split_id);
+   CHECK_NE(last_active_index, TabStripModel::kNoTab);
+ 
+-  const int first_tab_index = tab_strip_model->GetIndexOfTab(tabs_in_split[0]);
+-  const bool first_tab_activated = last_active_index == first_tab_index;
++  const size_t active_position = std::distance(
++      tabs_in_split.begin(),
++      std::ranges::find_if(tabs_in_split, [tab_strip_model, last_active_index](
++                                              tabs::TabInterface* tab) {
++        return tab_strip_model->GetIndexOfTab(tab) == last_active_index;
++      }));
++  CHECK_LT(active_position, tabs_in_split.size());
++
++  bool active_at_start = active_position == 0;
++  if (split_tab_data->visual_data()->arrangement() ==
++      SplitTabArrangement::kMainEnd) {
++    active_at_start = active_position != 0;
++  }
+ 
+   if (split_tab_data->visual_data()->split_layout() ==
+       SplitTabLayout::kSideBySide) {
+-    return first_tab_activated ? SplitTabActiveLocation::kStart
+-                               : SplitTabActiveLocation::kEnd;
++    return active_at_start ? SplitTabActiveLocation::kStart
++                           : SplitTabActiveLocation::kEnd;
+   } else {
+-    return first_tab_activated ? SplitTabActiveLocation::kTop
+-                               : SplitTabActiveLocation::kBottom;
++    return active_at_start ? SplitTabActiveLocation::kTop
++                           : SplitTabActiveLocation::kBottom;
+   }
+ }
+ }  // namespace split_tabs
+diff --git a/chrome/browser/ui/tabs/tab_features.cc b/chrome/browser/ui/tabs/tab_features.cc
+index bc809130c3fc25e27a3e8e1cf50f9b7a0ffe6497..0087a27de0c2d747b7f3a133e98375d646195722 100644
+--- a/chrome/browser/ui/tabs/tab_features.cc
++++ b/chrome/browser/ui/tabs/tab_features.cc
+@@ -9,6 +9,9 @@
+ #include <memory>
+ #include <optional>
+ 
++#if !BUILDFLAG(IS_ANDROID)
++#include "ahoi/browser/developer_toolkit/developer_profile_runtime.h"
++#endif
+ #include "base/feature_list.h"
+ #include "base/functional/bind.h"
+ #include "base/location.h"
+@@ -199,6 +202,8 @@
+ #include "chrome/browser/ui/webui/webui_embedding_context.h"
+ #include "chrome/browser/ui/webui_browser/webui_browser.h"
+ #include "components/autofill/core/common/autofill_payments_features.h"
++#include "components/blocked_content/popup_blocker.h"
++#include "components/blocked_content/safe_browsing_triggered_popup_blocker.h"
+ #include "components/contextual_tasks/public/features.h"
+ #include "components/download/content/factory/navigation_monitor_factory.h"
+ #include "components/download/content/public/download_navigation_observer.h"
+@@ -485,6 +490,13 @@ void TabFeatures::Init(TabInterface& tab, Profile* profile) {
+   }
+ 
+   InitializePageLoadMetricsForWebContents(tab.GetContents());
++#if !BUILDFLAG(IS_ANDROID)
++  if (!profile->IsOffTheRecord()) {
++    ahoi_developer_profile_tab_helper_ =
++        std::make_unique<ahoi::DeveloperProfileTabHelper>(tab.GetContents(),
++                                                          profile->GetPrefs());
++  }
++#endif
+ 
+   // TODO(crbug.com/346148554): Do not create a SidePanelRegistry or
+   // dependencies for non-normal browsers.
+@@ -1514,6 +1526,99 @@ void TabFeatures::Init(TabInterface& tab, Profile* profile) {
+   ukm::InitializeSourceUrlRecorderForWebContents(tab.GetContents());
+ }
+ 
++// static
++void TabFeatures::AttachAhoiDetachedPopupHelpers(content::WebContents* contents,
++                                                 Profile* profile) {
++  CHECK(contents);
++  CHECK(profile);
++  // The popup blocker's tab helper needs a tab. Without this a page in the
++  // overlay could open further popups unblocked.
++  blocked_content::BlockPopupsWithoutTabHelper(contents);
++
++  CreateSessionServiceTabHelper(contents);
++  zoom::ZoomController::CreateForWebContents(contents);
++  infobars::ContentInfoBarManager::CreateForWebContents(contents);
++
++  autofill::AutofillClientProvider& autofill_client_provider =
++      autofill::AutofillClientProviderFactory::GetForProfile(profile);
++  autofill_client_provider.CreateClientForWebContents(contents);
++  if (!autofill_client_provider.uses_platform_autofill()) {
++    ChromePasswordManagerClient::CreateForWebContents(contents);
++  }
++
++  CreateSubresourceFilterWebContentsHelper(contents);
++  // Upstream creates it with PopupBlockerTabHelper, which needs a tab; the
++  // overlay still has to block popups on sites flagged as abusive.
++  blocked_content::SafeBrowsingTriggeredPopupBlocker::MaybeCreate(contents);
++  ChromeTranslateClient::CreateForWebContents(contents);
++  if (!content_settings::PageSpecificContentSettings::GetDelegateForWebContents(
++          contents)) {
++    content_settings::PageSpecificContentSettings::CreateForWebContents(
++        contents,
++        std::make_unique<PageSpecificContentSettingsDelegate>(contents));
++  }
++  favicon::CreateContentFaviconDriverForWebContents(contents);
++  if (!profile->IsOffTheRecord()) {
++    HistoryTabHelper::GetOrCreateForWebContents(contents);
++  }
++  InitializePageLoadMetricsForWebContents(contents);
++  BookmarkTabHelper::CreateForWebContents(contents);
++
++#if BUILDFLAG(ENABLE_CAPTIVE_PORTAL_DETECTION)
++  captive_portal::CaptivePortalTabHelper::CreateForWebContents(
++      contents, CaptivePortalServiceFactory::GetForProfile(profile),
++      base::BindRepeating(
++          &ChromeSecurityBlockingPageFactory::OpenLoginTabForWebContents,
++          contents, false));
++#endif
++
++#if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
++  if (extensions::GetViewType(contents) ==
++      extensions::mojom::ViewType::kInvalid) {
++    extensions::SetViewType(contents,
++                            extensions::mojom::ViewType::kTabContents);
++  }
++  extensions::WebNavigationTabObserver::CreateForWebContents(contents);
++  extensions::TabHelper::CreateForWebContents(contents);
++#endif
++
++  permissions::PermissionRequestManager::CreateForWebContents(contents);
++
++#if BUILDFLAG(SAFE_BROWSING_AVAILABLE)
++  safe_browsing::SafeBrowsingNavigationObserver::MaybeCreateForWebContents(
++      contents, HostContentSettingsMapFactory::GetForProfile(profile),
++      safe_browsing::SafeBrowsingNavigationObserverManagerFactory::
++          GetForBrowserContext(profile),
++      profile->GetPrefs(), g_browser_process->safe_browsing_service(),
++      enterprise_connectors::IsReferrerChainNeededForEnterprise(profile));
++  if (g_browser_process->safe_browsing_service()) {
++    safe_browsing::AsyncCheckTracker::CreateForWebContents(
++        contents, g_browser_process->safe_browsing_service()->ui_manager());
++  }
++  if (autofill::ContentAutofillClient::FromWebContents(contents)) {
++    ChromePasswordReuseDetectionManagerClient::CreateForWebContents(contents);
++  }
++#endif
++
++#if BUILDFLAG(ENABLE_PRINTING)
++  printing::InitializePrintingForWebContents(contents);
++#endif
++
++  permissions::PermissionRecoverySuccessRateTracker::CreateForWebContents(
++      contents);
++  javascript_dialogs::TabModalDialogManager::CreateForWebContents(
++      contents,
++      std::make_unique<JavaScriptTabModalDialogManagerDelegateDesktop>(
++          contents));
++  web_modal::WebContentsModalDialogManager::CreateForWebContents(contents);
++  PrefsTabHelper::CreateForWebContents(contents);
++  SafetyTipWebContentsObserver::CreateForWebContents(contents);
++  HttpsOnlyModeTabHelper::CreateForWebContents(contents);
++  resource_coordinator::ResourceCoordinatorTabHelper::CreateForWebContents(
++      contents);
++  ukm::InitializeSourceUrlRecorderForWebContents(contents);
++}
++
+ TabUIHelper* TabFeatures::SetTabUIHelperForTesting(
+     std::unique_ptr<TabUIHelper> tab_ui_helper) {
+   tab_ui_helper_ = std::move(tab_ui_helper);
+@@ -1584,6 +1689,11 @@ void TabFeatures::WillDiscardContents(tabs::TabInterface* tab,
+   }
+ 
+   InitializePageLoadMetricsForWebContents(new_contents);
++#if !BUILDFLAG(IS_ANDROID)
++  if (ahoi_developer_profile_tab_helper_) {
++    ahoi_developer_profile_tab_helper_->SetWebContents(new_contents);
++  }
++#endif
+ 
+   // Deregister side-panel entries that are web-contents scoped rather than tab
+   // scoped.
+diff --git a/chrome/browser/ui/tabs/tab_strip_model.cc b/chrome/browser/ui/tabs/tab_strip_model.cc
+index c8c2b057b154e7c31cb04b627750198084647c0c..196a671a725e3079824782f7514c0bcb2b0d85b4 100644
+--- a/chrome/browser/ui/tabs/tab_strip_model.cc
++++ b/chrome/browser/ui/tabs/tab_strip_model.cc
+@@ -1909,8 +1909,9 @@ void TabStripModel::DeselectTab(tabs::TabHandle tab) {
+     // If the tab is already deselected, no need to do anything.
+     return;
+   } else if (selection_model_.size() == 1 ||
+-             (selection_model_.size() == 2 &&
+-              tab_ptr->GetSplit().has_value())) {
++             (tab_ptr->GetSplit().has_value() &&
++              selection_model_.size() == GetSplitData(
++                  tab_ptr->GetSplit().value())->ListTabs().size())) {
+     // One tab must be selected and this tab is currently selected so we can't
+     // unselect it.
+     return;
+@@ -2243,20 +2244,68 @@ void TabStripModel::UpdateSplitLayout(
+ void TabStripModel::UpdateSplitRatio(split_tabs::SplitTabId split_id,
+                                      double split_ratio,
+                                      bool is_intermediate) {
++  UpdateSplitRatio(split_id, 0, split_ratio, is_intermediate);
++}
++
++void TabStripModel::UpdateSplitRatio(split_tabs::SplitTabId split_id,
++                                     size_t divider_index,
++                                     double split_ratio,
++                                     bool is_intermediate) {
+   ReentrancyCheck reentrancy_check(&reentrancy_guard_);
++  CHECK_LT(divider_index, tabs::SplitTabCollection::kMaxTabs - 1u);
+   split_tabs::SplitTabData* split_data = GetSplitData(split_id);
+-  if (split_data->visual_data()->split_ratio() == split_ratio) {
++  const double old_ratio =
++      divider_index == 0 ? split_data->visual_data()->split_ratio()
++                         : split_data->visual_data()->secondary_split_ratio();
++  if (old_ratio == split_ratio) {
++    if (is_intermediate) {
++      return;
++    }
++    // A drag normally writes its final pixel as an intermediate update before
++    // mouse-up. Emit the equal-valued final boundary as well so SessionService
++    // persists that ratio instead of silently retaining the pre-drag value.
++    const split_tabs::SplitTabVisualData unchanged_visual_data =
++        *split_data->visual_data();
++    NotifySplitTabVisualsChanged(
++        split_id, unchanged_visual_data, unchanged_visual_data,
++        SplitTabChange::SplitVisualChangeReason::kRatioUpdated,
++        /*is_intermediate=*/false);
+     return;
+   }
+ 
+   split_tabs::SplitTabVisualData old_visual_data = *split_data->visual_data();
+-  split_data->visual_data()->set_split_ratio(split_ratio);
++  // Four-pane layouts use the secondary ratio for both cross-axis dividers so
++  // the 2x2 grid remains aligned and the persisted visual schema stays
++  // compatible with existing split-tab sessions.
++  const bool did_update =
++      divider_index == 0
++          ? split_data->visual_data()->set_split_ratio(split_ratio)
++          : split_data->visual_data()->set_secondary_split_ratio(split_ratio);
++  if (!did_update) {
++    return;
++  }
+ 
+   NotifySplitTabVisualsChanged(
+       split_id, old_visual_data, *split_data->visual_data(),
+       SplitTabChange::SplitVisualChangeReason::kRatioUpdated, is_intermediate);
+ }
+ 
++void TabStripModel::UpdateSplitArrangement(
++    split_tabs::SplitTabId split_id,
++    split_tabs::SplitTabArrangement arrangement) {
++  ReentrancyCheck reentrancy_check(&reentrancy_guard_);
++  split_tabs::SplitTabData* split_data = GetSplitData(split_id);
++  if (split_data->visual_data()->arrangement() == arrangement) {
++    return;
++  }
++
++  split_tabs::SplitTabVisualData old_visual_data = *split_data->visual_data();
++  split_data->visual_data()->set_arrangement(arrangement);
++  NotifySplitTabVisualsChanged(
++      split_id, old_visual_data, *split_data->visual_data(),
++      SplitTabChange::SplitVisualChangeReason::kLayoutUpdated);
++}
++
+ void TabStripModel::UpdateTabInSplit(tabs::TabHandle split_tab,
+                                      tabs::TabHandle update_tab,
+                                      SplitUpdateType update_type) {
+@@ -2295,11 +2344,45 @@ void TabStripModel::UpdateTabInSplit(tabs::TabHandle split_tab,
+ void TabStripModel::ReverseTabsInSplit(split_tabs::SplitTabId split_id) {
+   ReentrancyCheck reentrancy_check(&reentrancy_guard_);
+ 
+-  tabs::TabInterface* first_tab = GetSplitData(split_id)->ListTabs()[0];
+-  const int index_of_first_tab_in_split = GetIndexOfTab(first_tab);
+-  MoveTabToIndexImpl(index_of_first_tab_in_split,
+-                     index_of_first_tab_in_split + 1, first_tab->GetGroup(),
+-                     first_tab->IsPinned(), false);
++  const std::vector<tabs::TabInterface*> tabs_in_split =
++      GetSplitData(split_id)->ListTabs();
++  CHECK_GE(tabs_in_split.size(), 2u);
++  const int first_split_index = GetIndexOfTab(tabs_in_split.front());
++  for (size_t destination = 0; destination < tabs_in_split.size();
++       ++destination) {
++    tabs::TabInterface* tab =
++        tabs_in_split[tabs_in_split.size() - destination - 1];
++    MoveTabToIndexImpl(GetIndexOfTab(tab),
++                       first_split_index + static_cast<int>(destination),
++                       tab->GetGroup(), tab->IsPinned(), false);
++  }
++}
++
++bool TabStripModel::ReorderTabInSplit(tabs::TabInterface* source,
++                                      tabs::TabInterface* target) {
++  ReentrancyCheck reentrancy_check(&reentrancy_guard_);
++  if (!source || !target || source == target) {
++    return false;
++  }
++
++  const int source_index = GetIndexOfTab(source);
++  const int target_index = GetIndexOfTab(target);
++  if (!ContainsIndex(source_index) || !ContainsIndex(target_index)) {
++    return false;
++  }
++  if (!source->GetSplit().has_value() ||
++      source->GetSplit() != target->GetSplit()) {
++    return false;
++  }
++
++  const split_tabs::SplitTabId split_id = *source->GetSplit();
++  if (!ContainsSplit(split_id)) {
++    return false;
++  }
++
++  MoveTabToIndexImpl(source_index, target_index, source->GetGroup(),
++                     source->IsPinned(), /*select_after_move=*/false);
++  return true;
+ }
+ 
+ split_tabs::SplitTabId TabStripModel::AddToNewSplit(
+@@ -2308,7 +2391,8 @@ split_tabs::SplitTabId TabStripModel::AddToNewSplit(
+     split_tabs::SplitTabCreatedSource source) {
+   ReentrancyCheck reentrancy_check(&reentrancy_guard_);
+ 
+-  CHECK(indices.size() == 1u || indices.size() == 2u)
++  CHECK_GE(indices.size(), 1u);
++  CHECK_LE(indices.size(), tabs::SplitTabCollection::kMaxTabs)
+       << "Invalid index count: " << indices.size();
+ 
+   // If there is only one entry in `indices`, use the active index as the pivot
+@@ -2322,6 +2406,18 @@ split_tabs::SplitTabId TabStripModel::AddToNewSplit(
+   std::ranges::sort(indices);
+   CHECK(std::ranges::adjacent_find(indices) == indices.end());
+ 
++  const split_tabs::SplitTabVisualData default_visual_data(
++      visual_data.split_layout());
++  if (visual_data == default_visual_data) {
++    if (indices.size() == 3u) {
++      visual_data = split_tabs::SplitTabVisualData::ForThreePane(
++          visual_data.split_layout());
++    } else if (indices.size() == 4u) {
++      visual_data = split_tabs::SplitTabVisualData::ForFourPane(
++          visual_data.split_layout());
++    }
++  }
++
+   split_tabs::RecordSplitTabCreated(source, visual_data.split_layout());
+ 
+   split_tabs::SplitTabId split_id = split_tabs::SplitTabId::GenerateNew();
+@@ -2359,12 +2455,90 @@ split_tabs::SplitTabId TabStripModel::AddToNewSplit(
+   return AddToNewSplit(std::move(indices), std::move(visual_data), source);
+ }
+ 
++std::optional<split_tabs::SplitTabId> TabStripModel::CreateOrAddToSplitFromDrop(
++    int source_index,
++    int target_index,
++    split_tabs::SplitTabArrangement arrangement) {
++  ReentrancyCheck reentrancy_check(&reentrancy_guard_);
++  if (!ContainsIndex(source_index) || !ContainsIndex(target_index) ||
++      source_index == target_index) {
++    return std::nullopt;
++  }
++
++  tabs::TabInterface* source_tab = GetTabAtIndex(source_index);
++  tabs::TabInterface* target_tab = GetTabAtIndex(target_index);
++  if (source_tab->IsSplit()) {
++    return std::nullopt;
++  }
++
++  split_tabs::SplitTabId split_id = split_tabs::SplitTabId::GenerateNew();
++  split_tabs::SplitTabVisualData visual_data(
++      split_tabs::SplitTabLayout::kSideBySide);
++  std::vector<tabs::TabInterface*> tabs_to_split;
++  const bool is_expanding_existing_split = target_tab->IsSplit();
++  if (is_expanding_existing_split) {
++    split_id = target_tab->GetSplit().value();
++    split_tabs::SplitTabData* split_data = GetSplitData(split_id);
++    if (!split_data || !split_data->visual_data()) {
++      return std::nullopt;
++    }
++    tabs_to_split = split_data->ListTabs();
++    if (tabs_to_split.size() >= tabs::SplitTabCollection::kMaxTabs) {
++      return std::nullopt;
++    }
++    visual_data =
++        tabs_to_split.size() + 1u == tabs::SplitTabCollection::kMaxTabs
++            ? split_tabs::SplitTabVisualData::ForFourPane(
++                  split_data->visual_data()->split_layout())
++            : split_tabs::SplitTabVisualData::ForThreePane(
++                  split_data->visual_data()->split_layout(), arrangement);
++    RemoveSplitImpl(split_id,
++                    SplitTabChange::SplitTabRemoveReason::kSplitTabUpdated);
++  } else {
++    tabs_to_split.push_back(target_tab);
++  }
++  tabs_to_split.push_back(source_tab);
++
++  std::vector<int> indices;
++  indices.reserve(tabs_to_split.size());
++  for (tabs::TabInterface* tab : tabs_to_split) {
++    indices.push_back(GetIndexOfTab(tab));
++  }
++  std::ranges::sort(indices);
++
++  split_tabs::RecordSplitTabCreated(
++      split_tabs::SplitTabCreatedSource::kDragAndDropTab,
++      visual_data.split_layout());
++  AddToSplitImpl(split_id, indices, GetIndexOfTab(target_tab), visual_data,
++                 is_expanding_existing_split
++                     ? SplitTabChange::SplitTabAddReason::kSplitTabUpdated
++                     : SplitTabChange::SplitTabAddReason::kNewSplitTabAdded);
++  if (is_expanding_existing_split) {
++    split_tabs::LogSplitViewUpdatedUKM(this, split_id);
++  } else {
++    split_tabs::LogSplitViewCreatedUKM(this, split_id);
++  }
++  return split_id;
++}
++
+ void TabStripModel::RestoreSplit(split_tabs::SplitTabId split_id,
+                                  const std::vector<int>& indices,
+                                  split_tabs::SplitTabVisualData visual_data) {
+   ReentrancyCheck reentrancy_check(&reentrancy_guard_);
+   CHECK(std::ranges::is_sorted(indices));
+-  CHECK_EQ(indices.size(), 2u);
++  CHECK_GE(indices.size(), 2u);
++  CHECK_LE(indices.size(), tabs::SplitTabCollection::kMaxTabs);
++  const split_tabs::SplitTabVisualData default_visual_data(
++      visual_data.split_layout());
++  if (visual_data == default_visual_data) {
++    if (indices.size() == 3u) {
++      visual_data = split_tabs::SplitTabVisualData::ForThreePane(
++          visual_data.split_layout());
++    } else if (indices.size() == 4u) {
++      visual_data = split_tabs::SplitTabVisualData::ForFourPane(
++          visual_data.split_layout());
++    }
++  }
+ 
+   // Ideally these are consecutive indices from the restore flow and the pivot
+   // index does not matter. However, given there are numerous steps in restore
+@@ -5333,6 +5507,8 @@ split_tabs::SplitTabId TabStripModel::AddToSplitImpl(
+     split_tabs::SplitTabVisualData visual_data,
+     SplitTabChange::SplitTabAddReason reason,
+     std::optional<split_tabs::SplitTabCreatedSource> source) {
++  CHECK_GE(indices.size(), 2u);
++  CHECK_LE(indices.size(), tabs::SplitTabCollection::kMaxTabs);
+   std::vector<tabs::TabInterface*> tabs = {};
+   for (int i : indices) {
+     tabs::TabInterface* tab = GetTabAtIndex(i);
+@@ -5776,11 +5952,29 @@ std::unique_ptr<tabs::TabModel> TabStripModel::RemoveTabFromIndexImpl(
+   std::optional<int> next_selected_index =
+       DetermineNewSelectedIndex(tab_to_remove);
+   const bool removed_tab_is_split = tab_to_remove->IsSplit();
++  std::optional<split_tabs::SplitTabId> retained_split_id;
++  std::optional<split_tabs::SplitTabVisualData> retained_split_visual_data;
++  std::vector<std::pair<tabs::TabInterface*, int>> initial_split_tabs;
++  tabs::TabInterface* next_split_tab = nullptr;
+   if (removed_tab_is_split) {
+-    next_selected_index = GetIndexOfTab(
+-        GetSplitData(tab_to_remove->GetSplit().value())->ListTabs()[0]);
+-    RemoveSplitImpl(tab_to_remove->GetSplit().value(),
+-                    SplitTabChange::SplitTabRemoveReason::kSplitTabRemoved);
++    const split_tabs::SplitTabId split_id = tab_to_remove->GetSplit().value();
++    const std::vector<tabs::TabInterface*> split_tabs =
++        GetSplitData(split_id)->ListTabs();
++    const auto next_split_it = std::ranges::find_if(
++        split_tabs, [tab_to_remove](tabs::TabInterface* tab) {
++          return tab != tab_to_remove;
++        });
++    CHECK(next_split_it != split_tabs.end());
++    next_split_tab = *next_split_it;
++    next_selected_index = GetIndexOfTab(next_split_tab);
++    if (split_tabs.size() > 2u) {
++      retained_split_id = split_id;
++      retained_split_visual_data = *GetSplitData(split_id)->visual_data();
++      initial_split_tabs = GetTabsAndIndicesInSplit(split_id);
++    } else {
++      RemoveSplitImpl(split_id,
++                      SplitTabChange::SplitTabRemoveReason::kSplitTabRemoved);
++    }
+   }
+ 
+   if (tab_detach_reason == tabs::TabInterface::DetachReason::kDelete) {
+@@ -5804,16 +5998,16 @@ std::unique_ptr<tabs::TabModel> TabStripModel::RemoveTabFromIndexImpl(
+   } else {
+     if (tab_to_remove == old_active_tab) {
+       if (removed_tab_is_split) {
+-        // If the removed tab was part of a split, we should go to the first tab
+-        // in the split.
+-        tabs::TabInterface* next_selected_tab =
+-            next_selected_index.has_value()
+-                ? GetTabAtIndex(next_selected_index.value())
+-                : nullptr;
+-        if (next_selected_tab) {
+-          selection_model_.AddTabToSelection(next_selected_tab);
+-          selection_model_.SetActiveTab(next_selected_tab);
+-          selection_model_.SetAnchorTab(next_selected_tab);
++        // If the removed tab was part of a split, activate a retained pane.
++        // `next_selected_index` was computed before the recursive removal.
++        // Closing an earlier pane shifts every following index, while the tab
++        // identity remains stable. Using the pre-detach index here selected a
++        // background tab (or read past the end) for a two-pane split and could
++        // leave BrowserView laying out a detached contents hierarchy.
++        if (next_split_tab) {
++          selection_model_.AddTabToSelection(next_split_tab);
++          selection_model_.SetActiveTab(next_split_tab);
++          selection_model_.SetAnchorTab(next_split_tab);
+         }
+       } else if (!selection_model_.empty()) {
+         // The active tab was removed, but there is still something selected.
+@@ -5834,6 +6028,29 @@ std::unique_ptr<tabs::TabModel> TabStripModel::RemoveTabFromIndexImpl(
+     TabGroupStateChanged(tab_to_remove, old_group, std::nullopt);
+   }
+ 
++  if (retained_split_id.has_value()) {
++    split_tabs::SplitTabData* retained_split_data =
++        GetSplitData(retained_split_id.value());
++    CHECK(retained_split_visual_data.has_value());
++    const size_t remaining_pane_count = retained_split_data->ListTabs().size();
++    split_tabs::SplitTabVisualData updated_visual_data(
++        retained_split_visual_data->split_layout());
++    if (remaining_pane_count == 3u) {
++      updated_visual_data = split_tabs::SplitTabVisualData::ForThreePane(
++          retained_split_visual_data->split_layout());
++    }
++    if (*retained_split_data->visual_data() != updated_visual_data) {
++      *retained_split_data->visual_data() = updated_visual_data;
++      NotifySplitTabVisualsChanged(
++          retained_split_id.value(), *retained_split_visual_data,
++          updated_visual_data,
++          SplitTabChange::SplitVisualChangeReason::kLayoutUpdated);
++    }
++    NotifySplitTabContentsUpdated(
++        retained_split_id.value(), initial_split_tabs,
++        GetTabsAndIndicesInSplit(retained_split_id.value()));
++  }
++
+   return old_data;
+ }
+ 
+@@ -5879,7 +6096,11 @@ void TabStripModel::MoveTabToIndexImpl(
+   TabStripSelectionChange selection(GetActiveTab(),
+                                     selection_model().GetListSelectionModel());
+   if (move_within_split) {
+-    contents_data_->ReverseSplit(tab->GetSplit().value());
++    const split_tabs::SplitTabId split_id = tab->GetSplit().value();
++    const int first_split_index =
++        static_cast<int>(GetSplitData(split_id)->GetIndexRange().start());
++    contents_data_->MoveTabInSplit(split_id, tab,
++                                   final_index - first_split_index);
+   } else {
+     contents_data_->MoveTabRecursive(initial_index, final_index, group, pin);
+   }
+@@ -6949,7 +7170,8 @@ void TabStripModel::CreateHistoricalSplitIfClosing(
+       }
+     }
+     for (const auto& [split_id, count] : split_closing_counts) {
+-      if (count == 2) {
++      if (count ==
++          static_cast<int>(GetSplitData(split_id)->ListTabs().size())) {
+         delegate_->CreateHistoricalSplit(split_id);
+       }
+     }
+diff --git a/chrome/browser/ui/tabs/tab_strip_model.h b/chrome/browser/ui/tabs/tab_strip_model.h
+index 1cc76e0201b5c90bfe98b4fba7f539810922d44e..67af3e80750871c3931c9b474743cfefb0c1f309 100644
+--- a/chrome/browser/ui/tabs/tab_strip_model.h
++++ b/chrome/browser/ui/tabs/tab_strip_model.h
+@@ -675,6 +675,15 @@ class TabStripModel {
+   void UpdateSplitRatio(split_tabs::SplitTabId split_id,
+                         double start_content_ratio,
+                         bool is_intermediate = false);
++  void UpdateSplitRatio(split_tabs::SplitTabId split_id,
++                        size_t divider_index,
++                        double start_content_ratio,
++                        bool is_intermediate = false);
++
++  // Updates the three-pane arrangement (or the shared cross-axis ratio for a
++  // four-pane grid) and notifies observers.
++  void UpdateSplitArrangement(split_tabs::SplitTabId split_id,
++                              split_tabs::SplitTabArrangement arrangement);
+ 
+   // Updates `split_tab` with `update_tab`. The split that includes
+   // `split_tab` must include the active tab in the tab strip.
+@@ -686,6 +695,12 @@ class TabStripModel {
+   // Reverses the order of tabs with `split_id`.
+   void ReverseTabsInSplit(split_tabs::SplitTabId split_id);
+ 
++  // Moves `source` into `target`'s visual pane position. Both tabs must be
++  // distinct members of the same split. Returns false without mutating the
++  // model when either tab is stale or the split identities differ.
++  bool ReorderTabInSplit(tabs::TabInterface* source,
++                         tabs::TabInterface* target);
++
+   // Create a new split view with the first entry in `indices` or `tabs` (or
+   // the active tab if there is only one element) as the pivot and add the rest
+   // of the tabs to it. Reorders the tabs so they are contiguous.
+@@ -698,6 +713,13 @@ class TabStripModel {
+       split_tabs::SplitTabVisualData visual_data,
+       split_tabs::SplitTabCreatedSource source);
+ 
++  // Creates a split from a tab-on-tab drop, or adds the source tab to the
++  // target's existing two-pane split. Returns nullopt if the drop is invalid.
++  std::optional<split_tabs::SplitTabId> CreateOrAddToSplitFromDrop(
++      int source_index,
++      int target_index,
++      split_tabs::SplitTabArrangement arrangement);
++
+   // Adds all the tabs in `indices` to a split with `split_id` and
+   // `visual_data`. `pivot_index` is the index in indices to determine the
+   // properties of the split like group, pin, destination index.
+diff --git a/chrome/browser/ui/tabs/tab_strip_model_unittest.cc b/chrome/browser/ui/tabs/tab_strip_model_unittest.cc
+index d7e6d8c3646301599252dc99f3db8c336dc212f4..407dc58ab785ef93fc99aa941821f5813652af46 100644
+--- a/chrome/browser/ui/tabs/tab_strip_model_unittest.cc
++++ b/chrome/browser/ui/tabs/tab_strip_model_unittest.cc
+@@ -4472,6 +4472,237 @@ TEST_F(TabStripModelTest, SplitRatioTest) {
+   EXPECT_TRUE(tabstrip()->empty());
+ }
+ 
++TEST_F(TabStripModelTest, FourPaneSplitSupportsThirdDivider) {
++  PrepareTabstripForSelectionTest(tabstrip(), 4, 0, {0});
++
++  // Since M154, AddToNewSplit() adds the active tab implicitly only for a
++  // single index; multi-pane splits pass it first, as the pivot.
++  const split_tabs::SplitTabId split_id = tabstrip()->AddToNewSplit(
++      {0, 1, 2, 3},
++      split_tabs::SplitTabVisualData::ForFourPane(
++          split_tabs::SplitTabLayout::kSideBySide),
++      split_tabs::SplitTabCreatedSource::kToolbarButton);
++  const split_tabs::SplitTabData* split_data =
++      tabstrip()->GetSplitData(split_id);
++  ASSERT_TRUE(split_data);
++  EXPECT_EQ(split_data->ListTabs().size(), 4u);
++  EXPECT_EQ(split_data->visual_data()->split_ratio(), 0.5);
++  EXPECT_EQ(split_data->visual_data()->secondary_split_ratio(), 0.5);
++
++  tabstrip()->UpdateSplitRatio(split_id, 2, 0.7);
++  EXPECT_EQ(split_data->visual_data()->secondary_split_ratio(), 0.7);
++
++  tabstrip()->CloseAllTabs();
++  EXPECT_TRUE(tabstrip()->empty());
++}
++
++TEST_F(TabStripModelTest, DefaultVisualDataBalancesThreeAndFourPaneSplits) {
++  PrepareTabstripForSelectionTest(tabstrip(), 7, 0, {0});
++
++  const split_tabs::SplitTabId three_pane_split = tabstrip()->AddToNewSplit(
++      {0, 1, 2}, split_tabs::SplitTabVisualData(),
++      split_tabs::SplitTabCreatedSource::kToolbarButton);
++  const split_tabs::SplitTabData* three_pane_data =
++      tabstrip()->GetSplitData(three_pane_split);
++  ASSERT_TRUE(three_pane_data);
++  EXPECT_EQ(three_pane_data->ListTabs().size(), 3u);
++  EXPECT_DOUBLE_EQ(three_pane_data->visual_data()->split_ratio(), 1.0 / 3.0);
++  EXPECT_DOUBLE_EQ(three_pane_data->visual_data()->secondary_split_ratio(),
++                   0.5);
++
++  tabstrip()->ActivateTabAt(
++      3, TabStripUserGestureDetails(
++             TabStripUserGestureDetails::GestureType::kOther));
++  const split_tabs::SplitTabId four_pane_split = tabstrip()->AddToNewSplit(
++      {3, 4, 5, 6}, split_tabs::SplitTabVisualData(),
++      split_tabs::SplitTabCreatedSource::kToolbarButton);
++  const split_tabs::SplitTabData* four_pane_data =
++      tabstrip()->GetSplitData(four_pane_split);
++  ASSERT_TRUE(four_pane_data);
++  EXPECT_EQ(four_pane_data->ListTabs().size(), 4u);
++  EXPECT_DOUBLE_EQ(four_pane_data->visual_data()->split_ratio(), 0.5);
++  EXPECT_DOUBLE_EQ(four_pane_data->visual_data()->secondary_split_ratio(), 0.5);
++
++  tabstrip()->CloseAllTabs();
++  EXPECT_TRUE(tabstrip()->empty());
++}
++
++TEST_F(TabStripModelTest, RestoreSplitBalancesDefaultFourPaneVisualData) {
++  PrepareTabstripForSelectionTest(tabstrip(), 4, 0, {0});
++
++  const split_tabs::SplitTabId split_id = split_tabs::SplitTabId::GenerateNew();
++  tabstrip()->RestoreSplit(split_id, {0, 1, 2, 3},
++                           split_tabs::SplitTabVisualData());
++
++  const split_tabs::SplitTabData* split_data =
++      tabstrip()->GetSplitData(split_id);
++  ASSERT_TRUE(split_data);
++  EXPECT_EQ(split_data->ListTabs().size(), 4u);
++  EXPECT_DOUBLE_EQ(split_data->visual_data()->split_ratio(), 0.5);
++  EXPECT_DOUBLE_EQ(split_data->visual_data()->secondary_split_ratio(), 0.5);
++  EXPECT_EQ(split_data->visual_data()->arrangement(),
++            split_tabs::SplitTabArrangement::kLinear);
++
++  tabstrip()->CloseAllTabs();
++  EXPECT_TRUE(tabstrip()->empty());
++}
++
++TEST_F(TabStripModelTest, ClosingPaneRebalancesRetainedSplit) {
++  PrepareTabstripForSelectionTest(tabstrip(), 4, 0, {0});
++
++  const split_tabs::SplitTabId split_id = tabstrip()->AddToNewSplit(
++      {0, 1, 2, 3},
++      split_tabs::SplitTabVisualData(
++          split_tabs::SplitTabLayout::kSideBySide, 0.7,
++          split_tabs::SplitTabArrangement::kLinear, 0.6),
++      split_tabs::SplitTabCreatedSource::kToolbarButton);
++
++  tabstrip()->CloseWebContentsAt(3, TabCloseTypes::CLOSE_NONE);
++  const split_tabs::SplitTabData* three_pane_data =
++      tabstrip()->GetSplitData(split_id);
++  ASSERT_TRUE(three_pane_data);
++  EXPECT_EQ(three_pane_data->ListTabs().size(), 3u);
++  EXPECT_DOUBLE_EQ(three_pane_data->visual_data()->split_ratio(), 1.0 / 3.0);
++  EXPECT_DOUBLE_EQ(three_pane_data->visual_data()->secondary_split_ratio(),
++                   0.5);
++
++  tabstrip()->CloseWebContentsAt(2, TabCloseTypes::CLOSE_NONE);
++  const split_tabs::SplitTabData* two_pane_data =
++      tabstrip()->GetSplitData(split_id);
++  ASSERT_TRUE(two_pane_data);
++  EXPECT_EQ(two_pane_data->ListTabs().size(), 2u);
++  EXPECT_DOUBLE_EQ(two_pane_data->visual_data()->split_ratio(), 0.5);
++  EXPECT_DOUBLE_EQ(two_pane_data->visual_data()->secondary_split_ratio(), 0.5);
++
++  tabstrip()->CloseAllTabs();
++  EXPECT_TRUE(tabstrip()->empty());
++}
++
++TEST_F(TabStripModelTest,
++       ClosingActiveFourPaneKeepsLivePaneAndSupportsReorderAndUnsplit) {
++  PrepareTabstripForSelectionTest(tabstrip(), 5, 0, {0});
++
++  const split_tabs::SplitTabId split_id = tabstrip()->AddToNewSplit(
++      {0, 1, 2, 3},
++      split_tabs::SplitTabVisualData::ForFourPane(
++          split_tabs::SplitTabLayout::kStacked),
++      split_tabs::SplitTabCreatedSource::kToolbarButton);
++  std::vector<tabs::TabInterface*> panes =
++      tabstrip()->GetSplitData(split_id)->ListTabs();
++  ASSERT_EQ(4u, panes.size());
++
++  tabs::TabInterface* const closed_pane = panes.front();
++  tabs::TabInterface* const expected_active = panes[1];
++  tabstrip()->ActivateTabAt(tabstrip()->GetIndexOfTab(closed_pane));
++  tabstrip()->CloseWebContentsAt(tabstrip()->GetIndexOfTab(closed_pane),
++                                 TabCloseTypes::CLOSE_NONE);
++
++  ASSERT_TRUE(tabstrip()->ContainsSplit(split_id));
++  EXPECT_EQ(expected_active, tabstrip()->GetActiveTab());
++  panes = tabstrip()->GetSplitData(split_id)->ListTabs();
++  ASSERT_EQ(3u, panes.size());
++  EXPECT_TRUE(tabstrip()->ReorderTabInSplit(panes.back(), panes.front()));
++  const std::vector<tabs::TabInterface*> reordered =
++      tabstrip()->GetSplitData(split_id)->ListTabs();
++  EXPECT_EQ(panes.back(), reordered.front());
++
++  tabstrip()->RemoveSplit(split_id);
++  EXPECT_FALSE(tabstrip()->ContainsSplit(split_id));
++  for (tabs::TabInterface* pane : reordered) {
++    EXPECT_FALSE(pane->IsSplit());
++  }
++}
++
++TEST_F(TabStripModelTest,
++       ClosingLastPaneOfTwoPaneSplitUsesStableRemainingTabIdentity) {
++  PrepareTabs(tabstrip(), 3);
++  tabstrip()->ActivateTabAt(1);
++  const split_tabs::SplitTabId split_id = tabstrip()->AddToNewSplit(
++      {2}, split_tabs::SplitTabVisualData(),
++      split_tabs::SplitTabCreatedSource::kToolbarButton);
++  const std::vector<tabs::TabInterface*> panes =
++      tabstrip()->GetSplitData(split_id)->ListTabs();
++  ASSERT_EQ(2u, panes.size());
++
++  tabs::TabInterface* const remaining_pane = panes.front();
++  tabs::TabInterface* const last_pane = panes.back();
++  tabstrip()->ActivateTabAt(tabstrip()->GetIndexOfTab(last_pane));
++  tabstrip()->CloseWebContentsAt(tabstrip()->GetIndexOfTab(last_pane),
++                                 TabCloseTypes::CLOSE_NONE);
++
++  EXPECT_FALSE(tabstrip()->ContainsSplit(split_id));
++  EXPECT_EQ(remaining_pane, tabstrip()->GetActiveTab());
++  EXPECT_FALSE(remaining_pane->IsSplit());
++}
++
++TEST_F(TabStripModelTest,
++       ClosingFirstPaneOfTwoPaneSplitDoesNotSelectFollowingBackgroundTab) {
++  PrepareTabs(tabstrip(), 4);
++  tabstrip()->ActivateTabAt(1);
++  const split_tabs::SplitTabId split_id = tabstrip()->AddToNewSplit(
++      {2}, split_tabs::SplitTabVisualData(),
++      split_tabs::SplitTabCreatedSource::kToolbarButton);
++  const std::vector<tabs::TabInterface*> panes =
++      tabstrip()->GetSplitData(split_id)->ListTabs();
++  ASSERT_EQ(2u, panes.size());
++  tabs::TabInterface* const closing_pane = panes.front();
++  tabs::TabInterface* const remaining_pane = panes.back();
++
++  tabstrip()->ActivateTabAt(tabstrip()->GetIndexOfTab(closing_pane));
++  tabstrip()->CloseWebContentsAt(tabstrip()->GetIndexOfTab(closing_pane),
++                                 TabCloseTypes::CLOSE_NONE);
++
++  EXPECT_FALSE(tabstrip()->ContainsSplit(split_id));
++  EXPECT_EQ(remaining_pane, tabstrip()->GetActiveTab());
++  EXPECT_FALSE(remaining_pane->IsSplit());
++}
++
++TEST_F(TabStripModelTest, ReorderFourPaneThenCloseFirstPaneAndUnsplit) {
++  PrepareTabstripForSelectionTest(tabstrip(), 5, 0, {0});
++  const split_tabs::SplitTabId split_id = tabstrip()->AddToNewSplit(
++      {0, 1, 2, 3},
++      split_tabs::SplitTabVisualData::ForFourPane(
++          split_tabs::SplitTabLayout::kSideBySide),
++      split_tabs::SplitTabCreatedSource::kToolbarButton);
++  std::vector<tabs::TabInterface*> panes =
++      tabstrip()->GetSplitData(split_id)->ListTabs();
++  ASSERT_EQ(4u, panes.size());
++
++  EXPECT_TRUE(tabstrip()->ReorderTabInSplit(panes.front(), panes[2]));
++  panes = tabstrip()->GetSplitData(split_id)->ListTabs();
++  tabs::TabInterface* const first_after_reorder = panes.front();
++  tabstrip()->CloseWebContentsAt(tabstrip()->GetIndexOfTab(first_after_reorder),
++                                 TabCloseTypes::CLOSE_NONE);
++
++  ASSERT_TRUE(tabstrip()->ContainsSplit(split_id));
++  EXPECT_EQ(3u, tabstrip()->GetSplitData(split_id)->ListTabs().size());
++  tabstrip()->RemoveSplit(split_id);
++  EXPECT_FALSE(tabstrip()->ContainsSplit(split_id));
++}
++
++TEST_F(TabStripModelTest, ReorderTabInSplitRejectsSamePaneAndCrossSplit) {
++  PrepareTabs(tabstrip(), 4);
++  tabstrip()->ActivateTabAt(0);
++  const split_tabs::SplitTabId first_split = tabstrip()->AddToNewSplit(
++      {1}, split_tabs::SplitTabVisualData(),
++      split_tabs::SplitTabCreatedSource::kToolbarButton);
++  tabstrip()->ActivateTabAt(2);
++  const split_tabs::SplitTabId second_split = tabstrip()->AddToNewSplit(
++      {3}, split_tabs::SplitTabVisualData(),
++      split_tabs::SplitTabCreatedSource::kToolbarButton);
++  tabs::TabInterface* const first_source =
++      tabstrip()->GetSplitData(first_split)->ListTabs().front();
++  tabs::TabInterface* const second_target =
++      tabstrip()->GetSplitData(second_split)->ListTabs().front();
++
++  EXPECT_FALSE(tabstrip()->ReorderTabInSplit(first_source, first_source));
++  EXPECT_FALSE(tabstrip()->ReorderTabInSplit(first_source, second_target));
++  EXPECT_EQ(first_source,
++            tabstrip()->GetSplitData(first_split)->ListTabs().front());
++  EXPECT_EQ(second_target,
++            tabstrip()->GetSplitData(second_split)->ListTabs().front());
++}
++
+ class SplitTabVisualsObserver : public TabStripModelObserver {
+  public:
+   explicit SplitTabVisualsObserver(TabStripModel* model) : model_(model) {
+diff --git a/chrome/browser/ui/tabs/tab_strip_prefs.cc b/chrome/browser/ui/tabs/tab_strip_prefs.cc
+index 9a855747c23c7f62e34b71004df2cb68850cd7d0..dc7a6a7ab22b6ed9629d957fca8c3e6f5894427e 100644
+--- a/chrome/browser/ui/tabs/tab_strip_prefs.cc
++++ b/chrome/browser/ui/tabs/tab_strip_prefs.cc
+@@ -25,7 +25,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterBooleanPref(prefs::kOrganizerPanelPinnedToTabstrip, true);
+   registry->RegisterBooleanPref(prefs::kEverythingMenuPinnedToTabstrip, true);
+   registry->RegisterBooleanPref(prefs::kTabScrollButtonsPinnedToTabstrip, true);
+-  registry->RegisterBooleanPref(prefs::kVerticalTabsEnabled, false);
++  registry->RegisterBooleanPref(prefs::kVerticalTabsEnabled, true);
+   registry->RegisterBooleanPref(prefs::kVerticalTabsExpandOnHoverEnabled, true);
+   registry->RegisterBooleanPref(prefs::kVerticalTabsEnabledFirstTime, false);
+   registry->RegisterBooleanPref(prefs::kVerticalTabsCollapsedState, false);
+diff --git a/chrome/browser/ui/tabs/vertical_tab_strip_state_controller_impl.cc b/chrome/browser/ui/tabs/vertical_tab_strip_state_controller_impl.cc
+index 4eb92203f69338bab1a918655d530660cc3117f3..3b04ce97ebf93613fd33fe175b406ba69e150e74 100644
+--- a/chrome/browser/ui/tabs/vertical_tab_strip_state_controller_impl.cc
++++ b/chrome/browser/ui/tabs/vertical_tab_strip_state_controller_impl.cc
+@@ -266,6 +266,9 @@ void VerticalTabStripStateControllerImpl::OnModeChanged() {
+         base::UserMetricsAction("VerticalTabs_EnabledFirstTime"));
+     pref_service_->SetBoolean(prefs::kVerticalTabsEnabledFirstTime, true);
+   }
++  if (new_enabled == is_vertical_tabs_enabled_) {
++    return;
++  }
+   if (enable_state_lock_count_ > 0) {
+     if (new_enabled != is_vertical_tabs_enabled_) {
+       MaybeShowDelayedToast(new_enabled);
+diff --git a/chrome/browser/ui/tabs/vertical_tab_strip_state_controller_unittest.cc b/chrome/browser/ui/tabs/vertical_tab_strip_state_controller_unittest.cc
+index eb44d74ae5c6ba0bd8670b1cc73e43f3d29b40e7..dec9589bf1527ed2ad4000f02af2a9c4f10abbc9 100644
+--- a/chrome/browser/ui/tabs/vertical_tab_strip_state_controller_unittest.cc
++++ b/chrome/browser/ui/tabs/vertical_tab_strip_state_controller_unittest.cc
+@@ -37,6 +37,8 @@ class VerticalTabStripStateControllerTest : public testing::Test {
+   void SetUp() override {
+     testing::Test::SetUp();
+     tabs::RegisterProfilePrefs(pref_service_.registry());
++    pref_service_.SetDefaultPrefValue(prefs::kVerticalTabsEnabled,
++                                      base::Value(false));
+     SessionID test_session_id = SessionID::FromSerializedValue(kSessionIDValue);
+ 
+     EXPECT_CALL(mock_browser_window_interface_, GetUnownedUserDataHost)
+@@ -75,6 +77,13 @@ class VerticalTabStripStateControllerTest : public testing::Test {
+   MockBrowserWindowInterface mock_browser_window_interface_;
+ };
+ 
++TEST(VerticalTabStripPrefsTest, AhoiDefaultsToVerticalTabs) {
++  sync_preferences::TestingPrefServiceSyncable pref_service;
++  tabs::RegisterProfilePrefs(pref_service.registry());
++
++  EXPECT_TRUE(pref_service.GetBoolean(prefs::kVerticalTabsEnabled));
++}
++
+ TEST_F(VerticalTabStripStateControllerTest, Initial) {
+   EXPECT_FALSE(controller()->ShouldDisplayVerticalTabs());
+   EXPECT_FALSE(controller()->IsCollapsed());
+@@ -107,6 +116,18 @@ TEST_F(VerticalTabStripStateControllerTest, VerticalTabsEnabled) {
+   EXPECT_FALSE(pref_service()->GetBoolean(prefs::kVerticalTabsEnabled));
+ }
+ 
++TEST_F(VerticalTabStripStateControllerTest,
++       SettingCurrentModeDoesNotNotifyModeChanged) {
++  int mode_changed_count = 0;
++  auto subscription = controller()->RegisterOnModeChanged(base::BindRepeating(
++      [](int* count, VerticalTabStripStateController*) { ++*count; },
++      &mode_changed_count));
++
++  controller()->SetVerticalTabsEnabled(
++      pref_service()->GetBoolean(prefs::kVerticalTabsEnabled));
++
++  EXPECT_EQ(0, mode_changed_count);
++}
+ 
+ TEST_F(VerticalTabStripStateControllerTest, VerticalTabsEnabledFirstTime) {
+   base::UserActionTester user_action_tester;
+diff --git a/chrome/browser/ui/thumbnails/thumbnail_readiness_tracker.cc b/chrome/browser/ui/thumbnails/thumbnail_readiness_tracker.cc
+index 995bdb1ff8919b78ec2fc56db5eab591078e92ad..231094d0a6e18ef1d8b835957a3a96bde9f2890a 100644
+--- a/chrome/browser/ui/thumbnails/thumbnail_readiness_tracker.cc
++++ b/chrome/browser/ui/thumbnails/thumbnail_readiness_tracker.cc
+@@ -60,6 +60,10 @@ void ThumbnailReadinessTracker::DidFinishNavigation(
+   }
+ 
+   pending_navigation_ = nullptr;
++
++  if (last_readiness_ > Readiness::kReadyForInitialCapture) {
++    return;
++  }
+   UpdateReadiness(Readiness::kReadyForInitialCapture);
+ }
+ 
+diff --git a/components/browser_apis/tab_strip/tab_strip_api_data_model.mojom b/components/browser_apis/tab_strip/tab_strip_api_data_model.mojom
+index b6cd97001e1f4bb55ad6fe3630fb1a532c913887..1f55c596536fafab8881a34a09496ef7fb7abc45 100644
+--- a/components/browser_apis/tab_strip/tab_strip_api_data_model.mojom
++++ b/components/browser_apis/tab_strip/tab_strip_api_data_model.mojom
+@@ -90,8 +90,16 @@ struct SplitTabVisualData {
+     kStacked,
+   };
+ 
++  enum Arrangement {
++    kLinear,
++    kMainStart,
++    kMainEnd,
++  };
++
+   Layout layout;
+   double split_ratio;
++  Arrangement arrangement;
++  double secondary_split_ratio;
+ };
+ 
+ // Data is the actual unit of any node in the tab strip tree. Using a
+diff --git a/components/browser_apis/tab_strip/types/split_tab_visual_data_mojom_traits.cc b/components/browser_apis/tab_strip/types/split_tab_visual_data_mojom_traits.cc
+index 603bd2305dad21db5867e2a122f7d8afdad9c7a1..ea7e24ce0d73ba058cefdbdcd38f9128f7de5c7e 100644
+--- a/components/browser_apis/tab_strip/types/split_tab_visual_data_mojom_traits.cc
++++ b/components/browser_apis/tab_strip/types/split_tab_visual_data_mojom_traits.cc
+@@ -27,6 +27,34 @@ mojo::EnumTraits<MojoSplitLayout, NativeSplitLayout>::FromMojom(
+   NOTREACHED();
+ }
+ 
++MojoSplitArrangement
++mojo::EnumTraits<MojoSplitArrangement, NativeSplitArrangement>::ToMojom(
++    NativeSplitArrangement input) {
++  switch (input) {
++    case NativeSplitArrangement::kLinear:
++      return MojoSplitArrangement::kLinear;
++    case NativeSplitArrangement::kMainStart:
++      return MojoSplitArrangement::kMainStart;
++    case NativeSplitArrangement::kMainEnd:
++      return MojoSplitArrangement::kMainEnd;
++  }
++  NOTREACHED();
++}
++
++NativeSplitArrangement
++mojo::EnumTraits<MojoSplitArrangement, NativeSplitArrangement>::FromMojom(
++    MojoSplitArrangement input) {
++  switch (input) {
++    case MojoSplitArrangement::kLinear:
++      return NativeSplitArrangement::kLinear;
++    case MojoSplitArrangement::kMainStart:
++      return NativeSplitArrangement::kMainStart;
++    case MojoSplitArrangement::kMainEnd:
++      return NativeSplitArrangement::kMainEnd;
++  }
++  NOTREACHED();
++}
++
+ NativeSplitLayout mojo::StructTraits<
+     MojoSplitTabVisualDataView,
+     NativeSplitTabVisualData>::layout(const NativeSplitTabVisualData& native) {
+@@ -39,6 +67,18 @@ mojo::StructTraits<MojoSplitTabVisualDataView, NativeSplitTabVisualData>::
+   return native.split_ratio();
+ }
+ 
++NativeSplitArrangement
++mojo::StructTraits<MojoSplitTabVisualDataView, NativeSplitTabVisualData>::
++    arrangement(const NativeSplitTabVisualData& native) {
++  return native.arrangement();
++}
++
++double
++mojo::StructTraits<MojoSplitTabVisualDataView, NativeSplitTabVisualData>::
++    secondary_split_ratio(const NativeSplitTabVisualData& native) {
++  return native.secondary_split_ratio();
++}
++
+ bool mojo::StructTraits<MojoSplitTabVisualDataView, NativeSplitTabVisualData>::
+     Read(MojoSplitTabVisualDataView view, NativeSplitTabVisualData* out) {
+   NativeSplitLayout layout;
+@@ -46,6 +86,16 @@ bool mojo::StructTraits<MojoSplitTabVisualDataView, NativeSplitTabVisualData>::
+     return false;
+   }
+ 
+-  *out = NativeSplitTabVisualData(layout, view.split_ratio());
++  NativeSplitArrangement arrangement;
++  if (!view.ReadArrangement(&arrangement)) {
++    return false;
++  }
++
++  if (!NativeSplitTabVisualData::IsValidRatio(view.split_ratio()) ||
++      !NativeSplitTabVisualData::IsValidRatio(view.secondary_split_ratio())) {
++    return false;
++  }
++  *out = NativeSplitTabVisualData(layout, view.split_ratio(), arrangement,
++                                  view.secondary_split_ratio());
+   return true;
+ }
+diff --git a/components/browser_apis/tab_strip/types/split_tab_visual_data_mojom_traits.h b/components/browser_apis/tab_strip/types/split_tab_visual_data_mojom_traits.h
+index 34d44ebadcdc418170bd5dcdedced32af3a51d8a..a95aab6af742a330a091101935a2a77cfdd37b67 100644
+--- a/components/browser_apis/tab_strip/types/split_tab_visual_data_mojom_traits.h
++++ b/components/browser_apis/tab_strip/types/split_tab_visual_data_mojom_traits.h
+@@ -12,6 +12,8 @@
+ 
+ using MojoSplitLayout = tabs_api::mojom::SplitTabVisualData_Layout;
+ using NativeSplitLayout = split_tabs::SplitTabLayout;
++using MojoSplitArrangement = tabs_api::mojom::SplitTabVisualData_Arrangement;
++using NativeSplitArrangement = split_tabs::SplitTabArrangement;
+ 
+ template <>
+ struct mojo::EnumTraits<MojoSplitLayout, NativeSplitLayout> {
+@@ -19,6 +21,12 @@ struct mojo::EnumTraits<MojoSplitLayout, NativeSplitLayout> {
+   static NativeSplitLayout FromMojom(MojoSplitLayout input);
+ };
+ 
++template <>
++struct mojo::EnumTraits<MojoSplitArrangement, NativeSplitArrangement> {
++  static MojoSplitArrangement ToMojom(NativeSplitArrangement input);
++  static NativeSplitArrangement FromMojom(MojoSplitArrangement input);
++};
++
+ using MojoSplitTabVisualDataView = tabs_api::mojom::SplitTabVisualDataDataView;
+ using NativeSplitTabVisualData = split_tabs::SplitTabVisualData;
+ 
+@@ -27,6 +35,9 @@ struct mojo::StructTraits<MojoSplitTabVisualDataView,
+                           NativeSplitTabVisualData> {
+   static NativeSplitLayout layout(const NativeSplitTabVisualData& native);
+   static double split_ratio(const NativeSplitTabVisualData& native);
++  static NativeSplitArrangement arrangement(
++      const NativeSplitTabVisualData& native);
++  static double secondary_split_ratio(const NativeSplitTabVisualData& native);
+ 
+   // Decoder:
+   static bool Read(MojoSplitTabVisualDataView view,
+diff --git a/components/split_tabs/split_tab_visual_data.cc b/components/split_tabs/split_tab_visual_data.cc
+index f10ddcf5a839e4e9366c1d71b6a23a4e034d2411..0fac1080ba2e5de2ea990602672768dd904a9a79 100644
+--- a/components/split_tabs/split_tab_visual_data.cc
++++ b/components/split_tabs/split_tab_visual_data.cc
+@@ -4,6 +4,10 @@
+ 
+ #include "components/split_tabs/split_tab_visual_data.h"
+ 
++#include <cmath>
++
++#include "base/check.h"
++
+ namespace split_tabs {
+ 
+ SplitTabVisualData::SplitTabVisualData()
+@@ -14,8 +18,61 @@ SplitTabVisualData::SplitTabVisualData(SplitTabLayout split_layout)
+ 
+ SplitTabVisualData::SplitTabVisualData(SplitTabLayout split_layout,
+                                        double split_ratio)
+-    : split_layout_(split_layout), split_ratio_(split_ratio) {}
++    : split_layout_(split_layout), split_ratio_(split_ratio) {
++  CHECK(IsValidRatio(split_ratio));
++}
++
++SplitTabVisualData::SplitTabVisualData(SplitTabLayout split_layout,
++                                       double split_ratio,
++                                       SplitTabArrangement arrangement,
++                                       double secondary_split_ratio)
++    : split_layout_(split_layout),
++      split_ratio_(split_ratio),
++      secondary_split_ratio_(secondary_split_ratio),
++      arrangement_(arrangement) {
++  CHECK(IsValidRatio(split_ratio));
++  CHECK(IsValidRatio(secondary_split_ratio));
++}
+ 
+ SplitTabVisualData::~SplitTabVisualData() = default;
+ 
++// static
++bool SplitTabVisualData::IsValidRatio(double ratio) {
++  return std::isfinite(ratio) && ratio >= 0.0 && ratio <= 1.0;
++}
++
++bool SplitTabVisualData::set_split_ratio(double split_ratio) {
++  if (!IsValidRatio(split_ratio)) {
++    return false;
++  }
++  split_ratio_ = split_ratio;
++  return true;
++}
++
++bool SplitTabVisualData::set_secondary_split_ratio(
++    double secondary_split_ratio) {
++  if (!IsValidRatio(secondary_split_ratio)) {
++    return false;
++  }
++  secondary_split_ratio_ = secondary_split_ratio;
++  return true;
++}
++
++// static
++SplitTabVisualData SplitTabVisualData::ForThreePane(
++    SplitTabLayout split_layout,
++    SplitTabArrangement arrangement) {
++  return SplitTabVisualData(
++      split_layout,
++      arrangement == SplitTabArrangement::kLinear ? 1.0 / 3.0 : 0.5,
++      arrangement, 0.5);
++}
++
++// static
++SplitTabVisualData SplitTabVisualData::ForFourPane(
++    SplitTabLayout split_layout) {
++  return SplitTabVisualData(split_layout, 0.5, SplitTabArrangement::kLinear,
++                            0.5);
++}
++
+ }  // namespace split_tabs
+diff --git a/components/split_tabs/split_tab_visual_data.h b/components/split_tabs/split_tab_visual_data.h
+index 269d756bfe4357001c923628a7bc44a13314c704..1a670759507e5efa8fbeffa43ff238d44d72e558 100644
+--- a/components/split_tabs/split_tab_visual_data.h
++++ b/components/split_tabs/split_tab_visual_data.h
+@@ -5,6 +5,8 @@
+ #ifndef COMPONENTS_SPLIT_TABS_SPLIT_TAB_VISUAL_DATA_H_
+ #define COMPONENTS_SPLIT_TABS_SPLIT_TAB_VISUAL_DATA_H_
+ 
++#include <cstddef>
++
+ namespace split_tabs {
+ 
+ // Orientation of a split view. Needs to be kept in sync with
+@@ -21,13 +23,38 @@ enum class SplitTabLayout {
+ };
+ // LINT.ThenChange(//tools/metrics/histograms/metadata/tab/enums.xml:SplitTabLayout)
+ 
++// How three panes are arranged within the orientation selected by
++// `SplitTabLayout`. Four-pane splits use a row-ordered 2x2 grid and retain
++// this value for compatibility. Values are persisted; do not reorder or reuse
++// them.
++enum class SplitTabArrangement {
++  // All panes share the layout axis. The first ratio sizes pane zero and the
++  // secondary ratio splits the remaining space between panes one and two.
++  kLinear = 0,
++  // Pane zero is the main pane at the leading edge. Panes one and two split
++  // the remaining area on the cross axis.
++  kMainStart = 1,
++  // Pane zero is the main pane at the trailing edge. Panes one and two split
++  // the remaining area on the cross axis.
++  kMainEnd = 2,
++  kMaxValue = kMainEnd,
++};
++
+ // Represents the visual state of a split tab, including its layout type and the
+ // proportional size of the webcontents.
+ class SplitTabVisualData {
+  public:
++  // Four panes are rendered as a 2x2 grid. The existing two ratios describe
++  // the primary axis and the shared cross-axis split ratio respectively.
++  static constexpr size_t kMaxPanes = 4;
++
+   SplitTabVisualData();
+   explicit SplitTabVisualData(SplitTabLayout split_layout);
+   SplitTabVisualData(SplitTabLayout split_layout, double split_ratio);
++  SplitTabVisualData(SplitTabLayout split_layout,
++                     double split_ratio,
++                     SplitTabArrangement arrangement,
++                     double secondary_split_ratio);
+   ~SplitTabVisualData();
+ 
+   SplitTabVisualData(const SplitTabVisualData& other) = default;
+@@ -40,11 +67,30 @@ class SplitTabVisualData {
+     split_layout_ = split_layout;
+   }
+ 
+-  void set_split_ratio(double split_ratio) { split_ratio_ = split_ratio; }
++  // Invalid or non-finite ratios are rejected without changing the object.
++  bool set_split_ratio(double split_ratio);
++  bool set_secondary_split_ratio(double secondary_split_ratio);
++
++  void set_arrangement(SplitTabArrangement arrangement) {
++    arrangement_ = arrangement;
++  }
+ 
+   SplitTabLayout split_layout() const { return split_layout_; }
+ 
+   double split_ratio() const { return split_ratio_; }
++  double secondary_split_ratio() const { return secondary_split_ratio_; }
++  SplitTabArrangement arrangement() const { return arrangement_; }
++
++  static bool IsValidRatio(double ratio);
++
++  // Returns balanced defaults for a three-pane layout. For a linear layout
++  // each pane receives one third; main layouts start at 50/50.
++  static SplitTabVisualData ForThreePane(
++      SplitTabLayout split_layout,
++      SplitTabArrangement arrangement = SplitTabArrangement::kLinear);
++
++  // Returns the balanced visual defaults for a four-pane 2x2 split.
++  static SplitTabVisualData ForFourPane(SplitTabLayout split_layout);
+ 
+   // Checks whether two instances are visually equivalent.
+   friend bool operator==(const SplitTabVisualData&,
+@@ -54,6 +100,11 @@ class SplitTabVisualData {
+   SplitTabLayout split_layout_;
+   // ratio of the first split tab's width to the available width.
+   double split_ratio_ = 0.5;
++  // For a linear three-pane layout, ratio of pane one's size to the remaining
++  // space. For a main-pane layout, ratio of pane one's size on the cross axis.
++  // For a four-pane grid, this is the shared ratio on the cross axis.
++  double secondary_split_ratio_ = 0.5;
++  SplitTabArrangement arrangement_ = SplitTabArrangement::kLinear;
+ };
+ 
+ }  // namespace split_tabs
+diff --git a/components/tabs/impl/tab_strip_collection.cc b/components/tabs/impl/tab_strip_collection.cc
+index 03d241b1655eb84d7370adb69298ade1099894df..855e28eb5a44f73e867d165348a2b01a4ddfbc25 100644
+--- a/components/tabs/impl/tab_strip_collection.cc
++++ b/components/tabs/impl/tab_strip_collection.cc
+@@ -429,6 +429,7 @@ void TabStripCollection::CreateSplit(
+     const std::vector<TabInterface*>& tabs,
+     split_tabs::SplitTabVisualData visual_data) {
+   CHECK(tabs.size() >= 2);
++  CHECK_LE(tabs.size(), SplitTabCollection::kMaxTabs);
+   TabCollection* parent_collection = tabs[0]->GetParentCollection(GetPassKey());
+   CHECK(std::all_of(
+       tabs.begin(), tabs.end(), [this, parent_collection](auto tab) {
+@@ -455,13 +456,32 @@ void TabStripCollection::CreateSplit(
+   }
+ }
+ 
++void TabStripCollection::MoveTabInSplit(split_tabs::SplitTabId split_id,
++                                        TabInterface* tab,
++                                        size_t destination_index) {
++  SplitTabCollection* split = GetSplitTabCollection(split_id);
++  CHECK(split);
++  CHECK_EQ(tab->GetParentCollection(GetPassKey()), split);
++  CHECK_LT(destination_index, split->TabCountRecursive());
++
++  const size_t source_index = split->GetIndexOfTab(tab).value();
++  if (source_index == destination_index) {
++    return;
++  }
++  TabCollection::Position position = {split->GetHandle(),
++                                      source_index < destination_index
++                                          ? destination_index + 1
++                                          : destination_index};
++  MoveTabImpl(tab, position);
++}
++
+ void TabStripCollection::ReverseSplit(split_tabs::SplitTabId split_id) {
+   SplitTabCollection* split = GetSplitTabCollection(split_id);
+-  // MoveTabImpl requires the position's index to be prior to the tab being
+-  // moved, so use the final index of the split + 1.
+-  TabCollection::Position positon = {split->GetHandle(),
+-                                     split->TabCountRecursive()};
+-  MoveTabImpl(split->GetTabAtIndexRecursive(0), positon);
++  CHECK(split);
++  const std::vector<TabInterface*> tabs = split->GetTabsRecursive();
++  for (size_t destination = 0; destination < tabs.size(); ++destination) {
++    MoveTabInSplit(split_id, tabs[tabs.size() - destination - 1], destination);
++  }
+ }
+ 
+ void TabStripCollection::Unsplit(split_tabs::SplitTabId split_id) {
+@@ -501,6 +521,7 @@ void TabStripCollection::ValidateData() const {
+   }
+   for (const auto& [_, split] : split_mapping_) {
+     CHECK_GE(split->ChildCount(), 2UL);
++    CHECK_LE(split->ChildCount(), SplitTabCollection::kMaxTabs);
+     for (auto child : split->GetTabsRecursive()) {
+       CHECK(split->GetSplitTabId() == child->GetSplit().value());
+     }
+diff --git a/components/tabs/public/split_tab_collection.h b/components/tabs/public/split_tab_collection.h
+index a8a039b0c1e7fb2c42850cd843526b694157f367..1b77050c3c192f13d61160e07cd05541435f1f0d 100644
+--- a/components/tabs/public/split_tab_collection.h
++++ b/components/tabs/public/split_tab_collection.h
+@@ -6,6 +6,7 @@
+ #define COMPONENTS_TABS_PUBLIC_SPLIT_TAB_COLLECTION_H_
+ 
+ #include "components/split_tabs/split_tab_id.h"
++#include "components/split_tabs/split_tab_visual_data.h"
+ #include "components/tabs/public/tab_collection.h"
+ 
+ namespace split_tabs {
+@@ -18,6 +19,8 @@ namespace tabs {
+ // A collection for split tabs.
+ class SplitTabCollection : public TabCollection {
+  public:
++  static constexpr size_t kMaxTabs = split_tabs::SplitTabVisualData::kMaxPanes;
++
+   explicit SplitTabCollection(split_tabs::SplitTabId split_id,
+                               split_tabs::SplitTabVisualData visual_data);
+   ~SplitTabCollection() override;
+diff --git a/components/tabs/public/tab_strip_collection.h b/components/tabs/public/tab_strip_collection.h
+index f46cbf48000853a6fb7da6eb9f07fcf59550945b..608a3a5b8b8c752eb51063a61ee666ea48b98037 100644
+--- a/components/tabs/public/tab_strip_collection.h
++++ b/components/tabs/public/tab_strip_collection.h
+@@ -119,6 +119,9 @@ class TabStripCollection : public TabCollection {
+   void CreateSplit(split_tabs::SplitTabId split_id,
+                    const std::vector<TabInterface*>& tabs,
+                    split_tabs::SplitTabVisualData visual_data);
++  void MoveTabInSplit(split_tabs::SplitTabId split_id,
++                      TabInterface* tab,
++                      size_t destination_index);
+   void ReverseSplit(split_tabs::SplitTabId split_id);
+   void Unsplit(split_tabs::SplitTabId split_id);
+   std::set<split_tabs::SplitTabId> ListSplits() const;
+diff --git a/tools/metrics/histograms/metadata/tab/enums.xml b/tools/metrics/histograms/metadata/tab/enums.xml
+index 89df0fb98e3f563b8e26acfcc2a6b930fb721a6f..0a2464e1f86ef9d505c0a999dd307cf5a279f3cf 100644
+--- a/tools/metrics/histograms/metadata/tab/enums.xml
++++ b/tools/metrics/histograms/metadata/tab/enums.xml
+@@ -437,6 +437,14 @@ chromium-metrics-reviews@google.com.
+   <int value="4" label="Exit split"/>
+   <int value="5" label="Send feedback"/>
+   <int value="6" label="Toggle orientation"/>
++  <int value="7" label="Three columns"/>
++  <int value="8" label="Three rows"/>
++  <int value="9" label="Three panes, main left"/>
++  <int value="10" label="Three panes, main right"/>
++  <int value="11" label="Three panes, main top"/>
++  <int value="12" label="Three panes, main bottom"/>
++  <int value="13" label="Four-pane grid, columns first"/>
++  <int value="14" label="Four-pane grid, rows first"/>
+ </enum>
+ 
+ <!-- LINT.ThenChange(//chrome/browser/ui/tabs/split_tab_menu_model.h:SplitViewMenuEntry) -->

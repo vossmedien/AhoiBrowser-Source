@@ -1,0 +1,20 @@
+diff --git a/chrome/browser/policy/cloud/user_fm_registration_token_uploader_factory.cc b/chrome/browser/policy/cloud/user_fm_registration_token_uploader_factory.cc
+index 220db2ad8691f9cecc9cbb3e51b81be4f93a27e2..b470f361f0cad19a2c1b01f421fc09db52051a17 100644
+--- a/chrome/browser/policy/cloud/user_fm_registration_token_uploader_factory.cc
++++ b/chrome/browser/policy/cloud/user_fm_registration_token_uploader_factory.cc
+@@ -48,6 +48,15 @@ UserFmRegistrationTokenUploaderFactory::BuildServiceInstanceForBrowserContext(
+   if (!policy_manager) {
+     return nullptr;
+   }
++#if !BUILDFLAG(IS_CHROMEOS)
++  // Ahoi disallows Google sign-in, so Gaia-based user cloud policy can never
++  // register a client. Starting its policy and remote-command invalidation
++  // listeners anyway makes every fresh profile check in with GCM and request
++  // FCM tokens. Keep invalidations for profile-level (enrollment) management.
++  if (policy_manager == profile->GetUserCloudPolicyManager()) {
++    return nullptr;
++  }
++#endif
+ 
+   return std::make_unique<UserFmRegistrationTokenUploader>(profile,
+                                                            policy_manager);

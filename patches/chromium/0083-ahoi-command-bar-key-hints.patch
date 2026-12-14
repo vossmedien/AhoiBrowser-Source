@@ -1,0 +1,48 @@
+diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
+index 7fb6ac0e5ef46b564c9776bf20923dda7236bdf4..4c07d9577004ca6d494a1cda5bc2e377f344f3c7 100644
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -21623,6 +21623,15 @@ Please help our engineers fix this problem. Tell us what happened right before y
+     <message name="IDS_AHOI_COMMAND_BAR_CURRENT_TAB" desc="Accessible description for the currently active browser tab in AhoiBrowser's command bar." meaning="AhoiBrowser command bar">
+       Current tab
+     </message>
++    <message name="IDS_AHOI_COMMAND_BAR_HINT_SELECT" desc="Key hint in the footer of AhoiBrowser's command bar, shown after the up and down arrow keycaps: they move the selection." meaning="AhoiBrowser command bar">
++      Select
++    </message>
++    <message name="IDS_AHOI_COMMAND_BAR_HINT_OPEN" desc="Key hint in the footer of AhoiBrowser's command bar, shown after the Return keycap: it opens the selected result." meaning="AhoiBrowser command bar">
++      Open
++    </message>
++    <message name="IDS_AHOI_COMMAND_BAR_HINT_CLOSE" desc="Key hint in the footer of AhoiBrowser's command bar, shown after the Escape keycap: it closes the command bar." meaning="AhoiBrowser command bar">
++      Close
++    </message>
+     <message name="IDS_AHOI_DEVELOPER_ASSET_SCOPE_ORIGIN" desc="Developer asset scope limited to the current exact origin." meaning="AhoiBrowser developer toolkit">
+       Exact origin
+     </message>
+diff --git a/chrome/app/resources/generated_resources_de.xtb b/chrome/app/resources/generated_resources_de.xtb
+index 416e2dbb4bafa1806218a54ab2fa5592a8010834..e751bcb7a7f474f4acb22c837de20c7b1a545e27 100644
+--- a/chrome/app/resources/generated_resources_de.xtb
++++ b/chrome/app/resources/generated_resources_de.xtb
+@@ -11322,6 +11322,9 @@ Informationen dazu, welche Daten von Google erhoben werden und warum, findest du
+ <translation id="956437958128566241">URL-Geltungsbereich</translation>
+ <translation id="5720325548335527619">Aktueller Tab</translation>
+ <translation id="3062223442052030743">Aktueller Tab</translation>
++<translation id="1055506693989388214">Auswählen</translation>
++<translation id="6151827444392097492">Öffnen</translation>
++<translation id="8468721855680684974">Schließen</translation>
+ <translation id="7592279450846348181">Exakter Ursprung</translation>
+ <translation id="6364878297740434630">Domain und Subdomains</translation>
+ <translation id="2056065112898830396">Pfadpräfix</translation>
+diff --git a/chrome/app/resources/generated_resources_en-GB.xtb b/chrome/app/resources/generated_resources_en-GB.xtb
+index 8d56fcf00c864717740634778e30594ca6f3f124..e0f15315702a78563a79232a6369ec01932860db 100644
+--- a/chrome/app/resources/generated_resources_en-GB.xtb
++++ b/chrome/app/resources/generated_resources_en-GB.xtb
+@@ -11157,6 +11157,9 @@ This can include information about installed software, files, your browser, the
+ <translation id="956437958128566241">URL scope</translation>
+ <translation id="5720325548335527619">Current tab</translation>
+ <translation id="3062223442052030743">Current tab</translation>
++<translation id="1055506693989388214">Select</translation>
++<translation id="6151827444392097492">Open</translation>
++<translation id="8468721855680684974">Close</translation>
+ <translation id="7592279450846348181">Exact origin</translation>
+ <translation id="6364878297740434630">Domain and subdomains</translation>
+ <translation id="2056065112898830396">Path prefix</translation>

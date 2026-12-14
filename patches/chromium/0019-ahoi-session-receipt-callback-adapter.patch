@@ -1,0 +1,85 @@
+diff --git a/components/sessions/core/command_storage_manager.cc b/components/sessions/core/command_storage_manager.cc
+index dce463f43b8081a2e5200cbbe9190eff304c4d52..7121253f614b1685e67b1ea57b92a81c65bf04e0 100644
+--- a/components/sessions/core/command_storage_manager.cc
++++ b/components/sessions/core/command_storage_manager.cc
+@@ -64,10 +64,11 @@ CommandStorageBackend::ReadCommandsResult FlushAndReadDualBackends(
+   CommandStorageBackend::ReadCommandsResult encrypted_result =
+       encrypted_backend->FlushAndReadCurrentSessionCommands();
+ 
+-  if (cleartext_result.error_reading || encrypted_result.error_reading ||
++  if (IsCommandStorageReadError(cleartext_result.status) ||
++      IsCommandStorageReadError(encrypted_result.status) ||
+       !CommandsEqual(cleartext_result.commands, encrypted_result.commands)) {
+     CommandStorageBackend::ReadCommandsResult error_result;
+-    error_result.error_reading = true;
++    error_result.status = CommandStorageReadStatus::kInvalidCommand;
+     return error_result;
+   }
+   return return_encrypted_commands ? std::move(encrypted_result)
+@@ -466,7 +467,7 @@ void CommandStorageManager::SaveAndReadCurrentSessionCommands(
+     weak_factory_for_timer_.InvalidateWeakPtrs();
+     LogEncryptedBackendUninitialized(
+         SessionEncryptedBackendUninitialized::kSave);
+-    std::move(callback).Run({}, true);
++    std::move(callback).Run({}, CommandStorageReadStatus::kFileInvalid);
+     return;
+   }
+ 
+@@ -479,8 +480,11 @@ void CommandStorageManager::SaveAndReadCurrentSessionCommands(
+           base::BindOnce(
+               &CommandStorageBackend::FlushAndReadCurrentSessionCommands,
+               backend_.get()),
+-          base::BindOnce(&CommandStorageManager::OnCurrentSessionReceiptRead,
+-                         weak_factory_.GetWeakPtr(), std::move(callback)));
++          base::BindOnce(
++              &OnBackendReadFinished, /*saved_result=*/nullptr,
++              base::BindOnce(
++                  &CommandStorageManager::OnCurrentSessionReceiptRead,
++                  weak_factory_.GetWeakPtr(), std::move(callback))));
+       return;
+     case EncryptSessionStorageStage::kWriteBothReadOnlyClear:
+     case EncryptSessionStorageStage::kWriteBothReadPreferEncrypted:
+@@ -490,8 +494,11 @@ void CommandStorageManager::SaveAndReadCurrentSessionCommands(
+               &FlushAndReadDualBackends, backend_, encrypted_backend_,
+               encrypt_stage ==
+                   EncryptSessionStorageStage::kWriteBothReadPreferEncrypted),
+-          base::BindOnce(&CommandStorageManager::OnCurrentSessionReceiptRead,
+-                         weak_factory_.GetWeakPtr(), std::move(callback)));
++          base::BindOnce(
++              &OnBackendReadFinished, /*saved_result=*/nullptr,
++              base::BindOnce(
++                  &CommandStorageManager::OnCurrentSessionReceiptRead,
++                  weak_factory_.GetWeakPtr(), std::move(callback))));
+       return;
+     case EncryptSessionStorageStage::kWriteEncryptedReadPreferEncrypted:
+       backend_task_runner_->PostTaskAndReplyWithResult(
+@@ -499,8 +506,11 @@ void CommandStorageManager::SaveAndReadCurrentSessionCommands(
+           base::BindOnce(
+               &CommandStorageBackend::FlushAndReadCurrentSessionCommands,
+               encrypted_backend_.get()),
+-          base::BindOnce(&CommandStorageManager::OnCurrentSessionReceiptRead,
+-                         weak_factory_.GetWeakPtr(), std::move(callback)));
++          base::BindOnce(
++              &OnBackendReadFinished, /*saved_result=*/nullptr,
++              base::BindOnce(
++                  &CommandStorageManager::OnCurrentSessionReceiptRead,
++                  weak_factory_.GetWeakPtr(), std::move(callback))));
+       return;
+   }
+ }
+@@ -508,12 +518,12 @@ void CommandStorageManager::SaveAndReadCurrentSessionCommands(
+ void CommandStorageManager::OnCurrentSessionReceiptRead(
+     GetCommandsCallback callback,
+     std::vector<std::unique_ptr<SessionCommand>> commands,
+-    bool read_error) {
+-  if (read_error) {
++    CommandStorageReadStatus status) {
++  if (IsCommandStorageReadError(status)) {
+     OnErrorWritingToFile();
+     commands.clear();
+   }
+-  std::move(callback).Run(std::move(commands), read_error);
++  std::move(callback).Run(std::move(commands), status);
+ }
+ 
+ bool CommandStorageManager::HasPendingSave() const {

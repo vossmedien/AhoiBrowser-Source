@@ -1,0 +1,128 @@
+# NOTICE
+
+Dieses Repository enthält Code, der aus den folgenden Fremdprojekten übernommen
+oder daran angelehnt wurde. Die vollständige Herkunftsprüfung je Datei steht in
+[docs/THIRD_PARTY_REVIEW.md](docs/THIRD_PARTY_REVIEW.md). Die Entscheidung, den
+Bestand mit diesen Hinweisen zu behalten, traf der Nutzer am 04.12.2026.
+
+## ARDIA (Apache-2.0 für eigene Quelldateien)
+
+- Projekt: <https://github.com/mantrakp04/ardia>
+- Commit: `c3878ecda687f64ca08dcd02049f2793c62fe09b`
+- Lizenz der übernommenen Quelldateien: Apache License, Version 2.0
+  (SPDX-License-Identifier: Apache-2.0). Der Volltext steht in ARDIAs Datei
+  `LICENSE.Apache-2.0` am genannten Commit.
+- Copyright 2026 Mantra Patel
+- Betroffene Pfade in diesem Repository:
+  - `overlay/chromium/src/ahoi/browser/os_crypt/safe_storage_data_dir.cc`
+    (Idee der Marker-Prüfung aus `engine/ardiacore/src/ardia/core/ac_safe_storage.mm`)
+  - `overlay/chromium/src/ahoi/browser/os_crypt/safe_storage_guard_mac.mm`
+    (Anteil aus `ac_safe_storage.mm`)
+  - `overlay/chromium/src/ahoi/browser/os_crypt/safe_storage_key_guard_unittest.mm`
+    (Testaufbau nach `engine/patches/chromium-safe-storage-no-silent-reset.patch`)
+  - `patches/chromium/0117-ahoi-safe-storage-key-guard.patch`
+    (Anteile aus `engine/patches/chromium-safe-storage-no-silent-reset.patch`
+    und `engine/patches/chromium-pref-hash-safe-storage-key-change.patch`)
+
+Der NOTICE-Text von ARDIA wird hier unverändert wiedergegeben, wie Apache-2.0
+Abschnitt 4(d) es verlangt:
+
+```
+Ardia
+Copyright 2026 Mantra Patel
+
+Ardia as distributed (the app with its engine, Chromium Framework.framework) is licensed under the GNU General Public
+License, version 3 (see LICENSE), because its engine is built with Helium's patches, which are GPL-3.0. Ardia comes
+with ABSOLUTELY NO WARRANTY; see sections 15 and 16 of LICENSE.
+
+Ardia's own source files are licensed under the Apache License, Version 2.0 (see LICENSE.Apache-2.0). Apache-2.0 code
+may be combined into a GPL-3.0 work, so they keep that licence on their own.
+
+Corresponding Source: every release's notes on GitHub (https://github.com/mantrakp04/ardia/releases) link the
+repository at that release's tag, with the engine's patch series and build scripts (engine/, docs/engine-build.md),
+and the release's ArdiaCore-<tree>-source.tar.xz, which holds the Helium sources the engine was built from and says
+where Chromium's source is.
+
+Ardia builds on and ships third-party software under its own licenses, including:
+- Chromium (BSD-3-Clause and others; see chrome://credits in the app)
+- Helium (GPL-3.0), copyright The Helium Authors, https://github.com/imputnet/helium-chromium and
+  https://github.com/imputnet/helium-macos: the engine's base patch series, applied as engine/patches/build/03-helium.py
+  describes; Ardia's changes to it are the patches in engine/patches
+- ungoogled-chromium (BSD-3-Clause), part of Helium's series, and three of its patches carried in engine/patches
+- Chromium Embedded Framework (BSD-3-Clause): a few of its patches to Chromium
+- uBlock Origin (GPL-3.0), bundled as a separate extension with the small patches in packages/ardiacore/scripts/ubo.sh
+- Sparkle (MIT)
+- The !bang list by Kagi Search and imput (MIT, see third_party/bangs/LICENSE), from Helium's
+  services.helium.imput.net/bangs.json: a snapshot in packages/core/src/bangList.ts
+- React Native and React Native macOS (MIT)
+```
+
+## Helium for macOS (GPL-3.0)
+
+- Projekt: <https://github.com/imputnet/helium-macos>
+- Commit: `37efe2c65dccc21aaf1d8ea66fd35d1348c386a8`
+- Patch: `patches/helium/macos/prevent-reset-on-keychain-unavailability.patch`
+- Lizenz: GNU General Public License, Version 3 (SPDX-License-Identifier: GPL-3.0)
+- Copyright: The Helium Authors
+- Betroffene Pfade in diesem Repository:
+  - `overlay/chromium/src/ahoi/browser/os_crypt/safe_storage_guard_mac.mm`
+    (Fail-closed-Start nach dem Helium-Patch)
+  - `patches/chromium/0117-ahoi-safe-storage-key-guard.patch`
+    (Dateien `components/os_crypt/common/keychain_password_mac.h`,
+    `components/os_crypt/common/keychain_password_mac.mm`,
+    `components/os_crypt/async/browser/keychain_key_provider.h`,
+    `components/os_crypt/async/browser/keychain_key_provider.mm`)
+
+Die GPL-3.0-Pflichten für diese Teile (Quelltext, Lizenztext, Kennzeichnung der
+Änderungen) sind im Review nach `docs/THIRD_PARTY_REVIEW.md` zu prüfen. Dieses
+NOTICE ändert keine Lizenz des Projekts. Die Projektlizenz steht unverändert in
+[LICENSE](LICENSE).
+
+## Zuordnung je Datei für Patch 0117
+
+Der Patch selbst trägt keinen Kopftext, weil `tests/repository/test_product_patch_stack.py` verlangt, dass jede Patch-Datei mit `diff --git a/` beginnt. Die Zuordnung steht hier:
+
+```
+Herkunft und Lizenzhinweise (Nutzerentscheidung 04.12.: Bestand bleibt mit Lizenzhinweisen)
+
+Dieser Patch enthält Code, der aus zwei Fremdprojekten übernommen oder
+daran angelehnt wurde. Den Patch-Inhalt ändert dieser Kopftext nicht.
+
+Quellen:
+  ARDIA, https://github.com/mantrakp04/ardia, Commit c3878ecda687f64ca08dcd02049f2793c62fe09b
+    Lizenz: Apache-2.0 für ARDIAs eigene Quelldateien (SPDX-License-Identifier: Apache-2.0)
+    Copyright 2026 Mantra Patel (NOTICE)
+    Übernommen: engine/patches/chromium-safe-storage-no-silent-reset.patch (add-only Schreiben,
+    errSecDuplicateItem, Hook zur Entscheidung über das fehlende Schlüsselanlegen),
+    engine/patches/chromium-pref-hash-safe-storage-key-change.patch (Annahme eines
+    Preference-Schlüssels per HMAC, wenn der Hash nicht verifiziert)
+  Helium for macOS, https://github.com/imputnet/helium-macos, Commit 37efe2c65dccc21aaf1d8ea66fd35d1348c386a8
+    Lizenz: GPL-3.0 (SPDX-License-Identifier: GPL-3.0)
+    Copyright: The Helium Authors
+    Übernommen: patches/helium/macos/prevent-reset-on-keychain-unavailability.patch
+    (Keychain-Status beim Lesen, begrenzte Wiederholungen, Callback bleibt ausstehend)
+
+Zuordnung je Datei (Stand der Prüfung, Belege in docs/THIRD_PARTY_REVIEW.md):
+  crypto/apple/keychain_v2.h, crypto/apple/keychain_v2.mm
+      ARDIA chromium-safe-storage-no-silent-reset.patch (gleiche Datei, gleiche Funktion AddGenericPasswordIfAbsent)
+  crypto/apple/fake_keychain_v2.h, crypto/apple/fake_keychain_v2.mm
+      ARDIA chromium-safe-storage-no-silent-reset.patch (gleiche Datei)
+  components/os_crypt/async/browser/keychain_key_provider.h, keychain_key_provider.mm
+      ARDIA chromium-safe-storage-no-silent-reset.patch und Helium prevent-reset-on-keychain-unavailability.patch
+      (gleiche Dateien); Wiederholungslogik Ahoi-eigen, mit "Ahoi:"-Kommentaren gekennzeichnet
+  components/os_crypt/common/keychain_password_mac.h, keychain_password_mac.mm
+      Helium prevent-reset-on-keychain-unavailability.patch (GetPasswordWithError) und ARDIA (gleiche Dateien)
+  services/preferences/tracked/pref_hash_store_impl.cc
+      ARDIA chromium-pref-hash-safe-storage-key-change.patch (gleiche Datei)
+  chrome/browser/browser_process_impl.cc, chrome/browser/BUILD.gn, chrome/browser/DEPS
+      Ahoi-eigene Einbindung der Schutzlogik; die Datei berührt auch Helium, dort nur
+      nicht den Teil dieses Patches (Zuordnung als Mischung, nicht eindeutig geprüft)
+  services/preferences/tracked/pref_hash_store_impl_unittest.cc
+      Herkunft nicht eindeutig geklärt: keiner der beiden Upstream-Patches ändert diese Datei;
+      vorläufig Ahoi-eigen, offen bis zur Prüfung durch die Lizenz-Review
+  Das Overlay unter overlay/chromium/src/ahoi/browser/os_crypt/ trägt die Köpfe in den Dateien selbst.
+
+Chromium (BSD-3-Clause) ist die Basis, auf die dieser Patch angewendet wird; Chromium-Lizenzhinweise
+bleiben unberührt.
+
+```

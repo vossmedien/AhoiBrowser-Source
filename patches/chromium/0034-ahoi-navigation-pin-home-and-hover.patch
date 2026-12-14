@@ -1,0 +1,104 @@
+diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
+index 9e9f833841b04208acb843f72224d387b19c4774..e1ade148f312d127035b3107c87063bb66d90588 100644
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -21284,6 +21284,12 @@ Please help our engineers fix this problem. Tell us what happened right before y
+     <message name="IDS_AHOI_REVEAL_NAVIGATION" desc="Accessible name and tooltip for the small hover target that reveals AhoiBrowser's floating address and extension bar." meaning="AhoiBrowser browser shell">
+       Show address bar
+     </message>
++    <message name="IDS_AHOI_PIN_NAVIGATION" desc="Tooltip and accessible action for keeping AhoiBrowser's address and navigation bar visible." meaning="AhoiBrowser browser shell">
++      Pin address bar
++    </message>
++    <message name="IDS_AHOI_UNPIN_NAVIGATION" desc="Tooltip and accessible action for restoring automatic hiding of AhoiBrowser's address and navigation bar." meaning="AhoiBrowser browser shell">
++      Unpin address bar
++    </message>
+     <!-- AhoiBrowser media mini player -->
+     <message name="IDS_AHOI_MEDIA_MINI_PLAYER_NAME" desc="Accessible name for AhoiBrowser's sidebar media mini player." meaning="AhoiBrowser media mini player">
+       Media mini player
+diff --git a/chrome/app/resources/generated_resources_de.xtb b/chrome/app/resources/generated_resources_de.xtb
+index f4705841f94f4c437f60c66fec307d6a9487fe52..0aa4405b005a460192be534cfdeee4785ebe81df 100644
+--- a/chrome/app/resources/generated_resources_de.xtb
++++ b/chrome/app/resources/generated_resources_de.xtb
+@@ -11408,4 +11408,6 @@ Informationen dazu, welche Daten von Google erhoben werden und warum, findest du
+ <translation id="8353852870894009464">Seitenleiste vor dem Import wiederherstellen</translation>
+ <translation id="8579437155006490485">Sicherung prüfen und Seitenleiste wiederherstellen…</translation>
+ <translation id="2591003491818479675">Die vorherige Seitenleiste wurde wiederhergestellt. Prüfe sie und erstelle anschließend bei Bedarf eine neue Importvorschau.</translation>
++<translation id="2666937824263873395">Adressleiste anheften</translation>
++<translation id="5599938554451751534">Adressleiste lösen</translation>
+ </translationbundle>
+diff --git a/chrome/app/resources/generated_resources_en-GB.xtb b/chrome/app/resources/generated_resources_en-GB.xtb
+index c94956b89843bb4c56c9d665ba0217dcaa73abf6..41c6f86a46b36e406ea2876d44eb7b7a37069d70 100644
+--- a/chrome/app/resources/generated_resources_en-GB.xtb
++++ b/chrome/app/resources/generated_resources_en-GB.xtb
+@@ -11184,4 +11184,6 @@ This can include information about installed software, files, your browser, the
+ <translation id="4131831590543916816">Recently closed split</translation>
+ <translation id="5502679562240472247">Recently closed group</translation>
+ <translation id="5461107725978398953">Recently closed window</translation>
++<translation id="2666937824263873395">Pin address bar</translation>
++<translation id="5599938554451751534">Unpin address bar</translation>
+ </translationbundle>
+diff --git a/chrome/browser/resources/webui_toolbar/reload_button.css b/chrome/browser/resources/webui_toolbar/reload_button.css
+index 56b2ccfba05fe16599e75cc12326dcd3a654318f..328bb7c843daf79337907820e772d529b9eb9acb 100644
+--- a/chrome/browser/resources/webui_toolbar/reload_button.css
++++ b/chrome/browser/resources/webui_toolbar/reload_button.css
+@@ -11,6 +11,8 @@
+  * #css_wrapper_metadata_end */
+ 
+ :host {
++  /* Keep the clipping host congruent with the circular inner control. */
++  border-radius: 50%;
+   margin: 0;
+   overflow: hidden;
+ }
+diff --git a/chrome/browser/ui/browser_ui_prefs.cc b/chrome/browser/ui/browser_ui_prefs.cc
+index d2264ce903105d12d76e111befbc55e8ce4428c9..24eebf15fcae5d572c336400583a76e11e214c81 100644
+--- a/chrome/browser/ui/browser_ui_prefs.cc
++++ b/chrome/browser/ui/browser_ui_prefs.cc
+@@ -124,7 +124,9 @@ void RegisterBrowserUserPrefs(user_prefs::PrefRegistrySyncable* registry) {
+ 
+   registry->RegisterBooleanPref(prefs::kHomePageIsNewTabPage, true,
+                                 pref_registration_flags);
+-  registry->RegisterBooleanPref(prefs::kShowHomeButton, false,
++  // Ahoi exposes Chromium's Home action by default. Explicit user settings and
++  // managed policy still take precedence; the native homepage service is kept.
++  registry->RegisterBooleanPref(prefs::kShowHomeButton, true,
+                                 pref_registration_flags);
+   registry->RegisterBooleanPref(prefs::kSplitViewDragAndDropEnabled, true,
+                                 pref_registration_flags);
+diff --git a/chrome/browser/ui/views/toolbar/BUILD.gn b/chrome/browser/ui/views/toolbar/BUILD.gn
+index 21df5f091c8e7202651fa792f04d644ad8306660..73dee74f25c25f8043a2a58bed23da655e2ad8e9 100644
+--- a/chrome/browser/ui/views/toolbar/BUILD.gn
++++ b/chrome/browser/ui/views/toolbar/BUILD.gn
+@@ -217,6 +217,7 @@ source_set("impl") {
+ 
+   deps = [
+     ":toolbar",
++    "//ahoi/browser/ui/shell:navigation_pin_button",
+     "//base:i18n",
+     "//build:branding_buildflags",
+     "//cc/paint",
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+index f9bb38f92374559f70077dfcb24c2010d1b7efba..1bb743326343c91ca0cde0c98a7039cadeb813d0 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+@@ -8,6 +8,7 @@
+ #include <memory>
+ #include <utility>
+ 
++#include "ahoi/browser/ui/shell/navigation_pin_button.h"
+ #include "base/command_line.h"
+ #include "base/containers/fixed_flat_map.h"
+ #include "base/feature_list.h"
+@@ -429,6 +430,12 @@ void ToolbarView::Init() {
+ #endif
+ 
+   // Always add children in order from left to right, for accessibility.
++  if (browser_view_->IsAhoiBrowserSurface()) {
++    if (auto pin_button = ahoi::CreateNavigationPinButton(prefs)) {
++      AddChildView(std::move(pin_button));
++    }
++  }
++
+   if (!features::IsWebUIBackForwardButtonEnabled()) {
+     back_ = AddChildView(std::make_unique<BackForwardButton>(
+         BackForwardButton::Direction::kBack,

@@ -1,0 +1,708 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+import("//tools/grit/repack.gni")
+
+source_set("sidebar_tree") {
+  sources = [
+    "sidebar_saved_row_presence.cc",
+    "sidebar_saved_row_presence.h",
+    "sidebar_tab_list_policy.cc",
+    "sidebar_tab_list_policy.h",
+    "sidebar_tree_controller.cc",
+    "sidebar_tree_controller.h",
+    "sidebar_tree_controller_drop.cc",
+    "sidebar_tree_controller_import.cc",
+    "sidebar_tree_import.h",
+    "sidebar_tree_view_model.cc",
+    "sidebar_tree_view_model.h",
+    "sidebar_tree_view_model_expansion.cc",
+  ]
+
+  public_deps = [
+    "//ahoi/browser/tab_tree",
+    "//base",
+  ]
+}
+
+source_set("sidebar_presentation") {
+  sources = [
+    "sidebar_presentation_animator.cc",
+    "sidebar_presentation_animator.h",
+    "sidebar_presentation_state.cc",
+    "sidebar_presentation_state.h",
+    "workspace_transition_animator.cc",
+    "workspace_transition_animator.h",
+  ]
+
+  public_deps = [
+    "//ahoi/browser/command_bar:command_bar_prefs",
+    "//ahoi/browser/ui:visual_style",
+    "//ahoi/browser/ui/site_groups:site_group_prefs",
+    "//base",
+    "//components/prefs",
+    "//components/sync_preferences",
+    "//ui/gfx/animation",
+  ]
+
+  deps = [
+    "//ahoi/browser/ui/motion:motion_trace",
+    "//ui/compositor",
+  ]
+}
+
+# ADR 0011 WS-ISO-18: which Workspace of another Profile plays audio; pure.
+# The collapsed sidebar's edge hint, colour and geometry (#106); pure.
+source_set("sidebar_edge_hint_style") {
+  sources = [
+    "sidebar_edge_hint_style.cc",
+    "sidebar_edge_hint_style.h",
+  ]
+  public_deps = [
+    "//base",
+    "//skia",
+    "//ui/gfx/geometry",
+  ]
+  deps = [ "//ui/gfx:color_utils" ]
+}
+
+source_set("other_profile_media") {
+  sources = [
+    "other_profile_media.cc",
+    "other_profile_media.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# Pure keyboard tab-stop order of the sidebar; no Views or tab strip types.
+source_set("sidebar_tab_stops") {
+  sources = [
+    "sidebar_tab_stops.cc",
+    "sidebar_tab_stops.h",
+  ]
+}
+
+source_set("move_destination_model") {
+  sources = [
+    "move_destination_menu_model.cc",
+    "move_destination_menu_model.h",
+  ]
+
+  public_deps = [
+    "//ahoi/browser/tab_tree",
+    "//base",
+  ]
+}
+
+source_set("sidebar_link_copy") {
+  sources = [
+    "sidebar_link_copy.cc",
+    "sidebar_link_copy.h",
+  ]
+
+  public_deps = [
+    "//ahoi/browser/tab_tree",
+    "//base",
+  ]
+
+  deps = [ "//ahoi/browser/privacy:privacy_mode" ]
+}
+
+# Pure reading of a page title's unread count; standard library only.
+source_set("sidebar_unread_badge") {
+  sources = [
+    "sidebar_unread_badge.cc",
+    "sidebar_unread_badge.h",
+  ]
+}
+
+# Pure choice of a tab hover card's actions; standard library only.
+source_set("sidebar_tab_card_actions") {
+  sources = [
+    "sidebar_tab_card_actions.cc",
+    "sidebar_tab_card_actions.h",
+  ]
+}
+
+# Pure name suggestion for a new folder; standard library only.
+source_set("sidebar_folder_name_suggestion") {
+  sources = [
+    "sidebar_folder_name_suggestion.cc",
+    "sidebar_folder_name_suggestion.h",
+  ]
+
+  deps = [ ":sidebar_unread_badge" ]
+}
+
+source_set("sidebar_views") {
+  sources = [
+    "sidebar_multi_selection_paint.cc",
+    "sidebar_multi_selection_paint.h",
+    "sidebar_drag_image.cc",
+    "sidebar_drag_image.h",
+    "sidebar_media_indicator.cc",
+    "sidebar_media_indicator.h",
+    "sidebar_split_layout.cc",
+    "sidebar_split_layout.h",
+    "sidebar_split_resize_area.cc",
+    "sidebar_split_resize_area.h",
+    "sidebar_tab_list_hooks.h",
+    "sidebar_tab_loading_bar.cc",
+    "sidebar_tab_loading_bar.h",
+    "sidebar_tab_title_label.cc",
+    "sidebar_tab_title_label.h",
+    "sidebar_tree_row_view.cc",
+    "sidebar_tree_row_view.h",
+    "sidebar_tree_row_view_hover.cc",
+    "sidebar_tree_row_view_interaction.cc",
+    "sidebar_tree_row_view_rename.cc",
+    "sidebar_tree_row_view_tab_list.cc",
+    "sidebar_tree_view.cc",
+    "sidebar_tree_view.h",
+    "sidebar_tree_view_delegate.cc",
+    "sidebar_tree_view_delegate.h",
+    "sidebar_tree_view_drag.cc",
+    "sidebar_tree_view_drop_marker.cc",
+    "sidebar_tree_view_drop_presentation.cc",
+    "sidebar_tree_view_drop_execution.cc",
+    "sidebar_tree_view_external_drop.cc",
+    "sidebar_tree_view_motion.cc",
+    "sidebar_tree_view_multi_select.cc",
+    "sidebar_tree_view_navigation.cc",
+    "sidebar_tree_view_projection.cc",
+    "sidebar_tree_view_recycling.cc",
+    "sidebar_tree_view_rename.cc",
+    "sidebar_tree_view_visible_range.cc",
+  ]
+
+  public_deps = [
+    ":sidebar_tree",
+    "//ahoi/browser/ui/appearance",
+    "//ahoi/browser/ui/motion:motion_trace",
+    "//ahoi/browser/ui:visual_style",
+    "//ahoi/browser/ui/drag:sidebar_tab_drag_payload",
+    "//base",
+    "//components/split_tabs",
+    "//components/tabs:public",
+    "//ui/base",
+    "//ui/views",
+  ]
+
+  deps = [
+    "//ahoi/browser/ui/drag:external_tab_drop_data",
+    "//base:i18n",
+    "//cc/paint",
+    "//chrome/app:generated_resources",
+    "//components/vector_icons",
+    "//skia",
+    "//ui/accessibility",
+    "//ui/color",
+    "//ui/compositor",
+    "//ui/gfx",
+    "//ui/gfx/animation",
+    "//ui/menus",
+  ]
+}
+
+source_set("sidebar_runtime_drop_targets") {
+  public = [ "sidebar_runtime_tab_views.h" ]
+  sources = [ "sidebar_runtime_drop_targets.cc" ]
+
+  public_deps = [
+    ":sidebar_views",
+    "//ahoi/browser/ui:visual_style",
+    "//ahoi/browser/ui/drag:sidebar_tab_drag_payload",
+    "//ahoi/browser/ui/split_drop:pane_drop_zone",
+    "//base",
+    "//ui/views",
+  ]
+
+  deps = [
+    "//ahoi/browser/ui/drag:external_tab_drop_data",
+    "//chrome/app:generated_resources",
+    "//components/vector_icons",
+    "//ui/accessibility",
+    "//ui/base",
+    "//ui/color",
+    "//ui/compositor",
+    "//ui/gfx",
+    "//ui/gfx/animation",
+  ]
+}
+
+source_set("sidebar_media_overlay") {
+  sources = [
+    "sidebar_media_overlay_view.cc",
+    "sidebar_media_overlay_view.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//ui/views",
+  ]
+
+  deps = [
+    "//ui/base",
+    "//ui/gfx",
+  ]
+}
+
+source_set("sidebar_discovery") {
+  sources = [
+    "sidebar_device_tab_commands.cc",
+    "sidebar_device_tab_commands.h",
+    "sidebar_discovery_model.cc",
+    "sidebar_discovery_model.h",
+    "sidebar_discovery_view.cc",
+    "sidebar_discovery_view.h",
+    "sidebar_discovery_view_layout.cc",
+  ]
+
+  public_deps = [
+    "//ahoi/browser/navigation",
+    "//ahoi/browser/sync",
+    "//base",
+    "//components/sessions",
+    "//ui/views",
+    "//url",
+  ]
+
+  deps = [
+    "//ahoi/browser/session:workspace_session_metadata",
+    "//ahoi/browser/ui:visual_style",
+    "//chrome/app:generated_resources",
+    "//components/strings",
+    "//components/vector_icons",
+    "//ui/accessibility",
+    "//ui/base",
+    "//ui/color",
+    "//ui/events",
+    "//ui/gfx",
+  ]
+}
+
+source_set("browser_sidebar") {
+  sources = [
+    "browser_sidebar_host.cc",
+    "browser_sidebar_host.h",
+    "browser_sidebar_host_archive.cc",
+    "browser_sidebar_host_command_dispatch.cc",
+    "browser_sidebar_host_context_menu.cc",
+    "browser_sidebar_host_context_sections.cc",
+    "browser_sidebar_host_core.cc",
+    "browser_sidebar_host_cross_level_drop.cc",
+    "browser_sidebar_host_cross_level_move.cc",
+    "browser_sidebar_host_device_tabs.cc",
+    "browser_sidebar_host_discovery.cc",
+    "browser_sidebar_host_drag_presentation.cc",
+    "browser_sidebar_host_drag_routing.cc",
+    "browser_sidebar_host_group_dialog.cc",
+    "browser_sidebar_host_tab_organization.cc",
+    "browser_sidebar_host_layout.cc",
+    "browser_sidebar_host_media.cc",
+    "browser_sidebar_host_menu_state.cc",
+    "browser_sidebar_host_menu_enablement.cc",
+    "browser_sidebar_host_move_command.cc",
+    "browser_sidebar_host_multi_select.cc",
+    "browser_sidebar_host_page_actions.cc",
+    "browser_sidebar_host_position.cc",
+    "browser_sidebar_host_presentation.cc",
+    "browser_sidebar_host_previews.cc",
+    "browser_sidebar_host_private.cc",
+    "browser_sidebar_host_private.h",
+    "browser_sidebar_host_recent_links.cc",
+    "site_favicon_fetcher.cc",
+    "site_favicon_fetcher.h",
+    "browser_sidebar_host_runtime_actions.cc",
+    "browser_sidebar_host_widget_lifecycle.cc",
+    "browser_sidebar_host_workspace_handover.cc",
+    "browser_sidebar_host_runtime_refresh.cc",
+    "browser_sidebar_host_split_actions.cc",
+    "browser_sidebar_host_structure.cc",
+    "browser_sidebar_host_tab_stops.cc",
+    "browser_sidebar_host_tree_actions.cc",
+    "browser_sidebar_host_state.cc",
+    "browser_sidebar_host_state.h",
+    "browser_sidebar_host_types.h",
+    "browser_sidebar_host_view.h",
+    "browser_sidebar_host_workspace_dialog.cc",
+    "browser_sidebar_host_workspace_dialog_profile.cc",
+    "browser_sidebar_host_workspace_dialog_profile.h",
+    "browser_sidebar_host_workspace_link.cc",
+    "browser_sidebar_host_workspace_link.h",
+    "browser_sidebar_host_workspace_merge.cc",
+    "browser_sidebar_host_workspace_transition.cc",
+    "sidebar_action_views.cc",
+    "sidebar_action_views.h",
+    "sidebar_action_views_sections.cc",
+    "sidebar_space_theme.cc",
+    "sidebar_space_theme.h",
+    "sidebar_bookmark_button.cc",
+    "sidebar_bookmark_button.h",
+    "sidebar_bookmark_context_menu.cc",
+    "sidebar_bookmark_context_menu.h",
+    "sidebar_bookmark_menu.cc",
+    "sidebar_bookmark_menu.h",
+    "sidebar_bookmark_shelf_view.cc",
+    "sidebar_bookmark_shelf_view.h",
+    "sidebar_control_indicator_view.cc",
+    "sidebar_control_indicator_view.h",
+    "sidebar_favorites_view.cc",
+    "sidebar_favorites_view.h",
+    "sidebar_edge_reveal_view.cc",
+    "sidebar_edge_reveal_view.h",
+    "sidebar_menu_presence.cc",
+    "sidebar_menu_presence.h",
+    "sidebar_open_tab_drop_zones.cc",
+    "sidebar_recent_links_view.cc",
+    "sidebar_recent_links_view.h",
+    "other_profile_media_chromium.cc",
+    "other_profile_media_chromium.h",
+    "sidebar_remote_tab_views.cc",
+    "sidebar_remote_tab_views.h",
+    "sidebar_runtime_refresh_gate.h",
+    "sidebar_runtime_split_views.cc",
+    "sidebar_runtime_tab_support.cc",
+    "sidebar_runtime_tab_support.h",
+    "sidebar_runtime_tab_row_view.h",
+    "sidebar_runtime_tab_views.cc",
+    "sidebar_runtime_tab_views_drag.cc",
+    "sidebar_split_preset_menu_model.cc",
+    "sidebar_split_preset_menu_model.h",
+    "sidebar_split_tab_operations.cc",
+    "sidebar_split_tab_operations.h",
+    "sidebar_tab_list_commands.cc",
+    "sidebar_tab_list_host.cc",
+    "sidebar_tab_list_host.h",
+    "sidebar_tab_preview_controller.cc",
+    "sidebar_tab_preview_controller.h",
+    "sidebar_tab_thumbnail_cache.cc",
+    "sidebar_tab_thumbnail_cache.h",
+    "sidebar_tabs_surface_view.cc",
+    "sidebar_tabs_surface_view.h",
+    "sidebar_workspace_dots_view.cc",
+    "sidebar_workspace_dots_view.h",
+    "sidebar_workspace_header_view.cc",
+    "sidebar_workspace_header_view.h",
+    "workspace_theme_editor_view.cc",
+    "workspace_theme_editor_view.h",
+    "sidebar_menu_builders.cc",
+    "sidebar_menu_builders.h",
+  ]
+
+  public_deps = [
+    ":move_destination_model",
+    "//ahoi/browser/menus:menu_icons",
+    ":other_profile_media",
+    ":sidebar_edge_hint_style",
+    ":sidebar_folder_name_suggestion",
+    ":sidebar_link_copy",
+    ":sidebar_media_overlay",
+    ":sidebar_presentation",
+    ":sidebar_runtime_drop_targets",
+    ":sidebar_tab_card_actions",
+    ":sidebar_tab_stops",
+    ":sidebar_unread_badge",
+    ":sidebar_views",
+    "//ahoi/browser/media",
+    "//ahoi/browser/memory:tab_sleeping",
+    "//ahoi/browser/navigation:navigation_preferences",
+    "//ahoi/browser/popup:link_peek",
+    "//ahoi/browser/privacy:privacy_mode",
+    "//ahoi/browser/session:group_page_close",
+    "//ahoi/browser/control:control",
+    "//ahoi/browser/session:session_bridge_api",
+    "//ahoi/browser/sync:profile_sync_service",
+    "//ahoi/browser/themes",
+    "//ahoi/browser/ui/appearance",
+    "//ahoi/browser/ui/toast",
+    "//ahoi/browser/ui/drag:external_tab_drop_data",
+    "//ahoi/browser/ui/drag:sidebar_tab_drag_payload",
+    "//ahoi/browser/ui/media:media_mini_player_ui",
+    "//ahoi/browser/ui/split_drop:pane_drop_zone",
+    "//ahoi/browser/ui/tab_organization:tab_organization_dialog",
+    "//base",
+    "//components/bookmarks/browser",
+    "//components/prefs",
+    "//components/split_tabs",
+    "//ui/views",
+  ]
+
+  deps = [
+    "//services/data_decoder/public/cpp",
+    "//services/network/public/cpp",
+    ":sidebar_discovery",
+    "//ahoi/browser/ui/empty_state:scene_cover",
+    "//ahoi/browser/extensions:tab_group_sidebar_adapter_views",
+    "//ahoi/browser/session:command_service_factory",
+    "//ahoi/browser/session:isolated_profiles",
+    "//ahoi/browser/session:session_preferences",
+    "//ahoi/browser/sync:profile_sync_preferences",
+    "//ahoi/browser/ui:dialog_style",
+    "//ahoi/browser/ui:modal_overlay",
+    "//ahoi/browser/ui:visual_style",
+    "//ahoi/browser/ui/appearance",
+    "//ahoi/browser/ui/shell:workspace_window",
+    "//base:i18n",
+    "//chrome/app:command_ids",
+    "//chrome/app:generated_resources",
+    "//chrome/app/vector_icons",
+    "//ahoi/browser/chromium_deps",
+    "//chrome/browser/bookmarks",
+    "//chrome/browser/favicon",
+    "//chrome/browser/history",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/sessions",
+    "//chrome/browser/ui:chrome_pages",
+    "//chrome/browser/ui/bookmarks",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/navigator",
+    "//chrome/browser/ui/read_anything",
+    "//chrome/browser/ui/side_panel",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/browser/ui/tabs:utils",
+    "//chrome/browser/ui/tabs/alert:tab_alert",
+    "//chrome/browser/ui/thumbnails",
+    "//components/favicon/content",
+    "//components/favicon/core",
+    "//components/favicon_base",
+    "//components/history/core/browser",
+    "//components/sessions",
+    "//components/split_tabs",
+    "//components/strings",
+    "//components/tabs:public",
+    "//components/vector_icons",
+    "//content/public/browser",
+    "//ui/accessibility",
+    "//ui/base",
+    "//ui/color",
+    "//ui/compositor",
+    "//ui/events",
+    "//ui/gfx",
+  ]
+  if (is_mac) {
+    # The E2E menu hook asks whether this is a background test instance.
+    deps += [ "//ahoi/browser/ui/shell:background_test_mode_mac" ]
+  }
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "../../memory/tab_sleeping_unittest.cc",
+    "../appearance/sidebar_density_unittest.cc",
+    "../tab_organization/tab_organization_sidebar_unittest.cc",
+    "move_destination_menu_model_unittest.cc",
+    "other_profile_media_unittest.cc",
+    "sidebar_action_views_unittest.cc",
+    "sidebar_bookmark_shelf_view_unittest.cc",
+    "sidebar_favorites_view_unittest.cc",
+    "sidebar_device_tab_commands_unittest.cc",
+    "sidebar_discovery_model_unittest.cc",
+    "sidebar_discovery_view_unittest.cc",
+    "sidebar_drag_image_unittest.cc",
+    "sidebar_edge_hint_style_unittest.cc",
+    "sidebar_external_drop_chain_unittest.cc",
+    "sidebar_folder_name_suggestion_unittest.cc",
+    "sidebar_link_copy_unittest.cc",
+    "sidebar_media_indicator_unittest.cc",
+    "sidebar_media_overlay_view_unittest.cc",
+    "sidebar_menu_builders_unittest.cc",
+    "sidebar_menu_presence_unittest.cc",
+    "sidebar_presentation_animator_unittest.cc",
+    "sidebar_presentation_state_unittest.cc",
+    "sidebar_recent_links_view_unittest.cc",
+    "sidebar_runtime_drop_targets_unittest.cc",
+    "sidebar_runtime_refresh_gate_unittest.cc",
+    "sidebar_saved_row_presence_unittest.cc",
+    "sidebar_split_layout_unittest.cc",
+    "sidebar_split_resize_area_unittest.cc",
+    "sidebar_space_theme_unittest.cc",
+    "sidebar_tab_card_actions_unittest.cc",
+    "sidebar_tab_density_unittest.cc",
+    "sidebar_tab_group_folder_unittest.cc",
+    "sidebar_tab_hover_card_unittest.cc",
+    "sidebar_tab_list_policy_unittest.cc",
+    "sidebar_tab_stops_unittest.cc",
+    "sidebar_tab_thumbnail_cache_unittest.cc",
+    "sidebar_tab_title_label_unittest.cc",
+    "sidebar_thumbnail_readiness_unittest.cc",
+    "site_favicon_fetcher_unittest.cc",
+    "sidebar_tree_controller_collapse_unittest.cc",
+    "sidebar_tree_controller_grouped_move_unittest.cc",
+    "sidebar_tree_controller_import_unittest.cc",
+    "sidebar_tree_controller_unittest.cc",
+    "sidebar_tree_view_drag_drop_unittest.cc",
+    "sidebar_tree_view_drag_lifecycle_unittest.cc",
+    "sidebar_tree_view_drag_unittest.cc",
+    "sidebar_tree_view_external_drop_unittest.cc",
+    "sidebar_tree_view_interaction_unittest.cc",
+    "sidebar_tree_view_rename_unittest.cc",
+    "sidebar_tree_view_multi_select_unittest.cc",
+    "sidebar_tree_view_model_unittest.cc",
+    "sidebar_tree_view_test_support.cc",
+    "sidebar_tree_view_test_support.h",
+    "sidebar_tree_view_unittest.cc",
+    "sidebar_unread_badge_unittest.cc",
+    "sidebar_workspace_dots_view_unittest.cc",
+    "workspace_theme_editor_view_unittest.cc",
+    "workspace_transition_animator_unittest.cc",
+  ]
+  deps = [
+    ":browser_sidebar",
+    ":move_destination_model",
+    "//ahoi/browser/menus:menu_icons",
+    "//ahoi/browser/menus:unit_tests",
+    ":other_profile_media",
+    ":sidebar_discovery",
+    ":sidebar_edge_hint_style",
+    ":sidebar_link_copy",
+    ":sidebar_media_overlay",
+    ":sidebar_presentation",
+    ":sidebar_folder_name_suggestion",
+    ":sidebar_runtime_drop_targets",
+    ":sidebar_tab_card_actions",
+    ":sidebar_tab_stops",
+    ":sidebar_tree",
+    ":sidebar_unread_badge",
+    ":sidebar_views",
+    "//ahoi/browser/extensions:tab_group_sidebar_adapter_views",
+    "//ahoi/browser/ui/drag:external_tab_drop_data",
+    "//ahoi/browser/memory:tab_sleeping",
+    "//ahoi/browser/sync:profile_sync_preferences",
+    "//ahoi/browser/tab_tree",
+    "//ahoi/browser/themes",
+    "//ahoi/browser/ui:visual_style",
+    "//base/test:test_support",
+    "//chrome/app:command_ids",
+    "//chrome/app:generated_resources",
+    "//chrome/browser/bookmarks",
+    "//chrome/browser/bookmarks:test_support",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/search_engines",
+    "//chrome/browser/search_engines:test_support",
+    "//chrome/browser/ui/thumbnails",
+    "//chrome/test:test_support",
+    "//chrome/test:test_support_unit",
+    "//chrome/test/base:chrome_render_view_host_test_harness",
+    "//chrome/test/base:test_browser_window",
+    "//components/bookmarks/browser",
+    "//components/bookmarks/test",
+    "//components/performance_manager",
+    "//components/prefs",
+    "//components/prefs:test_support",
+    "//components/search_engines",
+    "//components/sessions:test_support",
+    "//components/split_tabs",
+    "//components/sync_preferences:test_support",
+    "//components/tab_groups",
+    "//components/tabs:public",
+    "//components/tabs:test_support",
+    "//components/vector_icons",
+    "//ui/menus",
+    "//content/public/browser",
+    "//content/test:test_support",
+    "//skia",
+    "//testing/gmock",
+    "//testing/gtest",
+    "//ui/accessibility",
+    "//ui/base:test_support",
+    "//ui/compositor",
+    "//ui/events",
+    "//ui/gfx",
+    "//ui/gfx:gfx_switches",
+    "//ui/gfx:test_support",
+    "//ui/gfx/animation",
+    "//ui/native_theme",
+    "//ui/views",
+    "//ui/views:test_support",
+    "//url",
+  ]
+}
+
+# Keeps the sidebar search, hierarchy, and drag regression gate independent
+# from Chromium's broad chrome/test support graph. This is the focused target
+# used for rapid iteration on the visible sidebar experience.
+source_set("search_unit_tests") {
+  testonly = true
+  sources = [
+    "../tab_organization/tab_organization_sidebar_unittest.cc",
+    "sidebar_discovery_view_unittest.cc",
+    "sidebar_saved_row_presence_unittest.cc",
+    "sidebar_tab_stops_unittest.cc",
+    "sidebar_tree_controller_unittest.cc",
+    "sidebar_tree_view_drag_drop_unittest.cc",
+    "sidebar_tree_view_drag_lifecycle_unittest.cc",
+    "sidebar_tree_view_drag_unittest.cc",
+    "sidebar_tree_view_interaction_unittest.cc",
+    "sidebar_tree_view_rename_unittest.cc",
+    "sidebar_tree_view_multi_select_unittest.cc",
+    "sidebar_tree_view_test_support.cc",
+    "sidebar_tree_view_test_support.h",
+    "sidebar_tree_view_unittest.cc",
+  ]
+  deps = [
+    ":sidebar_discovery",
+    ":sidebar_tab_stops",
+    ":sidebar_tree",
+    ":sidebar_views",
+    "//ahoi/browser/tab_tree",
+    "//base/test:test_support",
+    "//components/split_tabs",
+    "//skia",
+    "//testing/gmock",
+    "//testing/gtest",
+    "//ui/accessibility",
+    "//ui/base",
+    "//ui/compositor",
+    "//ui/events",
+    "//ui/gfx",
+    "//ui/gfx:gfx_switches",
+    "//ui/gfx:test_support",
+    "//ui/gfx/animation",
+    "//ui/views",
+    "//ui/views:test_support",
+    "//url",
+  ]
+}
+
+repack("sidebar_search_test_pak") {
+  sources = [
+    "$root_gen_dir/chrome/generated_resources_en-US.pak",
+    "$root_gen_dir/components/strings/components_strings_en-US.pak",
+  ]
+  output = "$root_out_dir/sidebar_search_test_resources.pak"
+  deps = [
+    "//chrome/app:generated_resources",
+    "//components/strings",
+  ]
+}
+
+test("ahoi_sidebar_search_unittests") {
+  sources = [ "run_all_unittests.cc" ]
+  deps = [
+    ":search_unit_tests",
+    "//base",
+    "//mojo/core/embedder",
+    "//testing/gtest",
+    "//ui/base",
+    "//ui/resources:ui_test_pak",
+    "//ui/views:test_support",
+  ]
+  data_deps = [
+    ":sidebar_search_test_pak",
+    "//ui/resources:ui_test_pak_data",
+  ]
+}
+
+test("ahoi_sidebar_tree_unittests") {
+  data_deps = [ "//third_party/sparkle:sparkle_framework_test_runtime" ]
+  deps = [
+    ":unit_tests",
+    "//ahoi/browser/ui/shell:window_commands_unit_tests",
+    "//chrome/test:test_support_unit",
+    "//testing/gtest",
+  ]
+}

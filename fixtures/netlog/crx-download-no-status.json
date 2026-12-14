@@ -1,0 +1,16 @@
+{
+  "constants": {
+    "logEventTypes": {
+      "URL_REQUEST_START_JOB": 1,
+      "URL_REQUEST_REDIRECTED": 2,
+      "HTTP_TRANSACTION_READ_RESPONSE_HEADERS": 3,
+      "REQUEST_ALIVE": 4
+    }
+  },
+  "events": [
+    {"source": {"id": 7}, "type": 1, "params": {"url": "https://clients2.google.com/service/update2/crx"}},
+    {"source": {"id": 7}, "type": 3, "params": {"headers": ["HTTP/1.1 404"]}},
+    {"source": {"id": 8}, "type": 1, "params": {"url": "https://clients2.googleusercontent.com/crx/blobs/AbC/extension.crx"}},
+    {"source": {"id": 8}, "type": 3, "params": {"headers": []}}
+  ]
+}

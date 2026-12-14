@@ -1,0 +1,78 @@
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index e5f5c898f347560fda37f9d652153a1e57add0db..1ddf83c348ef678099f8f5fe95095ff68c2e727e 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -3861,6 +3861,12 @@ content::KeyboardEventProcessingResult BrowserView::PreHandleKeyboardEvent(
+ 
+   ui::Accelerator accelerator =
+       ui::GetAcceleratorFromNativeWebKeyboardEvent(event);
++  // AhoiBrowser diagnostic (WORKFLOW-03): where does Option+Tab go?
++  if (accelerator.key_code() == ui::VKEY_TAB) {
++    VLOG(1) << "Ahoi key trace: PreHandleKeyboardEvent tab modifiers="
++            << accelerator.modifiers() << " registered="
++            << focus_manager->IsAcceleratorRegistered(accelerator);
++  }
+ 
+   // What we have to do here is as follows:
+   // - If the |browser_| is for an app, do nothing.
+diff --git a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
+index a1256ab4c54f8ae4aa5295670c0b8d790e19b1f6..e4a60b48f4b39bba0e836ba5e7e4067b91859cb8 100644
+--- a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
++++ b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
+@@ -10,6 +10,7 @@
+ #include "base/apple/foundation_util.h"
+ #include "base/auto_reset.h"
+ #include "base/check.h"
++#include "base/logging.h"
+ #include "base/debug/dump_without_crashing.h"
+ #include "base/feature_list.h"
+ #include "base/mac/mac_util.h"
+@@ -728,6 +729,11 @@ - (void)sendEvent:(NSEvent*)event {
+   // TODO(bokan): Tracing added temporarily to diagnose crbug.com/1039833.
+   TRACE_EVENT1("browser", "NSWindow::sendEvent", "WindowNum",
+                [self windowNumber]);
++  // AhoiBrowser diagnostic (WORKFLOW-03): where does Option+Tab go?
++  if (event.type == NSEventTypeKeyDown && event.keyCode == 48) {
++    VLOG(1) << "Ahoi key trace: NSWindow sendEvent tab flags="
++            << event.modifierFlags;
++  }
+ 
+   // Let CommandDispatcher check if this is a redispatched event.
+   if ([_commandDispatcher preSendEvent:event]) {
+diff --git a/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm b/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
+index 30860e09d2840d71fd4c60962c2167ec164e73f3..554e63d431824ffc081cbd9b2c5f83d412411963 100644
+--- a/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
++++ b/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
+@@ -18,6 +18,7 @@
+ #include "base/apple/owned_objc.h"
+ #include "base/debug/crash_logging.h"
+ #include "base/functional/bind.h"
++#include "base/logging.h"
+ #import "base/mac/mac_util.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/numerics/safe_conversions.h"
+@@ -1442,6 +1443,12 @@ - (BOOL)isKeyLocked:(NSEvent*)event {
+ - (BOOL)performKeyEquivalent:(NSEvent*)theEvent {
+   // TODO(bokan): Tracing added temporarily to diagnose crbug.com/1039833.
+   TRACE_EVENT0("browser", "RenderWidgetHostViewCocoa::performKeyEquivalent");
++  // AhoiBrowser diagnostic (WORKFLOW-03): where does Option+Tab go?
++  if (theEvent.keyCode == 48) {
++    VLOG(1) << "Ahoi key trace: RWHV performKeyEquivalent tab first_responder="
++            << ([[self window] firstResponder] == self)
++            << " reserved=" << EventIsReservedBySystem(theEvent);
++  }
+   // |performKeyEquivalent:| is sent to all views of a window, not only down the
+   // responder chain (cf. "Handling Key Equivalents" in
+   // http://developer.apple.com/mac/library/documentation/Cocoa/Conceptual/EventOverview/HandlingKeyEvents/HandlingKeyEvents.html
+@@ -1548,6 +1555,11 @@ - (void)keyEvent:(NSEvent*)theEvent wasKeyEquivalent:(BOOL)equiv {
+   NSEventType eventType = [theEvent type];
+   NSEventModifierFlags modifierFlags = [theEvent modifierFlags];
+   int keyCode = [theEvent keyCode];
++  // AhoiBrowser diagnostic (WORKFLOW-03): where does Option+Tab go?
++  if (keyCode == 48) {
++    VLOG(1) << "Ahoi key trace: RWHV keyEvent tab type=" << eventType
++            << " equiv=" << equiv << " flags=" << modifierFlags;
++  }
+ 
+   // If the user changes the system hotkey mapping after Chrome has been
+   // launched, then it is possible that a formerly reserved system hotkey is no

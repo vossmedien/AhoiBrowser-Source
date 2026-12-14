@@ -1,0 +1,63 @@
+diff --git a/services/network/url_loader.cc b/services/network/url_loader.cc
+index 2764f3a3ac5680d7a8d1a0cdf6d3936aabefefa1..cebf830b779dee4bf34b842dd419e5b04559cb6a 100644
+--- a/services/network/url_loader.cc
++++ b/services/network/url_loader.cc
+@@ -969,14 +969,14 @@ void URLLoader::OnReceivedRedirect(net::URLRequest* url_request,
+   DCHECK(url_request == url_request_.get());
+ 
+   // Ahoi: a redirect must not smuggle a browser-initiated request onto a
+-  // Google host outside the keep-list. A keep-listed endpoint may redirect only
+-  // onto another keep-listed host or a gvt1.com host (the component and
+-  // dictionary CDNs answer with rrN---sn-*.gvt1.com); a jump into google.com or
+-  // googleapis.com stays blocked.
+-  if (ahoi::ShouldBlockRedirect(url_request_->url(), request_mode_,
+-                                request_destination_,
+-                                url_request_->initiator(),
+-                                redirect_info.new_url)) {
++  // Google host outside the exception table. The new URL is judged with the
++  // same purpose (traffic annotation) as the original request; a pair marked
++  // for it may also follow the CDN hop onto rrN---sn-*.gvt1.com. A jump into
++  // google.com or googleapis.com stays blocked.
++  if (ahoi::ShouldBlockRedirect(
++          url_request_->url(), request_mode_, request_destination_,
++          url_request_->initiator(), redirect_info.new_url,
++          url_request_->traffic_annotation().unique_id_hash_code)) {
+     *defer_redirect = false;
+     url_request_->CancelWithError(net::ERR_BLOCKED_BY_CLIENT);
+     return;
+diff --git a/services/network/websocket_factory.cc b/services/network/websocket_factory.cc
+index 87bfb101e8339f4812c7e6a69e9cd0dddc5cfdc3..8464ad1502f748783f60948f89f98ecceeed59aa 100644
+--- a/services/network/websocket_factory.cc
++++ b/services/network/websocket_factory.cc
+@@ -13,6 +13,7 @@
+ #include "net/log/net_log.h"
+ #include "net/storage_access_api/status.h"
+ #include "net/traffic_annotation/network_traffic_annotation.h"
++#include "services/network/ahoi_google_request_policy.h"
+ #include "services/network/network_context.h"
+ #include "services/network/network_service.h"
+ #include "services/network/public/cpp/constants.h"
+@@ -65,6 +66,23 @@ void WebSocketFactory::CreateWebSocket(
+     DCHECK(!isolation_info.IsEmpty());
+   }
+ 
++  // Ahoi: a WebSocket handshake the browser opens (browser process, or a
++  // chrome://, chrome-untrusted:// or devtools:// origin) to a Google host
++  // fails closed unless its purpose and host form a reviewed exception. A
++  // page's or a user-installed extension's handshake is never touched.
++  if (ahoi::ShouldBlockWebSocket(process_id.is_browser(), origin, url,
++                                 traffic_annotation.unique_id_hash_code)) {
++    mojo::Remote<mojom::WebSocketHandshakeClient> handshake_client_remote(
++        std::move(handshake_client));
++    // Same wording as a failed net::WebSocketChannel handshake, so the page
++    // console and DevTools name the error.
++    handshake_client_remote->OnFailure(
++        "Error in connection establishment: net::ERR_BLOCKED_BY_CLIENT",
++        net::ERR_BLOCKED_BY_CLIENT, -1);
++    handshake_client_remote.reset();
++    return;
++  }
++
+   if (throttler_.HasTooManyPendingConnections(process_id)) {
+     // Too many websockets!
+     mojo::Remote<mojom::WebSocketHandshakeClient> handshake_client_remote(

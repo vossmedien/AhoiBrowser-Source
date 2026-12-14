@@ -1,0 +1,135 @@
+diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
+index 0662e60225aa0cdc921d1fc51bbe814acad276a0..df9356956a2a4f0b61179a4f3453a72e84252851 100644
+--- a/chrome/browser/ui/browser_commands.cc
++++ b/chrome/browser/ui/browser_commands.cc
+@@ -12,6 +12,7 @@
+ #include <variant>
+ #include <vector>
+ 
++#include "ahoi/browser/ui/sidebar/browser_sidebar_host.h"
+ #include "base/check.h"
+ #include "base/check_deref.h"
+ #include "base/command_line.h"
+@@ -1551,15 +1552,67 @@ bool CanResetZoom(content::WebContents* contents) {
+          !zoom_controller->PageScaleFactorIsOne();
+ }
+ 
++namespace {
++
++// Ahoi: one tab strip backs every Workspace of a window, so strip order would
++// step into another Workspace. Windows with the native Ahoi sidebar follow its
++// tab stops of the active Workspace instead; the others keep strip order.
++views::View* GetAhoiSidebarHost(BrowserWindowInterface* browser) {
++  BrowserView* const browser_view =
++      BrowserView::GetBrowserViewForBrowser(browser);
++  return browser_view ? browser_view->GetAhoiSidebarHost() : nullptr;
++}
++
++void ActivateAhoiSidebarTab(BrowserWindowInterface* browser,
++                            base::WeakPtr<tabs::TabInterface> target,
++                            TabStripUserGestureDetails gesture_detail) {
++  TabStripModel* const model = browser->GetTabStripModel();
++  if (target && model->GetIndexOfTab(target.get()) != TabStripModel::kNoTab) {
++    model->ActivateTab(target.get(), gesture_detail);
++  }
++}
++
++bool SelectAhoiRelativeTab(BrowserWindowInterface* browser,
++                           int delta,
++                           TabStripUserGestureDetails gesture_detail) {
++  base::WeakPtr<tabs::TabInterface> target;
++  if (!ahoi::sidebar::ResolveBrowserSidebarTabStep(GetAhoiSidebarHost(browser),
++                                                   delta, &target)) {
++    return false;
++  }
++  ActivateAhoiSidebarTab(browser, std::move(target), gesture_detail);
++  return true;
++}
++
++bool SelectAhoiNumberedTab(BrowserWindowInterface* browser,
++                           std::optional<size_t> index,
++                           TabStripUserGestureDetails gesture_detail) {
++  base::WeakPtr<tabs::TabInterface> target;
++  if (!ahoi::sidebar::ResolveBrowserSidebarNumberedTab(
++          GetAhoiSidebarHost(browser), index, &target)) {
++    return false;
++  }
++  ActivateAhoiSidebarTab(browser, std::move(target), gesture_detail);
++  return true;
++}
++
++}  // namespace
++
+ void SelectNextTab(BrowserWindowInterface* browser,
+                    TabStripUserGestureDetails gesture_detail) {
+   base::RecordAction(UserMetricsAction("SelectNextTab"));
++  if (SelectAhoiRelativeTab(browser, 1, gesture_detail)) {
++    return;
++  }
+   browser->GetTabStripModel()->SelectNextTab(gesture_detail);
+ }
+ 
+ void SelectPreviousTab(BrowserWindowInterface* browser,
+                        TabStripUserGestureDetails gesture_detail) {
+   base::RecordAction(UserMetricsAction("SelectPrevTab"));
++  if (SelectAhoiRelativeTab(browser, -1, gesture_detail)) {
++    return;
++  }
+   browser->GetTabStripModel()->SelectPreviousTab(gesture_detail);
+ }
+ 
+@@ -1594,6 +1647,11 @@ void MoveTabPrevious(BrowserWindowInterface* browser) {
+ void SelectNumberedTab(BrowserWindowInterface* browser,
+                        int index,
+                        TabStripUserGestureDetails gesture_detail) {
++  if (index >= 0 && SelectAhoiNumberedTab(browser, static_cast<size_t>(index),
++                                          gesture_detail)) {
++    base::RecordAction(UserMetricsAction("SelectNumberedTab"));
++    return;
++  }
+   TabStripModel* model = browser->GetTabStripModel();
+   std::optional<tab_groups::TabGroupId> focused_group =
+       model->GetFocusedGroup();
+@@ -1614,6 +1672,10 @@ void SelectNumberedTab(BrowserWindowInterface* browser,
+ 
+ void SelectLastTab(BrowserWindowInterface* browser,
+                    TabStripUserGestureDetails gesture_detail) {
++  if (SelectAhoiNumberedTab(browser, std::nullopt, gesture_detail)) {
++    base::RecordAction(UserMetricsAction("SelectLastTab"));
++    return;
++  }
+   TabStripModel* model = browser->GetTabStripModel();
+   std::optional<tab_groups::TabGroupId> focused_group =
+       model->GetFocusedGroup();
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 977b477747b3fae6b57ba8a73a522c9a2c712beb..3b82659f4e6a66997eb7b32fa827d2a52371b754 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -6627,6 +6627,12 @@ bool BrowserView::CanShowAhoiPrivacyMode() const {
+                    browser_->tab_strip_model()->GetActiveWebContents();
+ }
+ 
++views::View* BrowserView::GetAhoiSidebarHost() const {
++  return vertical_tab_strip_region_view_
++             ? vertical_tab_strip_region_view_->ahoi_sidebar_tree_view()
++             : nullptr;
++}
++
+ bool BrowserView::SaveCurrentTabToAhoiTree() {
+   if (!browser_ ||
+       browser_->GetType() != BrowserWindowInterface::Type::TYPE_NORMAL ||
+diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
+index 3b50fbfefdcddbc6d5b54a9baf5e4ba4b174e283..712738e91e96391bfc4a470f6c703fe312af1094 100644
+--- a/chrome/browser/ui/views/frame/browser_view.h
++++ b/chrome/browser/ui/views/frame/browser_view.h
+@@ -837,6 +837,10 @@ class BrowserView : public BrowserWindow,
+   // for unsupported browser/profile types so Chromium retains its normal
+   // bookmark command outside Ahoi's regular browsing surface.
+   bool SaveCurrentTabToAhoiTree();
++  // The native Ahoi sidebar host of this window, or nullptr where the tree is
++  // not enabled (private, app and popup windows). Chromium's tab stepping
++  // commands use it to follow the active Workspace's sidebar order.
++  views::View* GetAhoiSidebarHost() const;
+ 
+   // Runs one rebindable command of Ahoi's shortcut catalog, from its key or
+   // from the command bar. Returns false when it does not apply now (for

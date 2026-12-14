@@ -1,0 +1,505 @@
+diff --git a/chrome/app/chromium_strings.grd b/chrome/app/chromium_strings.grd
+index f8147fdf6a701e62ca44520a681de289f517ee3c..3feb116e80c45ee1e12b761dbda6a1cdc55fe13f 100644
+--- a/chrome/app/chromium_strings.grd
++++ b/chrome/app/chromium_strings.grd
+@@ -610,26 +610,26 @@ New bookmarks can’t be saved in your account until you delete some. If you sig
+       </if>
+       <!-- Default Browser messages -->
+       <message name="IDS_FR_CUSTOMIZE_DEFAULT_BROWSER" desc="Default browser checkbox label">
+-        Make Chromium the default browser
++        Make AhoiBrowser the default browser
+       </message>
+       <message name="IDS_DEFAULT_BROWSER_CHANGED_MESSAGE" desc="Body of the notification shown when Chrome is no longer the default browser.">
+-        Chromium is no longer your default browser. Make Chromium the default browser?
++        AhoiBrowser is no longer your default browser. Make AhoiBrowser the default browser?
+       </message>
+       <if expr="is_win">
+         <message name="IDS_DEFAULT_BROWSER_VISUAL_GUIDED_SETTER_PAGE_TITLE" desc="Title of the default browser visual guided setter page.">
+-          Set Chromium as your default browser
++          Set AhoiBrowser as your default browser
+         </message>
+         <message name="IDS_DEFAULT_BROWSER_VISUAL_GUIDED_SETTER_HEADER_TITLE" desc="Header text of the default browser visual guided setter.">
+-          Set Chromium as your default browser
++          Set AhoiBrowser as your default browser
+         </message>
+         <message name="IDS_DEFAULT_BROWSER_VISUAL_GUIDED_SETTER_CONTENT_TITLE" desc="Content title of the default browser visual guided setter.">
+-          Set Chromium as your default browser
++          Set AhoiBrowser as your default browser
+         </message>
+         <message name="IDS_DEFAULT_BROWSER_VISUAL_GUIDED_SETTER_CONTENT_DESCRIPTION" desc="Body text of the default browser visual guided setter.">
+-          Keep your passwords, bookmarks, and history perfectly synced across devices by setting Chromium as your default browser.
++          Keep your passwords, bookmarks, and history perfectly synced across devices by setting AhoiBrowser as your default browser.
+         </message>
+         <message name="IDS_DEFAULT_BROWSER_VISUAL_GUIDED_SETTER_INSTRUCTION_STEP_2" desc="Instruction step 2 of the default browser visual guided setter. $1 is the bold button name.">
+-          Click <ph name="BEGIN_BOLD">&lt;strong&gt;</ph>Yes<ph name="END_BOLD">&lt;/strong&gt;</ph> in the Windows notification to pin Chromium to your taskbar for quick access.
++          Click <ph name="BEGIN_BOLD">&lt;strong&gt;</ph>Yes<ph name="END_BOLD">&lt;/strong&gt;</ph> in the Windows notification to pin AhoiBrowser to your taskbar for quick access.
+         </message>
+       </if>
+       <if expr="use_titlecase">
+@@ -851,46 +851,46 @@ Chromium is unable to recover your settings.
+       </if>
+ 
+       <message name="IDS_DEFAULT_BROWSER_INFOBAR_TEXT" desc="Text to show in an infobar when Chromium is not the current default browser.">
+-        Chromium isn't your default browser
++        AhoiBrowser isn't your default browser
+       </message>
+       <message name="IDS_DEFAULT_BROWSER_PIN_INFOBAR_TEXT" desc="Text to show in an infobar when Chromium is not the current default browser and can be pinned to the taskbar.">
+-        Set Chromium as your default browser and pin it to your taskbar
++        Set AhoiBrowser as your default browser and pin it to your taskbar
+       </message>
+       <if expr="not is_android and not is_chromeos">
+         <message name="IDS_DEFAULT_BROWSER_MODAL_TITLE_WITH_SETTINGS_ILLUSTRATION" desc="Title of the default browser modal with settings illustration.">
+-          Set Chromium as your default browser
++          Set AhoiBrowser as your default browser
+         </message>
+         <message name="IDS_DEFAULT_BROWSER_MODAL_BODY_WITH_SETTINGS_ILLUSTRATION" desc="Body text of the default browser modal with settings illustration.">
+-          Keep your passwords, bookmarks, and history perfectly synced across devices. Easily access the features you know and love by updating your default browser to Chromium.
++          Keep your passwords, bookmarks, and history perfectly synced across devices. Easily access the features you know and love by updating your default browser to AhoiBrowser.
+         </message>
+         <message name="IDS_DEFAULT_BROWSER_MODAL_BODY_WITH_SETTINGS_ILLUSTRATION_UNPINNED" desc="Body text of the default browser modal with settings illustration when Chromium is not pinned to the taskbar.">
+-          Keep your passwords, bookmarks, and history perfectly synced across devices. Easily access the features you know and love by updating your default browser to Chromium. Chromium will be pinned to your taskbar for quick access.
++          Keep your passwords, bookmarks, and history perfectly synced across devices. Easily access the features you know and love by updating your default browser to AhoiBrowser. AhoiBrowser will be pinned to your taskbar for quick access.
+         </message>
+         <message name="IDS_DEFAULT_BROWSER_MODAL_TITLE_WITHOUT_SETTINGS_ILLUSTRATION" desc="Title of the default browser modal without settings illustration.">
+-          Set Chromium as your default browser
++          Set AhoiBrowser as your default browser
+         </message>
+         <message name="IDS_DEFAULT_BROWSER_MODAL_BODY_WITHOUT_SETTINGS_ILLUSTRATION" desc="Body text of the default browser modal without settings illustration.">
+-          Keep your passwords, bookmarks, and history perfectly synced across devices. Easily access the features you know and love by updating your default browser to Chromium.
++          Keep your passwords, bookmarks, and history perfectly synced across devices. Easily access the features you know and love by updating your default browser to AhoiBrowser.
+         </message>
+         <message name="IDS_DEFAULT_BROWSER_MODAL_BODY_WITHOUT_SETTINGS_ILLUSTRATION_UNPINNED" desc="Body text of the default browser modal without settings illustration when Chromium is not pinned to the taskbar.">
+-          Keep your passwords, bookmarks, and history perfectly synced across devices. Easily access the features you know and love by updating your default browser to Chromium. Chromium will be pinned to your taskbar for quick access.
++          Keep your passwords, bookmarks, and history perfectly synced across devices. Easily access the features you know and love by updating your default browser to AhoiBrowser. AhoiBrowser will be pinned to your taskbar for quick access.
+         </message>
+         <message name="IDS_DEFAULT_BROWSER_BUBBLE_DIALOG_TITLE" desc="Title of the dialog prompting the user to set Chromium as the default browser.">
+-          Set Chromium as your default browser
++          Set AhoiBrowser as your default browser
+         </message>
+         <message name="IDS_DEFAULT_BROWSER_BUBBLE_DIALOG_BODY" desc="Main explanatory text in the default browser dialog.">
+-          Get easy access to the features you know, love, and trust by setting Chromium as your default browser.
++          Get easy access to the features you know, love, and trust by setting AhoiBrowser as your default browser.
+         </message>
+         <message name="IDS_DEFAULT_BROWSER_SUCCESS_TOAST_BODY" desc="Body text of the toast shown when Chromium is successfully set as the default browser.">
+-          Chromium is now your default browser
++          AhoiBrowser is now your default browser
+         </message>
+         <message name="IDS_DEFAULT_BROWSER_BUBBLE_DIALOG_STEPS_PINNED_COMBINED" desc="Numbered instructions. $1, $2 and $3 are the bold button names.">
+-          1. Click <ph name="BUTTON_LABEL">$1<ex>Open settings</ex></ph> below&#xA;2. Click <ph name="BUTTON_2">$2<ex>Set default</ex></ph> in your Windows settings&#xA;3. Click <ph name="BUTTON_3">$3<ex>Yes</ex></ph> in the Windows notification to pin Chromium to your taskbar for quick access
++          1. Click <ph name="BUTTON_LABEL">$1<ex>Open settings</ex></ph> below&#xA;2. Click <ph name="BUTTON_2">$2<ex>Set default</ex></ph> in your Windows settings&#xA;3. Click <ph name="BUTTON_3">$3<ex>Yes</ex></ph> in the Windows notification to pin AhoiBrowser to your taskbar for quick access
+         </message>
+       </if>
+       <if expr="is_win or is_macosx">
+         <message name="IDS_PDF_INFOBAR_TEXT" desc="Text to show in an infobar when Chromium is not the default PDF viewer.">
+-          Set Chromium as your default PDF viewer
++          Set AhoiBrowser as your default PDF viewer
+         </message>
+       </if>
+       <if expr="enable_pdf">
+@@ -2595,30 +2595,30 @@ Chromium is unable to recover your settings.
+ 
+         <!-- Default Browser Promo -->
+         <message name="IDS_FRE_DEFAULT_BROWSER_TITLE" desc="Title for the page that prompts user to set Chromium as their default browser in the first run experience.">
+-          Set Chromium as your default browser
++          Set AhoiBrowser as your default browser
+         </message>
+         <message name="IDS_FRE_DEFAULT_BROWSER_AND_PINNING_TITLE" desc="Title for the page that prompts user to set Chromium as their default browser and pin to taskbar in the first run experience.">
+-          Use Chromium by default and get it pinned
++          Use AhoiBrowser by default and get it pinned
+         </message>
+         <message name="IDS_FRE_DEFAULT_BROWSER_SUBTITLE_NEW" desc="Subtitle for the page that prompts user to set Chromium as their default browser in the first run experience.">
+-          Use Chromium anytime you click links in messages, documents, and other apps
++          Use AhoiBrowser anytime you click links in messages, documents, and other apps
+         </message>
+         <message name="IDS_FRE_DEFAULT_BROWSER_AND_PINNING_SUBTITLE" desc="Subtitle for the page that prompts user to set Chromium as their default browser and pin to taskbar in the first run experience.">
+-          Open links in Chromium from any app. Plus for easy access, it gets pinned to your taskbar.
++          Open links in AhoiBrowser from any app. Plus for easy access, it gets pinned to your taskbar.
+         </message>
+         <message name="IDS_FRE_DEFAULT_BROWSER_ILLUSTRATION_ALT_TEXT" desc="Alt text for the illustration in the page that prompts user to set Chromium as their default browser.">
+-          Chromium logo inside a computer screen.
++          AhoiBrowser logo inside a computer screen.
+         </message>
+         <message name="IDS_SET_BROWSER_AS_DEFAULT_MENU_ITEM" desc="Menu item that prompts user to set Chromium as their default browser.">
+-          Set Chromium as your default browser
++          Set AhoiBrowser as your default browser
+         </message>
+ 
+         <!-- Default Browser Promo Refresh -->
+         <message name="IDS_FRE_REFRESH_DEFAULT_BROWSER_TITLE" desc="Title for the page that prompts user to set Chromium as their default browser in the refreshed first run experience.">
+-          Set Chromium as default and pin it to taskbar
++          Set AhoiBrowser as default and pin it to taskbar
+         </message>
+         <message name="IDS_FRE_REFRESH_DEFAULT_BROWSER_SUBTITLE" desc="Subtitle for the page that prompts user to set Chromium as their default browser in the refreshed first run experience.">
+-          Open links in Chromium from any app and keep the browser accessible on your taskbar
++          Open links in AhoiBrowser from any app and keep the browser accessible on your taskbar
+         </message>
+ 
+         <!-- Profile switch IPH -->
+diff --git a/chrome/app/resources/chromium_strings_de.xtb b/chrome/app/resources/chromium_strings_de.xtb
+index 6ff2a1e51b5f752159cac61b0bc4b6ddc4a0cce5..e363f8b48aa6957013d624aaf8dd1850790531a8 100644
+--- a/chrome/app/resources/chromium_strings_de.xtb
++++ b/chrome/app/resources/chromium_strings_de.xtb
+@@ -58,7 +58,7 @@
+ <translation id="1640672724030957280">Download wird ausgeführt...</translation>
+ <translation id="1648201623125974721">Neues Symbol, gleiche Verknüpfung: Klicke darauf, um über „Kontextbezogene Aufgaben“ beim Surfen Fragen zu stellen.</translation>
+ <translation id="1665602916345474427">Angemeldet als <ph name="USER_NAME" />, <ph name="USER_EMAIL" />, Abo. Kontomenü öffnen.</translation>
+-<translation id="1708414395296835197">Du kannst Chromium immer verwenden, wenn du in Nachrichten, Dokumenten und Apps auf Links klickst. Chromium wird auch an die Taskleiste angepinnt.</translation>
++<translation id="6120737065377351070">Du kannst AhoiBrowser immer verwenden, wenn du in Nachrichten, Dokumenten und Apps auf Links klickst. AhoiBrowser wird auch an die Taskleiste angepinnt.</translation>
+ <translation id="1709772298389099340">Gewährt erhöhte Berechtigungen für <ph name="BROWSER_NAME" />.</translation>
+ <translation id="1722488837206509557">So kannst du aus verfügbaren Geräten auswählen und Inhalte darauf anzeigen lassen.</translation>
+ <translation id="1733725117201708356">Browserdaten in Chromium werden bald gelöscht</translation>
+@@ -68,7 +68,7 @@
+ <translation id="1749104137266986751">Wenn HTTPS nicht verfügbar ist, verwendet Chromium eine unsichere Verbindung ohne Warnung</translation>
+ <translation id="1774152462503052664">Chromium im Hintergrund ausführen</translation>
+ <translation id="1792680680989393197">Sie können sie jederzeit entfernen. Chromium kann sie automatisch wieder herunterladen, wenn eine Website oder eine Funktion sie benötigt.</translation>
+-<translation id="1793486931176048546">Klicke in der Windows-Benachrichtigung auf <ph name="BEGIN_BOLD" />Ja<ph name="END_BOLD" />, um Chromium für den Schnellzugriff an die Taskleiste anzupinnen.</translation>
++<translation id="5922847975329512945">Klicke in der Windows-Benachrichtigung auf <ph name="BEGIN_BOLD" />Ja<ph name="END_BOLD" />, um AhoiBrowser für den Schnellzugriff an die Taskleiste anzupinnen.</translation>
+ <translation id="1808667845054772817">Chromium neu installieren</translation>
+ <translation id="1814482312667514397">Mit der Chromium App auf deinem Smartphone die besten Sicherheitsfunktionen von Chromium unterwegs nutzen</translation>
+ <translation id="1820835682567584003">Chromium versucht, <ph name="AUTHENTICATION_PURPOSE" /></translation>
+@@ -92,7 +92,7 @@
+ <translation id="1933341829955786215">Deine Organisation (<ph name="MANAGER" />) verlangt, dass du dich in Chromium anmeldest</translation>
+ <translation id="193439633299369377">Chromium OS muss neu gestartet werden, um das Update zu installieren.</translation>
+ <translation id="1951406923938785464">Chromium hat diesen Download blockiert, weil der Dateityp normalerweise nicht heruntergeladen wird und gefährlich sein könnte</translation>
+-<translation id="1966382378801805537">Chromium kann den Standardbrowser nicht bestimmen oder festlegen</translation>
++<translation id="7968956491425954239">AhoiBrowser kann den Standardbrowser nicht bestimmen oder festlegen</translation>
+ <translation id="197326043290947695">Mit der Bildersuche smarter suchen</translation>
+ <translation id="1990262977744080398">Gründe, warum Chromium einige Dateien blockiert (wird in neuem Tab geöffnet)</translation>
+ <translation id="1999715455684970349">Hält deine Chromium-Software auf dem neuesten Stand. Wenn dieser Dienst deaktiviert oder angehalten wurde, wird deine Chromium-Software nicht mehr aktualisiert. Das bedeutet, dass eventuelle neue Sicherheitslücken nicht behoben werden können und einige Funktionen möglicherweise nicht funktionieren. Dieser Dienst deinstalliert sich automatisch, wenn er nicht von einer Chromium-Software verwendet wird.</translation>
+@@ -139,7 +139,7 @@
+ <translation id="2401032172288869980">Chromium benötigt die Kamera- und Mikrofonberechtigungen für diese Website</translation>
+ <translation id="2403703063067034158">Fehler beim Starten: Derzeit wird eine andere Einrichtung ausgeführt. Bitte versuche es später noch einmal.</translation>
+ <translation id="241044568699443215">Mit der Chromium App auf deinem <ph name="DEVICE_TYPE" /> die Sicherheitsfunktionen von Chromium unterwegs nutzen</translation>
+-<translation id="2418322681019544463">So kannst du über jede App Links in Chromium öffnen und den Browser über die Taskleiste aufrufen</translation>
++<translation id="3363172095099769006">So kannst du über jede App Links in AhoiBrowser öffnen und den Browser über die Taskleiste aufrufen</translation>
+ <translation id="2425157128016763890">Klicke auf den Button „Zusammenfassen“, um dieses Dokument mit Gemini in Chromium zu teilen und eine schnelle Übersicht zu erhalten sowie weiterführende Fragen zu stellen</translation>
+ <translation id="2440750600860946460">Die <ph name="BEGIN_LINK" />Tools von Chromium<ph name="END_LINK" /> helfen dir, sicher zu surfen und deine Daten zu schützen</translation>
+ <translation id="2449487342837813167"><ph name="EXISTING_USER" /> ist bereits angemeldet. Wenn du deine Browsingaktivitäten getrennt halten möchtest, melde dich mit <ph name="USER_EMAIL_ADDRESS" /> in deinem eigenen Profil in Chromium an. Du kannst dann auch auf allen deinen Geräten auf deine Passwörter und weitere Daten zugreifen.</translation>
+@@ -171,7 +171,7 @@
+ <translation id="2722636413143664436">Wenn du auf allen deinen Geräten auf deine Passwörter, Lesezeichen und andere Daten zugreifen möchtest, melde dich in Chromium an</translation>
+ <translation id="2738871930057338499">Internetverbindung kann nicht hergestellt werden. HTTP 403 Forbidden. Bitte prüfe deine Proxykonfiguration.</translation>
+ <translation id="2753623023919742414">Zum Suchen klicken</translation>
+-<translation id="2768103863314748511">Chromium als standardmäßigen PDF-Viewer festlegen</translation>
++<translation id="6430828732872077686">AhoiBrowser als standardmäßigen PDF-Viewer festlegen</translation>
+ <translation id="2785438272836277133">Diese Erweiterung enthält Malware und ist nicht sicher. Entferne sie aus Chromium, damit sie deine Daten auf von dir besuchten Websites nicht mehr abrufen oder ändern kann, auch nicht deine personenbezogenen Daten.</translation>
+ <translation id="2799223571221894425">Neu starten</translation>
+ <translation id="2803971713792056305">Mein Chromium</translation>
+@@ -208,7 +208,7 @@
+ <translation id="3095811995836568724">Chromium-Verlauf</translation>
+ <translation id="3103660991484857065">Das Installationsprogramm konnte das Archiv nicht dekomprimieren. Bitte lade Chromium erneut herunter.</translation>
+ <translation id="310459126943037700">Die Aufgabe(n) konnte(n) nicht beendet werden.</translation>
+-<translation id="3126784891977756556">Passwörter, Lesezeichen und Verlauf werden auf allen Geräten synchronisiert. Wenn du deinen Standardbrowser auf Chromium aktualisierst, kannst du ganz einfach auf die vertrauten Funktionen zugreifen.</translation>
++<translation id="1542795583005117522">Passwörter, Lesezeichen und Verlauf werden auf allen Geräten synchronisiert. Wenn du deinen Standardbrowser auf AhoiBrowser aktualisierst, kannst du ganz einfach auf die vertrauten Funktionen zugreifen.</translation>
+ <translation id="3130323860337406239">Chromium verwendet dein Mikrofon.</translation>
+ <translation id="3137969841538672700">Zum Suchen ziehen</translation>
+ <translation id="3144188012276422546">Dieser Tab verbraucht zusätzliche Ressourcen. Du kannst die Leistung verbessern, wenn du zulässt, dass Chromium ihn deaktiviert.</translation>
+@@ -285,7 +285,7 @@
+ <translation id="4016217212818346953">Mit dem Passwortmanager geschützt bleiben</translation>
+ <translation id="4022972681110646219">Bildschirm übersetzen</translation>
+ <translation id="4023601594785368013">Originalsprache: <ph name="LANGUAGE" /></translation>
+-<translation id="4023845192681161785">Du kannst über jede App Links in Chromium öffnen. Außerdem wird Chromium für einen einfachen Zugriff an die Taskleiste angepinnt.</translation>
++<translation id="2702530280025062255">Du kannst über jede App Links in AhoiBrowser öffnen. Außerdem wird AhoiBrowser für einen einfachen Zugriff an die Taskleiste angepinnt.</translation>
+ <translation id="4036079820698952681">Hilf uns mit deinem Feedback zu den <ph name="BEGIN_LINK" />aktuellen Einstellungen<ph name="END_LINK" /> bei der Verbesserung von Chromium</translation>
+ <translation id="4055805654398742145">P&amp;asswortmanager</translation>
+ <translation id="4062925381179797083">Der Button „Google-Suchfeld“ in der Symbolleiste hat ein neues Symbol. Klicke darauf, um über das Google-Suchfeld beim Surfen Fragen zu stellen.</translation>
+@@ -401,7 +401,7 @@
+ <translation id="538767207339317086">Anmeldung in Chromium zulassen</translation>
+ <translation id="5405650547142096840">Aus Chromium entfernen</translation>
+ <translation id="5424544524441439284">Reduziert die Leistung, macht Chromium aber widerstandsfähiger gegen Angriffe</translation>
+-<translation id="5427571867875391349">Chromium als Standardbrowser festlegen</translation>
++<translation id="2662211830026417309">AhoiBrowser als Standardbrowser festlegen</translation>
+ <translation id="5435079900593041559">Suche mit Chromium in der Windows-Taskleiste anzeigen und Tastenkürzel aktivieren</translation>
+ <translation id="5438241569118040789"><ph name="PAGE_TITLE" /> – Chromium Beta</translation>
+ <translation id="5460618461609401056">{NUM_TABS,plural, =1{Chromium empfiehlt, den Tab zu pausieren, der deinen Browser verlangsamt}other{Chromium empfiehlt, die Tabs zu pausieren, die deinen Browser verlangsamen}}</translation>
+@@ -418,7 +418,7 @@ Wenn diese Seite nicht wie erwartet funktioniert, kannst du versuchen, die Optim
+ <translation id="5575874067957905201">Gemini in Chromium unter macOS in der Menüleiste anzeigen und die Tastenkombination aktivieren</translation>
+ <translation id="5576587363991567745"><ph name="EXISTING_USER" /> ist bereits angemeldet. Wenn du deine Browsingaktivitäten getrennt halten möchtest, melde dich mit <ph name="USER_EMAIL_ADDRESS" /> in deinem eigenen Profil in Chromium an. Du kannst dann auch auf deine gespeicherten Informationen und weitere Daten von <ph name="DEVICE" /> zugreifen.</translation>
+ <translation id="5579324208890605088">Fehler beim Starten: Achte darauf, dass du das Installationsprogramm nicht als Admin ausführst.</translation>
+-<translation id="5580770360767802657">Chromium standardmäßig verwenden und anpinnen</translation>
++<translation id="7204745961621051590">AhoiBrowser standardmäßig verwenden und anpinnen</translation>
+ <translation id="5595526984151073167">{NUM_TABS,plural, =1{Tab mit der Google Suche teilen}other{# Tabs mit der Google Suche teilen}}</translation>
+ <translation id="5596063723521813107">{COUNT,plural, =1{Laut deinem Administrator musst du Chromium neu starten, um ein Update durchzuführen. Dein isoliertes Fenster wird nicht wieder geöffnet.}other{Laut deinem Administrator musst du Chromium neu starten, um ein Update durchzuführen. # isolierte Fenster werden nicht wieder geöffnet.}}</translation>
+ <translation id="5596627076506792578">Weitere Optionen</translation>
+@@ -437,7 +437,7 @@ Wenn diese Seite nicht wie erwartet funktioniert, kannst du versuchen, die Optim
+ <translation id="5762954990778294910">Über den Button „Google-Suchfeld“ in der Symbolleiste kannst du das Google-Suchfeld wieder öffnen, um beim Surfen Fragen zu stellen</translation>
+ <translation id="5768371961535086509">In Chromium wird von inaktiven Tabs belegter Arbeitsspeicher freigegeben. Dadurch können aktive Tabs und andere Apps auf mehr Ressourcen zugreifen und Chromium bleibt schnell. Deine inaktiven Tabs werden automatisch wieder aktiviert, sobald du sie aufrufst. <ph name="BEGIN_LINK" />Weitere Informationen zum Arbeitsspeicher-Sparmodus<ph name="END_LINK" /></translation>
+ <translation id="5775198138441669627">Falls du deine Passphrase vergessen hast oder diese Einstellung ändern möchtest, <ph name="SETTINGS_LINK" /> die Chromium-Daten in deinem Konto</translation>
+-<translation id="5802618941556161431">Wenn du Chromium als Standardbrowser festlegst, werden deine Passwörter, deine Lesezeichen und dein Verlauf auf allen Geräten synchronisiert.</translation>
++<translation id="7666959978695150388">Wenn du AhoiBrowser als Standardbrowser festlegst, werden deine Passwörter, deine Lesezeichen und dein Verlauf auf allen Geräten synchronisiert.</translation>
+ <translation id="5809516625706423866">Internetverbindung kann nicht hergestellt werden. HTTP 401 Unauthorized. Bitte prüfe deine Proxykonfiguration.</translation>
+ <translation id="5817952762723416573">Websites werden mit der V8-Engine von Chromium beschleunigt, Chromium wird dadurch aber etwas anfälliger für Angriffe. Diese Einstellung ist deaktiviert.</translation>
+ <translation id="5821520528363214608">Aktualisiere Chromium, um Chromium-Daten in deinem Google-Konto zu verwenden und zu speichern</translation>
+@@ -488,7 +488,7 @@ Wenn diese Seite nicht wie erwartet funktioniert, kannst du versuchen, die Optim
+ <translation id="6219195342503754812">{0,plural, =0{Chromium wird jetzt neu gestartet}=1{Chromium wird in einer Sekunde neu gestartet}other{Chromium wird in # Sekunden neu gestartet}}</translation>
+ <translation id="6232046770428574552">Chromium wird aktualisiert, wenn dein Bildschirm nicht verwendet wird</translation>
+ <translation id="6245734527075554892">Prüft URLs anhand einer Liste unsicherer Websites, die in Chromium gespeichert ist</translation>
+-<translation id="6248213926982192922">Chromium als Standardbrowser verwenden</translation>
++<translation id="7145496603861305145">AhoiBrowser als Standardbrowser verwenden</translation>
+ <translation id="6248988683584659830">In den Einstellungen suchen</translation>
+ <translation id="6251986571402453005">Chromium lädt diese KI-Modelle automatisch herunter und aktualisiert sie automatisch</translation>
+ <translation id="6268381023930128611">Von Chromium abmelden?</translation>
+@@ -499,13 +499,13 @@ Wenn diese Seite nicht wie erwartet funktioniert, kannst du versuchen, die Optim
+ <translation id="6295779123002464101"><ph name="FILE_NAME" /> ist möglicherweise schädlich und wurde daher von Chromium blockiert.</translation>
+ <translation id="6309712487085796862">Chromium verwendet deine Kamera.</translation>
+ <translation id="6333502561965082103">In Chromium wird eine andere Aktion durchgeführt. Bitte versuche es später noch einmal.</translation>
+-<translation id="6347002662287820329">Wenn du Chromium als Standardbrowser festlegst, hast du ganz einfach Zugriff auf die vertrauten Funktionen.</translation>
++<translation id="4672969016402661100">Wenn du AhoiBrowser als Standardbrowser festlegst, hast du ganz einfach Zugriff auf die vertrauten Funktionen.</translation>
+ <translation id="6347933965114150440">Chromium-Verknüpfung</translation>
+ <translation id="6366160072964553914">Chromium hat diesen Download blockiert, weil die Datei normalerweise nicht heruntergeladen wird und gefährlich sein könnte</translation>
+ <translation id="6373523479360886564">Möchtest du Chromium wirklich deinstallieren?</translation>
+ <translation id="6375219077595103062">Verknüpfung für Passwortmanager hinzufügen</translation>
+ <translation id="6390800440335263989">Melde dich als <ph name="EMAIL" /> in Chromium an, um fortzufahren. So werden die Richtlinien deiner Organisation eingehalten.</translation>
+-<translation id="6400112897226594999">Chromium-Logo auf einem Computerbildschirm.</translation>
++<translation id="5344088092438028145">AhoiBrowser-Logo auf einem Computerbildschirm.</translation>
+ <translation id="6403826409255603130">Chromium ist ein Webbrowser, der Webseiten und Apps in Sekundenschnelle lädt und dabei äußerst stabil und nutzerfreundlich ist. Dank des integrierten Malware- und Phishing-Schutzes kannst du bedenkenlos im Internet surfen.</translation>
+ <translation id="642132557830635295">Chrome wird schneller ausgeführt und Funktionen, die JavaScript verwenden, sollten wie vorgesehen funktionieren (empfohlen)</translation>
+ <translation id="6434631832954028336">Google-Suchfeld wieder öffnen</translation>
+@@ -565,7 +565,7 @@ Einige Funktionen stehen möglicherweise nicht zur Verfügung. Gib bitte ein and
+ <translation id="6877155553248388166">Rechte untere Ecke des Suchbereichs: rechts <ph name="RIGHT" /> %, unten <ph name="BOTTOM" /> %</translation>
+ <translation id="6896758677409633944">Kopieren</translation>
+ <translation id="6898028264630240901">Du kannst kontextbezogene Aufgaben anpinnen, um beim Surfen Fragen zu stellen</translation>
+-<translation id="6901631050894301805">Chromium als Standardbrowser festlegen und an die Taskleiste anheften</translation>
++<translation id="1882797069634824530">AhoiBrowser als Standardbrowser festlegen und an die Taskleiste anheften</translation>
+ <translation id="6909503629704372277">&amp;Chromium-Profile verwalten</translation>
+ <translation id="6919942714452658456">Durch diese Aktion werden:
+           <ph name="LINE_BREAKS" />
+@@ -593,14 +593,14 @@ Du kannst erst neue Lesezeichen in deinem Konto speichern, wenn du einige gelös
+ <translation id="705851970750939768">Chromium aktualisieren</translation>
+ <translation id="7067091210845072982">Wenn ein Bild keine brauchbare Beschreibung hat, versucht Chromium, eine für dich zu finden. Damit entsprechende Beschreibungen erstellt werden können, werden die Bilder an Google gesendet.</translation>
+ <translation id="7141270731789036260">Chrome for Testing personalisieren</translation>
+-<translation id="7147227333672430807">Du kannst Chromium immer verwenden, wenn du auf Links in Nachrichten, Dokumenten und Apps klickst</translation>
++<translation id="8151558536911336883">Du kannst AhoiBrowser immer verwenden, wenn du auf Links in Nachrichten, Dokumenten und Apps klickst</translation>
+ <translation id="7163519456498498587"><ph name="EXTENSION_NAME" /> aus Chromium entfernen</translation>
+ <translation id="7173822816570314652">In deiner Organisation werden Chromium-Daten nach <ph name="TIMEOUT_DURATION" /> Inaktivität gelöscht. Dazu können der Verlauf, Autofill-Daten und Downloads gehören.</translation>
+ <translation id="718435575166326686">Chromium benötigt die Kameraberechtigung für diese Website</translation>
+ <translation id="7196312274710523067">Chromium konnte nicht gestartet werden. Versuche es noch einmal.</translation>
+ <translation id="7204669035546236137">Mit Gemini in Chromium zu allem, was du siehst, Fragen stellen</translation>
+ <translation id="7213008767289637091">Du kannst Chromium im Dock behalten, um jederzeit schnell darauf zugreifen zu können</translation>
+-<translation id="7213407614656404070">Chromium immer verwenden, wenn du auf Links in Nachrichten, Dokumenten und anderen Apps klickst</translation>
++<translation id="2981772111378368404">AhoiBrowser immer verwenden, wenn du auf Links in Nachrichten, Dokumenten und anderen Apps klickst</translation>
+ <translation id="7216228761061470870">Wenn du die Bildersuche auf dem Computer verwendest, werden der Seitentitel, die URL und der Inhalt, einschließlich PDFs, an den Server gesendet</translation>
+ <translation id="7223968959479464213">Task-Manager - Chromium</translation>
+ <translation id="7227958669698166857"><ph name="EXISTING_USER" /> ist bereits angemeldet. Wenn du deine Browsingaktivitäten getrennt halten möchtest, melde dich mit <ph name="USER_EMAIL_ADDRESS" /> in deinem eigenen Profil in Chromium an. Du kannst dann auch auf allen deinen Geräten auf deine gespeicherten Informationen und weitere Daten zugreifen.</translation>
+@@ -623,12 +623,12 @@ Chromium kann deine Einstellungen nicht wiederherstellen.</translation>
+ <translation id="73786666777299047">Chrome Web Store öffnen</translation>
+ <translation id="7394275517973019558">Gemini in Chromium in der Taskleiste anzeigen</translation>
+ <translation id="7401687852903179959">Dieses Video mit der Bildersuche durchsuchen</translation>
+-<translation id="7407655596887111931">Chromium ist jetzt dein Standardbrowser</translation>
++<translation id="5516473420962893307">AhoiBrowser ist jetzt dein Standardbrowser</translation>
+ <translation id="7413153308467572558">Mach dort weiter, wo du aufgehört hast: Chromium stellt deine Tabs bei jedem Neustart wieder her. Wenn du diese Funktion deaktivieren möchtest, gehe zu</translation>
+ <translation id="7427879960656355200">Passwörter in Chromium importieren</translation>
+-<translation id="744815265653811511">1. Klicke unten auf <ph name="BUTTON_LABEL" />
++<translation id="5922032298552745053">1. Klicke unten auf <ph name="BUTTON_LABEL" />
+ 2. Klicke in den Windows-Einstellungen auf <ph name="BUTTON_2" />
+-3. Klicke in der Windows-Benachrichtigung auf <ph name="BUTTON_3" />, um Chromium für den Schnellzugriff an die Taskleiste anzupinnen</translation>
++3. Klicke in der Windows-Benachrichtigung auf <ph name="BUTTON_3" />, um AhoiBrowser für den Schnellzugriff an die Taskleiste anzupinnen</translation>
+ <translation id="7449453770951226939"><ph name="PAGE_TITLE" /> – Chromium Dev</translation>
+ <translation id="7450541714075000668">Text kopiert</translation>
+ <translation id="7458892263350425044">Wenn du dein Mikrofon verwenden möchtest, erlaube Chromium über die <ph name="BEGIN_LINK" />Systemeinstellungen<ph name="END_LINK" /> den Zugriff darauf</translation>
+@@ -650,7 +650,7 @@ Chromium kann deine Einstellungen nicht wiederherstellen.</translation>
+ <translation id="7649070708921625228">Hilfe</translation>
+ <translation id="7650134251917003571">Chromium App herunterladen</translation>
+ <translation id="7658239707568436148">Abbrechen</translation>
+-<translation id="7686590090926151193">Chromium ist nicht als dein Standardbrowser festgelegt</translation>
++<translation id="8611105887519167537">AhoiBrowser ist nicht als dein Standardbrowser festgelegt</translation>
+ <translation id="7689606757190482937">Chromium wird auf allen deinen Geräten synchronisiert und personalisiert</translation>
+ <translation id="7699779824407626136">Chromium-Update</translation>
+ <translation id="7700735928747402058">Deine Arbeit ist in Chromium geschützt</translation>
+@@ -660,7 +660,7 @@ Chromium kann deine Einstellungen nicht wiederherstellen.</translation>
+ <translation id="7747138024166251722">Das Installationsprogramm konnte kein temporäres Verzeichnis erstellen. Überprüfe, ob freier Speicherplatz und die Rechte zum Installieren von Software vorhanden sind.</translation>
+ <translation id="7750130090210923118">Auf Chromium-Standard zurücksetzen</translation>
+ <translation id="7752521946322750699">Zum Schutz deiner Arbeit in Chromium kann deine Organisation bestimmte Informationen ansehen oder verwalten, wenn du in Chromium angemeldet bist.</translation>
+-<translation id="7781047659465034537">Chromium als Standardbrowser festlegen und an die Taskleiste anpinnen</translation>
++<translation id="8655993906227611888">AhoiBrowser als Standardbrowser festlegen und an die Taskleiste anpinnen</translation>
+ <translation id="7786760609782648049">Chromium noch schneller machen</translation>
+ <translation id="7790626492778995050"><ph name="PAGE_TITLE" /> – Chromium Canary</translation>
+ <translation id="7803986347287457849">Du kannst es Personen mit Zugriff auf deinen Internetverkehr erschweren, zu sehen, welche Websites du besuchst. Chromium nutzt eine verschlüsselte Verbindung, um die IP-Adresse einer Website im DNS (Domain Name System) zu ermitteln.</translation>
+@@ -679,7 +679,7 @@ Chromium kann deine Einstellungen nicht wiederherstellen.</translation>
+ <translation id="7937630085815544518">Du warst in Chromium als <ph name="USER_EMAIL_ADDRESS" /> angemeldet. Melde dich bitte wieder mit demselben Konto an.</translation>
+ <translation id="7944602660083060118"><ph name="EXISTING_USER" /> ist bereits angemeldet. Wenn du deine Browsingaktivitäten getrennt halten möchtest, melde dich mit <ph name="USER_EMAIL_ADDRESS" /> in deinem eigenen Profil in Chromium an. Du kannst dann auch auf allen deinen Geräten auf deine Lesezeichen und weitere Daten zugreifen.</translation>
+ <translation id="7947655529129620297">Du kannst die Google Suche in der Seitenleiste anpinnen, um beim Surfen Fragen zu stellen</translation>
+-<translation id="7975919845073681630">Dies ist eine Zweitinstallation, daher kann Chromium nicht als Standardbrowser festgelegt werden.</translation>
++<translation id="156964193869921574">Dies ist eine Zweitinstallation, daher kann AhoiBrowser nicht als Standardbrowser festgelegt werden.</translation>
+ <translation id="7997934263947464652">Erweiterungen, Apps und Designs aus unbekannten Quellen können Schäden auf deinem Gerät verursachen. Chromium empfiehlt, sie nur über den <ph name="IDS_EXTENSION_WEB_STORE_TITLE" /> zu installieren.</translation>
+ <translation id="8004582292198964060">Browser</translation>
+ <translation id="8008233848513969696">Seitenleiste der Google Suche schließen</translation>
+@@ -737,7 +737,7 @@ Chromium kann deine Einstellungen nicht wiederherstellen.</translation>
+ <translation id="8471947159125090285">Bestätige deine Identität, um Chromium-Daten in deinem Google-Konto zu verwenden und zu speichern</translation>
+ <translation id="8482493977473846331">Aufforderungen für die Anmeldung in Chromium werden angezeigt</translation>
+ <translation id="8493179195440786826">Chromium ist veraltet.</translation>
+-<translation id="850264194101621529">Vielen Dank, dass du Chromium als Standardbrowser festgelegt hast.</translation>
++<translation id="1439732492303421126">Vielen Dank, dass du AhoiBrowser als Standardbrowser festgelegt hast.</translation>
+ <translation id="8522801943730206384">Chromium kann deine Passwörter prüfen, wenn du sie speicherst</translation>
+ <translation id="8525579356836940628">Installation angehalten</translation>
+ <translation id="8555465886620020932">Dienstfehler: <ph name="SERVICE_ERROR" />.</translation>
+@@ -769,7 +769,7 @@ Chromium kann deine Einstellungen nicht wiederherstellen.</translation>
+ <translation id="8906384069222226849">Für Chromium ist Windows 10 Version 1809 oder höher erforderlich.</translation>
+ <translation id="8907580949721785412">Chromium möchte Passwörter anzeigen. Gib dein Windows-Passwort ein, um dies zuzulassen.</translation>
+ <translation id="8910309838319708610">Fertig! Mit dem KI-Modus der Google Suche kannst du jetzt beim Surfen ganz einfach Fragen stellen.</translation>
+-<translation id="8932992523185907506">Chromium ist nicht mehr dein Standardbrowser. Chromium als Standardbrowser verwenden?</translation>
++<translation id="396482065222673316">AhoiBrowser ist nicht mehr dein Standardbrowser. AhoiBrowser als Standardbrowser verwenden?</translation>
+ <translation id="8940844567350264767">Mit Chromium profitierst du unterwegs von den besten Sicherheitsfunktionen von Chromium</translation>
+ <translation id="8941642502866065432">Chromium kann nicht aktualisiert werden</translation>
+ <translation id="8944232836376404813">Durch diese Aktion werden:
+@@ -792,7 +792,7 @@ Chromium kann deine Einstellungen nicht wiederherstellen.</translation>
+ <translation id="9022552996538154597">In Chromium anmelden</translation>
+ <translation id="9035791714111278917">Suche mit Chromium unter macOS in der Menüleiste anzeigen und die Tastenkombination aktivieren</translation>
+ <translation id="904366664621834601">Chromium hat diesen Download blockiert, weil die Archivdatei weitere Dateien enthält, die möglicherweise Malware verbergen</translation>
+-<translation id="9053882453960391422">Passwörter, Lesezeichen und Verlauf werden auf allen Geräten synchronisiert. Wenn du deinen Standardbrowser auf Chromium aktualisierst, kannst du ganz einfach auf die vertrauten Funktionen zugreifen. Chromium wird für den Schnellzugriff an die Taskleiste angepinnt.</translation>
++<translation id="7448488406984081817">Passwörter, Lesezeichen und Verlauf werden auf allen Geräten synchronisiert. Wenn du deinen Standardbrowser auf AhoiBrowser aktualisierst, kannst du ganz einfach auf die vertrauten Funktionen zugreifen. AhoiBrowser wird für den Schnellzugriff an die Taskleiste angepinnt.</translation>
+ <translation id="9057625473949801035">Wenn du auf deine Passwörter und andere Daten von <ph name="DEVICE" /> zugreifen möchtest, melde dich in Chromium an</translation>
+ <translation id="9062666675513499497">In Chromium anmelden, wenn du dich in anderen Google-Diensten anmeldest</translation>
+ <translation id="9078733879136747090">Chromium wurde automatisch geschlossen</translation>
+diff --git a/chrome/app/settings_chromium_strings.grdp b/chrome/app/settings_chromium_strings.grdp
+index 1c4429bc3c2507068f7ccf5c19d506566c2997cc..f2386a9f50501b837de7437b7919cf6c4b6d01b6 100644
+--- a/chrome/app/settings_chromium_strings.grdp
++++ b/chrome/app/settings_chromium_strings.grdp
+@@ -87,16 +87,16 @@
+   <!-- Default Browser Page -->
+   <if expr="not is_chromeos">
+     <message name="IDS_SETTINGS_DEFAULT_BROWSER_DEFAULT_THANK_YOU" desc="The text displayed when Chromium is the default browser">
+-      Thanks for choosing Chromium as your default browser!
++      Thanks for choosing AhoiBrowser as your default browser!
+     </message>
+     <message name="IDS_SETTINGS_DEFAULT_BROWSER_MAKE_DEFAULT_USER_VALUE" desc="The text displayed when Chromium is not the default browser. This string describes the effect (user benefit) of setting a browser as the default.">
+-      You can use Chromium anytime you click links in messages, documents, and other apps
++      You can use AhoiBrowser anytime you click links in messages, documents, and other apps
+     </message>
+     <message name="IDS_SETTINGS_DEFAULT_BROWSER_MAKE_DEFAULT_AND_PIN_USER_VALUE" desc="The text of the button to make Chromium the default browser and pin it to the taskbar.">
+-      You can use Chromium anytime you click links in messages, documents, and other apps. It will also be pinned to your taskbar.
++      You can use AhoiBrowser anytime you click links in messages, documents, and other apps. It will also be pinned to your taskbar.
+     </message>
+     <message name="IDS_SETTINGS_DEFAULT_BROWSER_ERROR" desc="The text displayed when Chrome cannot determine or set the default browser">
+-      Chromium cannot determine or set the default browser
++      AhoiBrowser cannot determine or set the default browser
+     </message>
+     <if expr="_is_chrome_for_testing_branded">
+       <then>
+@@ -106,7 +106,7 @@
+       </then>
+       <else>
+         <message name="IDS_SETTINGS_DEFAULT_BROWSER_SECONDARY" desc="The text displayed when Chromium is installed in side-by-side mode, which does not support setting as the default browser.">
+-          This is a secondary installation of Chromium, and cannot be made your default browser.
++          This is a secondary installation of AhoiBrowser, and cannot be made your default browser.
+         </message>
+       </else>
+     </if>
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 88779549c16dfc28db9de72fa0d753722dde011b..ac18de7f3ed8dbcac80cfb8a8b9048eed28adda4 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -726,11 +726,23 @@ class AhoiQuickWindowGlobalShortcut
+   AhoiQuickWindowGlobalShortcut& operator=(
+       const AhoiQuickWindowGlobalShortcut&) = delete;
+ 
++  void RetainForRegularBrowser() {
++    ++regular_browser_count_;
++    EnsureRegistered();
++  }
++
++  void ReleaseForRegularBrowser() {
++    DCHECK_GT(regular_browser_count_, 0u);
++    --regular_browser_count_;
++    if (regular_browser_count_ == 0u) {
++      Unregister();
++    }
++  }
++
+   void EnsureRegistered() {
+-    if (registration_attempted_) {
++    if (regular_browser_count_ == 0u || registered_) {
+       return;
+     }
+-    registration_attempted_ = true;
+     auto* listener = ui::GlobalAcceleratorListener::GetInstance();
+     if (!listener) {
+       return;
+@@ -739,6 +751,18 @@ class AhoiQuickWindowGlobalShortcut
+         ui::Accelerator(ui::VKEY_SPACE, ui::EF_ALT_DOWN), this);
+   }
+ 
++  void Unregister() {
++    if (!registered_) {
++      return;
++    }
++    auto* listener = ui::GlobalAcceleratorListener::GetInstance();
++    if (listener) {
++      listener->UnregisterAccelerator(
++          ui::Accelerator(ui::VKEY_SPACE, ui::EF_ALT_DOWN), this);
++    }
++    registered_ = false;
++  }
++
+   bool registered() const { return registered_; }
+ 
+   bool Activate() {
+@@ -746,8 +770,11 @@ class AhoiQuickWindowGlobalShortcut
+     if (!ahoi::quick_window::ShouldActivateQuickWindow(last_activation_, now)) {
+       return true;
+     }
++    if (!ShowAhoiQuickWindow(FindLastRegularAhoiBrowser())) {
++      return false;
++    }
+     last_activation_ = now;
+-    return ShowAhoiQuickWindow(FindLastRegularAhoiBrowser());
++    return true;
+   }
+ 
+   // ui::GlobalAcceleratorListener::Observer:
+@@ -768,7 +795,7 @@ class AhoiQuickWindowGlobalShortcut
+   AhoiQuickWindowGlobalShortcut() = default;
+   ~AhoiQuickWindowGlobalShortcut() override = default;
+ 
+-  bool registration_attempted_ = false;
++  size_t regular_browser_count_ = 0u;
+   bool registered_ = false;
+   base::TimeTicks last_activation_;
+ };
+@@ -887,7 +914,7 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+     : views::ClientView(nullptr, nullptr), browser_(browser) {
+ #if BUILDFLAG(IS_MAC)
+   if (browser_->GetProfile() && browser_->GetProfile()->IsRegularProfile()) {
+-    AhoiQuickWindowGlobalShortcut::GetInstance()->EnsureRegistered();
++    AhoiQuickWindowGlobalShortcut::GetInstance()->RetainForRegularBrowser();
+   }
+ #endif
+   if (auto* manager = InitialWebUIWindowMetricsManager::From(browser_.get())) {
+@@ -1207,6 +1234,11 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+ }
+ 
+ BrowserView::~BrowserView() {
++#if BUILDFLAG(IS_MAC)
++  if (browser_->GetProfile() && browser_->GetProfile()->IsRegularProfile()) {
++    AhoiQuickWindowGlobalShortcut::GetInstance()->ReleaseForRegularBrowser();
++  }
++#endif
+   ahoi_split_drop_controller_.reset();
+   ahoi_command_bar_controller_.reset();
+   ahoi_developer_toolkit_controller_.reset();
+@@ -6045,7 +6077,9 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
+   if (HandleAhoiSplitAccelerator(accelerator)) {
+     return true;
+   }
+-  if (ahoi::quick_window::IsQuickWindowAccelerator(accelerator) &&
++  if (browser_->GetProfile() && browser_->GetProfile()->IsRegularProfile() &&
++      !browser_->GetProfile()->IsOffTheRecord() &&
++      ahoi::quick_window::IsQuickWindowAccelerator(accelerator) &&
+       !AhoiQuickWindowGlobalShortcut::GetInstance()->registered() &&
+       AhoiQuickWindowGlobalShortcut::GetInstance()->Activate()) {
+     return true;
+@@ -6888,7 +6922,14 @@ void BrowserView::LoadAccelerators() {
+   focus_manager->RegisterAccelerator(
+       ui::Accelerator(ui::VKEY_Z, ui::EF_COMMAND_DOWN),
+       ui::AcceleratorManager::kHighPriority, this);
+-  if (!AhoiQuickWindowGlobalShortcut::GetInstance()->registered()) {
++  const bool is_regular_ahoi_browser =
++      browser_->GetProfile() && browser_->GetProfile()->IsRegularProfile() &&
++      !browser_->GetProfile()->IsOffTheRecord();
++  if (is_regular_ahoi_browser) {
++    AhoiQuickWindowGlobalShortcut::GetInstance()->EnsureRegistered();
++  }
++  if (is_regular_ahoi_browser &&
++      !AhoiQuickWindowGlobalShortcut::GetInstance()->registered()) {
+     focus_manager->RegisterAccelerator(
+         ui::Accelerator(ui::VKEY_SPACE, ui::EF_ALT_DOWN),
+         ui::AcceleratorManager::kHighPriority, this);

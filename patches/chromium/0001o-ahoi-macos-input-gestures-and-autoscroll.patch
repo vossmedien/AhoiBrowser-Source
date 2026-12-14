@@ -1,0 +1,2126 @@
+diff --git a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm
+index 82f2d389b79a5f3ed2230afd0010979520451c68..368785c9f66fdd4496436947b8795357c7b57da9 100644
+--- a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm
++++ b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm
+@@ -25,6 +25,36 @@
+ - (void)initiateTouchlessHistorySwipe:(BOOL)isRightScroll event:(NSEvent*)event;
+ @end
+ 
++@interface HistorySwiperTestDelegate : NSObject <HistorySwiperDelegate>
++@property(nonatomic, strong) NSView* overlayHost;
++@property(nonatomic) NSUInteger navigationCount;
++@end
++
++@implementation HistorySwiperTestDelegate
++
++- (BOOL)shouldAllowHistorySwiping {
++  return YES;
++}
++
++- (NSView*)viewThatWantsHistoryOverlay {
++  return self.overlayHost;
++}
++
++- (BOOL)canNavigateInDirection:(history_swiper::NavigationDirection)direction
++                      onWindow:(NSWindow*)window {
++  return YES;
++}
++
++- (void)navigateInDirection:(history_swiper::NavigationDirection)direction
++                   onWindow:(NSWindow*)window {
++  self.navigationCount += 1;
++}
++
++- (void)backwardsSwipeNavigationLikely {
++}
++
++@end
++
+ class MacHistorySwiperTest : public CocoaTest {
+  public:
+   void SetUp() override {
+@@ -339,6 +369,71 @@ TEST_F(MacHistorySwiperTest, MagicMouseMomentumSwipe) {
+   EXPECT_FALSE(magic_mouse_history_swipe_);
+ }
+ 
++// Native drags run a nested AppKit event loop and can detach the overlay host
++// before a queued Magic Mouse callback arrives. Such a callback must stop the
++// tracking session without navigating the detached WebContents.
++TEST_F(MacHistorySwiperTest, MagicMouseDetachedOverlayStopsWithoutNavigation) {
++  HistorySwiperTestDelegate* delegate =
++      [[HistorySwiperTestDelegate alloc] init];
++  delegate.overlayHost = view_;
++  HistorySwiper* historySwiper =
++      [[HistorySwiper alloc] initWithDelegate:delegate];
++
++  __block NSUInteger subviewCountAtBegan = 0;
++  __block BOOL trackingStopped = NO;
++  id event = [OCMockObject mockForClass:[NSEvent class]];
++  [[[event stub] andDo:^(NSInvocation* invocation) {
++    __unsafe_unretained void (^handler)(CGFloat, NSEventPhase, BOOL, BOOL*) =
++        nil;
++    [invocation getArgument:&handler atIndex:5];
++    BOOL stop = NO;
++    handler(0, NSEventPhaseBegan, NO, &stop);
++    subviewCountAtBegan = view_.subviews.count;
++    [view_.subviews.firstObject removeFromSuperview];
++    handler(0.4, NSEventPhaseEnded, NO, &stop);
++    trackingStopped = stop;
++  }] trackSwipeEventWithOptions:NSEventSwipeTrackingLockDirection
++       dampenAmountThresholdMin:-1
++                            max:1
++                   usingHandler:[OCMArg any]];
++
++  [historySwiper initiateMagicMouseHistorySwipe:NO event:event];
++
++  EXPECT_EQ(1u, subviewCountAtBegan);
++  EXPECT_TRUE(trackingStopped);
++  EXPECT_EQ(0u, delegate.navigationCount);
++}
++
++// The detached-host guard must not alter a normal attached Magic Mouse swipe.
++TEST_F(MacHistorySwiperTest, MagicMouseAttachedOverlayStillNavigates) {
++  HistorySwiperTestDelegate* delegate =
++      [[HistorySwiperTestDelegate alloc] init];
++  delegate.overlayHost = view_;
++  HistorySwiper* historySwiper =
++      [[HistorySwiper alloc] initWithDelegate:delegate];
++
++  __block NSUInteger subviewCountAtBegan = 0;
++  id event = [OCMockObject mockForClass:[NSEvent class]];
++  [[[event stub] andDo:^(NSInvocation* invocation) {
++    __unsafe_unretained void (^handler)(CGFloat, NSEventPhase, BOOL, BOOL*) =
++        nil;
++    [invocation getArgument:&handler atIndex:5];
++    BOOL stop = NO;
++    handler(0, NSEventPhaseBegan, NO, &stop);
++    subviewCountAtBegan = view_.subviews.count;
++    handler(0.4, NSEventPhaseEnded, NO, &stop);
++  }] trackSwipeEventWithOptions:NSEventSwipeTrackingLockDirection
++       dampenAmountThresholdMin:-1
++                            max:1
++                   usingHandler:[OCMArg any]];
++
++  [historySwiper initiateMagicMouseHistorySwipe:NO event:event];
++
++  EXPECT_EQ(1u, subviewCountAtBegan);
++  EXPECT_EQ(1u, delegate.navigationCount);
++  EXPECT_EQ(0u, view_.subviews.count);
++}
++
+ // User starts a swipe but doesn't move.
+ TEST_F(MacHistorySwiperTest, NoSwipe) {
+   startGestureInMiddle();
+diff --git a/chrome/browser/ui/cocoa/history_overlay_controller.mm b/chrome/browser/ui/cocoa/history_overlay_controller.mm
+index 278340d773567b8202dbf98cc8604931ea4de26f..deb18711f059cd045125c25e6444ae4890fde781 100644
+--- a/chrome/browser/ui/cocoa/history_overlay_controller.mm
++++ b/chrome/browser/ui/cocoa/history_overlay_controller.mm
+@@ -127,8 +127,15 @@ const CGFloat kShieldHeightCompletionAdjust = 10;
+ }
+ 
+ - (void)setProgress:(CGFloat)gestureAmount finished:(BOOL)finished {
+-  DCHECK(self.view.superview);
+-  NSRect parentFrame = self.view.superview.frame;
++  NSView* superview = self.view.superview;
++  // AppKit can deliver a queued swipe-tracking callback from a nested native
++  // drag loop after the overlay's host view has been detached. Treat that as
++  // cancellation: there is no longer a valid coordinate space to update.
++  if (!superview) {
++    return;
++  }
++
++  NSRect parentFrame = superview.frame;
+   // When tracking the gesture, the height is constant and the alpha value
+   // changes from [0.25, 0.65].
+   CGFloat height = kShieldHeight;
+diff --git a/chrome/browser/ui/cocoa/history_overlay_controller_unittest.mm b/chrome/browser/ui/cocoa/history_overlay_controller_unittest.mm
+index c17d14cceead0f28aaab0e395c0ad996a76dbb7b..376cb53982e02347c8a0e234546b2322bb0d97e2 100644
+--- a/chrome/browser/ui/cocoa/history_overlay_controller_unittest.mm
++++ b/chrome/browser/ui/cocoa/history_overlay_controller_unittest.mm
+@@ -38,3 +38,18 @@ TEST_F(HistoryOverlayControllerTest, DismissClearsAnimationsAndRemovesView) {
+   [controller dismiss];
+   EXPECT_EQ(0u, [[test_view() subviews] count]);
+ }
++
++// Native drag sessions run nested AppKit event loops. A queued swipe-tracking
++// callback can consequently arrive after its overlay has already been
++// dismissed. The stale callback must be ignored instead of trying to lay out
++// against a missing superview.
++TEST_F(HistoryOverlayControllerTest, ProgressAfterDismissIsIgnored) {
++  HistoryOverlayController* controller =
++      [[HistoryOverlayController alloc] initForMode:kHistoryOverlayModeBack];
++  [controller showPanelForView:test_view()];
++  [controller dismiss];
++
++  EXPECT_EQ(0u, [[test_view() subviews] count]);
++  [controller setProgress:1.0 finished:YES];
++  EXPECT_EQ(0u, [[test_view() subviews] count]);
++}
+diff --git a/components/remote_cocoa/app_shim/bridged_content_view.mm b/components/remote_cocoa/app_shim/bridged_content_view.mm
+index d0ca3432ff2e4c52b685979e64259844326ac552..0be7a0656651925fe6262275dab332d1506a770e 100644
+--- a/components/remote_cocoa/app_shim/bridged_content_view.mm
++++ b/components/remote_cocoa/app_shim/bridged_content_view.mm
+@@ -12,6 +12,7 @@
+ #include "base/apple/owned_objc.h"
+ #include "base/auto_reset.h"
+ #include "base/check_op.h"
++#include "base/logging.h"
+ #include "base/metrics/histogram_functions.h"
+ #include "base/notimplemented.h"
+ #include "base/strings/sys_string_conversions.h"
+@@ -1900,14 +1901,18 @@ SEL EditingActionForKeyEquivalent(NSEvent* event) {
+ 
+ // NSDraggingSource protocol implementation.
+ 
+-- (NSDragOperation)draggingSession:(NSDraggingSession*)session
+-    sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
+-  return NSDragOperationEvery;
+-}
+-
+ - (void)draggingSession:(NSDraggingSession*)session
+        willBeginAtPoint:(NSPoint)screenPoint {
+   ui::SetDragSessionInProgress(self);
++  remote_cocoa::DragDropClient* client = [self dragDropClient];
++  if (client) {
++    client->OnNativeDragStarted();
++  }
++}
++
++- (NSDragOperation)draggingSession:(NSDraggingSession*)session
++    sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
++  return NSDragOperationEvery;
+ }
+ 
+ - (void)draggingSession:(NSDraggingSession*)session
+diff --git a/components/remote_cocoa/app_shim/drag_drop_client.h b/components/remote_cocoa/app_shim/drag_drop_client.h
+index e8d850b6e92f6a762b82472fb5ce431f2f388623..ba8e62d2dc75fc684eb7ef0eb834e1471f6d1eb6 100644
+--- a/components/remote_cocoa/app_shim/drag_drop_client.h
++++ b/components/remote_cocoa/app_shim/drag_drop_client.h
+@@ -30,6 +30,9 @@ class REMOTE_COCOA_APP_SHIM_EXPORT DragDropClient {
+ 
+   // Called when mouse leaves the drop area.
+   virtual void DragExit() = 0;
++
++  // Called by the native drag source when AppKit is beginning a drag session.
++  virtual void OnNativeDragStarted() {}
+ };
+ 
+ }  // namespace remote_cocoa
+diff --git a/content/app_shim_remote_cocoa/web_contents_view_cocoa.mm b/content/app_shim_remote_cocoa/web_contents_view_cocoa.mm
+index fecd998d96a7b017f183b5ab3a75251c1060a48b..c22fb1fdbdb874d3a879ca9c3e3a127c18fc0cd1 100644
+--- a/content/app_shim_remote_cocoa/web_contents_view_cocoa.mm
++++ b/content/app_shim_remote_cocoa/web_contents_view_cocoa.mm
+@@ -102,11 +102,38 @@ STATIC_ASSERT_ENUM(NSDragOperationMove, ui::DragDropTypes::DRAG_MOVE);
+ 
+ namespace {
+ 
++// Keep these values in sync with ahoi/browser/ui/drag/sidebar_tab_drag_payload.
++// This app-shim target cannot depend on the higher-level browser component.
++NSString* const kAhoiSavedSidebarTabDragType =
++    @"chromium/x-ahoi-sidebar-tree-node";
++NSString* const kAhoiRuntimeSidebarTabDragType =
++    @"chromium/x-ahoi-runtime-tab";
++
+ gfx::PointF GetSanitizedFlippedPoint(NSPoint point, CGFloat height) {
+   return gfx::PointF(gfx::ClampFloatGeometry(point.x),
+                      gfx::ClampFloatGeometry(height - point.y));
+ }
+ 
++bool IsAhoiSidebarTabDrag(id<NSDraggingInfo> sender) {
++  NSPasteboard* pasteboard = sender.draggingPasteboard;
++  if (!pasteboard) {
++    return false;
++  }
++  NSArray<NSPasteboardType>* types = pasteboard.types;
++  return [types containsObject:kAhoiSavedSidebarTabDragType] ||
++         [types containsObject:kAhoiRuntimeSidebarTabDragType];
++}
++
++NSView* GetAhoiViewsDragDestination(NSView* source, SEL selector) {
++  // A hosted WebContents is a native child of BridgedContentView and therefore
++  // wins AppKit's drag-destination lookup over the surrounding Views tree.
++  // Forward only Ahoi's reserved internal tab payloads to that parent so
++  // ordinary renderer URL, text, file and HTML drops keep their existing path.
++  NSView* destination = source.superview;
++  return destination && [destination respondsToSelector:selector] ? destination
++                                                                  : nil;
++}
++
+ }  // namespace
+ 
+ ////////////////////////////////////////////////////////////////////////////////
+@@ -393,6 +420,12 @@ gfx::PointF GetSanitizedFlippedPoint(NSPoint point, CGFloat height) {
+ // NSDraggingDestination methods
+ 
+ - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender {
++  if (IsAhoiSidebarTabDrag(sender)) {
++    NSView* destination = GetAhoiViewsDragDestination(
++        self, @selector(draggingEntered:));
++    return destination ? [destination draggingEntered:sender]
++                       : NSDragOperationNone;
++  }
+   if (!_host)
+     return NSDragOperationNone;
+ 
+@@ -415,12 +448,26 @@ gfx::PointF GetSanitizedFlippedPoint(NSPoint point, CGFloat height) {
+ }
+ 
+ - (void)draggingExited:(id<NSDraggingInfo>)sender {
++  if (IsAhoiSidebarTabDrag(sender)) {
++    NSView* destination = GetAhoiViewsDragDestination(
++        self, @selector(draggingExited:));
++    if (destination) {
++      [destination draggingExited:sender];
++    }
++    return;
++  }
+   if (!_host)
+     return;
+   _host->DraggingExited();
+ }
+ 
+ - (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)sender {
++  if (IsAhoiSidebarTabDrag(sender)) {
++    NSView* destination = GetAhoiViewsDragDestination(
++        self, @selector(draggingUpdated:));
++    return destination ? [destination draggingUpdated:sender]
++                       : NSDragOperationNone;
++  }
+   if (!_host)
+     return NSDragOperationNone;
+   auto draggingInfo = DraggingInfo::New();
+@@ -431,6 +478,11 @@ gfx::PointF GetSanitizedFlippedPoint(NSPoint point, CGFloat height) {
+ }
+ 
+ - (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
++  if (IsAhoiSidebarTabDrag(sender)) {
++    NSView* destination = GetAhoiViewsDragDestination(
++        self, @selector(performDragOperation:));
++    return destination ? [destination performDragOperation:sender] : NO;
++  }
+   if (!_host)
+     return NO;
+   auto draggingInfo = DraggingInfo::New();
+diff --git a/content/browser/renderer_host/input/autoscroll_browsertest.cc b/content/browser/renderer_host/input/autoscroll_browsertest.cc
+index 1eb2dbc30596b0ddb3093c4caefbd2e46011254c..cef2b1e458024af86102261b024f8ef07534b6a9 100644
+--- a/content/browser/renderer_host/input/autoscroll_browsertest.cc
++++ b/content/browser/renderer_host/input/autoscroll_browsertest.cc
+@@ -100,8 +100,13 @@ class AutoscrollBrowserTest : public ContentBrowserTest {
+   ~AutoscrollBrowserTest() override {}
+ 
+   void SetUpCommandLine(base::CommandLine* command_line) override {
++#if !BUILDFLAG(IS_MAC)
++    // macOS enables the same production path from WebViewImpl.  Keep the
++    // switch for other test platforms so this suite continues to exercise
++    // the feature where Chromium intentionally leaves it test-only.
+     command_line->AppendSwitchASCII(switches::kEnableBlinkFeatures,
+                                     "MiddleClickAutoscroll");
++#endif  // !BUILDFLAG(IS_MAC)
+   }
+ 
+  protected:
+@@ -222,6 +227,21 @@ IN_PROC_BROWSER_TEST_F(AutoscrollBrowserTest, MAYBE_AutoscrollFling) {
+   WaitForScroll(observer);
+ }
+ 
++#if BUILDFLAG(IS_MAC)
++// A Mac window or toolbar can take first-responder focus without hiding the
++// page. The native view must still cancel Blink's latched autoscroll target.
++IN_PROC_BROWSER_TEST_F(AutoscrollBrowserTest, FocusLossStopsAutoscroll) {
++  LoadURL(kAutoscrollDataURL);
++
++  SimulateMiddleClick(10, 10, blink::WebInputEvent::kNoModifiers);
++  ASSERT_TRUE(GetWidgetHost()->IsAutoscrollInProgress());
++
++  GetWidgetHost()->Blur();
++
++  EXPECT_FALSE(GetWidgetHost()->IsAutoscrollInProgress());
++}
++#endif  // BUILDFLAG(IS_MAC)
++
+ // Tests that the GSB sent in the beginning of a middle click autoscroll has
+ // none-zero delta hints.
+ IN_PROC_BROWSER_TEST_F(AutoscrollBrowserTest, AutoscrollFlingGSBDeltaHints) {
+diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
+index aa537a2875fcdd093283a1c8085fe41d122308b1..3406d9f5d30d939f05f71e3289fa5f589d281b14 100644
+--- a/content/browser/renderer_host/render_widget_host_impl.cc
++++ b/content/browser/renderer_host/render_widget_host_impl.cc
+@@ -3579,6 +3579,11 @@ void RenderWidgetHostImpl::AutoscrollFling(const gfx::Vector2dF& velocity) {
+ 
+ void RenderWidgetHostImpl::AutoscrollEnd() {
+   autoscroll_in_progress_ = false;
++  // Focus can be lost while the input router is still resolving the target
++  // renderer. Do not allow that deferred callback to restart autoscroll after
++  // the native Mac view has cancelled the gesture.
++  autoscroll_targeting_pending_ = false;
++  pending_autoscroll_fling_velocity_.reset();
+ 
+   if (auto* router = GetInputEventRouter()) {
+     router->SetAutoScrollInProgress(GetView(), autoscroll_in_progress_);
+diff --git a/content/browser/renderer_host/render_widget_host_view_mac.h b/content/browser/renderer_host/render_widget_host_view_mac.h
+index 119556d1bfc0fa79e75b2eb0bf1c67d10701c52b..f1439e91ed9b4743cd968400ba673142b3b0e034 100644
+--- a/content/browser/renderer_host/render_widget_host_view_mac.h
++++ b/content/browser/renderer_host/render_widget_host_view_mac.h
+@@ -553,6 +553,13 @@ class CONTENT_EXPORT RenderWidgetHostViewMac
+   friend class MockPointerLockRenderWidgetHostView;
+   FRIEND_TEST_ALL_PREFIXES(RenderWidgetHostViewMacTest, GetPageTextForSpeech);
+ 
++  // Middle-click autoscroll is owned by Blink, but the native Mac view is the
++  // authority for focus transitions that do not necessarily make the page
++  // hidden. Leaving the mode alive while focus moves to the toolbar, another
++  // split pane, or another window would leave a stale panning cursor and a
++  // latched input target.
++  void StopAutoscrollOnFocusLoss();
++
+   // Shuts down the render_widget_host_.  This is a separate function so we can
+   // invoke it from the message loop.
+   void ShutdownHost();
+diff --git a/content/browser/renderer_host/render_widget_host_view_mac.mm b/content/browser/renderer_host/render_widget_host_view_mac.mm
+index 71a351a24a92bc4ed745845f93f940e4c8292834..864381700b6811431d4a352d16af9ced5d98fbb9 100644
+--- a/content/browser/renderer_host/render_widget_host_view_mac.mm
++++ b/content/browser/renderer_host/render_widget_host_view_mac.mm
+@@ -6,6 +6,7 @@
+ 
+ #import <Carbon/Carbon.h>
+ 
++#include <cstdint>
+ #include <limits>
+ #include <memory>
+ #include <optional>
+@@ -30,6 +31,7 @@
+ #include "base/strings/utf_string_conversions.h"
+ #import "base/task/single_thread_task_runner.h"
+ #include "base/time/time.h"
++#include "base/trace_event/trace_event.h"
+ #include "components/device_event_log/device_event_log.h"
+ #include "components/input/cursor_manager.h"
+ #import "components/input/events_helper.h"
+@@ -48,6 +50,7 @@
+ #include "content/browser/renderer_host/render_view_host_delegate.h"
+ #include "content/browser/renderer_host/render_view_host_impl.h"
+ #include "content/browser/renderer_host/render_widget_helper.h"
++#include "content/browser/renderer_host/render_widget_host_impl.h"
+ #include "content/browser/renderer_host/render_widget_host_delegate.h"
+ #import "content/browser/renderer_host/text_input_client_mac.h"
+ #include "content/browser/renderer_host/unbounded_surface_window_mac.h"
+@@ -311,9 +314,18 @@ RenderWidgetHostViewMac::RenderWidgetHostViewMac(RenderWidgetHost* widget)
+   }
+ 
+   host()->render_frame_metadata_provider()->AddObserver(this);
++
++  TRACE_EVENT_INSTANT("browser", "Ahoi.Perf.NativeHost.Create", "ns_view_id",
++                      ns_view_id_, "native_host_id",
++                      reinterpret_cast<std::uintptr_t>(
++                          static_cast<RenderWidgetHostView*>(this)));
+ }
+ 
+ RenderWidgetHostViewMac::~RenderWidgetHostViewMac() {
++  TRACE_EVENT_INSTANT("browser", "Ahoi.Perf.NativeHost.Destroy", "ns_view_id",
++                      ns_view_id_, "native_host_id",
++                      reinterpret_cast<std::uintptr_t>(
++                          static_cast<RenderWidgetHostView*>(this)));
+   ShutdownAndDisconnect();
+ }
+ 
+@@ -2027,6 +2039,9 @@ void RenderWidgetHostViewMac::OnFirstResponderChanged(bool is_first_responder) {
+   is_first_responder_ = is_first_responder;
+   accessibility_focus_overrider_.SetViewIsFirstResponder(is_first_responder_);
+ 
++  if (!is_first_responder)
++    StopAutoscrollOnFocusLoss();
++
+   // Propagate focus changes to RenderWidgetHost only under the following
+   // conditions:
+   //
+@@ -2070,14 +2085,38 @@ void RenderWidgetHostViewMac::OnWindowIsKeyChanged(bool is_key) {
+   accessibility_focus_overrider_.SetWindowIsKey(is_window_key_);
+   if (!is_window_key_) {
+     DismissUnboundedSurface();
++    StopAutoscrollOnFocusLoss();
+   }
+   if (is_first_responder_)
+     SetActive(is_key);
+ }
+ 
++void RenderWidgetHostViewMac::StopAutoscrollOnFocusLoss() {
++  if (!host() || !host()->delegate() ||
++      !host()->delegate()->GetInputEventRouter()) {
++    return;
++  }
++  host()->AutoscrollEnd();
++}
++
+ void RenderWidgetHostViewMac::OnBoundsInWindowChanged(
+     const gfx::Rect& view_bounds_in_window_dip,
+     bool attached_to_window) {
++  // Measures the native bounds callback, including Cocoa-driven frame changes.
++  TRACE_EVENT("browser", "Ahoi.Perf.NativeHost.Bounds", "ns_view_id",
++              ns_view_id_, "native_host_id",
++              reinterpret_cast<std::uintptr_t>(
++                  static_cast<RenderWidgetHostView*>(this)),
++              "showing", IsShowing(), "attached_to_window", attached_to_window,
++              "reported_x", view_bounds_in_window_dip.x(), "reported_y",
++              view_bounds_in_window_dip.y(), "reported_width",
++              view_bounds_in_window_dip.width(), "reported_height",
++              view_bounds_in_window_dip.height(), "previous_window_x",
++              view_bounds_in_window_dip_.x(), "previous_window_y",
++              view_bounds_in_window_dip_.y(), "previous_window_width",
++              view_bounds_in_window_dip_.width(), "previous_window_height",
++              view_bounds_in_window_dip_.height());
++
+   bool view_size_changed =
+       view_bounds_in_window_dip_.size() != view_bounds_in_window_dip.size();
+ 
+diff --git a/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc b/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
+index b8b95e4304173fe0f037e91c8f023de6f2f44fa9..9e8b12b8b841e544de52ceb16594c9820cec6e5d 100644
+--- a/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
++++ b/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
+@@ -57,6 +57,7 @@ bool StructTraits<blink::mojom::WebPreferencesDataView,
+   out->minimum_font_size = data.minimum_font_size();
+   out->minimum_logical_font_size = data.minimum_logical_font_size();
+   out->context_menu_on_mouse_up = data.context_menu_on_mouse_up();
++  out->middle_click_autoscroll_enabled = data.middle_click_autoscroll_enabled();
+   out->javascript_enabled = data.javascript_enabled();
+   out->web_security_enabled = data.web_security_enabled();
+   out->loads_images_automatically = data.loads_images_automatically();
+diff --git a/third_party/blink/public/common/web_preferences/web_preferences.h b/third_party/blink/public/common/web_preferences/web_preferences.h
+index d9295801cdcafa1115525e7940288b9784f7a868..7bbd2f0c270926ac486d83ed6c8af1af11a6e449 100644
+--- a/third_party/blink/public/common/web_preferences/web_preferences.h
++++ b/third_party/blink/public/common/web_preferences/web_preferences.h
+@@ -62,6 +62,7 @@ struct BLINK_COMMON_EXPORT WebPreferences {
+   int minimum_logical_font_size = 6;
+   std::string default_encoding = "ISO-8859-1";
+   bool context_menu_on_mouse_up = BUILDFLAG(IS_WIN);
++  bool middle_click_autoscroll_enabled = true;
+   bool javascript_enabled = true;
+   bool web_security_enabled = true;
+   bool loads_images_automatically = true;
+@@ -372,7 +373,6 @@ struct BLINK_COMMON_EXPORT WebPreferences {
+   // `FileOrDirectoryPickerWithoutGestureAllowedForOrigins` policy.
+   bool require_transient_activation_for_show_file_or_directory_picker = true;
+ 
+-
+   // The forced colors state for the web content. The forced colors state
+   // is used to evaluate the forced-colors media query, as well as determining
+   // when to apply system color overrides to author specified styles.
+diff --git a/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h b/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
+index c0a6444bf26578716e5c1b5682c8d8bd5c16ea03..80b354c5a2597134bbd2d372077da5d67a5fd67f 100644
+--- a/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
++++ b/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
+@@ -83,6 +83,11 @@ struct BLINK_COMMON_EXPORT StructTraits<blink::mojom::WebPreferencesDataView,
+     return r.context_menu_on_mouse_up;
+   }
+ 
++  static bool middle_click_autoscroll_enabled(
++      const blink::web_pref::WebPreferences& r) {
++    return r.middle_click_autoscroll_enabled;
++  }
++
+   static bool javascript_enabled(const blink::web_pref::WebPreferences& r) {
+     return r.javascript_enabled;
+   }
+@@ -843,7 +848,6 @@ struct BLINK_COMMON_EXPORT StructTraits<blink::mojom::WebPreferencesDataView,
+     return r.dynamic_safe_area_insets_enabled;
+   }
+ 
+-
+   static bool payment_request_enabled(
+       const blink::web_pref::WebPreferences& r) {
+     return r.payment_request_enabled;
+diff --git a/third_party/blink/public/mojom/webpreferences/web_preferences.mojom b/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
+index 245140e72610335964ae0e9240d7e5cb717bed48..88ff460b1610930bf409625ef44e389e3e914fa3 100644
+--- a/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
++++ b/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
+@@ -128,6 +128,7 @@ struct WebPreferences {
+   int32 minimum_logical_font_size;
+   string default_encoding;
+   bool context_menu_on_mouse_up;
++  bool middle_click_autoscroll_enabled;
+   bool javascript_enabled;
+   bool web_security_enabled;
+   bool loads_images_automatically;
+diff --git a/third_party/blink/public/web/web_settings.h b/third_party/blink/public/web/web_settings.h
+index 7f0056b32ac4cc0bdc84d1bf7d6a461233d653d4..6611b8a4beb2a8ca892763324e8d23c0f4ee6b52 100644
+--- a/third_party/blink/public/web/web_settings.h
++++ b/third_party/blink/public/web/web_settings.h
+@@ -144,6 +144,7 @@ class WebSettings {
+   virtual void SetGenericFontFamily(GenericFontFamily,
+                                     const WebString&,
+                                     UScriptCode = USCRIPT_COMMON) = 0;
++  virtual void SetMiddleClickAutoscrollEnabled(bool) = 0;
+   virtual void SetNetworkQuietTimeout(double timeout) = 0;
+   virtual void SetForceMainWorldInitialization(bool) = 0;
+   virtual void SetForceZeroLayoutHeight(bool) = 0;
+diff --git a/third_party/blink/renderer/core/dom/node.cc b/third_party/blink/renderer/core/dom/node.cc
+index 0cd50664d720fc0ac5acbc85fdd42b65ec41c2ec..4d6c4d93bf3ca6f1a90d6baa14e129830992d7a4 100644
+--- a/third_party/blink/renderer/core/dom/node.cc
++++ b/third_party/blink/renderer/core/dom/node.cc
+@@ -138,6 +138,7 @@
+ #include "third_party/blink/renderer/core/mathml_names.h"
+ #include "third_party/blink/renderer/core/page/context_menu_controller.h"
+ #include "third_party/blink/renderer/core/page/page.h"
++#include "third_party/blink/renderer/core/page/pointer_lock_controller.h"
+ #include "third_party/blink/renderer/core/page/scrolling/top_document_root_scroller_controller.h"
+ #include "third_party/blink/renderer/core/paint/paint_layer.h"
+ #include "third_party/blink/renderer/core/paint/paint_layer_scrollable_area.h"
+@@ -3685,6 +3686,8 @@ void Node::DefaultEventHandler(Event& event) {
+       }
+     }
+   } else if (RuntimeEnabledFeatures::MiddleClickAutoscrollEnabled() &&
++             GetDocument().GetSettings() &&
++             GetDocument().GetSettings()->GetMiddleClickAutoscrollEnabled() &&
+              event_type == event_type_names::kMousedown &&
+              IsA<MouseEvent>(event)) {
+     auto& mouse_event = To<MouseEvent>(event);
+@@ -3693,6 +3696,13 @@ void Node::DefaultEventHandler(Event& event) {
+       if (EnclosingLinkEventParentOrSelf()) {
+         return;
+       }
++      if (Page* page = GetDocument().GetPage();
++          page && (page->GetPointerLockController().LockPending() ||
++                   page->GetPointerLockController().GetElement())) {
++        // Pointer-lock owns relative mouse movement. Starting autoscroll while
++        // a lock is active or pending would steal the same input gesture.
++        return;
++      }
+ 
+       // Avoid that IsUserScrollable changes layout tree structure.
+       // FIXME: We should avoid synchronous layout if possible. We can
+diff --git a/third_party/blink/renderer/core/exported/web_settings_impl.cc b/third_party/blink/renderer/core/exported/web_settings_impl.cc
+index 0430d1f6fc81856c73ed45b6f356321fea2a0bac..fa8a46e64d62d59b7985b0376cbdca315443abfd 100644
+--- a/third_party/blink/renderer/core/exported/web_settings_impl.cc
++++ b/third_party/blink/renderer/core/exported/web_settings_impl.cc
+@@ -447,6 +447,10 @@ void WebSettingsImpl::SetAlwaysShowContextMenuOnTouch(bool enabled) {
+   settings_->SetAlwaysShowContextMenuOnTouch(enabled);
+ }
+ 
++void WebSettingsImpl::SetMiddleClickAutoscrollEnabled(bool enabled) {
++  settings_->SetMiddleClickAutoscrollEnabled(enabled);
++}
++
+ void WebSettingsImpl::SetSmoothScrollForFindEnabled(bool enabled) {
+   settings_->SetSmoothScrollForFindEnabled(enabled);
+ }
+diff --git a/third_party/blink/renderer/core/exported/web_settings_impl.h b/third_party/blink/renderer/core/exported/web_settings_impl.h
+index 43e20d306dd9533e272fea3cd84b44a004b80140..74525c885de8504738b0a6a645a99acbf741ca23 100644
+--- a/third_party/blink/renderer/core/exported/web_settings_impl.h
++++ b/third_party/blink/renderer/core/exported/web_settings_impl.h
+@@ -99,6 +99,7 @@ class CORE_EXPORT WebSettingsImpl final : public WebSettings {
+   void SetGenericFontFamily(GenericFontFamily,
+                             const WebString&,
+                             UScriptCode = USCRIPT_COMMON) override;
++  void SetMiddleClickAutoscrollEnabled(bool) override;
+   void SetNetworkQuietTimeout(double timeout) override;
+   void SetForceMainWorldInitialization(bool) override;
+   void SetForceZeroLayoutHeight(bool) override;
+diff --git a/third_party/blink/renderer/core/exported/web_view_impl.cc b/third_party/blink/renderer/core/exported/web_view_impl.cc
+index b197d6d3469802da6d933bd0906369d05bbfb361..5dc7c16df0268df6b184a996efeb4ae6d74d9665 100644
+--- a/third_party/blink/renderer/core/exported/web_view_impl.cc
++++ b/third_party/blink/renderer/core/exported/web_view_impl.cc
+@@ -1960,6 +1960,8 @@ void WebView::ApplyWebPreferences(const web_pref::WebPreferences& prefs,
+       prefs.main_frame_resizes_are_orientation_changes);
+ 
+   settings->SetShowContextMenuOnMouseUp(prefs.context_menu_on_mouse_up);
++  settings->SetMiddleClickAutoscrollEnabled(
++      prefs.middle_click_autoscroll_enabled);
+   settings->SetAlwaysShowContextMenuOnTouch(
+       prefs.always_show_context_menu_on_touch);
+   settings->SetSmoothScrollForFindEnabled(prefs.smooth_scroll_for_find_enabled);
+@@ -2000,7 +2002,13 @@ void WebView::ApplyWebPreferences(const web_pref::WebPreferences& prefs,
+       prefs.default_maximum_page_scale_factor);
+ #endif
+ 
+-#if BUILDFLAG(IS_WIN)
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
++  // Blink already owns the complete middle-click autoscroll state machine:
++  // it resolves the nearest scrollable layout box, emits synthetic gesture
++  // flings, updates the platform panning cursor and cancels on subsequent
++  // clicks/key input.  Windows has shipped this path for years; Ahoi enables
++  // the same native path on macOS instead of maintaining a second browser
++  // process or DOM-injection implementation.
+   RuntimeEnabledFeatures::SetMiddleClickAutoscrollEnabled(true);
+ #elif BUILDFLAG(IS_LINUX)
+   if (base::FeatureList::IsEnabled(features::kMiddleClickAutoscroll)) {
+diff --git a/third_party/blink/renderer/core/exported/web_view_test.cc b/third_party/blink/renderer/core/exported/web_view_test.cc
+index efc5f49d67b1e3654de6898380ba8ff2eee83de9..95746acbf5fd5008a14f5f13dadff14e2b031702 100644
+--- a/third_party/blink/renderer/core/exported/web_view_test.cc
++++ b/third_party/blink/renderer/core/exported/web_view_test.cc
+@@ -5851,6 +5851,44 @@ TEST_F(MiddleClickWebViewTest, MiddleClickAutoscrollFeatureFlagOnLinux) {
+ }
+ #endif  // BUILDFLAG(IS_LINUX)
+ 
++TEST_F(MiddleClickWebViewTest, WebPreferenceDisablesMiddleClickAutoscroll) {
++  ScopedMiddleClickAutoscrollForTest middle_click_autoscroll(true);
++  RegisterMockedHttpURLLoad("content-width-1000.html");
++
++  WebViewImpl* web_view = web_view_helper_.InitializeAndLoad(
++      base_url_ + "content-width-1000.html", nullptr, nullptr);
++  web_view->MainFrameWidget()->Resize(gfx::Size(100, 100));
++  UpdateAllLifecyclePhases();
++  RunPendingTasks();
++
++  web_pref::WebPreferences preferences = web_view->GetWebPreferences();
++  preferences.middle_click_autoscroll_enabled = false;
++  web_view->SetWebPreferences(preferences);
++
++  auto* widget = static_cast<MiddleClickAutoscrollWebFrameWidget*>(
++      web_view_helper_.GetMainFrameWidget());
++  LocalFrame* local_frame =
++      To<WebLocalFrameImpl>(web_view->MainFrame())->GetFrame();
++  PageTestBase::MockClipboardHostProvider mock_clip_host_provider(
++      local_frame->GetBrowserInterfaceBroker());
++
++  WebMouseEvent mouse_event(WebInputEvent::Type::kMouseDown,
++                            WebInputEvent::kNoModifiers,
++                            WebInputEvent::GetStaticTimeStampForTests());
++  mouse_event.button = WebMouseEvent::Button::kMiddle;
++  mouse_event.SetPositionInWidget(1, 1);
++  mouse_event.click_count = 1;
++  web_view->MainFrameWidget()->HandleInputEvent(
++      WebCoalescedInputEvent(mouse_event, ui::LatencyInfo()));
++  mouse_event.SetType(WebInputEvent::Type::kMouseUp);
++  web_view->MainFrameWidget()->HandleInputEvent(
++      WebCoalescedInputEvent(mouse_event, ui::LatencyInfo()));
++
++  EXPECT_EQ(ui::mojom::blink::CursorType::kPointer,
++            widget->GetLastCursorType());
++  web_view_helper_.Reset();
++}
++
+ TEST_F(WebViewTest, ShowPressOnTransformedLink) {
+   frame_test_helpers::WebViewHelper web_view_helper;
+   WebViewImpl* web_view_impl = web_view_helper.Initialize();
+diff --git a/third_party/blink/renderer/core/frame/settings.json5 b/third_party/blink/renderer/core/frame/settings.json5
+index 2f3c04bbb7b9e68eca6868e79aff13ff0913b222..8250a0f1048d04b86aa6e61e6a851201c4ad50a6 100644
+--- a/third_party/blink/renderer/core/frame/settings.json5
++++ b/third_party/blink/renderer/core/frame/settings.json5
+@@ -1294,6 +1294,10 @@
+       name: "middleClickPasteAllowed",
+       initial: true
+     },
++    {
++      name: "middleClickAutoscrollEnabled",
++      initial: true,
++    },
+     {
+       name: "accessibilityIncludeSvgGElement",
+       initial: false,
+diff --git a/third_party/blink/renderer/core/input/event_handler.cc b/third_party/blink/renderer/core/input/event_handler.cc
+index 5a6122e31a981af05f8f12c9a8a1891a775376f2..138ba8443298134e77a1a70d83cadf88d218284a 100644
+--- a/third_party/blink/renderer/core/input/event_handler.cc
++++ b/third_party/blink/renderer/core/input/event_handler.cc
+@@ -145,23 +145,27 @@ namespace {
+ // node.
+ bool ShouldRefetchEventTarget(const MouseEventWithHitTestResults& mev) {
+   Node* target_node = mev.InnerNode();
+-  if (!target_node || !target_node->parentNode())
++  if (!target_node || !target_node->parentNode()) {
+     return true;
+-  if (auto* shadow_root = DynamicTo<ShadowRoot>(target_node))
++  }
++  if (auto* shadow_root = DynamicTo<ShadowRoot>(target_node)) {
+     return IsA<HTMLInputElement>(shadow_root->host());
++  }
+   return false;
+ }
+ 
+ gfx::Point GetMiddleSelectionCaretOfPosition(
+     const PositionWithAffinity& position) {
+   const LocalCaretRect& local_caret_rect = LocalCaretRectOfPosition(position);
+-  if (local_caret_rect.IsEmpty())
++  if (local_caret_rect.IsEmpty()) {
+     return gfx::Point();
++  }
+   const gfx::Rect rect = AbsoluteCaretBoundsOf(position);
+   // In a multiline edit, rect.bottom() would end up on the next line, so
+   // take the midpoint in order to use this corner point directly.
+-  if (local_caret_rect.layout_object->IsHorizontalWritingMode())
++  if (local_caret_rect.layout_object->IsHorizontalWritingMode()) {
+     return {rect.x(), (rect.y() + rect.bottom()) / 2};
++  }
+ 
+   // When text is vertical, rect.right() would end up on the next line, so
+   // take the midpoint in order to use this corner point directly.
+@@ -186,8 +190,9 @@ gfx::Point DetermineHotSpot(const Image& image,
+   const bool image_has_intrinsic_hot_spot =
+       image.GetHotSpot(intrinsic_hot_spot);
+   const gfx::Rect image_rect = image.Rect();
+-  if (image_has_intrinsic_hot_spot && image_rect.Contains(intrinsic_hot_spot))
++  if (image_has_intrinsic_hot_spot && image_rect.Contains(intrinsic_hot_spot)) {
+     return intrinsic_hot_spot;
++  }
+ 
+   // If neither is provided, use a default value of (0, 0).
+   return gfx::Point();
+@@ -349,11 +354,17 @@ void EventHandler::UpdateSelectionForMouseDrag() {
+ 
+ void EventHandler::StartMiddleClickAutoscroll(LayoutObject* layout_object) {
+   DCHECK(RuntimeEnabledFeatures::MiddleClickAutoscrollEnabled());
+-  if (!layout_object->IsBox())
++  if (!frame_->GetSettings() ||
++      !frame_->GetSettings()->GetMiddleClickAutoscrollEnabled()) {
+     return;
++  }
++  if (!layout_object->IsBox()) {
++    return;
++  }
+   AutoscrollController* controller = scroll_manager_->GetAutoscrollController();
+-  if (!controller)
++  if (!controller) {
+     return;
++  }
+ 
+   LayoutBox* scrollable = LayoutBox::FindAutoscrollable(
+       layout_object, /*is_middle_click_autoscroll*/ true);
+@@ -380,8 +391,9 @@ void EventHandler::PerformHitTest(const HitTestLocation& location,
+   // the lifecycle update prompted by HitTest() would fail.
+   if (!frame_->ContentLayoutObject() || !frame_->View() ||
+       !frame_->View()->DidFirstLayout() ||
+-      !frame_->View()->LifecycleUpdatesActive())
++      !frame_->View()->LifecycleUpdatesActive()) {
+     return;
++  }
+ 
+   if (no_lifecycle_update) {
+     frame_->ContentLayoutObject()->HitTestNoLifecycleUpdate(location, result);
+@@ -478,9 +490,10 @@ gfx::PointF EventHandler::LastKnownMouseScreenPosition() const {
+ }
+ 
+ gfx::Point EventHandler::DragDataTransferLocationForTesting() {
+-  if (mouse_event_manager_->GetDragState().drag_data_transfer_)
++  if (mouse_event_manager_->GetDragState().drag_data_transfer_) {
+     return mouse_event_manager_->GetDragState()
+         .drag_data_transfer_->DragLocation();
++  }
+ 
+   return gfx::Point();
+ }
+@@ -492,8 +505,9 @@ static bool IsSubmitImage(const Node* node) {
+ }
+ 
+ bool EventHandler::UsesHandCursor(const Node* node) {
+-  if (!node)
++  if (!node) {
+     return false;
++  }
+   return ((node->IsLink() || IsSubmitImage(node)) && !IsEditable(*node));
+ }
+ 
+@@ -512,12 +526,14 @@ void EventHandler::UpdateCursor() {
+   DCHECK_EQ(frame_, &frame_->LocalFrameRoot());
+ 
+   LocalFrameView* view = frame_->View();
+-  if (!view || !view->ShouldSetCursor())
++  if (!view || !view->ShouldSetCursor()) {
+     return;
++  }
+ 
+   auto* layout_view = view->GetLayoutView();
+-  if (!layout_view)
++  if (!layout_view) {
+     return;
++  }
+ 
+   frame_->GetDocument()->UpdateStyleAndLayout(DocumentUpdateReason::kInput);
+ 
+@@ -564,11 +580,14 @@ bool EventHandler::IsSelectingLink(const HitTestResult& result) {
+ 
+ bool EventHandler::ShouldShowIBeamForNode(const Node* node,
+                                           const HitTestResult& result) {
+-  if (!node)
++  if (!node) {
+     return false;
++  }
+ 
+-  if (node->IsTextNode() && (node->CanStartSelection() || result.IsOverLink()))
++  if (node->IsTextNode() &&
++      (node->CanStartSelection() || result.IsOverLink())) {
+     return true;
++  }
+ 
+   return IsEditable(*node);
+ }
+@@ -576,14 +595,17 @@ bool EventHandler::ShouldShowIBeamForNode(const Node* node,
+ std::optional<ui::Cursor> EventHandler::SelectCursor(
+     const HitTestLocation& location,
+     const HitTestResult& result) {
+-  if (scroll_manager_->InResizeMode())
++  if (scroll_manager_->InResizeMode()) {
+     return std::nullopt;
++  }
+ 
+   Page* page = frame_->GetPage();
+-  if (!page)
++  if (!page) {
+     return std::nullopt;
+-  if (scroll_manager_->MiddleClickAutoscrollInProgress())
++  }
++  if (scroll_manager_->MiddleClickAutoscrollInProgress()) {
+     return std::nullopt;
++  }
+ 
+   if (result.GetScrollbar() && !result.GetScrollbar()->IsCustomScrollbar()) {
+     return PointerCursor();
+@@ -839,8 +861,9 @@ std::optional<ui::Cursor> EventHandler::SelectAutoCursor(
+     const HitTestResult& result,
+     Node* node,
+     const ui::Cursor& i_beam) {
+-  if (ShouldShowIBeamForNode(node, result))
++  if (ShouldShowIBeamForNode(node, result)) {
+     return i_beam;
++  }
+ 
+   return PointerCursor();
+ }
+@@ -864,13 +887,15 @@ WebInputEventResult EventHandler::HandleMousePressEvent(
+   // For 4th/5th button in the mouse since Chrome does not yet send
+   // button value to Blink but in some cases it does send the event.
+   // This check is needed to suppress such an event (crbug.com/574959)
+-  if (mouse_event.button == WebPointerProperties::Button::kNoButton)
++  if (mouse_event.button == WebPointerProperties::Button::kNoButton) {
+     return WebInputEventResult::kHandledSuppressed;
++  }
+ 
+   capturing_mouse_events_element_ = nullptr;
+   mouse_event_manager_->HandleMousePressEventUpdateStates(mouse_event);
+-  if (!frame_->View())
++  if (!frame_->View()) {
+     return WebInputEventResult::kNotHandled;
++  }
+ 
+   HitTestRequest request(HitTestRequest::kActive);
+   // Save the document point we generate in case the window coordinate is
+@@ -880,8 +905,9 @@ WebInputEventResult EventHandler::HandleMousePressEvent(
+   MouseEventWithHitTestResults mev = GetMouseEventTarget(request, mouse_event);
+   if (!mev.InnerNode()) {
+     // An anonymous box can be scrollable.
+-    if (PassMousePressEventToScrollbar(mev))
++    if (PassMousePressEventToScrollbar(mev)) {
+       return WebInputEventResult::kHandledSystem;
++    }
+ 
+     mouse_event_manager_->InvalidateClick();
+     return WebInputEventResult::kNotHandled;
+@@ -949,8 +975,9 @@ WebInputEventResult EventHandler::HandleMousePressEvent(
+   mouse_event_manager_->SetClickCount(mouse_event.click_count);
+   mouse_event_manager_->SetMouseDownElement(mev.InnerPossiblyPseudoElement());
+ 
+-  if (!mouse_event.FromTouch())
++  if (!mouse_event.FromTouch()) {
+     frame_->Selection().SetCaretBlinkingSuspended(true);
++  }
+ 
+   if (mev.GetHitTestResult().InnerNode() &&
+       mouse_event.button == WebPointerProperties::Button::kLeft) {
+@@ -1003,12 +1030,14 @@ WebInputEventResult EventHandler::HandleMousePressEvent(
+   if (event_result == WebInputEventResult::kNotHandled || mev.GetScrollbar()) {
+     // Outermost main frames don't implicitly capture mouse input on MouseDown,
+     // all subframes do (regardless of whether local or remote or fenced).
+-    if (frame_->IsAttached() && !frame_->IsOutermostMainFrame())
++    if (frame_->IsAttached() && !frame_->IsOutermostMainFrame()) {
+       CaptureMouseEventsToWidget(true);
++    }
+   }
+ 
+-  if (PassMousePressEventToScrollbar(mev))
++  if (PassMousePressEventToScrollbar(mev)) {
+     event_result = WebInputEventResult::kHandledSystem;
++  }
+ 
+   if (event_result == WebInputEventResult::kNotHandled) {
+     if (ShouldRefetchEventTarget(mev)) {
+@@ -1044,8 +1073,9 @@ WebInputEventResult EventHandler::HandleMouseMoveEvent(
+                                   &hovered_node_result, &location);
+ 
+   Page* page = frame_->GetPage();
+-  if (!page)
++  if (!page) {
+     return result;
++  }
+ 
+   // Should not convert the hit shadow element to its shadow host, so that
+   // tooltips in the shadow tree appear correctly.
+@@ -1063,8 +1093,9 @@ void EventHandler::HandleMouseLeaveEvent(const WebMouseEvent& event) {
+   DCHECK(event.GetType() == WebInputEvent::Type::kMouseLeave);
+ 
+   Page* page = frame_->GetPage();
+-  if (page)
++  if (page) {
+     page->GetChromeClient().ClearToolTip(*frame_);
++  }
+ 
+   HandleMouseMoveOrLeaveEvent(event, Vector<WebMouseEvent>(),
+                               Vector<WebMouseEvent>());
+@@ -1115,8 +1146,9 @@ WebInputEventResult EventHandler::HandleMouseMoveOrLeaveEvent(
+     // If the scrollbar still thinks it's being dragged, tell it to stop.
+     // Can happen on Win if we lose focus (e.g. from Alt-Tab) mid-drag.
+     if (last_scrollbar_under_mouse_ &&
+-        last_scrollbar_under_mouse_->PressedPart() != ScrollbarPart::kNoPart)
++        last_scrollbar_under_mouse_->PressedPart() != ScrollbarPart::kNoPart) {
+       last_scrollbar_under_mouse_->MouseUp(mouse_event);
++    }
+   }
+ 
+   if (RuntimeEnabledFeatures::MiddleClickAutoscrollEnabled()) {
+@@ -1167,11 +1199,13 @@ WebInputEventResult EventHandler::HandleMouseMoveOrLeaveEvent(
+     mev = GetMouseEventTarget(request, mouse_event);
+   }
+ 
+-  if (hovered_node_result)
++  if (hovered_node_result) {
+     *hovered_node_result = mev.GetHitTestResult();
++  }
+ 
+-  if (hit_test_location)
++  if (hit_test_location) {
+     *hit_test_location = mev.GetHitTestLocation();
++  }
+ 
+   Scrollbar* scrollbar = nullptr;
+ 
+@@ -1268,11 +1302,13 @@ WebInputEventResult EventHandler::HandleMouseReleaseEvent(
+   // For 4th/5th button in the mouse since Chrome does not yet send
+   // button value to Blink but in some cases it does send the event.
+   // This check is needed to suppress such an event (crbug.com/574959)
+-  if (mouse_event.button == WebPointerProperties::Button::kNoButton)
++  if (mouse_event.button == WebPointerProperties::Button::kNoButton) {
+     return WebInputEventResult::kHandledSuppressed;
++  }
+ 
+-  if (!mouse_event.FromTouch())
++  if (!mouse_event.FromTouch()) {
+     frame_->Selection().SetCaretBlinkingSuspended(false);
++  }
+ 
+   if (RuntimeEnabledFeatures::MiddleClickAutoscrollEnabled()) {
+     if (Page* page = frame_->GetPage()) {
+@@ -1295,8 +1331,9 @@ WebInputEventResult EventHandler::HandleMouseReleaseEvent(
+     // crbug.com/1053385 release mouse capture only if there are no more mouse
+     // buttons depressed
+     if (MouseEvent::WebInputEventModifiersToButtons(
+-            mouse_event.GetModifiers()) == 0)
++            mouse_event.GetModifiers()) == 0) {
+       ReleaseMouseCaptureFromLocalRoot();
++    }
+     return result;
+   }
+ 
+@@ -1322,8 +1359,9 @@ WebInputEventResult EventHandler::HandleMouseReleaseEvent(
+   MouseEventWithHitTestResults mev = GetMouseEventTarget(request, mouse_event);
+   LocalFrame* subframe = event_handling_util::GetTargetSubframe(mev);
+   capturing_mouse_events_element_ = nullptr;
+-  if (subframe)
++  if (subframe) {
+     return PassMouseReleaseEventToSubframe(mev, subframe);
++  }
+ 
+   WebInputEventResult event_result = WebInputEventResult::kNotHandled;
+ 
+@@ -1339,16 +1377,18 @@ WebInputEventResult EventHandler::HandleMouseReleaseEvent(
+   }
+   scroll_manager_->ClearResizeScrollableArea(false);
+ 
+-  if (event_result == WebInputEventResult::kNotHandled)
++  if (event_result == WebInputEventResult::kNotHandled) {
+     event_result = mouse_event_manager_->HandleMouseReleaseEvent(mev);
++  }
+ 
+   mouse_event_manager_->HandleMouseReleaseEventUpdateStates();
+ 
+   // crbug.com/1053385 release mouse capture only if there are no more mouse
+   // buttons depressed
+   if (MouseEvent::WebInputEventModifiersToButtons(mouse_event.GetModifiers()) ==
+-      0)
++      0) {
+     ReleaseMouseCaptureFromLocalRoot();
++  }
+ 
+   return event_result;
+ }
+@@ -1377,8 +1417,9 @@ WebInputEventResult EventHandler::UpdateDragAndDrop(
+     DataTransfer* data_transfer) {
+   WebInputEventResult event_result = WebInputEventResult::kNotHandled;
+ 
+-  if (!frame_->View())
++  if (!frame_->View()) {
+     return event_result;
++  }
+ 
+   HitTestRequest request(HitTestRequest::kReadOnly);
+   MouseEventWithHitTestResults mev =
+@@ -1532,8 +1573,9 @@ void EventHandler::MarkHoverStateDirty() {
+ Element* EventHandler::EffectiveMouseEventTargetElement(
+     Element* target_element) {
+   Element* new_element_under_mouse = target_element;
+-  if (pointer_event_manager_->GetMouseCaptureTarget())
++  if (pointer_event_manager_->GetMouseCaptureTarget()) {
+     new_element_under_mouse = pointer_event_manager_->GetMouseCaptureTarget();
++  }
+   return new_element_under_mouse;
+ }
+ 
+@@ -1588,10 +1630,12 @@ LocalFrame* EventHandler::DetermineActivePointerTrackerFrame(
+   // If pointer_id is active on current |frame_|, pointer states are in
+   // current frame's PEM; otherwise, check if it's a touch-like pointer that
+   // have its active states in the local frame root's PEM.
+-  if (IsPointerIdActiveOnFrame(pointer_id, frame_))
++  if (IsPointerIdActiveOnFrame(pointer_id, frame_)) {
+     return frame_.Get();
+-  if (RootFrameTrackedActivePointerInCurrentFrame(pointer_id))
++  }
++  if (RootFrameTrackedActivePointerInCurrentFrame(pointer_id)) {
+     return &frame_->LocalFrameRoot();
++  }
+   return nullptr;
+ }
+ 
+@@ -1642,8 +1686,9 @@ void EventHandler::ElementRemoved(Element* target) {
+   if (!target->GetDocument().StatePreservingAtomicMoveInProgress()) {
+     pointer_event_manager_->ElementRemoved(target);
+   }
+-  if (target)
++  if (target) {
+     mouse_wheel_event_manager_->ElementRemoved(target);
++  }
+ }
+ 
+ void EventHandler::ResetMousePositionForPointerUnlock() {
+@@ -1705,8 +1750,9 @@ WebInputEventResult EventHandler::HandleGestureEvent(
+ WebInputEventResult EventHandler::HandleGestureEvent(
+     const GestureEventWithHitTestResults& targeted_event) {
+   TRACE_EVENT0("input", "EventHandler::handleGestureEvent");
+-  if (!frame_->GetPage())
++  if (!frame_->GetPage()) {
+     return WebInputEventResult::kNotHandled;
++  }
+ 
+   // Propagation to inner frames is handled below this function.
+   DCHECK_EQ(frame_, &frame_->LocalFrameRoot());
+@@ -1717,13 +1763,15 @@ WebInputEventResult EventHandler::HandleGestureEvent(
+   DCHECK(!targeted_event.Event().IsScrollEvent());
+ 
+   if (targeted_event.Event().GetType() ==
+-      WebInputEvent::Type::kGestureShowPress)
++      WebInputEvent::Type::kGestureShowPress) {
+     last_show_press_timestamp_ = base::TimeTicks::Now();
++  }
+ 
+   // Update mouseout/leave/over/enter events before jumping directly to the
+   // inner most frame.
+-  if (targeted_event.Event().GetType() == WebInputEvent::Type::kGestureTap)
++  if (targeted_event.Event().GetType() == WebInputEvent::Type::kGestureTap) {
+     UpdateGestureTargetNodeForMouseEvent(targeted_event);
++  }
+ 
+   // Route to the correct frame.
+   if (auto unbounded_result =
+@@ -1901,18 +1949,21 @@ void EventHandler::UpdateCrossFrameHoverActiveState(bool is_active,
+       LocalFrame* new_hover_frame = nullptr;
+       // If we can't get the frame from the new hover frame chain,
+       // the newHoverFrame will be null and the old hover state will be cleared.
+-      if (index_frame_chain > 0)
++      if (index_frame_chain > 0) {
+         new_hover_frame = new_hover_frame_chain[--index_frame_chain];
++      }
+ 
+       auto* owner = To<HTMLFrameOwnerElement>(old_hover_element_in_cur_doc);
+       LocalFrame* old_hover_frame =
+           DynamicTo<LocalFrame>(owner->ContentFrame());
+-      if (!old_hover_frame)
++      if (!old_hover_frame) {
+         break;
++      }
+ 
+       Document* doc = old_hover_frame->GetDocument();
+-      if (!doc)
++      if (!doc) {
+         break;
++      }
+ 
+       old_hover_element_in_cur_doc = doc->HoverElement();
+       // If the old hovered frame is different from the new hovered frame.
+@@ -1969,8 +2020,9 @@ void EventHandler::UpdateGestureTargetNodeForMouseEvent(
+     Node* last_node_under_tap =
+         exited_frame_in_document->GetEventHandler()
+             .mouse_event_manager_->GetElementUnderMouse();
+-    if (!last_node_under_tap)
++    if (!last_node_under_tap) {
+       break;
++    }
+ 
+     LocalFrame* next_exited_frame_in_document = nullptr;
+     if (auto* owner = DynamicTo<HTMLFrameOwnerElement>(last_node_under_tap)) {
+@@ -1985,10 +2037,11 @@ void EventHandler::UpdateGestureTargetNodeForMouseEvent(
+           index_entered_frame_chain
+               ? entered_frame_chain[index_entered_frame_chain - 1]
+               : nullptr;
+-      if (exited_frame_in_document != last_entered_frame_in_document)
++      if (exited_frame_in_document != last_entered_frame_in_document) {
+         exited_frame_chain.push_back(exited_frame_in_document);
+-      else if (next_exited_frame_in_document && index_entered_frame_chain)
++      } else if (next_exited_frame_in_document && index_entered_frame_chain) {
+         --index_entered_frame_chain;
++      }
+     }
+     exited_frame_in_document = next_exited_frame_in_document;
+   }
+@@ -2048,8 +2101,9 @@ GestureEventWithHitTestResults EventHandler::TargetGestureEvent(
+         base::TimeTicks::Now() - last_show_press_timestamp_.value();
+     should_keep_active_for_min_interval =
+         active_interval < kMinimumActiveInterval;
+-    if (should_keep_active_for_min_interval)
++    if (should_keep_active_for_min_interval) {
+       hit_type |= HitTestRequest::kReadOnly;
++    }
+   }
+ 
+   GestureEventWithHitTestResults event_with_hit_test_results =
+@@ -2094,8 +2148,9 @@ GestureEventWithHitTestResults EventHandler::HitTestResultForGestureEvent(
+       hit_rect_size = GetHitTestRectForAdjustment(
+           *frame_, PhysicalSize(LayoutUnit(tap_area.width()),
+                                 LayoutUnit(tap_area.height())));
+-      if (!hit_rect_size.IsEmpty())
++      if (!hit_rect_size.IsEmpty()) {
+         hit_type |= HitTestRequest::kListBased;
++      }
+     }
+   }
+ 
+@@ -2125,8 +2180,9 @@ GestureEventWithHitTestResults EventHandler::HitTestResultForGestureEvent(
+     // FIXME: Fix touch adjustment to avoid the need for a redundant hit test.
+     // http://crbug.com/398914
+     LocalFrame* hit_frame = hit_test_result.InnerNodeFrame();
+-    if (!hit_frame)
++    if (!hit_frame) {
+       hit_frame = frame_;
++    }
+     location = HitTestLocation(adjusted_event.PositionInRootFrame());
+     hit_test_result = root_frame.GetEventHandler().HitTestResultAtLocation(
+         location,
+@@ -2184,14 +2240,16 @@ WebInputEventResult EventHandler::SendContextMenuEvent(
+     const WebMouseEvent& event,
+     Element* override_target_element) {
+   LocalFrameView* v = frame_->View();
+-  if (!v)
++  if (!v) {
+     return WebInputEventResult::kNotHandled;
++  }
+ 
+   // Clear mouse press state to avoid initiating a drag while context menu is
+   // up.
+   mouse_event_manager_->ReleaseMousePress();
+-  if (last_scrollbar_under_mouse_)
++  if (last_scrollbar_under_mouse_) {
+     last_scrollbar_under_mouse_->MouseUp(event);
++  }
+ 
+   PhysicalOffset position_in_contents(v->ConvertFromRootFrame(
+       gfx::ToFlooredPoint(event.PositionInRootFrame())));
+@@ -2256,8 +2314,10 @@ static bool ShouldShowContextMenuAtSelection(const FrameSelection& selection) {
+ 
+   const VisibleSelection& visible_selection =
+       selection.ComputeVisibleSelectionInDomTree();
+-  if (!visible_selection.IsRange() && !visible_selection.RootEditableElement())
++  if (!visible_selection.IsRange() &&
++      !visible_selection.RootEditableElement()) {
+     return false;
++  }
+   return selection.SelectionHasFocus();
+ }
+ 
+@@ -2265,12 +2325,14 @@ WebInputEventResult EventHandler::ShowNonLocatedContextMenu(
+     Element* override_target_element,
+     ui::mojom::blink::MenuSourceType source_type) {
+   LocalFrameView* view = frame_->View();
+-  if (!view)
++  if (!view) {
+     return WebInputEventResult::kNotHandled;
++  }
+ 
+   Document* doc = frame_->GetDocument();
+-  if (!doc)
++  if (!doc) {
+     return WebInputEventResult::kNotHandled;
++  }
+ 
+   static const int kContextMenuMargin = 1;
+ 
+@@ -2308,8 +2370,9 @@ WebInputEventResult EventHandler::ShowNonLocatedContextMenu(
+     if (visible_selection.IsCaret()) {
+       Element* anchor_element =
+           EnclosingAnchorElement(visible_selection.ComputeStartPosition());
+-      if (anchor_element)
++      if (anchor_element) {
+         focused_element = anchor_element;
++      }
+     }
+     // Intersect the selection rect and the visible bounds of focused_element.
+     if (focused_element) {
+@@ -2361,8 +2424,9 @@ WebInputEventResult EventHandler::ShowNonLocatedContextMenu(
+   // keyboard.  This is required for web compatibility.
+   WebInputEvent::Type event_type = WebInputEvent::Type::kMouseDown;
+   if (frame_->GetSettings() &&
+-      frame_->GetSettings()->GetShowContextMenuOnMouseUp())
++      frame_->GetSettings()->GetShowContextMenuOnMouseUp()) {
+     event_type = WebInputEvent::Type::kMouseUp;
++  }
+ 
+   WebMouseEvent mouse_event(
+       event_type,
+@@ -2404,8 +2468,9 @@ gfx::Rect EventHandler::GetFocusedElementRectForNonLocatedContextMenu(
+   // outline rect to ensure that the selection rect only includes visible
+   // points within the focused element.
+   Vector<gfx::Rect> outline_rects = focused_element->OutlineRectsInWidget();
+-  if (outline_rects.size() > 1)
++  if (outline_rects.size() > 1) {
+     clipped_rect.Intersect(outline_rects[0]);
++  }
+ 
+   return visual_viewport.ViewportToRootFrame(clipped_rect);
+ }
+@@ -2413,8 +2478,9 @@ gfx::Rect EventHandler::GetFocusedElementRectForNonLocatedContextMenu(
+ void EventHandler::ScheduleHoverStateUpdate() {
+   // TODO(https://crbug.com/668758): Use a normal BeginFrame update for this.
+   if (!hover_timer_.IsActive() &&
+-      !mouse_event_manager_->IsMousePositionUnknown())
++      !mouse_event_manager_->IsMousePositionUnknown()) {
+     hover_timer_.StartOneShot(base::TimeDelta(), FROM_HERE);
++  }
+ }
+ 
+ void EventHandler::ScheduleCursorUpdate() {
+@@ -2423,8 +2489,9 @@ void EventHandler::ScheduleCursorUpdate() {
+   DCHECK_EQ(frame_, &frame_->LocalFrameRoot());
+ 
+   // TODO(https://crbug.com/668758): Use a normal BeginFrame update for this.
+-  if (!cursor_update_timer_.IsActive())
++  if (!cursor_update_timer_.IsActive()) {
+     cursor_update_timer_.StartOneShot(kCursorUpdateInterval, FROM_HERE);
++  }
+ }
+ 
+ bool EventHandler::CursorUpdatePending() {
+@@ -2539,8 +2606,9 @@ void EventHandler::UpdateDragStateAfterEditDragIfNeeded(
+   // If inserting the dragged contents removed the drag source, we still want to
+   // fire dragend at the root editble element.
+   if (mouse_event_manager_->GetDragState().drag_src_ &&
+-      !mouse_event_manager_->GetDragState().drag_src_->isConnected())
++      !mouse_event_manager_->GetDragState().drag_src_->isConnected()) {
+     mouse_event_manager_->GetDragState().drag_src_ = root_editable_element;
++  }
+ }
+ 
+ bool EventHandler::HandleTextInputEvent(const String& text,
+@@ -2553,16 +2621,19 @@ bool EventHandler::HandleTextInputEvent(const String& text,
+   DCHECK(!keyboard_event ||
+          keyboard_event->type() == event_type_names::kKeypress);
+ 
+-  if (!frame_)
++  if (!frame_) {
+     return false;
++  }
+ 
+   EventTarget* target;
+-  if (underlying_event)
++  if (underlying_event) {
+     target = underlying_event->RawTarget();
+-  else
++  } else {
+     target = EventTargetNodeForDocument(frame_->GetDocument());
+-  if (!target)
++  }
++  if (!target) {
+     return false;
++  }
+ 
+   TextEvent* event = TextEvent::Create(frame_->DomWindow(), text, input_type);
+   event->SetUnderlyingEvent(underlying_event);
+@@ -2572,8 +2643,9 @@ bool EventHandler::HandleTextInputEvent(const String& text,
+ }
+ 
+ void EventHandler::DefaultTextInputEventHandler(TextEvent* event) {
+-  if (frame_->GetEditor().HandleTextEvent(event))
++  if (frame_->GetEditor().HandleTextEvent(event)) {
+     event->SetDefaultHandled();
++  }
+ }
+ 
+ void EventHandler::CapsLockStateMayHaveChanged() {
+@@ -2594,11 +2666,13 @@ bool EventHandler::PassMousePressEventToScrollbar(
+   Scrollbar* scrollbar = mev.GetScrollbar();
+   UpdateLastScrollbarUnderMouse(scrollbar, true);
+ 
+-  if (!scrollbar || !scrollbar->Enabled())
++  if (!scrollbar || !scrollbar->Enabled()) {
+     return false;
++  }
+   scrollbar->MouseDown(mev.Event());
+-  if (scrollbar->PressedPart() == ScrollbarPart::kThumbPart)
++  if (scrollbar->PressedPart() == ScrollbarPart::kThumbPart) {
+     CaptureMouseEventsToWidget(true);
++  }
+   return true;
+ }
+ 
+@@ -2608,12 +2682,14 @@ void EventHandler::UpdateLastScrollbarUnderMouse(Scrollbar* scrollbar,
+                                                  bool set_last) {
+   if (last_scrollbar_under_mouse_ != scrollbar) {
+     // Send mouse exited to the old scrollbar.
+-    if (last_scrollbar_under_mouse_)
++    if (last_scrollbar_under_mouse_) {
+       last_scrollbar_under_mouse_->MouseExited();
++    }
+ 
+     // Send mouse entered if we're setting a new scrollbar.
+-    if (scrollbar && set_last)
++    if (scrollbar && set_last) {
+       scrollbar->MouseEntered();
++    }
+ 
+     last_scrollbar_under_mouse_ = set_last ? scrollbar : nullptr;
+   }
+@@ -2625,8 +2701,9 @@ WebInputEventResult EventHandler::PassMousePressEventToSubframe(
+   GetSelectionController().PassMousePressEventToSubframe(mev);
+   WebInputEventResult result =
+       subframe->GetEventHandler().HandleMousePressEvent(mev.Event());
+-  if (result != WebInputEventResult::kNotHandled)
++  if (result != WebInputEventResult::kNotHandled) {
+     return result;
++  }
+   return WebInputEventResult::kHandledSystem;
+ }
+ 
+@@ -2637,14 +2714,16 @@ WebInputEventResult EventHandler::PassMouseMoveEventToSubframe(
+     LocalFrame* subframe,
+     HitTestResult* hovered_node,
+     HitTestLocation* hit_test_location) {
+-  if (mouse_event_manager_->MouseDownMayStartDrag())
++  if (mouse_event_manager_->MouseDownMayStartDrag()) {
+     return WebInputEventResult::kNotHandled;
++  }
+   WebInputEventResult result =
+       subframe->GetEventHandler().HandleMouseMoveOrLeaveEvent(
+           mev.Event(), coalesced_events, predicted_events, hovered_node,
+           hit_test_location);
+-  if (result != WebInputEventResult::kNotHandled)
++  if (result != WebInputEventResult::kNotHandled) {
+     return result;
++  }
+   return WebInputEventResult::kHandledSystem;
+ }
+ 
+@@ -2725,8 +2804,9 @@ void EventHandler::ReleaseMouseCaptureFromLocalRoot() {
+ 
+ void EventHandler::ReleaseMouseCaptureFromCurrentFrame() {
+   if (LocalFrame* subframe = event_handling_util::SubframeForTargetNode(
+-          capturing_subframe_element_))
++          capturing_subframe_element_)) {
+     subframe->GetEventHandler().ReleaseMouseCaptureFromCurrentFrame();
++  }
+   pointer_event_manager_->ReleaseMousePointerCapture();
+   capturing_subframe_element_ = nullptr;
+ }
+diff --git a/third_party/blink/renderer/core/page/autoscroll_controller.cc b/third_party/blink/renderer/core/page/autoscroll_controller.cc
+index 10fec1ba6f7d29b27252c8613e195fcc9340f1ff..621ba1e8c95740d7482912a76fa999cb94dbfcbf 100644
+--- a/third_party/blink/renderer/core/page/autoscroll_controller.cc
++++ b/third_party/blink/renderer/core/page/autoscroll_controller.cc
+@@ -29,9 +29,12 @@
+ 
+ #include "third_party/blink/renderer/core/page/autoscroll_controller.h"
+ 
++#include <algorithm>
++
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/frame/local_frame_client.h"
+ #include "third_party/blink/renderer/core/frame/local_frame_view.h"
++#include "third_party/blink/renderer/core/frame/settings.h"
+ #include "third_party/blink/renderer/core/frame/visual_viewport.h"
+ #include "third_party/blink/renderer/core/html/html_frame_owner_element.h"
+ #include "third_party/blink/renderer/core/input/event_handler.h"
+@@ -67,30 +70,38 @@ static const ui::Cursor& MiddleClickAutoscrollCursor(
+ 
+   if (north && scroll_vert) {
+     if (scroll_horiz) {
+-      if (east)
++      if (east) {
+         return NorthEastPanningCursor();
+-      if (west)
++      }
++      if (west) {
+         return NorthWestPanningCursor();
++      }
+     }
+     return NorthPanningCursor();
+   }
+   if (south && scroll_vert) {
+     if (scroll_horiz) {
+-      if (east)
++      if (east) {
+         return SouthEastPanningCursor();
+-      if (west)
++      }
++      if (west) {
+         return SouthWestPanningCursor();
++      }
+     }
+     return SouthPanningCursor();
+   }
+-  if (east && scroll_horiz)
++  if (east && scroll_horiz) {
+     return EastPanningCursor();
+-  if (west && scroll_horiz)
++  }
++  if (west && scroll_horiz) {
+     return WestPanningCursor();
+-  if (scroll_vert && !scroll_horiz)
++  }
++  if (scroll_vert && !scroll_horiz) {
+     return MiddlePanningVerticalCursor();
+-  if (scroll_horiz && !scroll_vert)
++  }
++  if (scroll_horiz && !scroll_vert) {
+     return MiddlePanningHorizontalCursor();
++  }
+   return MiddlePanningCursor();
+ }
+ 
+@@ -121,15 +132,17 @@ void AutoscrollController::StartAutoscrollForSelection(
+     LayoutObject* layout_object) {
+   // We don't want to trigger the autoscroll or the middleClickAutoscroll if
+   // it's already active.
+-  if (autoscroll_type_ != kNoAutoscroll)
++  if (autoscroll_type_ != kNoAutoscroll) {
+     return;
++  }
+   LayoutBox* scrollable = LayoutBox::FindAutoscrollable(
+       layout_object, /*is_middle_click_autoscroll*/ false);
+   if (!scrollable && layout_object->GetNode()) {
+     scrollable = layout_object->GetNode()->AutoscrollBox();
+   }
+-  if (!scrollable)
++  if (!scrollable) {
+     return;
++  }
+ 
+   pressed_layout_object_ = DynamicTo<LayoutBox>(layout_object);
+   autoscroll_type_ = kAutoscrollForSelection;
+@@ -140,8 +153,9 @@ void AutoscrollController::StartAutoscrollForSelection(
+ 
+ void AutoscrollController::StopAutoscroll() {
+   if (pressed_layout_object_) {
+-    if (pressed_layout_object_->GetNode())
++    if (pressed_layout_object_->GetNode()) {
+       pressed_layout_object_->GetNode()->StopAutoscroll();
++    }
+     pressed_layout_object_ = nullptr;
+   }
+   UpdateCachedAutoscrollForSelectionState(false);
+@@ -150,14 +164,17 @@ void AutoscrollController::StopAutoscroll() {
+ }
+ 
+ void AutoscrollController::StopAutoscrollIfNeeded(LayoutObject* layout_object) {
+-  if (pressed_layout_object_ == layout_object)
++  if (pressed_layout_object_ == layout_object) {
+     pressed_layout_object_ = nullptr;
++  }
+ 
+-  if (horizontal_autoscroll_layout_box_ == layout_object)
++  if (horizontal_autoscroll_layout_box_ == layout_object) {
+     horizontal_autoscroll_layout_box_ = nullptr;
++  }
+ 
+-  if (vertical_autoscroll_layout_box_ == layout_object)
++  if (vertical_autoscroll_layout_box_ == layout_object) {
+     vertical_autoscroll_layout_box_ = nullptr;
++  }
+ 
+   if (MiddleClickAutoscrollInProgress() && !horizontal_autoscroll_layout_box_ &&
+       !vertical_autoscroll_layout_box_) {
+@@ -165,8 +182,9 @@ void AutoscrollController::StopAutoscrollIfNeeded(LayoutObject* layout_object) {
+     autoscroll_type_ = kNoAutoscroll;
+   }
+ 
+-  if (autoscroll_layout_object_ != layout_object)
++  if (autoscroll_layout_object_ != layout_object) {
+     return;
++  }
+   UpdateCachedAutoscrollForSelectionState(false);
+   autoscroll_layout_object_ = nullptr;
+   autoscroll_type_ = kNoAutoscroll;
+@@ -182,8 +200,9 @@ void AutoscrollController::UpdateDragAndDrop(Node* drop_target_node,
+ 
+   if (autoscroll_layout_object_ &&
+       autoscroll_layout_object_->GetFrame() !=
+-          drop_target_node->GetLayoutObject()->GetFrame())
++          drop_target_node->GetLayoutObject()->GetFrame()) {
+     return;
++  }
+ 
+   drop_target_node->GetLayoutObject()
+       ->GetFrameView()
+@@ -277,8 +296,9 @@ void AutoscrollController::HandleMouseMoveForMiddleClickAutoscroll(
+     LocalFrame* frame,
+     const gfx::PointF& position_global,
+     bool is_middle_button) {
+-  if (!MiddleClickAutoscrollInProgress())
++  if (!MiddleClickAutoscrollInProgress()) {
+     return;
++  }
+ 
+   bool horizontal_autoscroll_possible =
+       horizontal_autoscroll_layout_box_ &&
+@@ -295,17 +315,20 @@ void AutoscrollController::HandleMouseMoveForMiddleClickAutoscroll(
+   }
+ 
+   LocalFrameView* view = frame->View();
+-  if (!view)
++  if (!view) {
+     return;
++  }
+ 
+   gfx::Vector2dF distance = gfx::ScaleVector2d(
+       position_global - middle_click_autoscroll_start_pos_global_,
+       1 / frame->DevicePixelRatio());
+ 
+-  if (fabs(distance.x()) <= kNoMiddleClickAutoscrollRadius)
++  if (fabs(distance.x()) <= kNoMiddleClickAutoscrollRadius) {
+     distance.set_x(0);
+-  if (fabs(distance.y()) <= kNoMiddleClickAutoscrollRadius)
++  }
++  if (fabs(distance.y()) <= kNoMiddleClickAutoscrollRadius) {
+     distance.set_y(0);
++  }
+ 
+   const float kExponent = 2.2f;
+   const float kMultiplier = -0.000008f;
+@@ -315,6 +338,19 @@ void AutoscrollController::HandleMouseMoveForMiddleClickAutoscroll(
+       pow(fabs(distance.x()), kExponent) * kMultiplier * x_signum,
+       pow(fabs(distance.y()), kExponent) * kMultiplier * y_signum);
+ 
++  // Middle-click scrolling is explicitly user-controlled, so reduced motion
++  // does not disable it. Cap the nonlinear acceleration instead: the pointer
++  // still communicates direction and speed while a large displacement cannot
++  // produce the rapid page movement that the system preference asks us to
++  // avoid.
++  if (frame->GetSettings() && frame->GetSettings()->GetPrefersReducedMotion()) {
++    constexpr float kReducedMotionMaximumVelocity = 0.12f;
++    velocity.set_x(std::clamp(velocity.x(), -kReducedMotionMaximumVelocity,
++                              kReducedMotionMaximumVelocity));
++    velocity.set_y(std::clamp(velocity.y(), -kReducedMotionMaximumVelocity,
++                              kReducedMotionMaximumVelocity));
++  }
++
+   bool can_scroll_vertically =
+       vertical_autoscroll_possible &&
+       CanScrollDirection(vertical_autoscroll_layout_box_, frame->GetPage(),
+@@ -326,8 +362,9 @@ void AutoscrollController::HandleMouseMoveForMiddleClickAutoscroll(
+ 
+   if (velocity != last_velocity_) {
+     last_velocity_ = velocity;
+-    if (middle_click_mode_ == kMiddleClickInitial)
++    if (middle_click_mode_ == kMiddleClickInitial) {
+       middle_click_mode_ = kMiddleClickHolding;
++    }
+     page_->GetChromeClient().SetCursorOverridden(false);
+     view->SetCursor(MiddleClickAutoscrollCursor(velocity, can_scroll_vertically,
+                                                 can_scroll_horizontally));
+@@ -340,23 +377,27 @@ void AutoscrollController::HandleMouseReleaseForMiddleClickAutoscroll(
+     LocalFrame* frame,
+     bool is_middle_button) {
+   DCHECK(RuntimeEnabledFeatures::MiddleClickAutoscrollEnabled());
+-  if (!MiddleClickAutoscrollInProgress())
++  if (!MiddleClickAutoscrollInProgress()) {
+     return;
++  }
+ 
+   // We only want to execute this event once per event dispatch loop so
+   // we restrict to processing it only on the local root.
+-  if (!frame->IsLocalRoot())
++  if (!frame->IsLocalRoot()) {
+     return;
++  }
+ 
+-  if (middle_click_mode_ == kMiddleClickInitial && is_middle_button)
++  if (middle_click_mode_ == kMiddleClickInitial && is_middle_button) {
+     middle_click_mode_ = kMiddleClickToggled;
+-  else if (middle_click_mode_ == kMiddleClickHolding)
++  } else if (middle_click_mode_ == kMiddleClickHolding) {
+     StopMiddleClickAutoscroll(frame);
++  }
+ }
+ 
+ void AutoscrollController::StopMiddleClickAutoscroll(LocalFrame* frame) {
+-  if (!MiddleClickAutoscrollInProgress())
++  if (!MiddleClickAutoscrollInProgress()) {
+     return;
++  }
+ 
+   page_->GetChromeClient().AutoscrollEnd(frame);
+   autoscroll_type_ = kNoAutoscroll;
+@@ -379,8 +420,9 @@ void AutoscrollController::StartMiddleClickAutoscroll(
+   DCHECK(scrollable);
+   // We don't want to trigger the autoscroll or the middleClickAutoscroll if
+   // it's already active.
+-  if (autoscroll_type_ != kNoAutoscroll)
++  if (autoscroll_type_ != kNoAutoscroll) {
+     return;
++  }
+ 
+   autoscroll_type_ = kAutoscrollForMiddleClick;
+   middle_click_mode_ = kMiddleClickInitial;
+@@ -429,8 +471,9 @@ void AutoscrollController::StartMiddleClickAutoscroll(
+     // Exit loop if we can't propagate to the parent in any direction or if
+     // layout boxes have been found for both directions.
+     if ((!can_propagate_vertically && !can_propagate_horizontally) ||
+-        (can_scroll_horizontally && can_scroll_vertically))
++        (can_scroll_horizontally && can_scroll_vertically)) {
+       break;
++    }
+ 
+     if (!layout_object->Parent() &&
+         layout_object->GetNode() == layout_object->GetDocument() &&
+@@ -458,8 +501,9 @@ void AutoscrollController::StartMiddleClickAutoscroll(
+ 
+ void AutoscrollController::Animate() {
+   // Middle-click autoscroll isn't handled on the main thread.
+-  if (MiddleClickAutoscrollInProgress())
++  if (MiddleClickAutoscrollInProgress()) {
+     return;
++  }
+ 
+   if (!autoscroll_layout_object_ || !autoscroll_layout_object_->GetFrame()) {
+     StopAutoscroll();
+@@ -479,9 +523,10 @@ void AutoscrollController::Animate() {
+     case kAutoscrollForDragAndDrop:
+       ScheduleMainThreadAnimation();
+       if ((base::TimeTicks::Now() - drag_and_drop_autoscroll_start_time_) >
+-          kAutoscrollDelay)
++          kAutoscrollDelay) {
+         autoscroll_layout_object_->Autoscroll(
+             drag_and_drop_autoscroll_reference_position_);
++      }
+       break;
+     case kAutoscrollForSelection: {
+       if (!event_handler.MousePressed()) {
+diff --git a/third_party/blink/renderer/core/page/autoscroll_controller.h b/third_party/blink/renderer/core/page/autoscroll_controller.h
+index c03b3cfe87e54d4481944975dc9b361fb3f0292c..b3501c47eba02fd250ec47141fa5c5fcb8b36e9b 100644
+--- a/third_party/blink/renderer/core/page/autoscroll_controller.h
++++ b/third_party/blink/renderer/core/page/autoscroll_controller.h
+@@ -149,6 +149,8 @@ class CORE_EXPORT AutoscrollController final
+   FRIEND_TEST_ALL_PREFIXES(AutoscrollControllerTest,
+                            PageVisibilityChangeCancelsAutoscroll);
+   FRIEND_TEST_ALL_PREFIXES(AutoscrollControllerTest, PageLoadCancelsAutoscroll);
++  FRIEND_TEST_ALL_PREFIXES(AutoscrollControllerTest,
++                           ReducedMotionCapsMiddleClickVelocity);
+ };
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/renderer/core/page/autoscroll_controller_test.cc b/third_party/blink/renderer/core/page/autoscroll_controller_test.cc
+index ad5d6c0fdcc16d3b2218bf40e83c5cab9c50ce09..975548820c6e48a695c7662fdfb9855ce5f52290 100644
+--- a/third_party/blink/renderer/core/page/autoscroll_controller_test.cc
++++ b/third_party/blink/renderer/core/page/autoscroll_controller_test.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "third_party/blink/renderer/core/page/autoscroll_controller.h"
+ 
++#include <cmath>
++
+ #include "testing/gtest/include/gtest/gtest.h"
+ #include "third_party/blink/renderer/bindings/core/v8/script_evaluation_result.h"
+ #include "third_party/blink/renderer/bindings/core/v8/script_function.h"
+@@ -132,6 +134,43 @@ TEST_F(AutoscrollControllerTest, ContinueAutoscrollAfterMouseLeaveEvent) {
+   EXPECT_TRUE(controller.IsAutoscrolling());
+ }
+ 
++TEST_F(AutoscrollControllerTest, ReducedMotionCapsMiddleClickVelocity) {
++  WebView().MainFrameViewWidget()->Resize(gfx::Size(800, 600));
++  SimRequest request("https://example.com/test.html", "text/html");
++  LoadURL("https://example.com/test.html");
++  request.Complete(R"HTML(
++    <!DOCTYPE html>
++    <style>body { width: 5000px; height: 5000px; }</style>
++  )HTML");
++  Compositor().BeginFrame();
++
++  AutoscrollController& controller = GetAutoscrollController();
++  LocalFrame* const frame = GetDocument().GetFrame();
++  LayoutBox* const scrollable = GetDocument().GetLayoutView();
++  ASSERT_TRUE(frame);
++  ASSERT_TRUE(scrollable);
++
++  GetDocument().GetSettings()->SetPrefersReducedMotion(false);
++  controller.StartMiddleClickAutoscroll(frame, scrollable, gfx::PointF(),
++                                        gfx::PointF());
++  controller.HandleMouseMoveForMiddleClickAutoscroll(
++      frame, gfx::PointF(500.0f, 500.0f), /*is_middle_button=*/false);
++  const gfx::Vector2dF ordinary_velocity = controller.last_velocity_;
++  controller.StopMiddleClickAutoscroll(frame);
++
++  GetDocument().GetSettings()->SetPrefersReducedMotion(true);
++  controller.StartMiddleClickAutoscroll(frame, scrollable, gfx::PointF(),
++                                        gfx::PointF());
++  controller.HandleMouseMoveForMiddleClickAutoscroll(
++      frame, gfx::PointF(500.0f, 500.0f), /*is_middle_button=*/false);
++  const gfx::Vector2dF reduced_velocity = controller.last_velocity_;
++
++  EXPECT_GT(std::abs(ordinary_velocity.x()), 0.12f);
++  EXPECT_GT(std::abs(ordinary_velocity.y()), 0.12f);
++  EXPECT_FLOAT_EQ(std::abs(reduced_velocity.x()), 0.12f);
++  EXPECT_FLOAT_EQ(std::abs(reduced_velocity.y()), 0.12f);
++}
++
+ // Ensure that autoscrolling stops when scrolling is no longer available.
+ TEST_F(AutoscrollControllerTest, StopAutoscrollOnResize) {
+   WebView().MainFrameViewWidget()->Resize(gfx::Size(800, 600));
+diff --git a/third_party/blink/renderer/core/page/pointer_lock_controller_test.cc b/third_party/blink/renderer/core/page/pointer_lock_controller_test.cc
+index 7e2a1ce062dc4e9905c99debf2d1860a40db112b..ce7613db5a5f9eb4b8b06087121604dd12f66f3f 100644
+--- a/third_party/blink/renderer/core/page/pointer_lock_controller_test.cc
++++ b/third_party/blink/renderer/core/page/pointer_lock_controller_test.cc
+@@ -16,18 +16,23 @@
+ #include "third_party/blink/renderer/bindings/core/v8/v8_binding_for_core.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_binding_for_testing.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_dom_exception.h"
++#include "third_party/blink/renderer/bindings/core/v8/v8_mouse_event_init.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_pointer_lock_options.h"
+ #include "third_party/blink/renderer/core/dom/element.h"
+ #include "third_party/blink/renderer/core/dom/events/native_event_listener.h"
+ #include "third_party/blink/renderer/core/editing/frame_caret.h"
+ #include "third_party/blink/renderer/core/editing/frame_selection.h"
++#include "third_party/blink/renderer/core/event_type_names.h"
++#include "third_party/blink/renderer/core/events/mouse_event.h"
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/frame/local_frame_view.h"
++#include "third_party/blink/renderer/core/frame/settings.h"
+ #include "third_party/blink/renderer/core/html/html_element.h"
+ #include "third_party/blink/renderer/core/html/html_iframe_element.h"
+ #include "third_party/blink/renderer/core/input/event_handler.h"
+ #include "third_party/blink/renderer/core/layout/layout_theme.h"
++#include "third_party/blink/renderer/core/page/autoscroll_controller.h"
+ #include "third_party/blink/renderer/core/page/focus_controller.h"
+ #include "third_party/blink/renderer/core/page/page.h"
+ #include "third_party/blink/renderer/core/testing/sim/sim_request.h"
+@@ -238,6 +243,53 @@ TEST_F(PointerLockControllerTest, CaretBlinksBeforeDuringAndAfterPointerLock) {
+   expect_caret_blinks("after pointer unlock");
+ }
+ 
++TEST_F(PointerLockControllerTest, PointerLockSuppressesMiddleClickAutoscroll) {
++  ScopedMiddleClickAutoscrollForTest middle_click_autoscroll(true);
++  GetDocument().GetSettings()->SetMiddleClickAutoscrollEnabled(true);
++  GetDocument().body()->SetInnerHTMLWithoutTrustedTypes(R"HTML(
++    <div id="scrollable" style="width: 10px; height: 10px; overflow: auto">
++      <div style="width: 100px; height: 100px"></div>
++    </div>
++  )HTML");
++  Compositor().BeginFrame();
++
++  Element* scrollable =
++      GetDocument().getElementById(AtomicString("scrollable"));
++  ASSERT_TRUE(scrollable);
++  auto dispatch_middle_mousedown = [&]() {
++    MouseEventInit* initializer = MouseEventInit::Create();
++    initializer->setButton(
++        static_cast<int16_t>(WebPointerProperties::Button::kMiddle));
++    MouseEvent* event =
++        MouseEvent::Create(nullptr, event_type_names::kMousedown, initializer);
++    event->SetTarget(scrollable);
++    scrollable->DefaultEventHandler(*event);
++  };
++
++  AutoscrollController& autoscroll =
++      GetDocument().GetPage()->GetAutoscrollController();
++  dispatch_middle_mousedown();
++  ASSERT_TRUE(autoscroll.MiddleClickAutoscrollInProgress());
++  autoscroll.StopMiddleClickAutoscroll(GetDocument().GetFrame());
++
++  ScriptState* script_state = ToScriptStateForMainWorld(Window().GetFrame());
++  ScriptState::Scope scope(script_state);
++  auto* resolver =
++      MakeGarbageCollected<ScriptPromiseResolver<IDLUndefined>>(script_state);
++  PointerLockController().RequestPointerLock(resolver, scrollable, nullptr);
++  ASSERT_TRUE(PointerLockController().LockPending());
++
++  dispatch_middle_mousedown();
++  EXPECT_FALSE(autoscroll.MiddleClickAutoscrollInProgress());
++
++  SimulateLockRequestResult(mojom::blink::PointerLockResult::kSuccess);
++  PointerLockController().DidAcquirePointerLock();
++  ASSERT_EQ(scrollable, PointerLockController().GetElement());
++
++  dispatch_middle_mousedown();
++  EXPECT_FALSE(autoscroll.MiddleClickAutoscrollInProgress());
++}
++
+ // Simulate enough locks to exceed the threshold and assert that the pointer
+ // lock request is rejected due to the rate limit.
+ TEST_F(PointerLockControllerTest, RequestRejectedAfterThresholdExceeded) {
+diff --git a/ui/views/cocoa/drag_drop_client_mac.h b/ui/views/cocoa/drag_drop_client_mac.h
+index 293196eeb08f45de1e99cb8bd164f9c8c337936e..8d236b38b7312c4b814771cafa8834819cf0bef6 100644
+--- a/ui/views/cocoa/drag_drop_client_mac.h
++++ b/ui/views/cocoa/drag_drop_client_mac.h
+@@ -57,6 +57,7 @@ class VIEWS_EXPORT DragDropClientMac : public remote_cocoa::DragDropClient {
+   NSDragOperation Drop(id<NSDraggingInfo> sender) override;
+   void EndDrag() override;
+   void DragExit() override;
++  void OnNativeDragStarted() override;
+ 
+  private:
+   friend class test::DragDropClientMacTest;
+diff --git a/ui/views/cocoa/drag_drop_client_mac.mm b/ui/views/cocoa/drag_drop_client_mac.mm
+index b5bd293ff434c807fdfce0159e217c1ae207f77a..e15df36b88bf046bd718fb0bb3cae64d4eccb4c5 100644
+--- a/ui/views/cocoa/drag_drop_client_mac.mm
++++ b/ui/views/cocoa/drag_drop_client_mac.mm
+@@ -14,9 +14,12 @@
+ #include "ui/base/dragdrop/drag_drop_types.h"
+ #include "ui/base/dragdrop/mojom/drag_drop_types.mojom.h"
+ #import "ui/base/dragdrop/os_exchange_data_provider_mac.h"
++#include "ui/gfx/geometry/vector2d.h"
+ #include "ui/gfx/image/image_skia_util_mac.h"
++#include "ui/views/drag_controller.h"
+ #include "ui/views/drag_utils.h"
+ #include "ui/views/widget/native_widget_mac.h"
++#include "ui/views/widget/widget.h"
+ 
+ namespace views {
+ 
+@@ -71,14 +74,22 @@ void DragDropClientMac::StartDragAndDrop(
+                          pressure:1.0];
+ 
+   NSImage* image = gfx::NSImageFromImageSkia(provider_mac.GetDragImage());
+-
+-  CHECK(!NSEqualSizes(image.size, NSZeroSize), base::NotFatalUntil::M163);
++  if (!image || NSEqualSizes(image.size, NSZeroSize)) {
++    // A missing drag image is an invalid Views drag contract, but user input
++    // must never turn that caller error into a browser-process crash. Abort the
++    // native boundary cleanly; valid callers keep their exact preview below.
++    exchange_data_.reset();
++    is_drag_source_ = false;
++    return;
++  }
+   NSArray<NSDraggingItem*>* drag_items = provider_mac.GetDraggingItems();
+   if (!drag_items) {
+     // The source of this data is ultimately the OS, and while this shouldn't be
+     // nil, it is documented as possibly being so if things are broken. If so,
+     // fail early rather than try to start a drag of a nil item list and making
+     // things worse.
++    exchange_data_.reset();
++    is_drag_source_ = false;
+     return;
+   }
+ 
+@@ -88,12 +99,14 @@ void DragDropClientMac::StartDragAndDrop(
+   // item, and set nil images for the remaining items. In the future, when Views
+   // becomes more capable in the area of the clipboard, revisit this.
+ 
+-  // Create the frame to cause the mouse to be centered over the image, with the
+-  // image slightly above the mouse pointer for visibility.
+-  NSRect dragging_frame =
+-      NSMakeRect(event.locationInWindow.x - image.size.width / 2,
+-                 event.locationInWindow.y - image.size.height / 4,
+-                 image.size.width, image.size.height);
++  // Views stores the cursor offset from the image's top-left corner in its
++  // y-down coordinate system. AppKit uses a y-up origin, so convert the y
++  // component while preserving the caller's exact horizontal placement.
++  const gfx::Vector2d cursor_offset = provider_mac.GetDragImageOffset();
++  NSRect dragging_frame = NSMakeRect(
++      event.locationInWindow.x - cursor_offset.x(),
++      event.locationInWindow.y - image.size.height + cursor_offset.y(),
++      image.size.width, image.size.height);
+   for (NSUInteger i = 0; i < drag_items.count; ++i) {
+     if (i == 0) {
+       [drag_items[i] setDraggingFrame:dragging_frame contents:image];
+@@ -111,6 +124,8 @@ void DragDropClientMac::StartDragAndDrop(
+     // marked as nonnull, but in the edge case where there already is an ongoing
+     // dragging session, nil is returned. (The issue with the SDK is filed as
+     // FB24907244.) In that case, bail.
++    exchange_data_.reset();
++    is_drag_source_ = false;
+     return;
+   }
+ 
+@@ -130,6 +145,19 @@ void DragDropClientMac::StartDragAndDrop(
+                        dequeue:YES];
+ }
+ 
++void DragDropClientMac::OnNativeDragStarted() {
++  if (!is_drag_source_) {
++    return;
++  }
++
++  View* root_view = drop_helper_.root_view();
++  Widget* widget = root_view ? root_view->GetWidget() : nullptr;
++  View* dragged_view = widget ? widget->dragged_view() : nullptr;
++  if (dragged_view && dragged_view->drag_controller()) {
++    dragged_view->drag_controller()->OnNativeDragStartedForView(dragged_view);
++  }
++}
++
+ NSDragOperation DragDropClientMac::DragUpdate(id<NSDraggingInfo> sender) {
+   if (!exchange_data_) {
+     exchange_data_ = std::make_unique<OSExchangeData>(
+diff --git a/ui/views/cocoa/drag_drop_client_mac_unittest.mm b/ui/views/cocoa/drag_drop_client_mac_unittest.mm
+index 5f4f25db1e0359dec7c25f6afa45cbf4595db2c5..224d1c9fd33e76c061c3b9d82d65ebd205f3b564 100644
+--- a/ui/views/cocoa/drag_drop_client_mac_unittest.mm
++++ b/ui/views/cocoa/drag_drop_client_mac_unittest.mm
+@@ -22,6 +22,7 @@
+ #include "ui/gfx/image/image_skia.h"
+ #include "ui/gfx/image/image_unittest_util.h"
+ #import "ui/views/cocoa/native_widget_mac_ns_window_host.h"
++#include "ui/views/drag_controller.h"
+ #include "ui/views/test/widget_test.h"
+ #include "ui/views/view.h"
+ #include "ui/views/widget/native_widget_mac.h"
+@@ -47,6 +48,15 @@ int g_begin_dragging_session_call_count = 0;
+   // immediately, alerting to the issue.
+   return (NSDraggingSession*)[[NSObject alloc] init];
+ }
++
++- (NSDraggingSession*)
++    cr_beginDraggingSessionWithItemsAndNotify:(NSArray*)items
++                                        event:(NSEvent*)event
++                                       source:(id<NSDraggingSource>)source {
++  [source draggingSession:reinterpret_cast<NSDraggingSession*>(self)
++         willBeginAtPoint:NSZeroPoint];
++  return reinterpret_cast<NSDraggingSession*>(self);
++}
+ @end
+ 
+ // Mocks the NSDraggingInfo sent to the DragDropClientMac's DragUpdate() and
+@@ -179,6 +189,43 @@ class DragDropView : public View {
+ BEGIN_METADATA(DragDropView)
+ END_METADATA
+ 
++class NativeStartDragController final : public DragController {
++ public:
++  NativeStartDragController() = default;
++
++  NativeStartDragController(const NativeStartDragController&) = delete;
++  NativeStartDragController& operator=(const NativeStartDragController&) =
++      delete;
++
++  bool native_drag_started() const { return native_drag_started_; }
++
++  // DragController:
++  void WriteDragDataForView(View* sender,
++                            const gfx::Point& press_pt,
++                            ui::OSExchangeData* data) override {
++    data->SetString(u"drag");
++    data->provider().SetDragImage(gfx::test::CreateImageSkia(1, 1),
++                                  gfx::Vector2d());
++  }
++
++  int GetDragOperationsForView(View* sender, const gfx::Point& point) override {
++    return ui::DragDropTypes::DRAG_MOVE;
++  }
++
++  bool CanStartDragForView(View* sender,
++                           const gfx::Point& press_pt,
++                           const gfx::Point& point) override {
++    return true;
++  }
++
++  void OnNativeDragStartedForView(View* dragged_view) override {
++    native_drag_started_ = true;
++  }
++
++ private:
++  bool native_drag_started_ = false;
++};
++
+ class DragDropClientMacTest : public WidgetTest {
+  public:
+   DragDropClientMacTest() = default;
+@@ -342,6 +389,29 @@ TEST_F(DragDropClientMacTest, DragRejectedDuringWindowMoveLoop) {
+   EXPECT_EQ(0, g_begin_dragging_session_call_count);
+ }
+ 
++TEST_F(DragDropClientMacTest, NativeDragStartedIsForwardedFromAppKit) {
++  NativeStartDragController controller;
++  target_->set_drag_controller(&controller);
++
++  std::unique_ptr<OSExchangeData> data(std::make_unique<OSExchangeData>());
++  data->SetString(u"drag");
++  data->provider().SetDragImage(gfx::test::CreateImageSkia(1, 1),
++                                gfx::Vector2d());
++  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
++      FROM_HERE, base::BindOnce(&DragDropClientMac::EndDrag,
++                                base::Unretained(drag_drop_client())));
++
++  base::apple::ScopedObjCClassSwizzler swizzle(
++      [NSView class], @selector(beginDraggingSessionWithItems:event:source:),
++      @selector(cr_beginDraggingSessionWithItemsAndNotify:event:source:));
++
++  widget_->RunDragDropLoop(target_, std::move(data), gfx::Point(),
++                           ui::DragDropTypes::DRAG_MOVE,
++                           ui::mojom::DragEventSource::kMouse);
++
++  EXPECT_TRUE(controller.native_drag_started());
++}
++
+ // Tests if the drag and drop target rejects the dropped data with the
+ // incorrect format.
+ TEST_F(DragDropClientMacTest, InvalidFormatDragDrop) {
+diff --git a/ui/views/controls/webview/webview.cc b/ui/views/controls/webview/webview.cc
+index 285126beba8f2a28b3d9be0b31605ae92ef7ce8e..a098d523e3c30b8a4c694565e20e05221c93846e 100644
+--- a/ui/views/controls/webview/webview.cc
++++ b/ui/views/controls/webview/webview.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "ui/views/controls/webview/webview.h"
+ 
++#include <cstdint>
+ #include <string>
+ #include <utility>
+ 
+@@ -122,6 +123,14 @@ void WebView::SetWebContents(content::WebContents* replacement) {
+     return;
+   }
+ 
++  TRACE_EVENT(
++      "browser", "Ahoi.Perf.WebView.Bind", "webview_id",
++      reinterpret_cast<std::uintptr_t>(this), "previous_contents_id",
++      reinterpret_cast<std::uintptr_t>(web_contents()), "contents_id",
++      reinterpret_cast<std::uintptr_t>(replacement), "native_host_id",
++      reinterpret_cast<std::uintptr_t>(
++          replacement ? replacement->GetRenderWidgetHostView() : nullptr));
++
+   GetViewAccessibility().RemoveChildTreeID();
+   SetNativeViewHostAccessibleParent(nullptr);
+ 
+@@ -292,6 +301,19 @@ base::CallbackListSubscription WebView::AddWebContentsFocusedCallback(
+ // WebView, View overrides:
+ 
+ void WebView::OnBoundsChanged(const gfx::Rect& previous_bounds) {
++  // Keep visibility local: this diagnostic does not traverse ancestors or
++  // clips.
++  TRACE_EVENT(
++      "browser", "Ahoi.Perf.WebView.Bounds", "webview_id",
++      reinterpret_cast<std::uintptr_t>(this), "contents_id",
++      reinterpret_cast<std::uintptr_t>(web_contents()), "native_host_id",
++      reinterpret_cast<std::uintptr_t>(
++          web_contents() ? web_contents()->GetRenderWidgetHostView() : nullptr),
++      "locally_visible", GetVisible(), "old_x", previous_bounds.x(), "old_y",
++      previous_bounds.y(), "old_width", previous_bounds.width(), "old_height",
++      previous_bounds.height(), "x", bounds().x(), "y", bounds().y(), "width",
++      bounds().width(), "height", bounds().height());
++
+   View* overlay = crashed_overlay_view_.view();
+   if (overlay) {
+     overlay->SetBoundsRect(GetLocalBounds());
+diff --git a/ui/views/drag_controller.h b/ui/views/drag_controller.h
+index cd2df191413e185f4f168f35b1d63887f4216b04..32bf3b17318d9e05e32874bbefd09172be29752c 100644
+--- a/ui/views/drag_controller.h
++++ b/ui/views/drag_controller.h
+@@ -42,6 +42,12 @@ class VIEWS_EXPORT DragController {
+   // Called when the drag on view will start.
+   virtual void OnWillStartDragForView(View* dragged_view) {}
+ 
++  // Called when the native backend enters the drag session lifecycle. This is
++  // distinct from OnWillStartDragForView(), which runs before the backend is
++  // invoked and therefore cannot be used to update UI that participates in
++  // native drag geometry.
++  virtual void OnNativeDragStartedForView(View* dragged_view) {}
++
+  protected:
+   virtual ~DragController() = default;
+ };

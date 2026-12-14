@@ -1,0 +1,18 @@
+{
+  "scopeID": "00000000-0000-4000-8000-000000000001",
+  "schemaVersion": 1,
+  "environment": "Development",
+  "containerIdentifier": "iCloud.example.ahoibrowser.AhoiBrowser",
+  "zoneName": "AhoiSyncAcceptance-00000000-0000-4000-8000-000000000001",
+  "subscriptionIdentifier": "AhoiSyncAcceptanceSubscription-00000000-0000-4000-8000-000000000001",
+  "syncKeychainService": "example.ahoibrowser.sync.payload-key",
+  "syncKeychainAccount": "payload-key.acceptance-00000000-0000-4000-8000-000000000001",
+  "syncKeychainAccessGroup": "ABCDE12345.example.ahoibrowser.sync",
+  "syncKeyVersion": "1",
+  "constraints": {
+    "freshLocalStoresRequired": true,
+    "existingKeysOrRecordsMayBeDeleted": false,
+    "manualKeyCopyAllowed": false,
+    "productionAllowed": false
+  }
+}

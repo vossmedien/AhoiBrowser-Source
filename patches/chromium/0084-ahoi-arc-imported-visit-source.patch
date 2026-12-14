@@ -1,0 +1,100 @@
+diff --git a/components/history/core/browser/history_backend.cc b/components/history/core/browser/history_backend.cc
+index 95349790f9018cc886cb588eeaca7214e8a42a08..59ccef202d1626a2f3389f2169ad49b63ec3ad37 100644
+--- a/components/history/core/browser/history_backend.cc
++++ b/components/history/core/browser/history_backend.cc
+@@ -499,6 +499,17 @@ void HistoryBackend::PersistState() {
+ }
+ #endif
+ 
++bool HistoryBackend::CommitForAhoiImport() {
++  if (!db_ || !singleton_transaction_ || !db_->HasActiveTransactions()) {
++    return false;
++  }
++  CancelScheduledCommit();
++  const bool committed = singleton_transaction_->Commit();
++  singleton_transaction_.reset();
++  BeginSingletonTransaction();
++  return committed && singleton_transaction_ != nullptr;
++}
++
+ void HistoryBackend::ClearCachedDataForContextID(ContextID context_id) {
+   TRACE_EVENT0("browser", "HistoryBackend::ClearCachedDataForContextID");
+   tracker_.ClearCachedDataForContextID(context_id);
+@@ -1553,7 +1564,11 @@ void HistoryBackend::AddPagesWithDetails(const URLRows& urls,
+       // Add the page if it doesn't exist.
+       url_id = db_->AddURL(*i);
+       if (!url_id) {
+-        DLOG(ERROR) << "AddPagesWithDetails: Adding URL failed: " << i->url();
++        if (visit_source == SOURCE_ARC_IMPORTED) {
++          DLOG(ERROR) << "Arc history import: adding URL failed";
++        } else {
++          DLOG(ERROR) << "AddPagesWithDetails: Adding URL failed: " << i->url();
++        }
+         return;
+       }
+ 
+@@ -1573,7 +1588,11 @@ void HistoryBackend::AddPagesWithDetails(const URLRows& urls,
+           /*arg_opener_visit=*/0);
+       visit_info.source = visit_source;
+       if (!db_->AddVisit(&visit_info)) {
+-        DLOG(ERROR) << "AddPagesWithDetails: Adding visit failed: " << i->url();
++        if (visit_source == SOURCE_ARC_IMPORTED) {
++          DLOG(ERROR) << "Arc history import: adding visit failed";
++        } else {
++          DLOG(ERROR) << "AddPagesWithDetails: Adding visit failed: " << i->url();
++        }
+         return;
+       }
+     }
+diff --git a/components/history/core/browser/history_backend.h b/components/history/core/browser/history_backend.h
+index 02ab7db79e6a26cabf0c3f3bb19ea36b2d4f0116..f557f4d768a8ab94c85bf611e97eef0e450a8241 100644
+--- a/components/history/core/browser/history_backend.h
++++ b/components/history/core/browser/history_backend.h
+@@ -261,6 +261,11 @@ class HistoryBackend : public base::RefCountedThreadSafe<HistoryBackend>,
+   void PersistState();
+ #endif
+ 
++  // Commits the singleton history transaction and opens its successor.
++  // False leaves the Arc journal prepared: void Commit() cannot prove that
++  // this durable boundary succeeded. Only call from one HistoryDBTask run.
++  bool CommitForAhoiImport();
++
+   void ClearCachedDataForContextID(ContextID context_id);
+ 
+   // Clears all on-demand favicons.
+diff --git a/components/history/core/browser/history_types.h b/components/history/core/browser/history_types.h
+index 26f08001d4207a32d5c98b6e0f6f2fb4a3406079..2e21e441369ffce4c25829e469ba74b2de868cce 100644
+--- a/components/history/core/browser/history_types.h
++++ b/components/history/core/browser/history_types.h
+@@ -56,6 +56,7 @@ enum VisitSource {
+   SOURCE_SAFARI_IMPORTED = 5,
+   SOURCE_ACTOR = 6,  // Added by the GLIC actor.
+   SOURCE_OS_MIGRATION_IMPORTED = 7,
++  SOURCE_ARC_IMPORTED = 8,  // Imported from a local Arc profile.
+ };
+ 
+ // Corresponds to the "id" column of the "visited_links" SQL table.
+diff --git a/components/history/core/browser/visit_database.cc b/components/history/core/browser/visit_database.cc
+index 357492f1782fbd1e952c67aecdbea718ecef1790..0d6750e9173e6d347c704d93554068d893ea94a4 100644
+--- a/components/history/core/browser/visit_database.cc
++++ b/components/history/core/browser/visit_database.cc
+@@ -123,6 +123,7 @@ VisitSource VisitSourceFromInt(int value) {
+     case SOURCE_SAFARI_IMPORTED:
+     case SOURCE_ACTOR:
+     case SOURCE_OS_MIGRATION_IMPORTED:
++    case SOURCE_ARC_IMPORTED:
+       return converted;
+   }
+   // In cases of database corruption, SOURCE_BROWSED is a safe default value.
+diff --git a/tools/metrics/histograms/metadata/sql/histograms.xml b/tools/metrics/histograms/metadata/sql/histograms.xml
+index 5eb4b60b6f5a7922acf57f364625adf46cfc9e33..00935d0fe3b028047b3aac933bbb9b3245509c03 100644
+--- a/tools/metrics/histograms/metadata/sql/histograms.xml
++++ b/tools/metrics/histograms/metadata/sql/histograms.xml
+@@ -34,6 +34,7 @@ chromium-metrics-reviews@google.com.
+       summary="AccessibilityAnnotator (deprecated 08/2026)"/>
+   <variant name="Activity" summary="Activity"/>
+   <variant name="Affiliation" summary="Affiliation"/>
++  <variant name="AhoiArcHistoryImport" summary="Ahoi Arc history import"/>
+   <variant name="AhoiTabTree" summary="AhoiBrowser persistent tab tree"/>
+   <variant name="AnnotationStorage" summary="AnnotationStorage"/>
+   <variant name="ArcContentUrlDatabase" summary="ArcContentUrlDatabase"/>

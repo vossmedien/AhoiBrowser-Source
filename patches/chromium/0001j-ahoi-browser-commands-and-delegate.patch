@@ -1,0 +1,497 @@
+diff --git a/chrome/browser/ui/browser.cc b/chrome/browser/ui/browser.cc
+index 64257bf9afa31f3d68d9507b6c0682a03d45d3ad..5ada87dbfd4f4f030f7b313150e07dc96b50774b 100644
+--- a/chrome/browser/ui/browser.cc
++++ b/chrome/browser/ui/browser.cc
+@@ -12,6 +12,7 @@
+ #include <string>
+ #include <utility>
+ 
++#include "ahoi/browser/ui/popup/popup_overlay_controller.h"
+ #include "base/base_paths.h"
+ #include "base/check_deref.h"
+ #include "base/command_line.h"
+@@ -78,6 +79,8 @@
+ #include "chrome/browser/ui/browser_ui_controller/browser_ui_controller.h"
+ #include "chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h"
+ #include "chrome/browser/ui/browser_window.h"
++#include "chrome/browser/ui/tabs/public/tab_features.h"
++#include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
+ #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
+@@ -614,6 +617,25 @@ void Browser::OnTabStripModelChanged(TabStripModel* tab_strip_model,
+   OnActiveTabChanged(change, selection);
+ }
+ 
++bool Browser::IsAhoiBrowserSurface() const {
++  return window_ && window_->AsBrowserView() &&
++         window_->AsBrowserView()->IsAhoiBrowserSurface();
++}
++
++bool Browser::IsWindowCloseRequested() const {
++  const UnloadController* const unload_controller =
++      UnloadController::From(this);
++  return unload_controller &&
++         unload_controller->ahoi_window_close_requested();
++}
++
++void Browser::MarkWindowCloseRequested() {
++  if (UnloadController* const unload_controller =
++          UnloadController::From(this)) {
++    unload_controller->set_ahoi_window_close_requested(true);
++  }
++}
++
+ void Browser::TabStripEmpty() {
+   // A touch tab drag session may still be delivering OS touch events to this
+   // window's native widget. Destroying it mid-gesture would strand the drag, so
+@@ -626,9 +648,26 @@ void Browser::TabStripEmpty() {
+   // Note: even though the tab strip is empty, the call to Close() may not
+   // result in closing this Browser. This can happen in the case of closing
+   // the last Browser with ongoing downloads.
++  if (!window_) {
++    return;
++  }
++  if (IsAhoiBrowserSurface() && !IsWindowCloseRequested()) {
++    window_->AsBrowserView()->SetAhoiEmptyStateVisible(true);
++    return;
++  }
+   window_->Close();
+ }
+ 
++void Browser::CloseAllTabsStopped(TabStripModel* tab_strip_model,
++                                  CloseAllStoppedReason reason) {
++  if (reason == kCloseAllCanceled) {
++    if (UnloadController* const unload_controller =
++            UnloadController::From(this)) {
++      unload_controller->set_ahoi_window_close_requested(false);
++    }
++  }
++}
++
+ void Browser::OnTabGroupFocusChanged(
+     std::optional<tab_groups::TabGroupId> new_focused_group,
+     std::optional<tab_groups::TabGroupId> old_focused_group) {
+@@ -706,6 +745,19 @@ void Browser::OnTabDetached(tabs::TabInterface* tab,
+                             bool was_active,
+                             bool had_active_modal_dialog) {
+   WebContents* contents = tab->GetContents();
++  if (!IsWindowCloseRequested() &&
++      !capabilities()->IsAttemptingToCloseBrowser() && !IsDeleteScheduled()) {
++    if (BrowserView* const browser_view =
++            BrowserView::GetBrowserViewForBrowser(this)) {
++      if (auto* const popup_controller =
++              browser_view->ahoi_popup_overlay_controller()) {
++        // A moved or deleted opener can no longer provide a trustworthy pane
++        // anchor in this window. Preserve its still-live child by moving the
++        // exact popup WebContents onto Chromium's native popup path.
++        popup_controller->OnContentsWillClose(contents);
++      }
++    }
++  }
+   TabDetachedAtImpl(contents, was_active, DetachType::kDetach);
+ 
+   window_->OnTabDetached(contents, was_active);
+@@ -875,6 +927,14 @@ void Browser::OnTabReplacedAt(WebContents* old_contents,
+   // loading, so remember whether the old contents needed it.
+   const bool old_contents_needed_loading_ui =
+       old_contents->ShouldShowLoadingUI();
++  if (!IsWindowCloseRequested() &&
++      !capabilities()->IsAttemptingToCloseBrowser() && !IsDeleteScheduled()) {
++    if (BrowserView* const view = BrowserView::GetBrowserViewForBrowser(this)) {
++      if (auto* const popup = view->ahoi_popup_overlay_controller()) {
++        popup->OnContentsWillClose(old_contents);
++      }
++    }
++  }
+   TabDetachedAtImpl(old_contents, was_active, DetachType::kReplace);
+   ExclusiveAccessManager::From(this)->OnTabClosing(old_contents);
+   OnTabInsertedAt(new_contents, index);
+@@ -909,6 +969,16 @@ void Browser::PersistFocusedTabGroup() {
+ ///////////////////////////////////////////////////////////////////////////////
+ // Browser, Assorted utility functions (private):
+ 
++void Browser::SetAsDelegateForAhoiPopupOverlay(WebContents* web_contents,
++                                               bool set_delegate) {
++  CHECK(web_contents);
++  if (set_delegate) {
++    tabs::TabFeatures::AttachAhoiDetachedPopupHelpers(web_contents,
++                                                      GetProfile());
++  }
++  SetAsDelegate(web_contents, set_delegate);
++}
++
+ void Browser::SetAsDelegate(WebContents* web_contents, bool set_delegate) {
+   content::WebContentsDelegate* delegate =
+       set_delegate ? BrowserWebContentsDelegate::From(this) : nullptr;
+diff --git a/chrome/browser/ui/browser.h b/chrome/browser/ui/browser.h
+index 6a069bf21ef0d45aefcea78fd46df81a34a08eb4..39a5ca45500a2e7bffe1017fbd958e0e35665f5b 100644
+--- a/chrome/browser/ui/browser.h
++++ b/chrome/browser/ui/browser.h
+@@ -65,6 +65,10 @@ class ScopedKeepAlive;
+ class ScopedProfileKeepAlive;
+ class TabStripModelDelegate;
+ 
++namespace ahoi::popup_ui {
++class PopupOverlayController;
++}
++
+ namespace tabs {
+ class TabInterface;
+ }
+@@ -110,6 +114,13 @@ class Browser : public TabStripModelObserver,
+ 
+   ~Browser() override;
+ 
++  // An empty Ahoi tab tree keeps its native window until an explicit close.
++  bool IsAhoiBrowserSurface() const;
++  // The explicit window-close state lives in UnloadController (M154 hands
++  // it a BrowserWindowInterface); these read and write it for this window.
++  bool IsWindowCloseRequested() const;
++  void MarkWindowCloseRequested();
++
+   // Interface implementations ////////////////////////////////////////////////
+ 
+   // Overridden from TabStripModelObserver:
+@@ -118,6 +129,8 @@ class Browser : public TabStripModelObserver,
+       const TabStripModelChange& change,
+       const TabStripSelectionChange& selection) override;
+   void TabStripEmpty() override;
++  void CloseAllTabsStopped(TabStripModel* tab_strip_model,
++                           CloseAllStoppedReason reason) override;
+   void OnTabGroupFocusChanged(
+       std::optional<tab_groups::TabGroupId> new_focused_group,
+       std::optional<tab_groups::TabGroupId> old_focused_group) override;
+@@ -171,6 +184,7 @@ class Browser : public TabStripModelObserver,
+   const DesktopBrowserWindowCapabilities* capabilities() const override;
+ 
+  private:
++  friend class ahoi::popup_ui::PopupOverlayController;
+   friend BrowserWindowInterface* CreateBrowserWindow(
+       BrowserWindowCreateParams create_params);
+   friend std::unique_ptr<BrowserWindowInterface>
+@@ -249,6 +263,14 @@ class Browser : public TabStripModelObserver,
+   // is is removed as a delegate.
+   void SetAsDelegate(content::WebContents* web_contents, bool set_delegate);
+ 
++  // Popup overlays live outside TabStripModel until promotion, so they do not
++  // receive TabModel's normal helper initialization or delegate teardown.
++  // Keep that exceptional lifecycle in one Browser-owned seam: attaching is
++  // idempotent, and detaching removes every Browser observer before the exact
++  // WebContents moves to a tab, split, or native popup window.
++  void SetAsDelegateForAhoiPopupOverlay(content::WebContents* web_contents,
++                                        bool set_delegate) override;
++
+   void TabDetachedAtImpl(content::WebContents* contents,
+                          bool was_active,
+                          DetachType type);
+diff --git a/chrome/browser/ui/browser_actions.cc b/chrome/browser/ui/browser_actions.cc
+index 120fdf2b9c85c0dceb938f00f4ef53b73d668fe4..3e4ff13553c14e24a677484e16e6755ec37f4df2 100644
+--- a/chrome/browser/ui/browser_actions.cc
++++ b/chrome/browser/ui/browser_actions.cc
+@@ -2049,6 +2049,17 @@ void BrowserActions::InitializeChromeMenuActions() {
+             /*is_pinnable=*/false)
+             .Build());
+   }
++
++  root_action_item_->AddChild(
++      actions::ActionItem::Builder(
++          base::BindRepeating(
++              [](BrowserWindowInterface* bwi, actions::ActionItem* item,
++                 actions::ActionInvocationContext context) {
++                chrome::ExecuteCommand(bwi, IDC_AHOI_UBO_CLASSIC);
++              },
++              bwi))
++          .SetActionId(kActionAhoiUboClassic)
++          .Build());
+ }
+ 
+ void BrowserActions::InitializeToolbarAndMiscActions() {
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+index d9c2776a57968cffbb0c73a3412f603fe8dab504..b25d9f65e232eb1964235898197af83a10a3810a 100644
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -8,6 +8,7 @@
+ #include <string>
+ #include <string_view>
+ 
++#include "ahoi/browser/hooks/ahoi_hooks.h"
+ #include "base/check_deref.h"
+ #include "base/debug/profiler.h"
+ #include "base/feature_list.h"
+@@ -1097,6 +1098,9 @@ void BrowserCommandController::UpdateCommandsForExtensionsMenu() {
+       IDC_EXTENSIONS_SUBMENU_VISIT_CHROME_WEB_STORE, /*state=*/true);
+   command_updater_->UpdateCommandEnabled(IDC_FIND_EXTENSIONS,
+                                          /*state=*/true);
++  command_updater_->UpdateCommandEnabled(
++      IDC_AHOI_UBO_CLASSIC,
++      ahoi::hooks::IsUboClassicEnabled() && profile()->IsRegularProfile());
+ }
+ 
+ void BrowserCommandController::UpdateCommandsForTabState() {
+diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
+index 9d29638d02116480699362140d96b3a911f6401a..ca3037612a931a60ef468f088a0252a090ad140b 100644
+--- a/chrome/browser/ui/browser_commands.cc
++++ b/chrome/browser/ui/browser_commands.cc
+@@ -1810,11 +1810,13 @@ void DuplicateSplit(BrowserWindowInterface* browser,
+   int active_index = split_tabs::GetIndexOfLastActiveTab(model, split) +
+                      split_indices_range.length();
+   model->ActivateTabAt(active_index);
+-  // AddToNewSplit always creates a split with the active index so remove it
+-  // from the passed in indices.
++  // Ahoi: AddToNewSplit() adds the active index implicitly only for a single
++  // index, so pass it first, as the pivot, to keep three- and four-pane
++  // duplicates whole.
+   duplicated_tab_indices.erase(std::find(duplicated_tab_indices.begin(),
+                                          duplicated_tab_indices.end(),
+                                          active_index));
++  duplicated_tab_indices.insert(duplicated_tab_indices.begin(), active_index);
+   model->AddToNewSplit(duplicated_tab_indices,
+                        split_tabs::SplitTabVisualData(
+                            *(model->GetSplitData(split)->visual_data())),
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+index 5b0f5bb4ff93ed05ab2aab86fb3f9bfe199d881d..befcd061161711372ade6e706d611c66692781ba 100644
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h"
+ 
++#include "ahoi/browser/ui/popup/popup_overlay_controller.h"
+ #include "base/check_deref.h"
+ #include "base/feature_list.h"
+ #include "base/metrics/histogram_macros.h"
+@@ -38,6 +39,7 @@
+ #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_window/public/desktop_browser_window_capabilities.h"
++#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+ #include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
+ #include "chrome/browser/ui/exclusive_access/fullscreen_controller.h"
+ #include "chrome/browser/ui/exclusive_access/fullscreen_tab_params.h"
+@@ -799,6 +801,21 @@ content::WebContents* BrowserWebContentsDelegate::AddNewContents(
+     return nullptr;
+   }
+ 
++  // Keep sensitive/large popups on Chromium's native path. The Ahoi controller
++  // consumes only conservative ordinary web popups after normal popup checks.
++  if (disposition == WindowOpenDisposition::kNewPopup && source) {
++    if (auto* view = BrowserView::GetBrowserViewForBrowser(&*browser_)) {
++      if (auto* popup_controller = view->ahoi_popup_overlay_controller()) {
++        content::WebContents* const popup = new_contents.get();
++        if (popup_controller->TryShow(source, &new_contents, target_url,
++                                      disposition, window_features,
++                                      user_gesture)) {
++          return popup;
++        }
++      }
++    }
++  }
++
+   // If a backgrounded actor task triggered a new tab/popup, don't interrupt the
+   // user.
+   if (source && actor::IsRunningBackgroundActorTask(*source)) {
+@@ -817,6 +834,12 @@ content::WebContents* BrowserWebContentsDelegate::AddNewContents(
+ 
+ void BrowserWebContentsDelegate::ActivateContents(
+     content::WebContents* contents) {
++  if (auto* view = BrowserView::GetBrowserViewForBrowser(&*browser_)) {
++    if (auto* popup = view->ahoi_popup_overlay_controller();
++        popup && popup->ActivateOwnedContents(contents)) {
++      return;
++    }
++  }
+   // A WebContents can ask to activate after it's been removed from the
+   // TabStripModel. See https://crbug.com/40679349
+   int index = browser_->GetTabStripModel()->GetIndexOfWebContents(contents);
+@@ -829,6 +852,12 @@ void BrowserWebContentsDelegate::ActivateContents(
+ 
+ bool BrowserWebContentsDelegate::IsContentsActive(
+     content::WebContents* contents) {
++  if (auto* view = BrowserView::GetBrowserViewForBrowser(&*browser_)) {
++    if (auto* popup = view->ahoi_popup_overlay_controller();
++        popup && popup->OwnsContents(contents)) {
++      return true;
++    }
++  }
+   return browser_->GetTabStripModel()->GetActiveWebContents() == contents;
+ }
+ 
+@@ -842,6 +871,17 @@ void BrowserWebContentsDelegate::LoadingStateChanged(
+ }
+ 
+ void BrowserWebContentsDelegate::CloseContents(content::WebContents* source) {
++  ahoi::popup_ui::PopupOverlayController* popup = nullptr;
++  if (auto* view = BrowserView::GetBrowserViewForBrowser(&*browser_)) {
++    popup = view->ahoi_popup_overlay_controller();
++    if (popup && popup->CloseOwnedContents(source)) {
++      return;
++    }
++  }
++  // Preserve the popup/opener relationship if before-unload denies closing.
++  if (popup && unload_controller_->CanCloseContents(source)) {
++    popup->OnContentsWillClose(source);
++  }
+   unload_controller_->CloseContents(source);
+ }
+ 
+@@ -942,6 +982,13 @@ void BrowserWebContentsDelegate::BeforeUnloadFired(
+     content::WebContents* web_contents,
+     bool proceed,
+     bool* proceed_to_fire_unload) {
++  if (auto* view = BrowserView::GetBrowserViewForBrowser(&*browser_)) {
++    if (auto* popup = view->ahoi_popup_overlay_controller();
++        popup && popup->HandleBeforeUnloadFired(web_contents, proceed,
++                                                proceed_to_fire_unload)) {
++      return;
++    }
++  }
+   unload_controller_->BeforeUnloadFired(web_contents, proceed,
+                                         proceed_to_fire_unload);
+ }
+@@ -1272,6 +1319,26 @@ bool BrowserWebContentsDelegate::CanEnterFullscreenModeForTab(
+ void BrowserWebContentsDelegate::EnterFullscreenModeForTab(
+     content::RenderFrameHost* requesting_frame,
+     const blink::mojom::FullscreenOptions& options) {
++  auto* const contents =
++      content::WebContents::FromRenderFrameHost(requesting_frame);
++  if (contents) {
++    if (auto* view = BrowserView::GetBrowserViewForBrowser(&*browser_)) {
++      if (auto* popup = view->ahoi_popup_overlay_controller();
++          popup &&
++          popup->OpenOwnedContentsInSeparateWindow(
++              contents, ahoi::popup::PopupFallbackReason::kFullscreenRequest)) {
++        auto* const target =
++            GlobalBrowserCollection::GetInstance()->FindBrowserWithTab(
++                contents);
++        if (target && target != &*browser_) {
++          if (auto* delegate = BrowserWebContentsDelegate::From(target)) {
++            delegate->EnterFullscreenModeForTab(requesting_frame, options);
++          }
++        }
++        return;
++      }
++    }
++  }
+   exclusive_access_manager_->fullscreen_controller()->EnterFullscreenModeForTab(
+       requesting_frame, FullscreenTabParams{options.display_id});
+ }
+diff --git a/chrome/browser/ui/browser_window/public/browser_window_interface.h b/chrome/browser/ui/browser_window/public/browser_window_interface.h
+index 85b35e5cb55dee36f0660c371ba662a501392a68..d7f5defd5cc244847de6ffb12f1d95d57dfc428c 100644
+--- a/chrome/browser/ui/browser_window/public/browser_window_interface.h
++++ b/chrome/browser/ui/browser_window/public/browser_window_interface.h
+@@ -28,6 +28,10 @@
+ // Desktop-only functions should live in DesktopBrowserWindowCapabilities.
+ 
+ #if !BUILDFLAG(IS_ANDROID)
++namespace content {
++class WebContents;
++}  // namespace content
++
+ namespace tabs {
+ class TabInterface;
+ }  // namespace tabs
+@@ -230,6 +234,13 @@ class BrowserWindowInterface : public content::PageNavigator {
+   virtual void OpenGURL(const GURL& gurl,
+                         ui::mojom::WindowOpenDisposition disposition) = 0;
+ 
++  // Ahoi: attaches or detaches a popup-overlay WebContents that lives outside
++  // the TabStripModel until promotion. Only Browser implements it; other
++  // windows have no Ahoi popup overlay.
++  virtual void SetAsDelegateForAhoiPopupOverlay(
++      content::WebContents* web_contents,
++      bool set_delegate) {}
++
+   // Never nullptr.
+   //
+   // When the last tab is removed, the browser attempts to close, see
+diff --git a/chrome/browser/ui/toolbar/app_menu_model.cc b/chrome/browser/ui/toolbar/app_menu_model.cc
+index 5948689e73c2d41c2a2ed141cfdba1d6a76198e0..cea3dce2401be59250e6b523d1ba240f6d59d77d 100644
+--- a/chrome/browser/ui/toolbar/app_menu_model.cc
++++ b/chrome/browser/ui/toolbar/app_menu_model.cc
+@@ -1228,6 +1228,12 @@ void ExtensionsMenuModel::Build(BrowserWindowInterface* browser) {
+   SetCommandIcon(this, IDC_EXTENSIONS_SUBMENU_VISIT_CHROME_WEB_STORE,
+                  vector_icons::kGoogleChromeWebstoreIcon);
+ #endif
++  AddSeparator(ui::NORMAL_SEPARATOR);
++  AddItemWithStringIdAndVectorIcon(
++      this, IDC_AHOI_UBO_CLASSIC, IDS_AHOI_UBO_MENU,
++      features::IsRoundedIconsEnabled()
++          ? vector_icons::kChromeExtensionIcon
++          : vector_icons::kExtensionChromeRefreshOldIcon);
+ }
+ 
+ ////////////////////////////////////////////////////////////////////////////////
+diff --git a/components/blocked_content/popup_blocker.cc b/components/blocked_content/popup_blocker.cc
+index 4d050eae84bc81d72eb924f89b568b28f30690c3..c093672591cf5501bd6f2cf562edaef6227e3563 100644
+--- a/components/blocked_content/popup_blocker.cc
++++ b/components/blocked_content/popup_blocker.cc
+@@ -4,10 +4,12 @@
+ 
+ #include "components/blocked_content/popup_blocker.h"
+ 
++#include <memory>
+ #include <string>
+ 
+ #include "base/check.h"
+ #include "base/command_line.h"
++#include "base/supports_user_data.h"
+ #include "components/blocked_content/popup_blocker_tab_helper.h"
+ #include "components/blocked_content/popup_navigation_delegate.h"
+ #include "components/blocked_content/safe_browsing_triggered_popup_blocker.h"
+@@ -40,6 +42,9 @@ content::Page& GetSourcePageForPopup(
+   return web_contents->GetPrimaryPage();
+ }
+ 
++// Ahoi: marks a WebContents for BlockPopupsWithoutTabHelper().
++const char kAhoiBlockWithoutTabHelperKey = 0;
++
+ // If the popup should be blocked, returns the reason why it was blocked.
+ // Otherwise returns kNotBlocked.
+ PopupBlockType ShouldBlockPopup(content::WebContents* web_contents,
+@@ -116,6 +121,11 @@ bool ConsiderForPopupBlocking(ui::mojom::WindowOpenDisposition disposition) {
+   }
+ }
+ 
++void BlockPopupsWithoutTabHelper(content::WebContents* web_contents) {
++  web_contents->SetUserData(&kAhoiBlockWithoutTabHelperKey,
++                            std::make_unique<base::SupportsUserData::Data>());
++}
++
+ std::unique_ptr<PopupNavigationDelegate> MaybeBlockPopup(
+     content::WebContents* web_contents,
+     const GURL* opener_url,
+@@ -130,8 +140,16 @@ std::unique_ptr<PopupNavigationDelegate> MaybeBlockPopup(
+ 
+   // Check |popup_blocker| first since it is cheaper than ShouldBlockPopup().
+   auto* popup_blocker = PopupBlockerTabHelper::FromWebContents(web_contents);
+-  if (!popup_blocker)
++  if (!popup_blocker) {
++    // Ahoi: see BlockPopupsWithoutTabHelper().
++    if (web_contents->GetUserData(&kAhoiBlockWithoutTabHelperKey) &&
++        ShouldBlockPopup(web_contents, opener_url,
++                         delegate->GetOriginalUserGesture(), open_url_params,
++                         settings_map) != PopupBlockType::kNotBlocked) {
++      return nullptr;
++    }
+     return delegate;
++  }
+ 
+   PopupBlockType block_type = ShouldBlockPopup(
+       web_contents, opener_url, delegate->GetOriginalUserGesture(),
+diff --git a/components/blocked_content/popup_blocker.h b/components/blocked_content/popup_blocker.h
+index 6a6bb31ff90cdc4163b2c914434092a6108418f1..c4b677de474d9f096d580afe9ede7be9aaaed0bd 100644
+--- a/components/blocked_content/popup_blocker.h
++++ b/components/blocked_content/popup_blocker.h
+@@ -53,6 +53,11 @@ std::unique_ptr<PopupNavigationDelegate> MaybeBlockPopup(
+     const blink::mojom::WindowFeatures& window_features,
+     HostContentSettingsMap* settings_map);
+ 
++// Ahoi: `web_contents` has no tab, so no PopupBlockerTabHelper can hold its
++// blocked popups. MaybeBlockPopup() then still decides, and drops a popup it
++// would block instead of letting every popup through.
++void BlockPopupsWithoutTabHelper(content::WebContents* web_contents);
++
+ }  // namespace blocked_content
+ 
+ #endif  // COMPONENTS_BLOCKED_CONTENT_POPUP_BLOCKER_H_

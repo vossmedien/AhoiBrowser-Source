@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "gates": {
+    "proprietaryCodecs": {
+      "default": true,
+      "enabledBuildProfiles": ["ahoi-dev", "ahoi-full-dev", "ahoi-release", "ahoi-full-release"],
+      "requires": ["legal-review", "distribution-review", "runtime-e2e"]
+    },
+    "widevine": {
+      "default": false,
+      "requires": ["cdm-license", "distribution-approval", "runtime-e2e"]
+    },
+    "selectiveUboClassicMv2": {
+      "default": true,
+      "enabledBuildProfiles": ["ahoi-dev", "ahoi-full-dev", "ahoi-release", "ahoi-full-release"],
+      "requires": ["signed-browser-static-bootstrap", "package-and-key-hash", "normal-permission-prompt", "runtime-e2e"]
+    },
+    "crashUpload": {
+      "default": false,
+      "requires": ["explicit-user-opt-in", "privacy-review"]
+    }
+  }
+}

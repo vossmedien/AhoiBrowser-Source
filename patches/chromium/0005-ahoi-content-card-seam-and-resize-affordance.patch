@@ -1,0 +1,130 @@
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+index 8e630e446481317f8104d4407edfdb2c7673106c..e817836aaa3e0e9173431d6d42735895dcfce34b 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -1248,9 +1248,20 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+   views().multi_contents_view->SetShouldShowTopSeparator(
+       !IsAhoiShell(views()) && separator_info.multi_contents_separator);
+ 
++  const bool is_ahoi_shell = IsAhoiShell(views());
++  const bool uses_ahoi_content_card =
++      is_ahoi_shell && !is_fullscreen(layout_data_->window_state);
++  views().multi_contents_view->SetResizeHandlesAlwaysVisible(
++      horizontal_layout.is_split_view && uses_ahoi_content_card);
++
+   // Updating the top, left and right insets for contents container view when
+   // in split view. This is dependent on a number of other browser states.
+-  if (horizontal_layout.is_split_view) {
++  if (horizontal_layout.is_split_view && uses_ahoi_content_card) {
++    // The Ahoi card already supplies the complete outer gutter. Retaining
++    // Chromium's split inset here exposes the background as a second 8 px
++    // seam between the sidebar and the first pane.
++    views().multi_contents_view->SetSplitViewInsets(gfx::Insets());
++  } else if (horizontal_layout.is_split_view) {
+     const bool include_top_inset =
+         layout_data_->window_state == WindowState::kFullscreen ||
+         infobar_visible;
+@@ -1312,8 +1323,7 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+   // Ahoi's content card is true layout rather than an overlay. This keeps
+   // CSS media queries, window.innerWidth/innerHeight, DevTools and split-pane
+   // hit testing in sync with the pixels the user actually sees.
+-  const bool is_ahoi_shell = IsAhoiShell(views());
+-  if (is_ahoi_shell && !is_fullscreen(layout_data_->window_state)) {
++  if (uses_ahoi_content_card) {
+     contents_layout.bounds.Inset(
+         gfx::Insets(ahoi::visual_style::kContentCardInset));
+   }
+diff --git a/chrome/browser/ui/views/frame/multi_contents_resize_area.cc b/chrome/browser/ui/views/frame/multi_contents_resize_area.cc
+index 2458693c4938495e974f3e2786cad0c39528686e..4a708567ef98f75d59407d4850af20193b1d574f 100644
+--- a/chrome/browser/ui/views/frame/multi_contents_resize_area.cc
++++ b/chrome/browser/ui/views/frame/multi_contents_resize_area.cc
+@@ -55,9 +55,18 @@ MultiContentsResizeHandle::MultiContentsResizeHandle() {
+       kColorSidePanelHoverResizeAreaHandle, kHandleCornerRadius));
+ }
+ 
++void MultiContentsResizeHandle::SetAlwaysVisible(bool always_visible) {
++  if (always_visible_ == always_visible) {
++    return;
++  }
++  always_visible_ = always_visible;
++  UpdateVisibility();
++}
++
+ void MultiContentsResizeHandle::UpdateVisibility() {
+   layer()->SetVisible(parent()->GetVisible() &&
+-                      (HasFocus() || parent()->IsMouseHovered()));
++                      (always_visible_ || HasFocus() ||
++                       parent()->IsMouseHovered()));
+ }
+ 
+ void MultiContentsResizeHandle::AddedToWidget() {
+@@ -116,6 +125,10 @@ void MultiContentsResizeArea::SetLayout(
+   }
+ }
+ 
++void MultiContentsResizeArea::SetHandleAlwaysVisible(bool always_visible) {
++  resize_handle_->SetAlwaysVisible(always_visible);
++}
++
+ void MultiContentsResizeArea::OnResize(int resize_amount, bool done_resizing) {
+   multi_contents_view_->OnResize(divider_index_, resize_amount, done_resizing);
+ }
+diff --git a/chrome/browser/ui/views/frame/multi_contents_resize_area.h b/chrome/browser/ui/views/frame/multi_contents_resize_area.h
+index 5356e211bca6c7c079ab044b0ea5295a6aa1b8a1..108dfb62c1720b697ed49c291cae49be049dec60 100644
+--- a/chrome/browser/ui/views/frame/multi_contents_resize_area.h
++++ b/chrome/browser/ui/views/frame/multi_contents_resize_area.h
+@@ -37,6 +37,7 @@ class MultiContentsResizeHandle : public views::View,
+ 
+   MultiContentsResizeHandle();
+ 
++  void SetAlwaysVisible(bool always_visible);
+   void UpdateVisibility();
+ 
+   // views::View:
+@@ -45,6 +46,9 @@ class MultiContentsResizeHandle : public views::View,
+ 
+   // FocusChangeListener:
+   void OnDidChangeFocus(views::View* before, views::View* now) override;
++
++ private:
++  bool always_visible_ = false;
+ };
+ 
+ // ResizeArea meant to draw in between WebContents within a MultiContentsView,
+@@ -64,6 +68,7 @@ class MultiContentsResizeArea : public views::ResizeArea,
+ 
+   void SetLayout(const split_tabs::SplitTabVisualData& visual_data,
+                  size_t pane_count);
++  void SetHandleAlwaysVisible(bool always_visible);
+ 
+   MultiContentsResizeHandle* resize_handle_for_testing() const {
+     return resize_handle_;
+diff --git a/chrome/browser/ui/views/frame/multi_contents_view.cc b/chrome/browser/ui/views/frame/multi_contents_view.cc
+index b969af8fa298ce81211808cd485e0e6e64506bb4..e1c7443c388bee0ffb8e322fe207fa7339b0d8d5 100644
+--- a/chrome/browser/ui/views/frame/multi_contents_view.cc
++++ b/chrome/browser/ui/views/frame/multi_contents_view.cc
+@@ -1342,6 +1342,12 @@ void MultiContentsView::SetShouldShowTopSeparator(bool should_show) {
+   InvalidateLayout(/*avoid_propagate_during_layout=*/true);
+ }
+ 
++void MultiContentsView::SetResizeHandlesAlwaysVisible(bool always_visible) {
++  for (auto& resize_area : resize_areas_) {
++    resize_area->SetHandleAlwaysVisible(always_visible);
++  }
++}
++
+ void MultiContentsView::SetSplitViewInsets(const gfx::Insets& insets) {
+   if (split_view_insets_ == insets) {
+     return;
+diff --git a/chrome/browser/ui/views/frame/multi_contents_view.h b/chrome/browser/ui/views/frame/multi_contents_view.h
+index 34eef35e1979349f56bbe7b6a9ddbc778375600e..10701304c5123fb2115939405bb87395da6f288a 100644
+--- a/chrome/browser/ui/views/frame/multi_contents_view.h
++++ b/chrome/browser/ui/views/frame/multi_contents_view.h
+@@ -212,6 +212,7 @@ class MultiContentsView
+   void OnDragAndDropPrefStateChange();
+ 
+   void SetShouldShowTopSeparator(bool should_show);
++  void SetResizeHandlesAlwaysVisible(bool always_visible);
+   void SetSplitViewInsets(const gfx::Insets& insets);
+   const gfx::Insets& split_view_insets_for_testing() const {
+     return split_view_insets_;

@@ -1,0 +1,62 @@
+diff --git a/chrome/app/app-Info.plist b/chrome/app/app-Info.plist
+index 50437cea64e769eee7690df2eca2e8fa30113cb6..e2a6365c40cfd0f0522359197fe46cfc3065aadd 100644
+--- a/chrome/app/app-Info.plist
++++ b/chrome/app/app-Info.plist
+@@ -226,6 +226,7 @@
+ 	<key>NSUserActivityTypes</key>
+ 	<array>
+ 		<string>NSUserActivityTypeBrowsingWeb</string>
++		<string>example.ahoibrowser.handoff.tab</string>
+ 	</array>
+ 	<key>UTExportedTypeDeclarations</key>
+ 	<array>
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index 2d6124c26fc10b8590013aa062a79c474976d886..9b0a4880b24b746b9e7d25ba149b392ade988d49 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1894,6 +1894,9 @@ source_set("core") {
+     # AhoiBrowser: the Dock menu lists the Workspaces (#81).
+     deps += [ "//ahoi/browser/ui/shell:app_window" ]
+ 
++    # AhoiBrowser: Handoff from Ahoi Mobile (#69).
++    deps += [ "//ahoi/browser/ui/shell:handoff_activity_mac" ]
++
+     frameworks = [
+       "Accelerate.framework",
+       "AudioUnit.framework",
+diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
+index 75049cc6263a73bd88e59f67baec1a359d96430e..eb78c7a2c5eb3c9ca5cc130025f3f59ccbfcbd26 100644
+--- a/chrome/browser/app_controller_mac.mm
++++ b/chrome/browser/app_controller_mac.mm
+@@ -18,6 +18,7 @@
+ 
+ #include "ahoi/browser/ui/shell/background_test_mode_mac.h"
+ #include "ahoi/browser/ui/shell/dock_menu_mac.h"
++#include "ahoi/browser/ui/shell/handoff_activity_mac.h"
+ #include "ahoi/browser/ui/shell/last_window_reopen_tracking.h"
+ #include "base/apple/bridging.h"
+ #include "base/apple/foundation_util.h"
+@@ -2605,7 +2606,9 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+ 
+ - (BOOL)application:(NSApplication*)application
+     willContinueUserActivityWithType:(NSString*)userActivityType {
+-  return [userActivityType isEqualToString:NSUserActivityTypeBrowsingWeb];
++  // AhoiBrowser: a tab handed off from Ahoi Mobile (#69).
++  return [userActivityType isEqualToString:NSUserActivityTypeBrowsingWeb] ||
++         ahoi::handoff::IsTabActivityType(userActivityType);
+ }
+ 
+ - (BOOL)application:(NSApplication*)application
+@@ -2613,6 +2616,12 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+       restorationHandler:
+           (void (^)(NSArray<id<NSUserActivityRestoring>>*))restorationHandler
+ {
++  // AhoiBrowser: Ahoi Mobile's tab opens as a normal tab of the main Profile,
++  // in its Workspace when that exists here (#69).
++  if (ahoi::handoff::IsTabActivityType(userActivity.activityType)) {
++    return ahoi::handoff::ContinueTabActivity(
++        userActivity, base::BindRepeating(&OpenAhoiRoutingFallback));
++  }
+   if (![userActivity.activityType
+           isEqualToString:NSUserActivityTypeBrowsingWeb]) {
+     return NO;

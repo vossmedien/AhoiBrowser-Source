@@ -1,0 +1,260 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+assert(is_mac, "Arc sidebar import is currently supported on macOS only")
+
+source_set("arc_import") {
+  sources = [
+    "arc_import_discovery.cc",
+    "arc_import_discovery.h",
+    "arc_import_id.cc",
+    "arc_import_parser.cc",
+    "arc_import_parser.h",
+    "arc_import_plan_builder.cc",
+    "arc_import_plan_builder.h",
+    "arc_import_prefs.cc",
+    "arc_import_prefs.h",
+    "arc_import_profile_mapping.cc",
+    "arc_import_profile_mapping.h",
+    "arc_import_snapshot.cc",
+    "arc_import_snapshot.h",
+    "arc_import_source_model.h",
+    "arc_import_types.h",
+    "arc_sidebar_mirror.cc",
+    "arc_sidebar_mirror.h",
+  ]
+  public_deps = [
+    "//ahoi/browser/tab_tree",
+    "//base",
+    "//url",
+  ]
+  deps = [
+    "//ahoi/browser/sync",
+    "//ahoi/browser/tab_tree:shared_tab_target_policy",
+    "//components/pref_registry",
+    "//components/prefs",
+    "//crypto",
+  ]
+  frameworks = [
+    "CoreFoundation.framework",
+    "Security.framework",
+  ]
+}
+
+source_set("service") {
+  sources = [
+    "arc_extension_inventory.cc",
+    "arc_extension_inventory.h",
+    "arc_history_import_runner.cc",
+    "arc_history_import_runner.h",
+    "arc_history_journal.cc",
+    "arc_history_journal.h",
+    "arc_history_reader.cc",
+    "arc_history_reader.h",
+    "arc_history_writer.cc",
+    "arc_history_writer.h",
+    "arc_import_backup.cc",
+    "arc_import_backup.h",
+    "arc_import_commit_support.cc",
+    "arc_import_commit_support.h",
+    "arc_import_journal.cc",
+    "arc_import_journal.h",
+    "arc_import_manual_recovery_plan.cc",
+    "arc_import_manual_recovery_plan.h",
+    "arc_import_navigation_barrier.cc",
+    "arc_import_navigation_barrier.h",
+    "arc_import_process_inspection.cc",
+    "arc_import_process_inspection.h",
+    "arc_import_recovery.cc",
+    "arc_import_recovery.h",
+    "arc_import_recovery_policy.cc",
+    "arc_import_recovery_policy.h",
+    "arc_import_safe_files.cc",
+    "arc_import_safe_files.h",
+    "arc_import_separated_workspaces.cc",
+    "arc_import_separated_workspaces.h",
+    "arc_import_service.cc",
+    "arc_import_service.h",
+    "arc_import_service_factory.cc",
+    "arc_import_service_factory.h",
+    "arc_import_service_history.cc",
+    "arc_import_service_internal.h",
+    "arc_import_service_manual_recovery.cc",
+    "arc_import_service_mirror.cc",
+    "arc_import_service_recovery.cc",
+    "arc_import_service_runtime.cc",
+    "arc_import_service_separated.cc",
+    "arc_import_service_validation.cc",
+    "arc_import_transaction.cc",
+    "arc_import_transaction.h",
+    "arc_import_transaction_key.cc",
+    "arc_import_transaction_key.h",
+    "arc_import_tree_fingerprint.cc",
+    "arc_import_tree_fingerprint.h",
+    "arc_split_receipt.cc",
+    "arc_split_receipt.h",
+    "arc_split_runtime.cc",
+    "arc_split_runtime.h",
+  ]
+  public_deps = [
+    ":arc_import",
+    "//ahoi/browser/tab_tree",
+    "//base",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//components/keyed_service/content",
+    "//components/keyed_service/core",
+    "//components/split_tabs",
+    "//components/tabs:public",
+  ]
+  deps = [
+    "//ahoi/browser/extensions:policy",
+    "//ahoi/browser/session:isolated_profiles",
+    "//ahoi/browser/session:session_bridge_api",
+    "//ahoi/browser/session:session_preferences",
+    "//ahoi/browser/session:workspace_portability",
+    "//ahoi/browser/session:workspace_session_metadata",
+    "//chrome/browser:browser_process",
+    "//chrome/browser/history",
+    "//chrome/browser/profiles:profile_manager",
+    "//chrome/browser/profiles/keep_alive",
+    "//chrome/browser/sessions",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//components/crx_file",
+    "//components/history/core/browser",
+    "//components/history/core/common",
+    "//components/prefs",
+    "//components/sessions",
+    "//components/version_info",
+    "//content/public/browser",
+    "//content/public/common",
+    "//crypto",
+    "//extensions/common",
+    "//sql",
+    "//ui/base",
+    "//url",
+  ]
+}
+
+source_set("settings_handler") {
+  sources = [
+    "arc_extension_handler.cc",
+    "arc_extension_handler.h",
+    "arc_import_handler.cc",
+    "arc_import_handler.h",
+  ]
+  public_deps = [
+    ":service",
+    "//base",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//content/public/browser",
+  ]
+  deps = [
+    "//ahoi/browser/extensions:native_setup_inventory",
+    "//ahoi/browser/extensions:native_setup_operation",
+    "//ahoi/browser/extensions:service",
+  ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "arc_extension_inventory_unittest.cc",
+    "arc_extension_target_unittest.cc",
+    "arc_history_journal_unittest.cc",
+    "arc_history_reader_unittest.cc",
+    "arc_history_unittest_support.h",
+    "arc_history_writer_unittest.cc",
+    "arc_import_folder_workspaces_unittest.cc",
+    "arc_import_journal_unittest.cc",
+    "arc_import_parser_unittest.cc",
+    "arc_import_profile_mapping_unittest.cc",
+    "arc_import_real_format_unittest.cc",
+    "arc_import_recovery_policy_unittest.cc",
+    "arc_import_recovery_unittest.cc",
+    "arc_import_source_tree_unittest.cc",
+    "arc_import_transaction_key_unittest.cc",
+    "arc_import_transaction_merge_unittest.cc",
+    "arc_import_transaction_unittest.cc",
+    "arc_import_tree_fingerprint_unittest.cc",
+    "arc_import_unittest.cc",
+    "arc_import_unittest_support.h",
+    "arc_sidebar_mirror_unittest.cc",
+    "arc_split_receipt_unittest.cc",
+    "arc_split_runtime_unittest.cc",
+  ]
+  deps = [
+    ":arc_import",
+    ":service",
+    "//ahoi/browser/extensions:policy",
+    "//ahoi/browser/session:session_bridge_api",
+    "//ahoi/browser/session:session_preferences",
+    "//ahoi/browser/session:workspace_session_metadata",
+    "//ahoi/browser/sync",
+    "//base/test:test_support",
+    "//components/crx_file",
+    "//components/history/core/browser",
+    "//components/history/core/test",
+    "//components/prefs:test_support",
+    "//components/sessions",
+    "//crypto",
+    "//sql",
+    "//sql:test_support",
+    "//testing/gtest",
+    "//url",
+  ]
+}
+
+test("ahoi_arc_import_unittests") {
+  deps = [
+    ":unit_tests",
+    "//ahoi/browser/session",
+    "//chrome/test:test_support_unit",
+    "//testing/gtest",
+  ]
+}
+
+source_set("browser_tests") {
+  testonly = true
+  defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
+  sources = [
+    "arc_import_service_browsertest.cc",
+    "arc_import_service_browsertest_support.h",
+    "arc_split_runtime_browsertest.cc",
+  ]
+  deps = [
+    ":service",
+    "//ahoi/browser/session",
+    "//ahoi/browser/ui/sidebar:browser_sidebar",
+    "//base",
+    "//base/test:test_support",
+    "//chrome/browser",
+    "//chrome/browser/sessions",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/test:test_support",
+    "//chrome/test:test_support_ui",
+    "//components/sessions",
+    "//components/split_tabs",
+    "//components/tabs:public",
+    "//content/test:test_support",
+    "//crypto",
+    "//net:test_support",
+    "//sql",
+    "//sql:test_support",
+    "//testing/gtest",
+    "//ui/base",
+    "//url",
+  ]
+}
+
+test("ahoi_arc_import_browsertests") {
+  deps = [
+    ":browser_tests",
+    "//chrome:packed_resources",
+    "//chrome/test/base:browser_tests_runner",
+    "//chrome/test:test_support",
+  ]
+}

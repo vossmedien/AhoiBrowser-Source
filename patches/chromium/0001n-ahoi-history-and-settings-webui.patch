@@ -1,0 +1,1373 @@
+diff --git a/chrome/browser/extensions/api/settings_private/prefs_util.cc b/chrome/browser/extensions/api/settings_private/prefs_util.cc
+index 728f1ed50165c4ef399ac0ff1ffbc46c13ecdf68..c4c6a9285be6e9c38b802d94fcb4fcbea6443cf8 100644
+--- a/chrome/browser/extensions/api/settings_private/prefs_util.cc
++++ b/chrome/browser/extensions/api/settings_private/prefs_util.cc
+@@ -6,6 +6,11 @@
+ 
+ #include <memory>
+ 
++#include "ahoi/browser/developer_toolkit/developer_toolkit_prefs.h"
++#include "ahoi/browser/session/session_prefs.h"
++#include "ahoi/browser/sync/profile_sync_prefs.h"
++#include "ahoi/browser/ui/appearance/appearance_prefs.h"
++#include "ahoi/browser/ui/appearance/sidebar_density.h"
+ #include "ash/constants/ash_pref_names.h"
+ #include "ash/constants/ash_switches.h"
+ #include "build/branding_buildflags.h"
+@@ -308,6 +313,32 @@ const PrefsUtil::TypedPrefMap& PrefsUtil::GetAllowlistedKeys() {
+       settings_api::PrefType::kBoolean;
+ 
+   // Appearance settings.
++  (*s_allowlist)[ahoi::appearance::kSidebarDensityPref] =
++      settings_api::PrefType::kNumber;
++  (*s_allowlist)[ahoi::appearance::kGlassEnabledPref] =
++      settings_api::PrefType::kBoolean;
++  (*s_allowlist)[ahoi::appearance::kSidebarPageTintEnabledPref] =
++      settings_api::PrefType::kBoolean;
++  (*s_allowlist)[ahoi::appearance::kFloatingNavigationAutoHideEnabledPref] =
++      settings_api::PrefType::kBoolean;
++  (*s_allowlist)[ahoi::appearance::kFloatingNavigationRevealNotchEnabledPref] =
++      settings_api::PrefType::kBoolean;
++  (*s_allowlist)[ahoi::appearance::kFloatingNavigationAutoHideDelayMsPref] =
++      settings_api::PrefType::kNumber;
++  (*s_allowlist)[ahoi::sync::kSyncEnabledPref] =
++      settings_api::PrefType::kBoolean;
++  (*s_allowlist)[ahoi::sync::kHistoryRetentionDaysPref] =
++      settings_api::PrefType::kNumber;
++  (*s_allowlist)[ahoi::sync::kRemoteControlEnabledPref] =
++      settings_api::PrefType::kBoolean;
++  (*s_allowlist)[ahoi::developer_toolkit_prefs::kToolkitEnabled] =
++      settings_api::PrefType::kBoolean;
++  (*s_allowlist)[ahoi::developer_toolkit_prefs::kShowCookieButton] =
++      settings_api::PrefType::kBoolean;
++  (*s_allowlist)[ahoi::developer_toolkit_prefs::kShowCacheButton] =
++      settings_api::PrefType::kBoolean;
++  (*s_allowlist)[ahoi::developer_toolkit_prefs::kShowToolkitButton] =
++      settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kCtrlTabMru] = settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kCurrentThemeID] = settings_api::PrefType::kString;
+   (*s_allowlist)[::prefs::kPinnedActions] = settings_api::PrefType::kList;
+@@ -349,6 +380,8 @@ const PrefsUtil::TypedPrefMap& PrefsUtil::GetAllowlistedKeys() {
+       settings_api::PrefType::kBoolean;
+ 
+   // On startup.
++  (*s_allowlist)[ahoi::session::kStartupModePref] =
++      settings_api::PrefType::kString;
+   (*s_allowlist)[::prefs::kRestoreOnStartup] = settings_api::PrefType::kNumber;
+   (*s_allowlist)[::prefs::kURLsToRestoreOnStartup] =
+       settings_api::PrefType::kList;
+diff --git a/chrome/browser/resources/history/app.ts b/chrome/browser/resources/history/app.ts
+index bc0b967d0206585c12173436f0a5c820b3a3f8a7..3b30b9a8a7c26279b693de29f3325e2dda66536c 100644
+--- a/chrome/browser/resources/history/app.ts
++++ b/chrome/browser/resources/history/app.ts
+@@ -156,6 +156,7 @@ export class HistoryAppElement extends HistoryAppElementBase {
+         reflect: true,
+       },
+       showTabs_: {type: Boolean},
++      showChromeSyncedTabs_: {type: Boolean},
+       // The index of the currently selected tab.
+       selectedTab_: {type: Number},
+       tabsIcons_: {type: Array},
+@@ -222,6 +223,8 @@ export class HistoryAppElement extends HistoryAppElementBase {
+   protected accessor selectedTab_: number =
+       loadTimeData.getInteger('lastSelectedTab') || 0;
+   protected accessor showTabs_: boolean = false;
++  protected accessor showChromeSyncedTabs_: boolean =
++      loadTimeData.getBoolean('showChromeSyncedTabs');
+   protected accessor showHistoryClusters_: boolean = false;
+   protected accessor tabsIcons_: string[] = [
+     (document.documentElement.hasAttribute('webui-rounded-icons') ?
+@@ -420,8 +423,13 @@ export class HistoryAppElement extends HistoryAppElementBase {
+     }
+ 
+     if (changedPrivateProperties.has('selectedPage_')) {
+-      this.selectedPageChanged_(
+-          changedPrivateProperties.get('selectedPage_') as string);
++      if (this.selectedPage_ === Page.SYNCED_TABS &&
++          !this.showChromeSyncedTabs_) {
++        this.selectedPage_ = Page.HISTORY;
++      } else {
++        this.selectedPageChanged_(
++            changedPrivateProperties.get('selectedPage_') as string);
++      }
+     }
+ 
+     if (changedPrivateProperties.has('hasDrawer_')) {
+@@ -636,7 +644,8 @@ export class HistoryAppElement extends HistoryAppElementBase {
+   }
+ 
+   protected syncedTabsSelected_(): boolean {
+-    return this.selectedPage_ === Page.SYNCED_TABS;
++    return this.showChromeSyncedTabs_ &&
++        this.selectedPage_ === Page.SYNCED_TABS;
+   }
+ 
+   /**
+@@ -651,7 +660,8 @@ export class HistoryAppElement extends HistoryAppElementBase {
+   private updateContentPage_() {
+     switch (this.selectedPage_) {
+       case Page.SYNCED_TABS:
+-        this.contentPage_ = Page.SYNCED_TABS;
++        this.contentPage_ =
++            this.showChromeSyncedTabs_ ? Page.SYNCED_TABS : Page.HISTORY;
+         break;
+       default:
+         this.contentPage_ = Page.HISTORY;
+diff --git a/chrome/browser/resources/history/side_bar.html.ts b/chrome/browser/resources/history/side_bar.html.ts
+index f2384bffe54f9c2f78e7d7415434faa37a425e81..5d9918a2b3b1448d46cb2a3196290071b0254b0c 100644
+--- a/chrome/browser/resources/history/side_bar.html.ts
++++ b/chrome/browser/resources/history/side_bar.html.ts
+@@ -21,8 +21,9 @@ export function getHtml(this: HistorySideBarElement) {
+     <cr-ripple></cr-ripple>
+   </a>
+   <a id="syncedTabs" role="menuitem" href="/syncedTabs"
+-      class="page-item cr-nav-menu-item" path="syncedTabs"
+-      @click="${this.onItemClick_}">
++      class="page-item cr-nav-menu-item"
++      ?hidden="${!this.showChromeSyncedTabs_}"
++      path="syncedTabs" @click="${this.onItemClick_}">
+     <cr-icon icon="cr:devices"></cr-icon>
+     $i18n{openTabsMenuItem}
+     <cr-ripple></cr-ripple>
+diff --git a/chrome/browser/resources/history/side_bar.ts b/chrome/browser/resources/history/side_bar.ts
+index e74a5d0e13827478b9b78d6d60fc7d8608ff1f81..04f5a54acab909d54e07a50e6fb325fbdd75123a 100644
+--- a/chrome/browser/resources/history/side_bar.ts
++++ b/chrome/browser/resources/history/side_bar.ts
+@@ -72,6 +72,7 @@ export class HistorySideBarElement extends CrLitElement {
+         notify: true,
+       },
+ 
++      showChromeSyncedTabs_: {type: Boolean},
+       /**
+        * Used to display notices for profile sign-in status and managed status.
+        */
+@@ -110,6 +111,8 @@ export class HistorySideBarElement extends CrLitElement {
+   accessor historyClustersVisible: boolean = false;
+   accessor selectedPage: string = '';
+   accessor selectedTab: number = -1;
++  protected accessor showChromeSyncedTabs_: boolean =
++      loadTimeData.getBoolean('showChromeSyncedTabs');
+   protected accessor showFooter_: boolean = false;
+   protected accessor showGoogleAccountFooter_: boolean = false;
+   protected accessor showGMAOnly_: boolean = false;
+diff --git a/chrome/browser/resources/history/synced_device_manager.ts b/chrome/browser/resources/history/synced_device_manager.ts
+index 17289d9e7b196827ab39967ff2053532dd9c4fbc..a899ca89dda316d8791cb6471947208dc16dd320 100644
+--- a/chrome/browser/resources/history/synced_device_manager.ts
++++ b/chrome/browser/resources/history/synced_device_manager.ts
+@@ -347,7 +347,7 @@ export class HistorySyncedDeviceManagerElement extends CrLitElement {
+   }
+ 
+   protected shouldShowHistorySyncOptIn_(): boolean {
+-    return !this.guestSession_ && this.signInAllowed_ &&
++    return this.signInAllowed_ && this.replaceSyncPromosWithSignInPromos_ &&
+         !this.isTabsSyncDisabled_() &&
+         !(this.isSignInState_(HistorySignInState.kSignedIn) &&
+           this.isTabsSyncTurnedOn_());
+diff --git a/chrome/browser/resources/settings/BUILD.gn b/chrome/browser/resources/settings/BUILD.gn
+index f5de261917172019a5a4bb09f39320df6e954da9..159b4b59a9b99a0d6baa4785607089dfc2aa5ec4 100644
+--- a/chrome/browser/resources/settings/BUILD.gn
++++ b/chrome/browser/resources/settings/BUILD.gn
+@@ -127,6 +127,17 @@ build_webui("build") {
+ 
+   ts_files = [
+     "privacy_icons.html.ts",
++    "ahoi_page/ahoi_control.html.ts",
++    "ahoi_page/ahoi_control.ts",
++    "ahoi_page/ahoi_link_routing.html.ts",
++    "ahoi_page/ahoi_link_routing.ts",
++    "ahoi_page/ahoi_page.html.ts",
++    "ahoi_page/ahoi_page.ts",
++    "ahoi_page/ahoi_page_portability.html.ts",
++    "ahoi_page/ahoi_page_sync.ts",
++    "ahoi_page/ahoi_page_types.ts",
++    "ahoi_page/ahoi_shortcuts.html.ts",
++    "ahoi_page/ahoi_shortcuts.ts",
+     "a11y_page/a11y_browser_proxy.ts",
+     "a11y_page/a11y_page.html.ts",
+     "a11y_page/a11y_page.ts",
+@@ -627,6 +638,7 @@ build_webui("build") {
+   }
+ 
+   css_files = [
++    "ahoi_page/ahoi_page.css",
+     "settings_columned_section_lit.css",
+     "settings_shared.css",
+     "settings_shared_lit.css",
+diff --git a/chrome/browser/resources/settings/on_startup_page/on_startup_page.html.ts b/chrome/browser/resources/settings/on_startup_page/on_startup_page.html.ts
+index e9a019104695dca31d6caf5293550a3b6096ea2c..2a2bb2da9417c56a4e6e762b1819a6399880a10c 100644
+--- a/chrome/browser/resources/settings/on_startup_page/on_startup_page.html.ts
++++ b/chrome/browser/resources/settings/on_startup_page/on_startup_page.html.ts
+@@ -5,44 +5,75 @@
+ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import type {SettingsOnStartupPageElement} from './on_startup_page.js';
+-import {PrefValues} from './on_startup_page.js';
++import {AhoiStartupMode, PrefValues} from './on_startup_page.js';
+ 
+ export function getHtml(this: SettingsOnStartupPageElement) {
+   return html`<!--_html_template_start_-->
+ <settings-section page-title="$i18n{onStartup}"
+     class="${
+         this.settingsRefresh2026Enabled_ ? '' : 'cr-centered-card-container'}">
+-  <div class="${this.settingsRefresh2026Enabled_ ? '' : 'cr-row first'}">
+-    <settings-radio-group id="onStartupRadioGroup" class="flex"
+-        pref-key="session.restore_on_startup"
+-        group-aria-label="$i18n{onStartup}">
+-      <controlled-radio-button name="${PrefValues.OPEN_NEW_TAB}"
+-          pref-key="session.restore_on_startup"
+-          label="$i18n{onStartupOpenNewTab}" no-extension-indicator>
+-      </controlled-radio-button>
+-      ${this.ntpExtension_ ? html`
+-        <extension-controlled-indicator .extensionId="${this.ntpExtension_.id}"
+-            .extensionName="${this.ntpExtension_.name}"
+-            .extensionCanBeDisabled="${this.ntpExtension_.canBeDisabled}">
+-        </extension-controlled-indicator>
+-      ` : ''}
+-      <controlled-radio-button name="${PrefValues.CONTINUE}"
+-          pref-key="session.restore_on_startup"
+-          label="$i18n{onStartupContinue}">
+-      </controlled-radio-button>
+-      <controlled-radio-button name="${PrefValues.OPEN_SPECIFIC}"
+-          pref-key="session.restore_on_startup"
+-          label="$i18n{onStartupOpenSpecific}">
+-      </controlled-radio-button>
+-      <controlled-radio-button name="${PrefValues.CONTINUE_AND_OPEN_SPECIFIC}"
++  ${!this.showManagedChromiumStartup_() ? html`
++    <div class="${this.settingsRefresh2026Enabled_ ? '' : 'cr-row first'}">
++      <settings-radio-group id="ahoiStartupModeRadioGroup"
++          class="flex"
++          pref-key="ahoi.session.startup_mode"
++          group-aria-label="$i18n{ahoiStartupModeLabel}">
++        <div class="settings-box-text">
++          <div>$i18n{ahoiStartupModeLabel}</div>
++          <div class="secondary">$i18n{ahoiStartupModeSublabel}</div>
++        </div>
++        <controlled-radio-button name="${AhoiStartupMode.ASK}"
++            pref-key="ahoi.session.startup_mode"
++            label="$i18n{ahoiStartupModeAsk}">
++        </controlled-radio-button>
++        <controlled-radio-button name="${AhoiStartupMode.CONTINUE}"
++            pref-key="ahoi.session.startup_mode"
++            label="$i18n{ahoiStartupModeContinue}">
++        </controlled-radio-button>
++        <controlled-radio-button name="${AhoiStartupMode.EMPTY}"
++            pref-key="ahoi.session.startup_mode"
++            label="$i18n{ahoiStartupModeEmpty}">
++        </controlled-radio-button>
++      </settings-radio-group>
++    </div>
++  ` : ''}
++  ${this.showManagedChromiumStartup_() ? html`
++    <div class="${this.settingsRefresh2026Enabled_ ? '' : 'cr-row first'}">
++      <settings-radio-group id="onStartupRadioGroup"
++          class="flex"
+           pref-key="session.restore_on_startup"
+-          label="$i18n{onStartupContinueAndOpenSpecific}"
+-          ?hidden="${!this.showContinueAndOpenSpecific_()}">
+-      </controlled-radio-button>
+-    </settings-radio-group>
+-  </div>
+-  ${this.showStartupUrls_() ? html`
+-    <settings-startup-urls-page></settings-startup-urls-page>
++          group-aria-label="$i18n{onStartup}">
++        <controlled-radio-button name="${PrefValues.OPEN_NEW_TAB}"
++            pref-key="session.restore_on_startup"
++            label="$i18n{onStartupOpenNewTab}"
++            no-extension-indicator>
++        </controlled-radio-button>
++        ${this.ntpExtension_ ? html`
++          <extension-controlled-indicator
++              .extensionId="${this.ntpExtension_.id}"
++              .extensionName="${this.ntpExtension_.name}"
++              .extensionCanBeDisabled="${this.ntpExtension_.canBeDisabled}">
++          </extension-controlled-indicator>
++        ` : ''}
++        <controlled-radio-button name="${PrefValues.CONTINUE}"
++            pref-key="session.restore_on_startup"
++            label="$i18n{onStartupContinue}">
++        </controlled-radio-button>
++        <controlled-radio-button name="${PrefValues.OPEN_SPECIFIC}"
++            pref-key="session.restore_on_startup"
++            label="$i18n{onStartupOpenSpecific}">
++        </controlled-radio-button>
++        <controlled-radio-button
++            name="${PrefValues.CONTINUE_AND_OPEN_SPECIFIC}"
++            pref-key="session.restore_on_startup"
++            label="$i18n{onStartupContinueAndOpenSpecific}"
++            ?hidden="${!this.showContinueAndOpenSpecific_()}">
++        </controlled-radio-button>
++      </settings-radio-group>
++    </div>
++    ${this.showStartupUrls_() ? html`
++      <settings-startup-urls-page></settings-startup-urls-page>
++    ` : ''}
+   ` : ''}
+ <if expr="is_win">
+   ${this.isForegroundLaunchFeatureEnabled_ ? html`
+diff --git a/chrome/browser/resources/settings/on_startup_page/on_startup_page.ts b/chrome/browser/resources/settings/on_startup_page/on_startup_page.ts
+index c9f480c19b4b1ac1d5e0424ebfa5f672e7d5f6a5..2e7350879364abe24e8a3ef157e4f3a7c8ebac0e 100644
+--- a/chrome/browser/resources/settings/on_startup_page/on_startup_page.ts
++++ b/chrome/browser/resources/settings/on_startup_page/on_startup_page.ts
+@@ -38,6 +38,13 @@ export enum PrefValues {
+   CONTINUE_AND_OPEN_SPECIFIC = 6,
+ }
+ 
++/** Stable string values of the profile-persistent Ahoi startup preference. */
++export enum AhoiStartupMode {
++  ASK = 'ask',
++  CONTINUE = 'continue',
++  EMPTY = 'empty',
++}
++
+ const SettingsOnStartupPageElementBase =
+     PrefServiceObserverMixinLit(WebUiListenerMixinLit(CrLitElement));
+ 
+@@ -57,6 +64,7 @@ export class SettingsOnStartupPageElement extends
+ 
+   static override get properties() {
+     return {
++      ahoiStartupModePref_: {type: Object},
+       restoreOnStartupPref_: {type: Object},
+ 
+       ntpExtension_: {type: Object},
+@@ -64,6 +72,8 @@ export class SettingsOnStartupPageElement extends
+     };
+   }
+ 
++  protected accessor ahoiStartupModePref_:
++      chrome.settingsPrivate.PrefObject<AhoiStartupMode>|undefined;
+   private accessor restoreOnStartupPref_:
+       chrome.settingsPrivate.PrefObject<PrefValues>|undefined;
+   // <if expr="is_win">
+@@ -77,7 +87,10 @@ export class SettingsOnStartupPageElement extends
+   override connectedCallback() {
+     super.connectedCallback();
+ 
+-    this.mirrorPref('session.restore_on_startup', 'restoreOnStartupPref_');
++    this.mirrorPrefs({
++      'ahoi.session.startup_mode': 'ahoiStartupModePref_',
++      'session.restore_on_startup': 'restoreOnStartupPref_',
++    });
+ 
+     const updateNtpExtension = (ntpExtension: NtpExtension|null) => {
+       // Note that |ntpExtension| is empty if there is no NTP extension.
+@@ -88,6 +101,10 @@ export class SettingsOnStartupPageElement extends
+     this.addWebUiListener('update-ntp-extension', updateNtpExtension);
+   }
+ 
++  protected showManagedChromiumStartup_(): boolean {
++    return this.restoreOnStartupPref_?.enforcement ===
++        chrome.settingsPrivate.Enforcement.ENFORCED;
++  }
+   /**
+    * Determine whether to show the user defined startup pages.
+    * @return Whether the "open specific pages" or "continue and open specific
+diff --git a/chrome/browser/resources/settings/route.ts b/chrome/browser/resources/settings/route.ts
+index 6fc01d20aa44c72e34b6d7a73c554c2bdbb66d14..329257ae02fdc225e0f7c06f063e14f513f33ee9 100644
+--- a/chrome/browser/resources/settings/route.ts
++++ b/chrome/browser/resources/settings/route.ts
+@@ -238,6 +238,9 @@ function createRoutes(): SettingsRoutes {
+ 
+   const visibility = pageVisibility || {};
+ 
++  r.AHOI = r.BASIC.createSection(
++      '/ahoi', 'ahoi', loadTimeData.getString('ahoiPageTitle'));
++
+   if (isSettingsRefresh2026Enabled) {
+     if (visibility.home !== false) {
+       addSharedPeopleRoutes(r, r.BASIC);
+diff --git a/chrome/browser/resources/settings/router.ts b/chrome/browser/resources/settings/router.ts
+index 6694608bcf3d10a92dc4444097507e3c5e3da7f9..5b4922009225bc8062b565f9d3dd84221b64dacc 100644
+--- a/chrome/browser/resources/settings/router.ts
++++ b/chrome/browser/resources/settings/router.ts
+@@ -21,6 +21,7 @@ export interface SettingsRoutes {
+   AI: Route;
+   AI_MODE_SEARCH: Route;
+   AI_SUGGESTIONS: Route;
++  AHOI: Route;
+   APPEARANCE: Route;
+   AUTOFILL: Route;
+   BASIC: Route;
+diff --git a/chrome/browser/resources/settings/settings.ts b/chrome/browser/resources/settings/settings.ts
+index 82c0cef5af0d1d6c3cac2ffc8b6a9d8f32dccd7d..797cedf48654483a4e43957fe9b7c6d4d8cda206 100644
+--- a/chrome/browser/resources/settings/settings.ts
++++ b/chrome/browser/resources/settings/settings.ts
+@@ -40,6 +40,7 @@ export type {OpenWindowProxy} from 'chrome://resources/js/open_window_proxy.js';
+ export {PluralStringProxyImpl} from 'chrome://resources/js/plural_string_proxy.js';
+ export {getTrustedHTML} from 'chrome://resources/js/static_types.js';
+ export {SettingsAboutPageElement} from './about_page/about_page.js';
++export {SettingsAhoiPageElement} from './ahoi_page/ahoi_page.js';
+ export {ControlledRadioButtonElement} from './controls/controlled_radio_button.js';
+ export {DEFAULT_CHECKED_VALUE, DEFAULT_UNCHECKED_VALUE} from './controls/settings_boolean_control_mixin.js';
+ export {SettingsDropdownMenuElement} from './controls/settings_dropdown_menu.js';
+diff --git a/chrome/browser/resources/settings/settings_main/settings_main.html.ts b/chrome/browser/resources/settings/settings_main/settings_main.html.ts
+index 59322d516c9b9bb2e11c7df8fe565fe8b762b083..41061914a6bfbbe7c41ff5b77d0b7929d36a5e5b 100644
+--- a/chrome/browser/resources/settings/settings_main/settings_main.html.ts
++++ b/chrome/browser/resources/settings/settings_main/settings_main.html.ts
+@@ -90,6 +90,13 @@ ${this.showResetProfileBanner_ ? html`
+     </div>
+   ` : ''}
+ 
++  <div slot="view" id="ahoi">
++    ${this.renderPlugin_(this.routes_.AHOI) ? html`
++      <settings-ahoi-page ?in-search-mode="${this.inSearchMode_}">
++      </settings-ahoi-page>
++    ` : ''}
++  </div>
++
+   <div slot="view" id="search">
+     ${this.renderPlugin_(this.routes_.SEARCH) ? html`
+       <settings-search-page-index ?in-search-mode="${this.inSearchMode_}">
+diff --git a/chrome/browser/resources/settings/settings_main/settings_main.ts b/chrome/browser/resources/settings/settings_main/settings_main.ts
+index bad51306b587a0c904bf4c628e9a9af7066780f9..f9e3acc3db586a4647b3f84d582d729a79c792c1 100644
+--- a/chrome/browser/resources/settings/settings_main/settings_main.ts
++++ b/chrome/browser/resources/settings/settings_main/settings_main.ts
+@@ -10,6 +10,7 @@ import 'chrome://resources/cr_components/managed_footnote/managed_footnote.js';
+ import 'chrome://resources/cr_elements/cr_view_manager/cr_view_manager.js';
+ import 'chrome://resources/cr_elements/icons.html.js';
+ import '../about_page/about_page.js';
++import '../ahoi_page/ahoi_page.js';
+ import '../ai_page/ai_page_index.js';
+ import '../appearance_page/appearance_page_index.js';
+ import '../autofill_page/autofill_page_index.js';
+diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.css b/chrome/browser/resources/settings/settings_menu/settings_menu.css
+index b52c976316320382312686f06ebd3159cfab9ba6..9d2eedaae9af6fbd2d22a71c6efce0e675dd18c0 100644
+--- a/chrome/browser/resources/settings/settings_menu/settings_menu.css
++++ b/chrome/browser/resources/settings/settings_menu/settings_menu.css
+@@ -79,6 +79,15 @@
+   width: var(--cr-icon-size);
+ }
+ 
++.ahoi-product-logo {
++  flex-shrink: 0;
++  height: 20px;
++  margin-inline-end: 20px;
++  object-fit: contain;
++  pointer-events: none;
++  width: 20px;
++}
++
+ .menu-separator {
+   /* Per bettes@, this is different from the other separator lines. */
+   border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+@@ -136,3 +145,88 @@
+   outline: solid 2px var(--cr-focus-outline-color);
+ }
+ 
++
++/* #109 direction A: every section leads with a coloured icon tile, the
++ * glyph in white on the section's colour. */
++#menu .cr-nav-menu-item > cr-icon,
++#menu .cr-nav-menu-item[selected] > cr-icon {
++  --iron-icon-fill-color: #fff;
++  background-color: var(--ahoi-tile-color, #8a8f99);
++  border-radius: 7px;
++  box-sizing: border-box;
++  color: #fff;
++  fill: #fff;
++  flex-shrink: 0;
++  height: 28px;
++  margin-inline-end: 12px;
++  padding: 5px;
++  width: 28px;
++}
++
++#ahoi {
++  --ahoi-tile-color: #2B7BB9;
++}
++
++#people {
++  --ahoi-tile-color: #3A86C8;
++}
++
++#autofill {
++  --ahoi-tile-color: #C9A100;
++}
++
++#privacy {
++  --ahoi-tile-color: #1F8A4C;
++}
++
++#performance {
++  --ahoi-tile-color: #D24C7A;
++}
++
++#ai {
++  --ahoi-tile-color: #5961D9;
++}
++
++#appearance {
++  --ahoi-tile-color: #7C4DDB;
++}
++
++#search {
++  --ahoi-tile-color: #E07A1F;
++}
++
++#defaultBrowser {
++  --ahoi-tile-color: #2F6FEB;
++}
++
++#onStartup {
++  --ahoi-tile-color: #0E9F8E;
++}
++
++#languages {
++  --ahoi-tile-color: #2C9AB7;
++}
++
++#downloads {
++  --ahoi-tile-color: #3A86C8;
++}
++
++#accessibility {
++  --ahoi-tile-color: #2F6FEB;
++}
++
++#system {
++  --ahoi-tile-color: #6B7280;
++}
++
++#reset {
++  --ahoi-tile-color: #D64545;
++}
++
++#extensionsLink {
++  --ahoi-tile-color: #5961D9;
++}
++
++#about-menu {
++  --ahoi-tile-color: #8A8F99;
++}
+diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts b/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
+index a51a5ea89f17facaafffb7e78b9a7d4e82d8e8b1..95af2a34daecaa23eb3ddd00c4aa179a89d9cb71 100644
+--- a/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
++++ b/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
+@@ -69,6 +69,15 @@ export function getHtml(this: SettingsMenuElement) {
+       <span class="menu-label">$i18n{appearancePageTitle}</span>
+       <cr-ripple></cr-ripple>
+     </a>
++    <a role="menuitem" id="ahoi" href="/ahoi" class="cr-nav-menu-item">
++      <img class="ahoi-product-logo" aria-hidden="true" alt=""
++          draggable="false"
++          src="chrome://theme/IDR_PRODUCT_LOGO_32"
++          srcset="chrome://theme/IDR_PRODUCT_LOGO_32,
++              chrome://theme/IDR_PRODUCT_LOGO_32@2x 2x">
++      <span class="menu-label">$i18n{ahoiPageTitle}</span>
++      <cr-ripple></cr-ripple>
++    </a>
+     ${!this.settingsRefresh2026Enabled_ ? html`
+       <a role="menuitem" id="search" href="/search"
+           class="cr-nav-menu-item menu-item">
+diff --git a/chrome/browser/resources/side_panel/read_anything/app/read_anything_toolbar.css b/chrome/browser/resources/side_panel/read_anything/app/read_anything_toolbar.css
+index a2a5d5424da874814e9c1f4ed217bce57923379a..2900a54df6123fef802ccdf1d169623ee77a7a91 100644
+--- a/chrome/browser/resources/side_panel/read_anything/app/read_anything_toolbar.css
++++ b/chrome/browser/resources/side_panel/read_anything/app/read_anything_toolbar.css
+@@ -93,7 +93,7 @@
+   --cr-button-text-color: var(--text-button-text-color);
+   background-color: transparent;
+   border: none;
+-  border-radius: 50%;
++  border-radius: 14px;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+@@ -101,9 +101,10 @@
+   font-weight: 500;
+   height: 28px;
+   margin: 4px 2px;
+-  min-width: 0;
+-  padding: 0;
+-  width: 28px;
++  min-width: 28px;
++  padding: 0 6px;
++  width: auto;
++  white-space: nowrap;
+ }
+ 
+ .spinner {
+diff --git a/chrome/browser/ui/webui/cr_components/history/BUILD.gn b/chrome/browser/ui/webui/cr_components/history/BUILD.gn
+index c1d6a4f5e0013e2063446a7757ae117404f403b8..7277ffc8ff4e0a9285630fa02aa6b6fa72597226 100644
+--- a/chrome/browser/ui/webui/cr_components/history/BUILD.gn
++++ b/chrome/browser/ui/webui/cr_components/history/BUILD.gn
+@@ -6,6 +6,7 @@ source_set("history") {
+   sources = [ "history_util.cc" ]
+   public = [ "history_util.h" ]
+   deps = [
++    "//ahoi/browser/sync:sync_policy",
+     "//base",
+     "//chrome/app:branded_strings",
+     "//chrome/app:generated_resources_grit",
+@@ -27,6 +28,7 @@ source_set("history") {
+     "//components/strings:components_strings_grit",
+     "//components/sync/base:features",
+     "//content/public/browser",
++    "//google_apis",
+     "//ui/base",
+     "//ui/webui",
+   ]
+diff --git a/chrome/browser/ui/webui/cr_components/history/history_util.cc b/chrome/browser/ui/webui/cr_components/history/history_util.cc
+index 43fcf49e14072a673692c8fa0858e64f67523d5a..e8f74dae6965320c7f68d496e683ca7dff41a2e3 100644
+--- a/chrome/browser/ui/webui/cr_components/history/history_util.cc
++++ b/chrome/browser/ui/webui/cr_components/history/history_util.cc
+@@ -6,6 +6,7 @@
+ 
+ #include "base/feature_list.h"
+ #include "build/build_config.h"
++#include "ahoi/browser/sync/sync_policy.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/signin/identity_manager_factory.h"
+ #include "chrome/browser/sync/sync_service_factory.h"
+@@ -27,6 +28,7 @@
+ #include "components/strings/grit/components_strings.h"
+ #include "components/sync/base/features.h"
+ #include "content/public/browser/web_ui_data_source.h"
++#include "google_apis/google_api_keys.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/webui/web_ui_util.h"
+ #include "ui/webui/webui_util.h"
+@@ -115,8 +117,15 @@ content::WebUIDataSource* HistoryUtil::PopulateCommonSourceForHistory(
+   source->AddBoolean("allowDeletingHistory", allow_deleting_history);
+ 
+   source->AddBoolean("isGuestSession", profile->IsGuestSession());
+-  source->AddBoolean("isSignInAllowed",
+-                     prefs->GetBoolean(prefs::kSigninAllowed));
++  // Ahoi remote tabs are provided by SyncProvider and rendered directly in
++  // the native sidebar. Do not advertise Chromium's Google-account flow or
++  // its separate foreign-session management page.
++  const bool chrome_account_sync_available =
++      ahoi::sync::IsChromeAccountSyncSupported() &&
++      prefs->GetBoolean(prefs::kSigninAllowed) &&
++      google_apis::HasOAuthClientConfigured();
++  source->AddBoolean("isSignInAllowed", chrome_account_sync_available);
++  source->AddBoolean("showChromeSyncedTabs", chrome_account_sync_available);
+ #if !BUILDFLAG(IS_ANDROID)
+   source->AddBoolean(
+       "enableDeviceTabVisibilitySettings",
+diff --git a/chrome/browser/ui/webui/history/BUILD.gn b/chrome/browser/ui/webui/history/BUILD.gn
+index 07513aff41405766fea2633b48b2fbf716473ab6..eb93fca7d6cf85e729649e77d945fb7ff2d27399 100644
+--- a/chrome/browser/ui/webui/history/BUILD.gn
++++ b/chrome/browser/ui/webui/history/BUILD.gn
+@@ -97,6 +97,7 @@ source_set("history") {
+     sources += [ "history_ui_platform_handlers_desktop.cc" ]
+     public += [ "foreign_session_handler.h" ]
+     deps += [
++      "//ahoi/browser/sync:sync_policy",
+       "//chrome/browser/glic",
+       "//chrome/browser/ui:chrome_pages",
+       "//chrome/browser/ui/browser_window",
+@@ -115,6 +116,7 @@ source_set("history") {
+       "//chrome/browser/ui/webui/user_education",
+       "//components/signin/core/browser",
+       "//components/tabs:public",
++      "//google_apis",
+     ]
+   }
+ }
+diff --git a/chrome/browser/ui/webui/history/browsing_history_handler.cc b/chrome/browser/ui/webui/history/browsing_history_handler.cc
+index 185ea545562e4511cb6617252f2ee32bf4d6782a..897ee3b9914ef8b7e56852d1694423bff01ca746 100644
+--- a/chrome/browser/ui/webui/history/browsing_history_handler.cc
++++ b/chrome/browser/ui/webui/history/browsing_history_handler.cc
+@@ -10,6 +10,7 @@
+ #include <set>
+ #include <string_view>
+ 
++#include "ahoi/browser/sync/sync_policy.h"
+ #include "base/check_deref.h"
+ #include "base/check_op.h"
+ #include "base/containers/flat_map.h"
+@@ -85,6 +86,7 @@
+ #include "content/public/browser/url_data_source.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/browser/web_ui.h"
++#include "google_apis/google_api_keys.h"
+ #include "mojo/public/cpp/bindings/message.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/l10n/time_format.h"
+@@ -724,6 +726,9 @@ void BrowsingHistoryHandler::OpenClearBrowsingDataDialog() {
+ void BrowsingHistoryHandler::TurnOnHistorySync(
+     history::mojom::AccessPoint access_point) {
+ #if !BUILDFLAG(IS_CHROMEOS) && !BUILDFLAG(IS_ANDROID)
++  if (!IsHistorySyncAvailable()) {
++    return;
++  }
+   BrowserWindowInterface* browser =
+       GlobalBrowserCollection::GetInstance()->FindBrowserWithTab(web_contents_);
+   if (browser) {
+@@ -820,6 +825,10 @@ void BrowsingHistoryHandler::IncrementHistoryPageHistorySyncPromoShownCount() {}
+ #elif !BUILDFLAG(IS_CHROMEOS)
+ void BrowsingHistoryHandler::ShouldShowHistoryPageHistorySyncPromo(
+     ShouldShowHistoryPageHistorySyncPromoCallback callback) {
++  if (!IsHistorySyncAvailable()) {
++    std::move(callback).Run(false);
++    return;
++  }
+   const int promo_shown_count = GetHistoryPageHistorySyncPromoShownCount();
+ 
+   // If the promo has been shown more than the threshold, the promo should not
+@@ -957,6 +966,16 @@ void BrowsingHistoryHandler::
+ }
+ #endif
+ 
++bool BrowsingHistoryHandler::IsHistorySyncAvailable() const {
++#if BUILDFLAG(IS_CHROMEOS)
++  return true;
++#else
++  return ahoi::sync::IsChromeAccountSyncSupported() &&
++         profile_->GetPrefs()->GetBoolean(prefs::kSigninAllowed) &&
++         google_apis::HasOAuthClientConfigured();
++#endif
++}
++
+ void BrowsingHistoryHandler::RemoveBookmark(const std::string& url) {
+   BookmarkModel* model = BookmarkModelFactory::GetForBrowserContext(profile_);
+   bookmarks::RemoveAllBookmarks(model, GURL(url), FROM_HERE);
+diff --git a/chrome/browser/ui/webui/history/browsing_history_handler.h b/chrome/browser/ui/webui/history/browsing_history_handler.h
+index b1dde1d79adbe7c849cde24909eb169e122e6943..f6e90126c70465837186c35935ba1f8dd132526a 100644
+--- a/chrome/browser/ui/webui/history/browsing_history_handler.h
++++ b/chrome/browser/ui/webui/history/browsing_history_handler.h
+@@ -150,6 +150,8 @@ class BrowsingHistoryHandler : public history::mojom::PageHandler,
+ #endif
+ 
+  protected:
++  virtual bool IsHistorySyncAvailable() const;
++
+   virtual void SendHistoryQuery(int count,
+                                 const std::string& query,
+                                 std::optional<base::Time> begin_time,
+diff --git a/chrome/browser/ui/webui/history/browsing_history_handler_unittest.cc b/chrome/browser/ui/webui/history/browsing_history_handler_unittest.cc
+index 594edc8aeffa1eb4b4329d180e1e4031e446ec70..80aa8e842482fbe83c9fddeac606b7e394f39b35 100644
+--- a/chrome/browser/ui/webui/history/browsing_history_handler_unittest.cc
++++ b/chrome/browser/ui/webui/history/browsing_history_handler_unittest.cc
+@@ -171,9 +171,18 @@ class BrowsingHistoryHandlerWithWebUIForTesting
+     return static_cast<history::MockBrowsingHistoryService*>(
+         get_browsing_history_service_for_testing());
+   }
++  void set_history_sync_available(bool available) {
++    history_sync_available_ = available;
++  }
++
++ protected:
++  bool IsHistorySyncAvailable() const override {
++    return history_sync_available_;
++  }
+ 
+  private:
+   base::SimpleTestClock test_clock_;
++  bool history_sync_available_ = true;
+ };
+ 
+ class ScopedMockWebContentsDelegate : public content::WebContentsDelegate {
+@@ -418,6 +427,16 @@ TEST_F(BrowsingHistoryHandlerTest, TurnOnHistorySync) {
+   handler()->TurnOnHistorySync(history::mojom::AccessPoint::kHistoryPage);
+ }
+ 
++TEST_F(BrowsingHistoryHandlerTest, UnavailableHistorySyncHidesPromo) {
++  handler()->set_history_sync_available(false);
++  base::MockCallback<
++      BrowsingHistoryHandler::ShouldShowHistoryPageHistorySyncPromoCallback>
++      callback;
++  EXPECT_CALL(callback, Run(false));
++  handler()->ShouldShowHistoryPageHistorySyncPromo(callback.Get());
++  handler()->TurnOnHistorySync();
++}
++
+ TEST_F(BrowsingHistoryHandlerTest, ObservesIdentityManagerOnlyAfterRequest) {
+   // Check that the identity manager is only observed after RequestAccountInfo
+   // is called.
+diff --git a/chrome/browser/ui/webui/settings/BUILD.gn b/chrome/browser/ui/webui/settings/BUILD.gn
+index f0596c82d3aa7fb3d12b978c4a260fd6277bb474..f6e334eec5f1f4988f8dc4e032832a723f81627c 100644
+--- a/chrome/browser/ui/webui/settings/BUILD.gn
++++ b/chrome/browser/ui/webui/settings/BUILD.gn
+@@ -4,6 +4,7 @@
+ 
+ import("//build/config/ozone.gni")
+ import("//build/config/ui.gni")
++import("//components/compose/features.gni")
+ import("//components/signin/features.gni")
+ import("//third_party/blink/public/public_features.gni")
+ 
+@@ -222,7 +223,6 @@ source_set("impl") {
+     "//chrome/browser/bluetooth",
+     "//chrome/browser/browsing_data",
+     "//chrome/browser/browsing_data:constants",
+-    "//chrome/browser/compose",
+     "//chrome/browser/content_settings",
+     "//chrome/browser/content_settings:content_settings_util",
+     "//chrome/browser/contextual_tasks",
+@@ -328,6 +328,7 @@ source_set("impl") {
+     "//components/browsing_data/content",
+     "//components/browsing_data/core",
+     "//components/browsing_data/core:cookie_or_cache_deletion_choice",
++    "//components/compose:buildflags",
+     "//components/content_settings/core/browser",
+     "//components/custom_handlers",
+     "//components/desktop_to_mobile_promos",
+@@ -373,6 +374,10 @@ source_set("impl") {
+     "//v8:v8_version",
+   ]
+ 
++  if (enable_compose) {
++    deps += [ "//chrome/browser/compose" ]
++  }
++
+   if (is_win || is_mac || is_linux) {
+     sources += [
+       "settings_default_browser_handler.cc",
+@@ -400,6 +405,10 @@ source_set("impl") {
+       "mac_system_settings_handler.cc",
+       "settings_utils_mac.mm",
+     ]
++    deps += [
++      "//ahoi/browser/importer/arc:settings_handler",
++      "//ahoi/browser/ui/settings:settings_handler",
++    ]
+   }
+ 
+   if (is_win) {
+diff --git a/chrome/browser/ui/webui/settings/DEPS b/chrome/browser/ui/webui/settings/DEPS
+index eff7c13aedc3751eb4b2f9e9c2e12010891e7ce1..d91bc8ee2b1e659597e438ae0412ee7b58dab6f7 100644
+--- a/chrome/browser/ui/webui/settings/DEPS
++++ b/chrome/browser/ui/webui/settings/DEPS
+@@ -1,4 +1,7 @@
+ include_rules = [
++  "+ahoi/browser/importer/arc",
++  "+ahoi/browser/ui/extensions/ubo_install_dialog.h",
++  "+ahoi/browser/ui/settings",
+   "+components/device_reauth",
+   "+components/live_caption",
+ ]
+diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+index 417b0088bfee2aaebd3ce51f478fd1e124a94eb8..e40c32d66c7fb140edf4452bb2b5d24b785fd3cf 100644
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -608,6 +608,189 @@ void AddAppearanceStrings(content::WebUIDataSource* html_source,
+       {"lightMode", IDS_NTP_CUSTOMIZE_CHROME_COLOR_SCHEME_MODE_LIGHT_LABEL},
+       {"darkMode", IDS_NTP_CUSTOMIZE_CHROME_COLOR_SCHEME_MODE_DARK_LABEL},
+       {"systemMode", IDS_NTP_CUSTOMIZE_CHROME_COLOR_SCHEME_MODE_SYSTEM_LABEL},
++      {"ahoiPageTitle", IDS_SETTINGS_AHOI_PAGE_TITLE},
++      {"ahoiAppearanceSection", IDS_SETTINGS_AHOI_APPEARANCE_SECTION},
++      {"ahoiAppearanceSectionSublabel",
++       IDS_SETTINGS_AHOI_APPEARANCE_SECTION_SUBLABEL},
++      {"ahoiGlobalPrimaryColor", IDS_SETTINGS_AHOI_GLOBAL_PRIMARY_COLOR},
++      {"ahoiGlobalPrimaryColorSublabel",
++       IDS_SETTINGS_AHOI_GLOBAL_PRIMARY_COLOR_SUBLABEL},
++      {"ahoiAutoPictureInPictureSettings",
++       IDS_SETTINGS_AHOI_AUTO_PICTURE_IN_PICTURE_SETTINGS},
++      {"ahoiAutoPictureInPictureSublabel",
++       IDS_SETTINGS_AHOI_AUTO_PICTURE_IN_PICTURE_SUBLABEL},
++      {"ahoiPracticeTitle", IDS_SETTINGS_AHOI_PRACTICE_TITLE},
++      {"ahoiPracticeSublabel", IDS_SETTINGS_AHOI_PRACTICE_SUBLABEL},
++      {"ahoiPracticeWorkspace", IDS_SETTINGS_AHOI_PRACTICE_WORKSPACE},
++      {"ahoiPracticeFolder", IDS_SETTINGS_AHOI_PRACTICE_FOLDER},
++      {"ahoiPracticeTabs", IDS_SETTINGS_AHOI_PRACTICE_TABS},
++      {"ahoiPracticeReturn", IDS_SETTINGS_AHOI_PRACTICE_RETURN},
++      {"ahoiPracticeReset", IDS_SETTINGS_AHOI_PRACTICE_RESET},
++      {"ahoiSidebarDensity", IDS_SETTINGS_AHOI_SIDEBAR_DENSITY},
++      {"ahoiSidebarDensitySublabel",
++       IDS_SETTINGS_AHOI_SIDEBAR_DENSITY_SUBLABEL},
++      {"ahoiSidebarDensityCompact", IDS_SETTINGS_AHOI_SIDEBAR_DENSITY_COMPACT},
++      {"ahoiSidebarDensityStandard",
++       IDS_SETTINGS_AHOI_SIDEBAR_DENSITY_STANDARD},
++      {"ahoiSidebarDensityComfortable",
++       IDS_SETTINGS_AHOI_SIDEBAR_DENSITY_COMFORTABLE},
++      {"ahoiSidebarDensityReset", IDS_SETTINGS_AHOI_SIDEBAR_DENSITY_RESET},
++      {"ahoiSidebarDensityResetDone",
++       IDS_SETTINGS_AHOI_SIDEBAR_DENSITY_RESET_DONE},
++      {"ahoiSidebarDensityResetFailed",
++       IDS_SETTINGS_AHOI_SIDEBAR_DENSITY_RESET_FAILED},
++      {"ahoiGlassEnabled", IDS_SETTINGS_AHOI_GLASS_ENABLED},
++      {"ahoiGlassEnabledSublabel", IDS_SETTINGS_AHOI_GLASS_ENABLED_SUBLABEL},
++      {"ahoiSidebarPageTintEnabled",
++       IDS_SETTINGS_AHOI_SIDEBAR_PAGE_TINT_ENABLED},
++      {"ahoiSidebarPageTintEnabledSublabel",
++       IDS_SETTINGS_AHOI_SIDEBAR_PAGE_TINT_ENABLED_SUBLABEL},
++      {"ahoiFloatingNavigation", IDS_SETTINGS_AHOI_FLOATING_NAVIGATION},
++      {"ahoiFloatingNavigationSublabel",
++       IDS_SETTINGS_AHOI_FLOATING_NAVIGATION_SUBLABEL},
++      {"ahoiNavigationAutoHide", IDS_SETTINGS_AHOI_NAVIGATION_AUTO_HIDE},
++      {"ahoiNavigationRevealNotch", IDS_SETTINGS_AHOI_NAVIGATION_REVEAL_NOTCH},
++      {"ahoiNavigationAutoHideDelay",
++       IDS_SETTINGS_AHOI_NAVIGATION_AUTO_HIDE_DELAY},
++      {"ahoiNavigationDelayFast", IDS_SETTINGS_AHOI_NAVIGATION_DELAY_FAST},
++      {"ahoiNavigationDelayBalanced",
++       IDS_SETTINGS_AHOI_NAVIGATION_DELAY_BALANCED},
++      {"ahoiNavigationDelayRelaxed",
++       IDS_SETTINGS_AHOI_NAVIGATION_DELAY_RELAXED},
++      {"ahoiNavigationDelayLong", IDS_SETTINGS_AHOI_NAVIGATION_DELAY_LONG},
++      {"ahoiArcImportSection", IDS_SETTINGS_AHOI_ARC_IMPORT_SECTION},
++      {"ahoiArcImportSectionSublabel",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_SECTION_SUBLABEL},
++      {"ahoiArcImportTitle", IDS_SETTINGS_AHOI_ARC_IMPORT_TITLE},
++      {"ahoiArcImportDescription", IDS_SETTINGS_AHOI_ARC_IMPORT_DESCRIPTION},
++      {"ahoiArcImportDiscover", IDS_SETTINGS_AHOI_ARC_IMPORT_DISCOVER},
++      {"ahoiArcImportDiscovering", IDS_SETTINGS_AHOI_ARC_IMPORT_DISCOVERING},
++      {"ahoiArcImportCommitting", IDS_SETTINGS_AHOI_ARC_IMPORT_COMMITTING},
++      {"ahoiArcImportSourceInUse", IDS_SETTINGS_AHOI_ARC_IMPORT_SOURCE_IN_USE},
++      {"ahoiArcImportNoChanges", IDS_SETTINGS_AHOI_ARC_IMPORT_NO_CHANGES},
++      {"ahoiArcImportSuccess", IDS_SETTINGS_AHOI_ARC_IMPORT_SUCCESS},
++      {"ahoiArcImportError", IDS_SETTINGS_AHOI_ARC_IMPORT_ERROR},
++      {"ahoiArcImportCloseArcTitle",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_CLOSE_ARC_TITLE},
++      {"ahoiArcImportCloseArcSublabel",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_CLOSE_ARC_SUBLABEL},
++      {"ahoiArcImportPreview", IDS_SETTINGS_AHOI_ARC_IMPORT_PREVIEW},
++      {"ahoiArcImportWorkspaces", IDS_SETTINGS_AHOI_ARC_IMPORT_WORKSPACES},
++      {"ahoiArcImportFolders", IDS_SETTINGS_AHOI_ARC_IMPORT_FOLDERS},
++      {"ahoiArcImportPages", IDS_SETTINGS_AHOI_ARC_IMPORT_PAGES},
++      {"ahoiArcImportSplits", IDS_SETTINGS_AHOI_ARC_IMPORT_SPLITS},
++      {"ahoiArcImportDegradations", IDS_SETTINGS_AHOI_ARC_IMPORT_DEGRADATIONS},
++      {"ahoiArcImportExcluded", IDS_SETTINGS_AHOI_ARC_IMPORT_EXCLUDED},
++      {"ahoiArcImportTargets", IDS_SETTINGS_AHOI_ARC_IMPORT_TARGETS},
++      {"ahoiArcImportProfiles", IDS_SETTINGS_AHOI_ARC_IMPORT_PROFILES},
++      {"ahoiArcImportCategories", IDS_SETTINGS_AHOI_ARC_IMPORT_CATEGORIES},
++      {"ahoiArcImportSidebarCategory",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_SIDEBAR_CATEGORY},
++      {"ahoiArcImportSplitCategory",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_SPLIT_CATEGORY},
++      {"ahoiArcImportConflicts", IDS_SETTINGS_AHOI_ARC_IMPORT_CONFLICTS},
++      {"ahoiArcImportConflictRename",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_CONFLICT_RENAME},
++      {"ahoiArcImportConflictSkip", IDS_SETTINGS_AHOI_ARC_IMPORT_CONFLICT_SKIP},
++      {"ahoiArcImportConflictMerge",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_CONFLICT_MERGE},
++      {"ahoiArcImportConflictCount",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_CONFLICT_COUNT},
++      {"ahoiArcImportPrivacyTitle", IDS_SETTINGS_AHOI_ARC_IMPORT_PRIVACY_TITLE},
++      {"ahoiArcImportPrivacySublabel",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_PRIVACY_SUBLABEL},
++      {"ahoiArcImportBackupConfirmation",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_BACKUP_CONFIRMATION},
++      {"ahoiArcImportCommitConfirmation",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_COMMIT_CONFIRMATION},
++      {"ahoiArcImportCommit", IDS_SETTINGS_AHOI_ARC_IMPORT_COMMIT},
++      {"ahoiArcImportResultSplits", IDS_SETTINGS_AHOI_ARC_IMPORT_RESULT_SPLITS},
++      {"ahoiFeatures", IDS_SETTINGS_AHOI_FEATURES},
++      {"ahoiSyncSection", IDS_SETTINGS_AHOI_SYNC_SECTION},
++      {"ahoiSyncSectionSublabel", IDS_SETTINGS_AHOI_SYNC_SECTION_SUBLABEL},
++      {"ahoiSyncProviderTitle", IDS_SETTINGS_AHOI_SYNC_PROVIDER_TITLE},
++      {"ahoiSyncProviderSublabel", IDS_SETTINGS_AHOI_SYNC_PROVIDER_SUBLABEL},
++      {"ahoiCloudKitUnavailableTitle",
++       IDS_SETTINGS_AHOI_CLOUDKIT_UNAVAILABLE_TITLE},
++      {"ahoiCloudKitUnavailableSublabel",
++       IDS_SETTINGS_AHOI_CLOUDKIT_UNAVAILABLE_SUBLABEL},
++      {"ahoiSyncEnabled", IDS_SETTINGS_AHOI_SYNC_ENABLED},
++      {"ahoiSyncEnabledSublabel", IDS_SETTINGS_AHOI_SYNC_ENABLED_SUBLABEL},
++      {"ahoiRemoteControlEnabled", IDS_SETTINGS_AHOI_REMOTE_CONTROL_ENABLED},
++      {"ahoiRemoteControlEnabledSublabel",
++       IDS_SETTINGS_AHOI_REMOTE_CONTROL_ENABLED_SUBLABEL},
++      {"ahoiRemoteControlPairingTitle",
++       IDS_SETTINGS_AHOI_REMOTE_CONTROL_PAIRING_TITLE},
++      {"ahoiRemoteControlPairingSublabel",
++       IDS_SETTINGS_AHOI_REMOTE_CONTROL_PAIRING_SUBLABEL},
++      {"ahoiRemoteControlDeviceId",
++       IDS_SETTINGS_AHOI_REMOTE_CONTROL_DEVICE_ID},
++      {"ahoiRemoteControlPublicKey",
++       IDS_SETTINGS_AHOI_REMOTE_CONTROL_PUBLIC_KEY},
++      {"ahoiRemoteControlApprove",
++       IDS_SETTINGS_AHOI_REMOTE_CONTROL_APPROVE},
++      {"ahoiRemoteControlApprovedDevices",
++       IDS_SETTINGS_AHOI_REMOTE_CONTROL_APPROVED_DEVICES},
++      {"ahoiRemoteControlRevoke",
++       IDS_SETTINGS_AHOI_REMOTE_CONTROL_REVOKE},
++      {"ahoiRemoteControlNeedsSync",
++       IDS_SETTINGS_AHOI_REMOTE_CONTROL_NEEDS_SYNC},
++      {"ahoiRemoteControlNeedsCloudKit",
++       IDS_SETTINGS_AHOI_REMOTE_CONTROL_NEEDS_CLOUDKIT},
++      {"ahoiRemoteControlNeedsRecovery",
++       IDS_SETTINGS_AHOI_REMOTE_CONTROL_NEEDS_RECOVERY},
++      {"ahoiRemoteControlNeedsApproval",
++       IDS_SETTINGS_AHOI_REMOTE_CONTROL_NEEDS_APPROVAL},
++      {"ahoiRemoteControlActive",
++       IDS_SETTINGS_AHOI_REMOTE_CONTROL_ACTIVE},
++      {"ahoiRemoteControlReady", IDS_SETTINGS_AHOI_REMOTE_CONTROL_READY},
++      {"ahoiRemoteControlLoading", IDS_SETTINGS_AHOI_REMOTE_CONTROL_LOADING},
++      {"ahoiRemoteControlApproved",
++       IDS_SETTINGS_AHOI_REMOTE_CONTROL_APPROVED},
++      {"ahoiRemoteControlInvalidApproval",
++       IDS_SETTINGS_AHOI_REMOTE_CONTROL_INVALID_APPROVAL},
++      {"ahoiRemoteControlRevoked", IDS_SETTINGS_AHOI_REMOTE_CONTROL_REVOKED},
++      {"ahoiHistoryRetention", IDS_SETTINGS_AHOI_HISTORY_RETENTION},
++      {"ahoiHistoryRetentionSublabel",
++       IDS_SETTINGS_AHOI_HISTORY_RETENTION_SUBLABEL},
++      {"ahoiHistoryRetention30Days",
++       IDS_SETTINGS_AHOI_HISTORY_RETENTION_30_DAYS},
++      {"ahoiHistoryRetention90Days",
++       IDS_SETTINGS_AHOI_HISTORY_RETENTION_90_DAYS},
++      {"ahoiHistoryRetention365Days",
++       IDS_SETTINGS_AHOI_HISTORY_RETENTION_365_DAYS},
++      {"ahoiHistoryRetentionForever",
++       IDS_SETTINGS_AHOI_HISTORY_RETENTION_FOREVER},
++      {"ahoiDeveloperSection", IDS_SETTINGS_AHOI_DEVELOPER_SECTION},
++      {"ahoiDeveloperSectionSublabel",
++       IDS_SETTINGS_AHOI_DEVELOPER_SECTION_SUBLABEL},
++      {"ahoiDeveloperToolkit", IDS_AHOI_DEVELOPER_TOOLKIT_TITLE},
++      {"ahoiDeveloperToolkitSublabel",
++       IDS_SETTINGS_AHOI_DEVELOPER_TOOLKIT_SUBLABEL},
++      {"ahoiDeveloperToolbarCookies", IDS_AHOI_DEVELOPER_TOOLBAR_COOKIES},
++      {"ahoiDeveloperToolbarCache", IDS_AHOI_DEVELOPER_TOOLBAR_CACHE},
++      {"ahoiDeveloperToolbarHelpers", IDS_AHOI_DEVELOPER_TOOLBAR_HELPERS},
++      {"ahoiControlSection", IDS_SETTINGS_AHOI_CONTROL_SECTION},
++      {"ahoiControlSectionSublabel",
++       IDS_SETTINGS_AHOI_CONTROL_SECTION_SUBLABEL},
++      {"ahoiControlEnabled", IDS_SETTINGS_AHOI_CONTROL_ENABLED},
++      {"ahoiControlEnabledSublabel",
++       IDS_SETTINGS_AHOI_CONTROL_ENABLED_SUBLABEL},
++      {"ahoiControlSilentInstall", IDS_SETTINGS_AHOI_CONTROL_SILENT_INSTALL},
++      {"ahoiControlSilentInstallSublabel",
++       IDS_SETTINGS_AHOI_CONTROL_SILENT_INSTALL_SUBLABEL},
++      {"ahoiControlIdle", IDS_SETTINGS_AHOI_CONTROL_IDLE},
++      {"ahoiControlClients", IDS_SETTINGS_AHOI_CONTROL_CLIENTS},
++      {"ahoiControlDisconnect", IDS_SETTINGS_AHOI_CONTROL_DISCONNECT},
++      {"ahoiControlTokenTitle", IDS_SETTINGS_AHOI_CONTROL_TOKEN_TITLE},
++      {"ahoiControlTokenSublabel",
++       IDS_SETTINGS_AHOI_CONTROL_TOKEN_SUBLABEL},
++      {"ahoiControlTokenRotate", IDS_SETTINGS_AHOI_CONTROL_TOKEN_ROTATE},
++      {"ahoiControlTokenRevoke", IDS_SETTINGS_AHOI_CONTROL_TOKEN_REVOKE},
++      {"ahoiControlTokenCopy", IDS_SETTINGS_AHOI_CONTROL_TOKEN_COPY},
++      {"ahoiControlScopesTitle", IDS_SETTINGS_AHOI_CONTROL_SCOPES_TITLE},
++      {"ahoiControlAuditTitle", IDS_SETTINGS_AHOI_CONTROL_AUDIT_TITLE},
++      {"ahoiControlAuditEmpty", IDS_SETTINGS_AHOI_CONTROL_AUDIT_EMPTY},
+       {"showHomeButton", IDS_SETTINGS_SHOW_HOME_BUTTON},
+       {"showBookmarksBar", IDS_SETTINGS_SHOW_BOOKMARKS_BAR},
+       {"bookmarksBar", IDS_SETTINGS_BOOKMARKS_BAR},
+@@ -678,6 +861,9 @@ void AddAppearanceStrings(content::WebUIDataSource* html_source,
+       {"themeManagedDialogBody", IDS_NTP_THEME_MANAGED_DIALOG_BODY},
+   };
+   html_source->AddLocalizedStrings(kLocalizedStrings);
++  // Fail closed until the profile-scoped Ahoi settings handler publishes the
++  // live local-database and CloudKit transport state.
++  html_source->AddBoolean("ahoiCloudKitAvailable", false);
+ 
+   html_source->AddBoolean("ntpSimplificationBookmarksBarEnabled",
+                           base::FeatureList::IsEnabled(
+@@ -1673,6 +1859,11 @@ void AddLanguagesStrings(content::WebUIDataSource* html_source,
+ void AddOnStartupStrings(content::WebUIDataSource* html_source) {
+   static constexpr webui::LocalizedString kLocalizedStrings[] = {
+       {"onStartup", IDS_SETTINGS_ON_STARTUP},
++      {"ahoiStartupModeLabel", IDS_SETTINGS_AHOI_STARTUP_MODE_LABEL},
++      {"ahoiStartupModeSublabel", IDS_SETTINGS_AHOI_STARTUP_MODE_SUBLABEL},
++      {"ahoiStartupModeAsk", IDS_SETTINGS_AHOI_STARTUP_MODE_ASK},
++      {"ahoiStartupModeContinue", IDS_SETTINGS_AHOI_STARTUP_MODE_CONTINUE},
++      {"ahoiStartupModeEmpty", IDS_SETTINGS_AHOI_STARTUP_MODE_EMPTY},
+       {"onStartupOpenNewTab", IDS_SETTINGS_ON_STARTUP_OPEN_NEW_TAB},
+       {"onStartupContinue", IDS_SETTINGS_ON_STARTUP_CONTINUE},
+       {"onStartupOpenSpecific", IDS_SETTINGS_ON_STARTUP_OPEN_SPECIFIC},
+diff --git a/chrome/browser/ui/webui/settings/settings_ui.cc b/chrome/browser/ui/webui/settings/settings_ui.cc
+index 114ac1d7dfe286cc728dfcec2ca151d419674abc..c81eba4953d04b491c45b0f3edbfd10f7e7e51b5 100644
+--- a/chrome/browser/ui/webui/settings/settings_ui.cc
++++ b/chrome/browser/ui/webui/settings/settings_ui.cc
+@@ -21,7 +21,10 @@
+ #include "chrome/browser/browser_features.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/commerce/shopping_service_factory.h"
++#include "components/compose/buildflags.h"
++#if BUILDFLAG(ENABLE_COMPOSE)
+ #include "chrome/browser/compose/compose_enabling.h"
++#endif
+ #include "chrome/browser/contextual_cueing/features.h"
+ #include "chrome/browser/contextual_tasks/contextual_tasks_context_service.h"
+ #include "chrome/browser/dictation/dictation_keyed_service.h"
+@@ -122,7 +125,9 @@
+ #include "components/commerce/core/commerce_feature_list.h"
+ #include "components/commerce/core/feature_utils.h"
+ #include "components/commerce/core/shopping_service.h"
++#if BUILDFLAG(ENABLE_COMPOSE)
+ #include "components/compose/core/browser/compose_features.h"
++#endif
+ #include "components/content_settings/core/common/features.h"
+ #include "components/contextual_tasks/public/features.h"
+ #include "components/contextual_tasks/public/prefs.h"
+@@ -212,6 +217,11 @@
+ #endif  // BUILDFLAG(GOOGLE_CHROME_BRANDING)
+ 
+ #if BUILDFLAG(IS_MAC)
++#include "ahoi/browser/importer/arc/arc_extension_handler.h"
++#include "ahoi/browser/importer/arc/arc_import_handler.h"
++#include "ahoi/browser/ui/extensions/ubo_install_dialog.h"
++#include "ahoi/browser/ui/settings/ahoi_settings_handler.h"
++#include "base/functional/bind.h"
+ #include "chrome/browser/ui/webui/settings/mac_system_settings_handler.h"
+ #endif
+ 
+@@ -332,6 +342,14 @@ SettingsUI::SettingsUI(content::WebUI* web_ui)
+ #endif
+ 
+ #if BUILDFLAG(IS_MAC)
++  AddSettingsPageUIHandler(
++      std::make_unique<ahoi::importer::arc::ArcImportHandler>(profile));
++  AddSettingsPageUIHandler(
++      std::make_unique<ahoi::importer::arc::ArcExtensionHandler>(
++          profile,
++          base::BindRepeating(&ahoi::extensions::ShowUboInstallDialog)));
++  AddSettingsPageUIHandler(
++      std::make_unique<ahoi::settings::AhoiSettingsHandler>(profile));
+   AddSettingsPageUIHandler(std::make_unique<MacSystemSettingsHandler>());
+ #endif
+ 
+@@ -418,15 +436,14 @@ SettingsUI::SettingsUI(content::WebUI* web_ui)
+ #if BUILDFLAG(ENABLE_COMPOSE)
+   const bool compose_enabled = ComposeEnabling::IsEnabledForProfile(profile);
+   const bool compose_visible = ComposeEnabling::IsSettingVisible(profile);
+-#else
+-  const bool compose_enabled = false;
+-  const bool compose_visible = false;
+-#endif  // BUILDFLAG(ENABLE_COMPOSE)
+-
+   html_source->AddBoolean(
+       "enableComposeProactiveNudge",
+       compose_enabled && base::FeatureList::IsEnabled(
+                              compose::features::kEnableComposeProactiveNudge));
++#else
++  const bool compose_visible = false;
++  html_source->AddBoolean("enableComposeProactiveNudge", false);
++#endif  // BUILDFLAG(ENABLE_COMPOSE)
+ 
+   auto* subscription_service = subscription_eligibility::
+       SubscriptionEligibilityServiceFactory::GetForProfile(profile);
+diff --git a/chrome/test/data/webui/history/history_app_test.ts b/chrome/test/data/webui/history/history_app_test.ts
+index 46d5c52182f1a8039919bda545f668ef03acf83e..dc8afa54e16a145ed0f83d4f2f20ef9814fb610a 100644
+--- a/chrome/test/data/webui/history/history_app_test.ts
++++ b/chrome/test/data/webui/history/history_app_test.ts
+@@ -28,6 +28,10 @@ suite('HistoryAppTest', function() {
+   setup(() => {
+     document.body.innerHTML = window.trustedTypes!.emptyHTML;
+ 
++    loadTimeData.overrideValues({
++      showChromeSyncedTabs: true,
++    });
++
+     browserProxy = new TestHistoryBrowserProxy();
+     BrowserProxyImpl.setInstance(browserProxy);
+ 
+diff --git a/chrome/test/data/webui/history/history_drawer_test.ts b/chrome/test/data/webui/history/history_drawer_test.ts
+index 68fd4789e5c668a573f317ec77738d0be4c132d6..3b021239243371cab52be54d53267b6c9499d064 100644
+--- a/chrome/test/data/webui/history/history_drawer_test.ts
++++ b/chrome/test/data/webui/history/history_drawer_test.ts
+@@ -6,6 +6,7 @@ import 'chrome://history/history.js';
+ 
+ import type {HistoryAppElement, HistorySideBarElement} from 'chrome://history/history.js';
+ import {BrowserProxyImpl} from 'chrome://history/history.js';
++import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
+ import {assertEquals, assertFalse, assertTrue} from 'chrome://webui-test/chai_assert.js';
+ import {microtasksFinished} from 'chrome://webui-test/test_util.js';
+ 
+@@ -16,6 +17,7 @@ suite('drawer-test', function() {
+   let app: HistoryAppElement;
+ 
+   setup(function() {
++    loadTimeData.overrideValues({showChromeSyncedTabs: true});
+     document.body.innerHTML = window.trustedTypes!.emptyHTML;
+     const testProxy = new TestHistoryBrowserProxy();
+     BrowserProxyImpl.setInstance(testProxy);
+diff --git a/chrome/test/data/webui/history/history_list_test.ts b/chrome/test/data/webui/history/history_list_test.ts
+index 8c911b48e1dbe8caf84b992304324c2e960c2bc8..4f90c3f5b92631967aaacb5f7796fadd5e8850cd 100644
+--- a/chrome/test/data/webui/history/history_list_test.ts
++++ b/chrome/test/data/webui/history/history_list_test.ts
+@@ -45,6 +45,7 @@ suite('HistoryListTest', function() {
+   ];
+ 
+   setup(function() {
++    loadTimeData.overrideValues({showChromeSyncedTabs: true});
+     window.history.replaceState({}, '', '/');
+     document.body.innerHTML = window.trustedTypes!.emptyHTML;
+     // Make viewport tall enough to render all items.
+diff --git a/chrome/test/data/webui/history/history_metrics_test.ts b/chrome/test/data/webui/history/history_metrics_test.ts
+index 7e49587a4aa2ee12669b5aed89f2ed95015ba6b9..ee5ab4a3c2dd12d9a692966e1529771c9f163ccf 100644
+--- a/chrome/test/data/webui/history/history_metrics_test.ts
++++ b/chrome/test/data/webui/history/history_metrics_test.ts
+@@ -26,6 +26,7 @@ suite('Metrics', function() {
+   });
+ 
+   setup(() => {
++    loadTimeData.overrideValues({showChromeSyncedTabs: true});
+     document.body.innerHTML = window.trustedTypes!.emptyHTML;
+     // Make viewport tall enough to render all items.
+     document.body.style.height = '1000px';
+diff --git a/chrome/test/data/webui/history/history_routing_test.ts b/chrome/test/data/webui/history/history_routing_test.ts
+index 9b6586a96fbd8b68bdc2e220a56866979178e833..58acd13e754c63fadc312022f0e6277a0194e6bb 100644
+--- a/chrome/test/data/webui/history/history_routing_test.ts
++++ b/chrome/test/data/webui/history/history_routing_test.ts
+@@ -30,6 +30,7 @@ import {navigateTo} from './test_util.js';
+         enableHistoryClusters: 'Enable',
+         isHistoryClustersEnabled,
+         isHistoryClustersVisible: true,
++        showChromeSyncedTabs: true,
+       });
+     });
+ 
+@@ -219,6 +220,21 @@ import {navigateTo} from './test_util.js';
+   });
+ });
+ 
++suite('AhoiChromeSyncRoutingPolicy', function() {
++  setup(function() {
++    loadTimeData.overrideValues({showChromeSyncedTabs: false});
++    document.body.innerHTML = window.trustedTypes!.emptyHTML;
++  });
++
++  test('hidesSeparateChromeSyncedTabsMenuItem', async function() {
++    const sidebar = document.createElement('history-side-bar');
++    document.body.appendChild(sidebar);
++    await microtasksFinished();
++
++    assertTrue(sidebar.$.syncedTabs.hidden);
++  });
++});
++
+ suite('routing-test-with-history-clusters-pref-set', () => {
+   let app: HistoryAppElement;
+   let testProxy: TestHistoryBrowserProxy;
+diff --git a/chrome/test/data/webui/settings/BUILD.gn b/chrome/test/data/webui/settings/BUILD.gn
+index 53a6d1fff3831860b23d59a04e019e9f1aa0e2e2..cbd8779cba518b9af286ed6e64347c6676054ce2 100644
+--- a/chrome/test/data/webui/settings/BUILD.gn
++++ b/chrome/test/data/webui/settings/BUILD.gn
+@@ -13,6 +13,7 @@ build_webui_tests("build") {
+ 
+   files = [
+     "about_page_test.ts",
++    "ahoi_page_test.ts",
+     "account_page_test.ts",
+     "active_timer_test.ts",
+     "ai_info_card_test.ts",
+diff --git a/chrome/test/data/webui/settings/appearance_page_test.ts b/chrome/test/data/webui/settings/appearance_page_test.ts
+index 23cf823d1b4c6c711eb0c1eb2cbbc35e6c3cc4f6..f0b624c8512747849aee7327b882e88ee46a317b 100644
+--- a/chrome/test/data/webui/settings/appearance_page_test.ts
++++ b/chrome/test/data/webui/settings/appearance_page_test.ts
+@@ -220,6 +220,19 @@ suite('AppearancePage', function() {
+ 
+   const THEME_ID_PREF = 'extensions.theme.id';
+ 
++  test('doesNotOwnDedicatedAhoiControls', () => {
++    const ahoiControlIds = [
++      '#ahoiAccentPickerRow',
++      '#ahoiGlassEnabled',
++      '#ahoiNavigationAutoHide',
++      '#ahoiSyncEnabled',
++      '#ahoiDeveloperToolkitEnabled',
++    ];
++    for (const id of ahoiControlIds) {
++      assertFalse(!!appearancePage.shadowRoot.querySelector(id), id);
++    }
++  });
++
+   // <if expr="is_linux">
+   const SYSTEM_THEME_PREF = 'extensions.theme.system_theme';
+ 
+diff --git a/chrome/test/data/webui/settings/on_startup_page_test.ts b/chrome/test/data/webui/settings/on_startup_page_test.ts
+index b642b97f1afab77d067c6afa4113522e426f97a1..42b907e8324f8d9f78aca2d27f5a09faf8d63422 100644
+--- a/chrome/test/data/webui/settings/on_startup_page_test.ts
++++ b/chrome/test/data/webui/settings/on_startup_page_test.ts
+@@ -42,8 +42,15 @@ class TestOnStartupBrowserProxy extends TestBrowserProxy implements
+   }
+ }
+ 
+-function getInitialPrefs(): chrome.settingsPrivate.PrefObject[] {
++function getInitialPrefs(
++    enforceRestoreOnStartup: boolean = true):
++    chrome.settingsPrivate.PrefObject[] {
+   return [
++    {
++      key: 'ahoi.session.startup_mode',
++      type: chrome.settingsPrivate.PrefType.STRING,
++      value: 'ask',
++    },
+     // <if expr="is_win">
+     {
+       key: 'launch_on_login.foreground.enabled',
+@@ -52,6 +59,9 @@ function getInitialPrefs(): chrome.settingsPrivate.PrefObject[] {
+     },
+     // </if>
+     {
++      ...(enforceRestoreOnStartup ? {
++        enforcement: chrome.settingsPrivate.Enforcement.ENFORCED,
++      } : {}),
+       key: 'session.restore_on_startup',
+       type: chrome.settingsPrivate.PrefType.NUMBER,
+       value: PrefValues.OPEN_NEW_TAB,
+@@ -91,13 +101,13 @@ suite('OnStartupPage', function() {
+   }
+ 
+   function getSelectedOptionLabel(): string {
++    const group = testElement.shadowRoot.querySelector<HTMLElement&{
++      selected: string,
++    }>('#onStartupRadioGroup')!;
+     return Array
+         .from(
+             testElement.shadowRoot.querySelectorAll('controlled-radio-button'))
+-        .find(
+-            el => el.name ===
+-                testElement.shadowRoot.querySelector('settings-radio-group')!
+-                    .selected)!.label;
++        .find(el => el.name === group.selected)!.label;
+   }
+ 
+   setup(async function() {
+@@ -140,6 +150,40 @@ suite('OnStartupPage', function() {
+         'Open a specific page or set of pages', getSelectedOptionLabel());
+   });
+ 
++  test('managed-startup-policy-hides-ahoi-mode', function() {
++    assertFalse(!!testElement.shadowRoot.querySelector(
++        '#ahoiStartupModeRadioGroup'));
++    assertTrue(
++        !!testElement.shadowRoot.querySelector('#onStartupRadioGroup'));
++  });
++
++  test('ahoi-startup-mode-is-profile-persistent-and-visible', async function() {
++    prefsBrowserProxy = new TestPrefsBrowserProxy(getInitialPrefs(false));
++    PrefsBrowserProxy.setInstance(prefsBrowserProxy);
++    PrefService.resetInstanceForTesting();
++    prefService = PrefService.getInstance();
++    await prefService.whenInitialized();
++    await initPage();
++
++    assertFalse(
++        !!testElement.shadowRoot.querySelector('#onStartupRadioGroup'));
++    const group = testElement.shadowRoot.querySelector<HTMLElement&{
++      selected: string,
++    }>('#ahoiStartupModeRadioGroup')!;
++    assertEquals('ask', group.selected);
++
++    await prefService.setPrefValue('ahoi.session.startup_mode', 'empty');
++    assertEquals('empty', group.selected);
++
++    const optionLabels = Array.from(
++        group.querySelectorAll('controlled-radio-button'), option =>
++            option.label);
++    assertEquals(3, optionLabels.length);
++    assertEquals('Ask every time', optionLabels[0]);
++    assertEquals('Continue last session', optionLabels[1]);
++    assertEquals('Start empty', optionLabels[2]);
++  });
++
+   // Test that loadStartupPages is called every time the "Open a specific page
+   // or set of pages" radio button is selected.
+   test('toggle-startup-urls-visibility', async function() {
+diff --git a/chrome/test/data/webui/settings/settings_browsertest.cc b/chrome/test/data/webui/settings/settings_browsertest.cc
+index 0f4b426b685cd83d7086f676f7f01fc77cca2cc8..82b652a1a15fc3b50739606e499c82567955b887 100644
+--- a/chrome/test/data/webui/settings/settings_browsertest.cc
++++ b/chrome/test/data/webui/settings/settings_browsertest.cc
+@@ -93,6 +93,10 @@ IN_PROC_BROWSER_TEST_F(SettingsTest, AccountPage) {
+   RunTest("settings/account_page_test.js", "mocha.run()");
+ }
+ 
++IN_PROC_BROWSER_TEST_F(SettingsTest, AhoiPage) {
++  RunTest("settings/ahoi_page_test.js", "mocha.run()");
++}
++
+ IN_PROC_BROWSER_TEST_F(SettingsTest, GoogleServicesPage) {
+   RunTest("settings/google_services_page_test.js", "mocha.run()");
+ }
+diff --git a/chrome/test/data/webui/settings/settings_main_plugins_test.ts b/chrome/test/data/webui/settings/settings_main_plugins_test.ts
+index 91a43caa52dde8badc13b68d2587dc3388aacdaf..3669b5a4d64018c3958c89445a4d72d484dbea16 100644
+--- a/chrome/test/data/webui/settings/settings_main_plugins_test.ts
++++ b/chrome/test/data/webui/settings/settings_main_plugins_test.ts
+@@ -64,6 +64,7 @@ suite('SettingsMain', function() {
+       },
+       {route: routes.PERFORMANCE, pluginTag: 'settings-performance-page-index'},
+       {route: routes.APPEARANCE, pluginTag: 'settings-appearance-page-index'},
++      {route: routes.AHOI, pluginTag: 'settings-ahoi-page'},
+       {route: routes.SEARCH, pluginTag: 'settings-search-page-index'},
+       // <if expr="not is_chromeos">
+       {

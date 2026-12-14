@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 3,
+  "chromiumRustDepfileSpacePaths": {
+    "id": "chromium-rust-depfile-space-paths",
+    "dependency": "chromium",
+    "mode": "apply",
+    "dependencyPath": ".",
+    "upstreamSource": "https://chromium.googlesource.com/chromium/src.git",
+    "upstreamCommit": "5a8465c2f0d8a642643ed08b19b7070c354b5cad",
+    "targetPath": "build/rust/gni_impl/rustc_wrapper.py",
+    "targetSha256": "15ccd62cf6190e0ae1ce67225f3f82a584b43e8030a7c439668a4d0706b34ebc",
+    "patchPath": "patches/dependencies/chromium/0001-rust-depfile-space-paths.patch",
+    "patchSha256": "683b329cb55063744fc76a9dbc46b93ebd15aa5cc4878c0fe34d62835f5b5acb",
+    "upstreamFixCommit": null,
+    "upstreamVerificationSource": "https://chromium.googlesource.com/chromium/src/+/main/build/rust/gni_impl/rustc_wrapper.py",
+    "receiptName": "ahoi-dependency-build-workarounds.json"
+  },
+  "v8InspectorProtocolRelativeDepfilePaths": {
+    "id": "v8-inspector-protocol-relative-depfile-paths",
+    "dependency": "v8",
+    "mode": "upstream",
+    "dependencyPath": "v8",
+    "upstreamSource": "https://chromium.googlesource.com/v8/v8.git",
+    "upstreamCommit": "f5349d9e6131bae953ae813abecd43949782069b",
+    "targetPath": "third_party/inspector_protocol/code_generator.py",
+    "targetSha256": "15e0f8640f4bef9b60a4a11016d42cdfb7e4d3436bb9053d02059c659d792c14",
+    "upstreamFixSource": "https://chromium.googlesource.com/deps/inspector_protocol.git",
+    "upstreamFixCommit": "369afb2ffe24f7c953dcd3eed71b3f1529670732",
+    "upstreamVerificationText": "deps = sorted(os.path.relpath(p) for p in source_set)",
+    "receiptName": "ahoi-dependency-build-workarounds.json"
+  }
+}

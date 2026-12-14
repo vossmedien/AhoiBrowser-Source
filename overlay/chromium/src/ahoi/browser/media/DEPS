@@ -1,0 +1,11 @@
+include_rules = [
+  "+base",
+  "+chrome/browser/ui/tabs",
+  "+content/public/browser",
+  "+media/base/media_switches.h",
+  "+mojo/public/cpp/bindings",
+  "+services/media_session/public/cpp",
+  "+services/media_session/public/mojom",
+  "+testing/gtest",
+  "+url",
+]

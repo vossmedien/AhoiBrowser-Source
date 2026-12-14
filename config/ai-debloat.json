@@ -1,0 +1,202 @@
+{
+  "schemaVersion": 1,
+  "description": "Reviewed AI/Google-bloat surface of the pinned Chromium. tools/check_ai_debloat.py fails when a roll adds an AI-related settings value, an AI entry point command in a menu or context menu, or a component updater installer policy, renames a disabled feature, or drops an Ahoi guard. Extend a reviewed list only after deciding the new entry is not an AI entry point, or after disabling it; `--print-inventory` prints the current lists. The full-* GN profiles are the pre-lean controls (wave-1 baseline plus the H.264/AAC switches, ADR 0014) and are deliberately not checked.",
+  "chromiumMilestone": 159,
+  "startupPolicy": "overlay/chromium/src/ahoi/app/startup_policy.cc",
+  "requiredDisabledFeatures": [
+    "AimEnabled",
+    "ContextualTasks",
+    "OptimizationHints",
+    "OptimizationGuideModelExecution",
+    "OptimizationGuideManifestBroker",
+    "AimEligibilityComponentExtension",
+    "NtpComponentExtension",
+    "PassageEmbedder",
+    "AIEmbeddingsAPI",
+    "AIPromptAPI",
+    "AIWriterAPI",
+    "Glic",
+    "GlicActor",
+    "ApiGlicPrivate",
+    "GoogleSearchAiModeWorkspace",
+    "SkillsEnabled",
+    "SkillsServiceApi",
+    "NtpComposebox",
+    "NtpOneGoogleBar",
+    "OmniboxOnDeviceHeadProviderIncognito",
+    "OmniboxOnDeviceHeadProviderNonIncognito"
+  ],
+  "profileDefaults": {
+    "source": "overlay/chromium/src/ahoi/browser/privacy/privacy_defaults.cc",
+    "prefNames": "chrome/common/pref_names.h",
+    "requiredFalse": [
+      "kLensDesktopNTPSearchEnabled",
+      "kLensRegionSearchEnabled"
+    ],
+    "requiredEnumValues": [
+      {
+        "pref": "lens::prefs::kLensOverlaySettings",
+        "value": "lens::prefs::LensOverlaySettingsPolicyValue::kDisabled",
+        "header": "components/lens/lens_overlay_permission_utils.h"
+      }
+    ]
+  },
+  "entryPoints": {
+    "sources": [
+      "chrome/browser/ui/cocoa/main_menu_builder.mm",
+      "chrome/browser/ui/toolbar/app_menu_model.cc",
+      "chrome/browser/renderer_context_menu/render_view_context_menu.cc"
+    ],
+    "reviewedCommands": [
+      "IDC_CONTENT_CONTEXT_ARCHIVE_GLIC",
+      "IDC_CONTENT_CONTEXT_CLOSE_GLIC",
+      "IDC_CONTENT_CONTEXT_GLIC",
+      "IDC_CONTENT_CONTEXT_GLIC_SMART_SUGGESTION",
+      "IDC_CONTENT_CONTEXT_GLICSHAREIMAGE",
+      "IDC_CONTENT_CONTEXT_INSPECTELEMENT_WITH_GEMINI",
+      "IDC_CONTENT_CONTEXT_LENS_OVERLAY",
+      "IDC_CONTENT_CONTEXT_LENS_REGION_SEARCH",
+      "IDC_CONTENT_CONTEXT_RELOAD_GLIC",
+      "IDC_MANAGE_SKILLS",
+      "IDC_OPEN_GLIC"
+    ]
+  },
+  "gnArgs": {
+    "profiles": [
+      "config/build/ahoi-dev.gn",
+      "config/build/ahoi-release.gn"
+    ],
+    "required": [
+      "enable_compose = false"
+    ]
+  },
+  "patch": {
+    "name": "0102-ahoi-no-ai-settings-or-model-components.patch",
+    "postimages": {
+      "chrome/browser/renderer_context_menu/render_view_context_menu.cc": {
+        "required": [
+          "if (search::DefaultSearchProviderIsGoogle(GetProfile())) {\n    return false;\n  }"
+        ],
+        "forbidden": []
+      },
+      "chrome/browser/ui/cocoa/main_menu_builder.mm": {
+        "required": [
+          "// AhoiBrowser ships without Lens and AI Mode, so neither omnibox",
+          ".command_id(IDC_SHOW_SEARCH_TOOLS)"
+        ],
+        "forbidden": [
+          ".command_id(IDC_SHOW_GOOGLE_LENS_SHORTCUT)",
+          ".command_id(IDC_SHOW_AI_MODE_OMNIBOX_BUTTON)"
+        ]
+      },
+      "chrome/browser/ui/lens/lens_overlay_entry_point_controller.cc": {
+        "required": [
+          "bool LensOverlayEntryPointController::IsEnabledOnInit(Profile* profile) {\n  // AhoiBrowser ships without Lens and AI Mode. Neither the stored profile\n  // pref nor an enterprise policy may turn a Lens entry point",
+          "  return false;\n}"
+        ],
+        "forbidden": [
+          "lens::prefs::kLensOverlaySettings"
+        ]
+      },
+      "chrome/browser/ui/webui/new_tab_page/core/ntp_load_time_data.cc": {
+        "required": [
+          ".enable_lens_search = false,"
+        ],
+        "forbidden": [
+          "prefs::kLensDesktopNTPSearchEnabled"
+        ]
+      },
+      "chrome/browser/ui/webui/settings/settings_ui.cc": {
+        "required": [
+          "html_source->AddBoolean(\"showAiPage\", false);"
+        ],
+        "forbidden": [
+          "update.Set(\"showAiPage\", true);"
+        ]
+      },
+      "chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc": {
+        "required": [
+          "if (!optimization_guide::features::IsOnDeviceExecutionEnabled()) {"
+        ],
+        "forbidden": []
+      },
+      "chrome/browser/component_updater/registration.cc": {
+        "required": [
+          "if (base::FeatureList::IsEnabled(features::kGlicActor)) {\n    RegisterActorSafetyListsComponent(cus, base::OnceClosure());"
+        ],
+        "forbidden": []
+      }
+    }
+  },
+  "reviewedAiSettingsValues": [
+    "enableAiModeSearchSetting",
+    "enableAutofillAiWalletPrivatePasses",
+    "enableComposeProactiveNudge",
+    "enableInlineCueMenuContentSetting",
+    "isAtMemoryDoubleCtrlEnabled",
+    "isAtMemoryEnabled",
+    "isAtMemoryTriggerCustomizationAllowed",
+    "showAiPage",
+    "showAiPageAiFeatureSection",
+    "showAiSuggestionsControl",
+    "showAutofillAiControl",
+    "showComposeControl",
+    "showDictationControl",
+    "showGeicDevicePolicyToggle",
+    "showGeminiPersonalContextLink",
+    "showGoogleSearchAiModeWorkspaceControl",
+    "showIndigoControl",
+    "showInlineCueMenuControl",
+    "showOnDeviceAiAdvancedSettings",
+    "showSkillsSettingPage",
+    "showSuggestionsFromGeminiSettings"
+  ],
+  "reviewedComponentInstallerPolicies": [
+    "AIEmbeddingsComponentInstallerPolicy",
+    "ActorSafetyListsComponentInstallerPolicy",
+    "AmountExtractionHeuristicRegexesInstallerPolicy",
+    "CRLSetPolicy",
+    "CaptchaProviderComponentInstallerPolicy",
+    "ChromeAppsDeprecationAllowlistComponentInstallerPolicy",
+    "ChromeOriginTrialsComponentInstallerPolicy",
+    "CommerceHeuristicsInstallerPolicy",
+    "ComponentExtensionInstallerPolicy",
+    "CrOSComponentInstallerPolicy",
+    "CrowdDenyComponentInstallerPolicy",
+    "DemoAppInstallerPolicy",
+    "DictationConnectorComponentInstallerPolicy",
+    "DynamicPatchComponentInstallerPolicy",
+    "EnvVersionInstallerPolicy",
+    "FileTypePoliciesComponentInstallerPolicy",
+    "GrowthCampaignsInstallerPolicy",
+    "HyphenationComponentInstallerPolicy",
+    "IndigoComponentInstallerPolicy",
+    "IwaKeyDistributionComponentInstallerPolicy",
+    "ManifestAssetInstallerPolicy",
+    "ManifestConfigInstallerPolicy",
+    "MediaEngagementPreloadComponentInstallerPolicy",
+    "OnDeviceHeadSuggestInstallerPolicy",
+    "OptimizationHintsComponentInstallerPolicy",
+    "OriginTrialsComponentInstallerPolicy",
+    "PKIMetadataComponentInstallerPolicy",
+    "PKIMetadataFastpushComponentInstallerPolicy",
+    "PlatformRuntimeComponentInstallerPolicy",
+    "PredictionModelComponentInstallerPolicy",
+    "PrivateVerificationTokensInstallerPolicy",
+    "RealTimeUrlChecksAllowlistComponentInstallerPolicy",
+    "RecoveryImprovedInstallerPolicy",
+    "SSLErrorAssistantComponentInstallerPolicy",
+    "SafetyTipsComponentInstallerPolicy",
+    "ScreenAIComponentInstallerPolicy",
+    "SmartDimComponentInstallerPolicy",
+    "SodaComponentInstallerPolicy",
+    "SodaLanguagePackComponentInstallerPolicy",
+    "SubresourceFilterComponentInstallerPolicy",
+    "TranslateKitComponentInstallerPolicy",
+    "TranslateKitLanguagePackComponentInstallerPolicy",
+    "TrustTokenKeyCommitmentsComponentInstallerPolicy",
+    "WasmTtsEngineComponentInstallerPolicy",
+    "WidevineCdmComponentInstallerPolicy",
+    "ZxcvbnDataComponentInstallerPolicy"
+  ]
+}

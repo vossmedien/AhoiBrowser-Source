@@ -1,0 +1,52 @@
+diff --git a/chrome/browser/ui/color/BUILD.gn b/chrome/browser/ui/color/BUILD.gn
+index b1ded4077a15b0c326c5a5ef44bf721b757f7e45..3bb4df600d94b27abd739e9f9da1383ea70a2cd8 100644
+--- a/chrome/browser/ui/color/BUILD.gn
++++ b/chrome/browser/ui/color/BUILD.gn
+@@ -50,6 +50,7 @@ source_set("mixers") {
+ 
+   deps = [
+     ":color_headers",
++    "//ahoi/browser/ui/appearance:ahoi_color_mixer",
+     "//build:branding_buildflags",
+     "//chrome/app/theme:theme_resources",
+     "//chrome/browser/task_manager/common",
+diff --git a/chrome/browser/ui/color/chrome_color_id.h b/chrome/browser/ui/color/chrome_color_id.h
+index 45e24b0e313fcb9b95081ee6323e70e1ff5645b3..983448caab1a005eacc76fba8211670fa73f310e 100644
+--- a/chrome/browser/ui/color/chrome_color_id.h
++++ b/chrome/browser/ui/color/chrome_color_id.h
+@@ -1196,6 +1196,11 @@
+   /* Window control button background colors. */ \
+   E_CPONLY(kColorWindowControlButtonBackgroundActive) \
+   E_CPONLY(kColorWindowControlButtonBackgroundInactive) \
++  /* Ahoi spec palette, defined by AddAhoiColorMixer(). */ \
++  E_CPONLY(kColorAhoiFrame) \
++  E_CPONLY(kColorAhoiWebSurface) \
++  E_CPONLY(kColorAhoiSelection) \
++  E_CPONLY(kColorAhoiDisabled) \
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+ #define CHROME_PLATFORM_SPECIFIC_COLOR_IDS \
+diff --git a/chrome/browser/ui/color/chrome_color_mixers.cc b/chrome/browser/ui/color/chrome_color_mixers.cc
+index 721cb586c20bdd4c7ab8a0d6f0d51e9041b486e5..4244661419d740670169fa678f9059c2dfe17c45 100644
+--- a/chrome/browser/ui/color/chrome_color_mixers.cc
++++ b/chrome/browser/ui/color/chrome_color_mixers.cc
+@@ -7,6 +7,7 @@
+ #include <memory>
+ #include <string_view>
+ 
++#include "ahoi/browser/ui/appearance/ahoi_color_mixer.h"
+ #include "base/functional/bind.h"
+ #include "base/no_destructor.h"
+ #include "chrome/browser/ui/color/chrome_color_mixer.h"
+@@ -63,6 +64,11 @@ void AddChromeColorMixers(ui::ColorProvider* provider,
+   AddMaterialSidePanelColorMixer(provider, key);
+   AddMaterialTabStripColorMixer(provider, key);
+ 
++  // Ahoi: map the spec palette onto the sys colours unless the user's main
++  // colour, a custom theme or Increase Contrast owns them. The native and
++  // custom theme mixers below keep precedence.
++  ahoi::appearance::AddAhoiColorMixer(provider, key);
++
+   // Must be the last one in order to override other mixer colors.
+   AddNativeChromeColorMixer(provider, key);
+ 

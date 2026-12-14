@@ -1,0 +1,535 @@
+diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
+index d5ff3caf0a0ce60f569df037c30cd7994cbdcd74..8200be65f41a0ac159ced4949cd6d1bd8d5624b3 100644
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -19124,6 +19124,8 @@ Please help our engineers fix this problem. Tell us what happened right before y
+     <message name="IDS_SETTINGS_AHOI_ARC_IMPORT_COMMIT_CONFIRMATION" desc="Second explicit confirmation to commit the previewed additive import." meaning="AhoiBrowser Arc import">I reviewed this preview and want to add these items now</message>
+     <message name="IDS_SETTINGS_AHOI_ARC_IMPORT_COMMIT" desc="Button that commits the explicitly confirmed Arc import." meaning="AhoiBrowser Arc import">Import selected data</message>
+     <message name="IDS_SETTINGS_AHOI_ARC_IMPORT_RESULT_SPLITS" desc="Text preceding the number of natively reconstructed Arc splits." meaning="AhoiBrowser Arc import">Reconstructed split views:</message>
++    <message name="IDS_SETTINGS_AHOI_ARC_IMPORT_RESULT_SKIPPED_WORKSPACES" desc="Text preceding the number of Arc workspaces skipped by the selected conflict policy." meaning="AhoiBrowser Arc import">Skipped workspaces:</message>
++    <message name="IDS_SETTINGS_AHOI_ARC_IMPORT_RESULT_FOUR_PANE" desc="Text preceding the number of imported four-pane layouts whose ratios required a bounded approximation." meaning="AhoiBrowser Arc import">Four-pane ratios approximated:</message>
+ 
+     <!-- AhoiBrowser feature activation and discoverability -->
+     <message name="IDS_SETTINGS_AHOI_PAGE_TITLE" desc="Title of the dedicated AhoiBrowser settings page and its top-level menu item." meaning="AhoiBrowser settings">
+diff --git a/chrome/app/resources/generated_resources_de.xtb b/chrome/app/resources/generated_resources_de.xtb
+index 392ab78b396404db504c2a50850d388d6f053f01..798eb7ce185a19a7f465d581a2f2735aa0d9325b 100644
+--- a/chrome/app/resources/generated_resources_de.xtb
++++ b/chrome/app/resources/generated_resources_de.xtb
+@@ -8114,6 +8114,8 @@ Informationen dazu, welche Daten von Google erhoben werden und warum, findest du
+ <translation id="604366452320429368">Ich habe die Vorschau geprüft und möchte diese Elemente jetzt hinzufügen</translation>
+ <translation id="536686936509624394">Ausgewählte Daten importieren</translation>
+ <translation id="7473630940897209454">Wiederhergestellte geteilte Ansichten:</translation>
++<translation id="8933186299020613227">Übersprungene Arbeitsbereiche:</translation>
++<translation id="4082790717577320066">Annähernd übernommene Vier-Pane-Verhältnisse:</translation>
+ <translation id="6666862080270678315">Tabs, gespeicherte Seiten, Gruppen, Workspaces und Geräte durchsuchen</translation>
+ <translation id="1323743597646662877">Geöffneter Tab</translation>
+ <translation id="5052185113772701312">Schlafender Tab</translation>
+diff --git a/chrome/browser/resources/settings/BUILD.gn b/chrome/browser/resources/settings/BUILD.gn
+index 41d0fc26e9a5bb7a4bef688384d79e756b03c4ad..2934d9f87aeafb41d741c4b5e7cb9295f38ff924 100644
+--- a/chrome/browser/resources/settings/BUILD.gn
++++ b/chrome/browser/resources/settings/BUILD.gn
+@@ -570,6 +570,12 @@ build_webui("build") {
+       "languages_page/spell_check_page.ts",
+       "languages_page/translate_page.html.ts",
+       "languages_page/translate_page.ts",
++      "people_page/ahoi_arc_extension_section.html.ts",
++      "people_page/ahoi_arc_extension_section.ts",
++      "people_page/ahoi_arc_import_conflict.ts",
++      "people_page/ahoi_arc_import_copy.ts",
++      "people_page/ahoi_arc_import_section.html.ts",
++      "people_page/ahoi_arc_import_section.ts",
+       "people_page/import_data_browser_proxy.ts",
+       "people_page/import_data_dialog.html.ts",
+       "people_page/import_data_dialog.ts",
+@@ -832,6 +838,13 @@ build_webui("build") {
+     ]
+   }
+ 
++  if (!is_chromeos) {
++    css_files += [
++      "people_page/ahoi_arc_extension_section.css",
++      "people_page/ahoi_arc_import_section.css",
++    ]
++  }
++
+   mojo_files_deps = [
+     "//chrome/browser/ui/webui/settings/search/mojom:mojom_ts__generator",
+     "//components/autofill/core/browser/data_model/autofill_ai:mojo_bindings_ts__generator",
+diff --git a/chrome/browser/resources/settings/people_page/import_data_browser_proxy.ts b/chrome/browser/resources/settings/people_page/import_data_browser_proxy.ts
+index ca628e702953f73b9fbebcdc716b845c7978f1ba..d94ab47f32a6252f42c0c743e030e2b131c39402 100644
+--- a/chrome/browser/resources/settings/people_page/import_data_browser_proxy.ts
++++ b/chrome/browser/resources/settings/people_page/import_data_browser_proxy.ts
+@@ -19,6 +19,7 @@ export interface BrowserProfile {
+   passwords: boolean;
+   search: boolean;
+   autofillFormData: boolean;
++  ahoiImportKind?: 'arc';
+ }
+ 
+ /**
+diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts b/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts
+index a368f7d22dab9635a5a9eba5b65f0b18ea381227..bcf2d4923546d7df5cfc8fea158a0ec4595b4b84 100644
+--- a/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts
++++ b/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts
+@@ -5,94 +5,103 @@
+ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import {ImportDataStatus} from './import_data_browser_proxy.js';
++
+ import type {SettingsImportDataDialogElement} from './import_data_dialog.js';
+ 
+ export function getHtml(this: SettingsImportDataDialogElement) {
+   return html`<!--_html_template_start_-->
+-<cr-dialog id="dialog" close-text="$i18n{close}" ignore-popstate>
+-  <div slot="title">$i18n{importTitle}</div>
+-  <div slot="body">
+-    <div ?hidden="${!this.hasImportStatus_(ImportDataStatus.SUCCEEDED)}">
+-      <cr-icon id="successIcon" icon="cr:check-circle"></cr-icon>
+-      <div ?hidden="${!this.importDialogBookmarksPref_?.value}">
+-        <div class="description">$i18n{importSuccess}</div>
+-        <settings-toggle-button label="$i18n{showBookmarksBar}"
+-            pref-key="bookmark_bar.show_on_all_tabs">
+-        </settings-toggle-button>
+-      </div>
+-    </div>
++<cr-dialog id="dialog" close-text="$i18n{close}"
++        ignore-popstate>
++      <div slot="title">$i18n{importTitle}</div>
++      <div slot="body">
++        <div ?hidden="${!this.hasImportStatus_(ImportDataStatus.SUCCEEDED)}">
++          <cr-icon id="successIcon" icon="cr:check-circle"></cr-icon>
++          <div ?hidden="${!this.importDialogBookmarksPref_?.value}">
++            <div class="description">$i18n{importSuccess}</div>
++            <settings-toggle-button
++                label="$i18n{showBookmarksBar}"
++                pref-key="bookmark_bar.show_on_all_tabs">
++            </settings-toggle-button>
++          </div>
++        </div>
+ 
+-    <div ?hidden="${this.hasImportStatus_(ImportDataStatus.SUCCEEDED)}">
+-      <select id="browserSelect" class="md-select"
+-          aria-label="$i18n{importFromLabel}"
+-          @change="${this.onBrowserProfileSelectionChange_}">
+-        ${this.browserProfiles_.map(item => html`
+-          <option value="${item.index}">
+-            ${this.getProfileDisplayName_(item.name, item.profileName)}
+-          </option>
+-        `)}
+-      </select>
+-      <div class="description">$i18n{importDescription}</div>
++        <div ?hidden="${this.hasImportStatus_(ImportDataStatus.SUCCEEDED)}">
++          <select id="browserSelect" class="md-select"
++              aria-label="$i18n{importFromLabel}"
++              ?disabled="${this.arcImportBusy_}"
++              @change="${this.onBrowserProfileSelectionChange_}">
++            ${this.browserProfiles_.map(item => html`
++              <option value="${item.index}">
++                ${this.getProfileDisplayName_(item.name, item.profileName)}
++              </option>
++            `)}
++          </select>
++          <div ?hidden="${this.arcImportSelected_}">
++            <div class="description">$i18n{importDescription}</div>
+ 
+-      <!--
+-            A parent div is needed here to prevent bugs caused by elements
+-            becoming hidden interfering with NVDA reading out changes to the
+-            select menu. The checkboxes just need to have a different parent
+-            than the select menu.
+-            See https://github.com/nvaccess/nvda/issues/13116.
+-          -->
+-      <div>
+-        <settings-checkbox id="importDialogHistory"
+-            ?hidden="${!this.selected_.history}"
+-            pref-key="import_dialog_history" label="$i18n{importHistory}"
+-            no-set-pref>
+-        </settings-checkbox>
+-        <settings-checkbox id="importDialogBookmarks"
+-            ?hidden="${!this.selected_.favorites}"
+-            pref-key="import_dialog_bookmarks" label="$i18n{importFavorites}"
+-            no-set-pref>
+-        </settings-checkbox>
+-        <settings-checkbox id="importDialogSavedPasswords"
+-            ?hidden="${!this.selected_.passwords}"
+-            pref-key="import_dialog_saved_passwords"
+-            label="$i18n{importPasswords}" no-set-pref>
+-        </settings-checkbox>
+-        <settings-checkbox id="importDialogSearchEngine"
+-            ?hidden="${!this.selected_.search}"
+-            pref-key="import_dialog_search_engine" label="$i18n{importSearch}"
+-            no-set-pref>
+-        </settings-checkbox>
+-        <settings-checkbox id="importDialogAutofillFormData"
+-            ?hidden="${!this.selected_.autofillFormData}"
+-            pref-key="import_dialog_autofill_form_data"
+-            label="$i18n{importAutofillFormData}" no-set-pref>
+-        </settings-checkbox>
++            <!--
++              A parent div is needed here to prevent bugs caused by elements
++              becoming hidden interfering with NVDA reading out changes to the
++              select menu. The checkboxes just need to have a different parent
++              than the select menu.
++              See https://github.com/nvaccess/nvda/issues/13116.
++            -->
++            <div>
++              <settings-checkbox id="importDialogHistory"
++                  ?hidden="${!this.selected_.history}"
++                  pref-key="import_dialog_history"
++                  label="$i18n{importHistory}" no-set-pref>
++              </settings-checkbox>
++              <settings-checkbox id="importDialogBookmarks"
++                  ?hidden="${!this.selected_.favorites}"
++                  pref-key="import_dialog_bookmarks"
++                  label="$i18n{importFavorites}" no-set-pref>
++              </settings-checkbox>
++              <settings-checkbox id="importDialogSavedPasswords"
++                  ?hidden="${!this.selected_.passwords}"
++                  pref-key="import_dialog_saved_passwords"
++                  label="$i18n{importPasswords}" no-set-pref>
++              </settings-checkbox>
++              <settings-checkbox id="importDialogSearchEngine"
++                  ?hidden="${!this.selected_.search}"
++                  pref-key="import_dialog_search_engine"
++                  label="$i18n{importSearch}" no-set-pref>
++              </settings-checkbox>
++              <settings-checkbox id="importDialogAutofillFormData"
++                  ?hidden="${!this.selected_.autofillFormData}"
++                  pref-key="import_dialog_autofill_form_data"
++                  label="$i18n{importAutofillFormData}" no-set-pref>
++              </settings-checkbox>
++            </div>
++          </div>
++          <settings-ahoi-arc-import-section id="ahoiArcImport"
++              ?hidden="${!this.arcImportSelected_}"
++              @ahoi-arc-import-busy-changed="${this.onAhoiArcImportBusyChanged_}"
++              @ahoi-arc-import-complete="${this.onAhoiArcImportComplete_}">
++          </settings-ahoi-arc-import-section>
++        </div>
+       </div>
+-    </div>
+-  </div>
+-  <div slot="button-container">
+-    <div class="spinner"
+-        ?hidden="${!this.hasImportStatus_(ImportDataStatus.IN_PROGRESS)}">
+-    </div>
+-    <cr-button id="cancel" class="cancel-button"
+-        ?hidden="${this.hasImportStatus_(ImportDataStatus.SUCCEEDED)}"
+-        ?disabled="${this.hasImportStatus_(ImportDataStatus.IN_PROGRESS)}"
+-        @click="${this.onCloseClick_}">
+-      $i18n{cancel}
+-    </cr-button>
+-    <cr-button id="import" class="action-button"
+-        ?hidden="${this.hasImportStatus_(ImportDataStatus.SUCCEEDED)}"
+-        ?disabled="${this.shouldDisableImport_()}"
+-        @click="${this.onActionButtonClick_}">
+-      ${this.getActionButtonText_()}
+-    </cr-button>
++      <div slot="button-container">
++        <div class="spinner"
++            ?hidden="${this.shouldHideSpinner_()}">
++        </div>
++        <cr-button id="cancel" class="cancel-button"
++            ?hidden="${this.shouldHideCancel_()}"
++            ?disabled="${this.shouldDisableCancel_()}"
++            @click="${this.onCloseClick_}">
++          $i18n{cancel}
++        </cr-button>
++        <cr-button id="import" class="action-button"
++            ?hidden="${this.shouldHideStandardImport_()}"
++            ?disabled="${this.shouldDisableImport_()}"
++            @click="${this.onActionButtonClick_}">
++          ${this.getActionButtonText_()}
++        </cr-button>
+ 
+-    <cr-button id="done" class="action-button"
+-        ?hidden="${!this.hasImportStatus_(ImportDataStatus.SUCCEEDED)}"
+-        @click="${this.onCloseClick_}">
+-      $i18n{done}
+-    </cr-button>
+-  </div>
+-</cr-dialog>
++        <cr-button id="done" class="action-button"
++            ?hidden="${this.shouldHideDone_()}"
++            @click="${this.onCloseClick_}">$i18n{done}</cr-button>
++      </div>
++    </cr-dialog>
+ <!--_html_template_end_-->`;
+ }
+diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.ts b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
+index 515cea435e5c09065f4be554b1627d7be243f58f..11eb5b236141acb74e81ff8293e28c50dde486b8 100644
+--- a/chrome/browser/resources/settings/people_page/import_data_dialog.ts
++++ b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
+@@ -13,6 +13,7 @@ import 'chrome://resources/cr_elements/icons.html.js';
+ import '../controls/settings_checkbox.js';
+ import '../controls/settings_toggle_button.js';
+ import '../i18n_setup.js';
++import './ahoi_arc_import_section.js';
+ 
+ import {PrefService} from '/shared/settings/prefs2/pref_service.js';
+ import {PrefServiceObserverMixinLit} from '/shared/settings/prefs2/pref_service_observer_mixin_lit.js';
+@@ -23,6 +24,7 @@ import {WebUiListenerMixinLit} from 'chrome://resources/cr_elements/web_ui_liste
+ import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
+ import type {PropertyValues} from 'chrome://resources/lit/v3_0/lit.rollup.js';
+ 
++import type {SettingsAhoiArcImportSectionElement} from './ahoi_arc_import_section.js';
+ import type {BrowserProfile, ImportDataBrowserProxy} from './import_data_browser_proxy.js';
+ import {ImportDataBrowserProxyImpl, ImportDataStatus} from './import_data_browser_proxy.js';
+ import {getCss} from './import_data_dialog.css.js';
+@@ -36,6 +38,7 @@ export interface SettingsImportDataDialogElement {
+     done: CrButtonElement,
+     import: CrButtonElement,
+     successIcon: HTMLElement,
++    ahoiArcImport: SettingsAhoiArcImportSectionElement,
+   };
+ }
+ 
+@@ -63,6 +66,9 @@ export class SettingsImportDataDialogElement extends
+       selected_: {type: Object},
+       noImportDataTypeSelected_: {type: Boolean},
+       importStatus_: {type: String},
++      arcImportSelected_: {type: Boolean},
++      arcImportBusy_: {type: Boolean},
++      arcImportComplete_: {type: Boolean},
+     };
+   }
+ 
+@@ -81,6 +87,9 @@ export class SettingsImportDataDialogElement extends
+   };
+   private accessor noImportDataTypeSelected_: boolean = false;
+   private accessor importStatus_: ImportDataStatus = ImportDataStatus.INITIAL;
++  protected accessor arcImportSelected_: boolean = false;
++  protected accessor arcImportBusy_: boolean = false;
++  protected accessor arcImportComplete_: boolean = false;
+   private browserProxy_: ImportDataBrowserProxy =
+       ImportDataBrowserProxyImpl.getInstance();
+ 
+@@ -108,7 +117,13 @@ export class SettingsImportDataDialogElement extends
+         return;
+       }
+ 
+-      this.browserProfiles_ = data;
++      const browserProfiles = data.slice();
++      // <if expr="is_macosx">
++      browserProfiles.splice(
++          Math.max(0, browserProfiles.length - 1), 0,
++          this.createArcBrowserProfile_());
++      // </if>
++      this.browserProfiles_ = browserProfiles;
+       this.selected_ = this.browserProfiles_[0];
+ 
+       // Show the dialog only after the browser profiles data is populated
+@@ -147,6 +162,22 @@ export class SettingsImportDataDialogElement extends
+     return profileName ? `${name} - ${profileName}` : name;
+   }
+ 
++  // <if expr="is_macosx">
++  private createArcBrowserProfile_(): BrowserProfile {
++    return {
++      ahoiImportKind: 'arc',
++      autofillFormData: false,
++      favorites: true,
++      history: false,
++      index: -1,
++      name: this.i18n('ahoiArcImportSection'),
++      passwords: false,
++      profileName: '',
++      search: false,
++    };
++  }
++  // </if>
++
+   private updateImportDataTypesSelected_() {
+     const checkboxes = this.shadowRoot.querySelectorAll(
+         'settings-checkbox[checked]:not([hidden])');
+@@ -163,7 +194,12 @@ export class SettingsImportDataDialogElement extends
+   private isImportFromFileSelected_(): boolean {
+     // The last entry in |browserProfiles_| always refers to dummy profile for
+     // importing from a bookmarks file.
+-    return this.selected_.index === this.browserProfiles_.length - 1;
++    return this.browserProfiles_.indexOf(this.selected_) ===
++        this.browserProfiles_.length - 1;
++  }
++
++  private isArcImportSelected_(): boolean {
++    return this.selected_.ahoiImportKind === 'arc';
+   }
+ 
+   protected getActionButtonText_(): string {
+@@ -173,9 +209,16 @@ export class SettingsImportDataDialogElement extends
+ 
+   protected onBrowserProfileSelectionChange_() {
+     this.selected_ = this.browserProfiles_[this.$.browserSelect.selectedIndex];
++    this.arcImportSelected_ = this.isArcImportSelected_();
++    this.arcImportBusy_ = false;
++    this.arcImportComplete_ =
++        this.arcImportSelected_ && this.$.ahoiArcImport.isComplete();
+   }
+ 
+   protected onActionButtonClick_() {
++    if (this.isArcImportSelected_()) {
++      return;
++    }
+     const checkboxes = this.shadowRoot.querySelectorAll('settings-checkbox');
+     if (this.isImportFromFileSelected_()) {
+       this.browserProxy_.importFromBookmarksFile();
+@@ -193,12 +236,45 @@ export class SettingsImportDataDialogElement extends
+     this.$.dialog.close();
+   }
+ 
++  protected onAhoiArcImportBusyChanged_(event: CustomEvent<{busy: boolean}>) {
++    this.arcImportBusy_ = event.detail.busy;
++  }
++
++  protected onAhoiArcImportComplete_(event: CustomEvent<{complete: boolean}>) {
++    this.arcImportComplete_ = event.detail.complete;
++  }
++
++  protected shouldHideCancel_(): boolean {
++    return this.hasImportStatus_(ImportDataStatus.SUCCEEDED) ||
++        this.arcImportComplete_;
++  }
++
++  protected shouldDisableCancel_(): boolean {
++    return this.hasImportStatus_(ImportDataStatus.IN_PROGRESS) ||
++        this.arcImportBusy_;
++  }
++
++  protected shouldHideStandardImport_(): boolean {
++    return this.hasImportStatus_(ImportDataStatus.SUCCEEDED) ||
++        this.arcImportSelected_;
++  }
++
++  protected shouldHideDone_(): boolean {
++    return !this.hasImportStatus_(ImportDataStatus.SUCCEEDED) &&
++        !this.arcImportComplete_;
++  }
++
++  protected shouldHideSpinner_(): boolean {
++    return !this.hasImportStatus_(ImportDataStatus.IN_PROGRESS) &&
++        !this.arcImportBusy_;
++  }
++
+   /**
+    * @return Whether the import button should be disabled.
+    */
+   protected shouldDisableImport_(): boolean {
+     return this.hasImportStatus_(ImportDataStatus.IN_PROGRESS) ||
+-        this.noImportDataTypeSelected_;
++        this.noImportDataTypeSelected_ || this.arcImportSelected_;
+   }
+ }
+ 
+diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+index e40c32d66c7fb140edf4452bb2b5d24b785fd3cf..24b66029166fd2b325568faac2a6f11ad8931f46 100644
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -705,6 +705,10 @@ void AddAppearanceStrings(content::WebUIDataSource* html_source,
+        IDS_SETTINGS_AHOI_ARC_IMPORT_COMMIT_CONFIRMATION},
+       {"ahoiArcImportCommit", IDS_SETTINGS_AHOI_ARC_IMPORT_COMMIT},
+       {"ahoiArcImportResultSplits", IDS_SETTINGS_AHOI_ARC_IMPORT_RESULT_SPLITS},
++      {"ahoiArcImportResultSkippedWorkspaces",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_RESULT_SKIPPED_WORKSPACES},
++      {"ahoiArcImportResultFourPane",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_RESULT_FOUR_PANE},
+       {"ahoiFeatures", IDS_SETTINGS_AHOI_FEATURES},
+       {"ahoiSyncSection", IDS_SETTINGS_AHOI_SYNC_SECTION},
+       {"ahoiSyncSectionSublabel", IDS_SETTINGS_AHOI_SYNC_SECTION_SUBLABEL},
+diff --git a/chrome/test/data/webui/settings/BUILD.gn b/chrome/test/data/webui/settings/BUILD.gn
+index cbd8779cba518b9af286ed6e64347c6676054ce2..20f9c910d96425db0b67a3bd54d57968ceeef784 100644
+--- a/chrome/test/data/webui/settings/BUILD.gn
++++ b/chrome/test/data/webui/settings/BUILD.gn
+@@ -284,7 +284,16 @@ build_webui_tests("build") {
+   }
+ 
+   if (is_mac) {
+-    files += [ "passkey_edit_dialog_test.ts" ]
++    files += [
++      "ahoi_arc_import_section_test.ts",
++      "ahoi_arc_import_section_test_support.ts",
++      "passkey_edit_dialog_test.ts",
++    ]
++  }
++
++  # A list of its own keeps the context of later patches to the list above.
++  if (is_mac) {
++    files += [ "ahoi_arc_import_section_conflict_test.ts" ]
+   }
+ 
+   if (!is_mac && !is_chromeos) {
+diff --git a/chrome/test/data/webui/settings/import_data_dialog_test.ts b/chrome/test/data/webui/settings/import_data_dialog_test.ts
+index 6682602ff88dbd6afad53bb518837f0412ff4e50..5a045a1901c7ba7828024eb45033ae926dfc397e 100644
+--- a/chrome/test/data/webui/settings/import_data_dialog_test.ts
++++ b/chrome/test/data/webui/settings/import_data_dialog_test.ts
+@@ -4,6 +4,7 @@
+ 
+ // clang-format off
+ import {webUIListenerCallback} from 'chrome://resources/js/cr.js';
++import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
+ import type {BrowserProfile, ImportDataBrowserProxy, SettingsCheckboxElement, SettingsImportDataDialogElement} from 'chrome://settings/lazy_load.js';
+ import {ImportDataBrowserProxyImpl, ImportDataStatus} from 'chrome://settings/lazy_load.js';
+ import {PrefService, PrefsBrowserProxy} from 'chrome://settings/settings.js';
+@@ -138,6 +139,11 @@ suite('ImportDataDialog', function() {
+     await microtasksFinished();
+   }
+ 
++  async function selectBookmarksFile() {
++    await simulateBrowserProfileChange(
++        dialog.$.browserSelect.options.length - 1);
++  }
++
+   test('Initialization', function() {
+     assertFalse(dialog.$.import.hidden);
+     assertFalse(dialog.$.import.disabled);
+@@ -151,8 +157,11 @@ suite('ImportDataDialog', function() {
+     const expectedText = [
+       'Mozilla Firefox',
+       'Mozilla Firefox - My profile',
+-      'Bookmarks HTML File',
+     ];
++    // <if expr="is_macosx">
++    expectedText.push(loadTimeData.getString('ahoiArcImportSection'));
++    // </if>
++    expectedText.push('Bookmarks HTML File');
+ 
+     Array.from(dialog.$.browserSelect.options).forEach((option, i) => {
+       assertEquals(expectedText[i], option.textContent.trim());
+@@ -177,7 +186,7 @@ suite('ImportDataDialog', function() {
+     assertTrue(dialog.$.import.disabled);
+ 
+     // Change browser selection to "Import from Bookmarks HTML file".
+-    await simulateBrowserProfileChange(2);
++    await selectBookmarksFile();
+     assertTrue(dialog.$.import.disabled);
+ 
+     // Ensure everything except |import_dialog_bookmarks| is ignored.
+@@ -214,7 +223,7 @@ suite('ImportDataDialog', function() {
+   }
+ 
+   test('ImportFromBookmarksFile', async function() {
+-    await simulateBrowserProfileChange(2);
++    await selectBookmarksFile();
+     dialog.$.import.click();
+     await browserProxy.whenCalled('importFromBookmarksFile');
+     await simulateImportStatusChange(ImportDataStatus.IN_PROGRESS);
+diff --git a/chrome/test/data/webui/settings/settings_browsertest.cc b/chrome/test/data/webui/settings/settings_browsertest.cc
+index 82b652a1a15fc3b50739606e499c82567955b887..09543c0b281c1d3876451c245f9320a016c0db3d 100644
+--- a/chrome/test/data/webui/settings/settings_browsertest.cc
++++ b/chrome/test/data/webui/settings/settings_browsertest.cc
+@@ -93,6 +93,16 @@ IN_PROC_BROWSER_TEST_F(SettingsTest, AccountPage) {
+   RunTest("settings/account_page_test.js", "mocha.run()");
+ }
+ 
++#if BUILDFLAG(IS_MAC)
++IN_PROC_BROWSER_TEST_F(SettingsTest, AhoiArcStandardImportSurface) {
++  RunTest("settings/ahoi_arc_import_section_test.js", "mocha.run()");
++}
++
++IN_PROC_BROWSER_TEST_F(SettingsTest, AhoiArcImportConflict) {
++  RunTest("settings/ahoi_arc_import_section_conflict_test.js", "mocha.run()");
++}
++#endif  // BUILDFLAG(IS_MAC)
++
+ IN_PROC_BROWSER_TEST_F(SettingsTest, AhoiPage) {
+   RunTest("settings/ahoi_page_test.js", "mocha.run()");
+ }

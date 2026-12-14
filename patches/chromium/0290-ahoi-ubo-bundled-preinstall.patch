@@ -1,0 +1,70 @@
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index 9b0a4880b24b746b9e7d25ba149b392ade988d49..ffd3b002fca151b02d15f3003b126f51b9c16ac4 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1848,6 +1848,7 @@ source_set("core") {
+       ":fullscreen",
+       ":global_keyboard_shortcuts_mac",
+       ":shutdown_watchdog_mac",
++      "//ahoi/browser/extensions:bundled_navigation",
+       "//ahoi/browser/media_handoff:auto_handoff",
+       "//ahoi/browser/navigation:link_routing_dispatch",
+       "//ahoi/browser/os_crypt:safe_storage_guard",
+diff --git a/chrome/browser/chrome_content_browser_client_navigation_throttles.cc b/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
+index 6b77f3d62663bd875ed4cf42414c511a6e8545ff..72ff23e00af1b3c5c95db1237075c5502bfd3792 100644
+--- a/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
++++ b/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
+@@ -171,6 +171,7 @@
+ #endif  // BUILDFLAG(SAFE_BROWSING_AVAILABLE)
+ 
+ #if BUILDFLAG(IS_MAC)
++#include "ahoi/browser/extensions/ubo_bundled_navigation_throttle.h"
+ #include "ahoi/browser/media_handoff/safari_rule_throttle.h"
+ #include "chrome/browser/mac/auth_session_request.h"
+ #endif  // BUILDFLAG(IS_MAC)
+@@ -316,6 +317,11 @@ void CreateAndAddChromeThrottlesForNavigation(
+     // should be cared by adding an attribute flag to
+     // NavigationThrottleRegistry::AddThrottle().
+     page_load_metrics::MetricsNavigationThrottle::CreateAndAdd(registry);
++#if BUILDFLAG(IS_MAC)
++    // V2: the first pages of a profile wait for its bundled uBO filter. It
++    // may defer, so it comes after MetricsNavigationThrottle.
++    ahoi::extensions::UboBundledNavigationThrottle::MaybeCreateAndAdd(registry);
++#endif
+ 
+     // Appends the X-Geo header to the navigation request if needed.
+     if (auto throttle =
+diff --git a/chrome/browser/resources/settings/BUILD.gn b/chrome/browser/resources/settings/BUILD.gn
+index 2934d9f87aeafb41d741c4b5e7cb9295f38ff924..83b3193c473681dca7e3b9b46998c1b6f79de8d0 100644
+--- a/chrome/browser/resources/settings/BUILD.gn
++++ b/chrome/browser/resources/settings/BUILD.gn
+@@ -136,6 +136,8 @@ build_webui("build") {
+     "ahoi_page/ahoi_page_types.ts",
+     "ahoi_page/ahoi_shortcuts.html.ts",
+     "ahoi_page/ahoi_shortcuts.ts",
++    "ahoi_page/ahoi_ubo.html.ts",
++    "ahoi_page/ahoi_ubo.ts",
+     "a11y_page/a11y_browser_proxy.ts",
+     "a11y_page/a11y_page.html.ts",
+     "a11y_page/a11y_page.ts",
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+index c92aa4b10590eaea39f58a7f1c228509f3ae6a57..7981aa779ded4201a592c99282f64848513bece7 100644
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -9,6 +9,7 @@
+ #include <string_view>
+ 
+ #include "ahoi/browser/hooks/ahoi_hooks.h"
++#include "ahoi/browser/ui/extensions/ubo_bundled_notice.h"
+ #include "base/check_deref.h"
+ #include "base/debug/profiler.h"
+ #include "base/feature_list.h"
+@@ -217,6 +218,8 @@ BrowserCommandController::BrowserCommandController(BrowserWindowInterface* bwi)
+           BrowserActions::From(bwi)->root_action_item())),
+       scoped_unowned_user_data_(bwi->GetUnownedUserDataHost(), *this) {
+   browser_->tab_strip_model()->AddObserver(this);
++  // V2: the one-time notice for profiles that received the bundled uBO.
++  ahoi::extensions::InstallUboBundledNoticeTracking();
+   PrefService* local_state = g_browser_process->local_state();
+   if (local_state) {
+     local_pref_registrar_.Init(local_state);

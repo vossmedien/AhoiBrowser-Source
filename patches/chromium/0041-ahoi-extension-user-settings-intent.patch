@@ -1,0 +1,199 @@
+diff --git a/chrome/browser/extensions/api/management/chrome_management_api_delegate.cc b/chrome/browser/extensions/api/management/chrome_management_api_delegate.cc
+index f52cfce94e0bf3e208b079c4d21638e686b53c69..c25c8dc42a5907cec6c450b08426614b7f21ee68 100644
+--- a/chrome/browser/extensions/api/management/chrome_management_api_delegate.cc
++++ b/chrome/browser/extensions/api/management/chrome_management_api_delegate.cc
+@@ -212,6 +212,16 @@ void ChromeManagementAPIDelegate::DisableExtension(
+   SupervisedUserExtensionsDelegate* extensions_delegate =
+       GetSupervisedUserExtensionsDelegateFromContext(context);
+   extensions_delegate->RecordExtensionEnablementUmaMetrics(/*enabled=*/false);
++  if (!source_extension &&
++      disable_reason == disable_reason::DISABLE_USER_ACTION) {
++    const auto* target =
++        ExtensionRegistry::Get(context)->GetInstalledExtension(extension_id);
++    if (target &&
++        !ExtensionRegistrar::Get(context)->NotifyUserSettingsRequested(
++            *target, true, false)) {
++      return;
++    }
++  }
+   ExtensionRegistrar::Get(context)->DisableExtensionWithSource(
+       source_extension, extension_id, disable_reason);
+ }
+diff --git a/chrome/browser/ui/extensions/extension_enable_flow.cc b/chrome/browser/ui/extensions/extension_enable_flow.cc
+index 00d8fede78e3f41437eabdfd209df44ad6529fe8..efee240cedcda4cb7cff011ebd1dc2869322f45d 100644
+--- a/chrome/browser/ui/extensions/extension_enable_flow.cc
++++ b/chrome/browser/ui/extensions/extension_enable_flow.cc
+@@ -216,6 +216,13 @@ void ExtensionEnableFlow::CheckPermissionAndMaybePromptUser() {
+       return;
+     }
+     const auto weak_this = weak_ptr_factory_.GetWeakPtr();
++    if (!activation_authorization_ &&
++        !registrar->NotifyUserSettingsRequested(*extension, true, true)) {
++      return;
++    }
++    if (!weak_this) {
++      return;
++    }
+     registrar->EnableExtension(extension_id_);
+     if (!weak_this) {
+       return;
+@@ -339,7 +346,7 @@ void ExtensionEnableFlow::EnableExtension() {
+ 
+   auto* system = extensions::ExtensionSystem::Get(profile_);
+   extensions::ExtensionPrefs* prefs = extensions::ExtensionPrefs::Get(profile_);
+-  if (system->management_policy()->MustRemainDisabled(extension, nullptr) ||
++  if (system->management_policy()->MustRemainDisabled(extension.get(), nullptr) ||
+       !HasOnlySupportedDisableReasons(
+           prefs->GetDisableReasons(extension_id_))) {
+     delegate_->ExtensionEnableFlowAborted(
+@@ -365,6 +372,10 @@ void ExtensionEnableFlow::EnableExtension() {
+       return;
+     }
+   } else {
++    if (!registrar->NotifyUserSettingsRequested(*extension, true, true) ||
++        !weak_this) {
++      return;
++    }
+     registrar->GrantPermissionsAndEnableExtension(*extension);
+     if (!weak_this) {
+       return;
+diff --git a/extensions/browser/api/management/management_api.cc b/extensions/browser/api/management/management_api.cc
+index 744a00d2c951b1378fef1cf737fc16c95485341b..a2a31b58a9b84cd20afc9f1495a0dd7c4f495c77 100644
+--- a/extensions/browser/api/management/management_api.cc
++++ b/extensions/browser/api/management/management_api.cc
+@@ -33,6 +33,7 @@
+ #include "extensions/browser/event_router.h"
+ #include "extensions/browser/extension_dialog_auto_confirm.h"
+ #include "extensions/browser/extension_prefs.h"
++#include "extensions/browser/extension_registrar.h"
+ #include "extensions/browser/extension_registry.h"
+ #include "extensions/browser/extension_system.h"
+ #include "extensions/browser/management_policy.h"
+@@ -609,6 +610,12 @@ void ManagementSetEnabledFunction::CheckManifestV2Deprecation() {
+   const ManagementAPIDelegate* delegate = ManagementAPI::GetFactoryInstance()
+                                               ->Get(browser_context())
+                                               ->GetDelegate();
++  if (!this->extension() &&
++      !ExtensionRegistrar::Get(browser_context())
++           ->NotifyUserSettingsRequested(*extension, true, true)) {
++    FinishEnable(Error(keys::kNoExtensionError));
++    return;
++  }
+   delegate->EnableExtension(browser_context(), extension_id_);
+   FinishEnable(NoArguments());
+ }
+@@ -676,6 +683,12 @@ void ManagementSetEnabledFunction::OnSupervisedExtensionApprovalDone(
+           ManagementAPI::GetFactoryInstance()
+               ->Get(browser_context())
+               ->GetDelegate();
++      if (!this->extension() &&
++          !ExtensionRegistrar::Get(browser_context())
++               ->NotifyUserSettingsRequested(*extension, true, true)) {
++        Respond(Error(keys::kNoExtensionError));
++        break;
++      }
+       delegate->EnableExtension(browser_context(), extension_id_);
+       Respond(NoArguments());
+       break;
+diff --git a/extensions/browser/crx_installer.cc b/extensions/browser/crx_installer.cc
+index 14cb393dcde8d8eb7ae0411aed975088f668f7fa..fbcaeaab4101244042033ac7c97717d701cc7a8f 100644
+--- a/extensions/browser/crx_installer.cc
++++ b/extensions/browser/crx_installer.cc
+@@ -1166,6 +1166,16 @@ void CrxInstaller::ReportSuccessFromUIThread() {
+   registrar_->OnExtensionInstalled(extension(), page_ordinal_, install_flags_,
+                                    std::move(ruleset_install_prefs_));
+ 
++  if (!activation_authorization_ && client_ && !is_update_ &&
++      !update_from_settings_page_ && browser_context_ &&
++      ExtensionRegistry::Get(browser_context())
++              ->GetInstalledExtension(extension()->id()) == extension() &&
++      !registrar_->NotifyUserSettingsRequested(
++          *extension(), true,
++          registrar_->IsExtensionEnabled(extension()->id()))) {
++    return;
++  }
++
+   if (activation_authorization_) {
+     if (!browser_context_) {
+       return;
+diff --git a/extensions/browser/extension_registrar.cc b/extensions/browser/extension_registrar.cc
+index 9e4eb54286b3b94960edf23657426b636d6dc4cf..111845f1d147b0acf4e7007f67349cb1763dc17e 100644
+--- a/extensions/browser/extension_registrar.cc
++++ b/extensions/browser/extension_registrar.cc
+@@ -753,6 +753,11 @@ bool ExtensionRegistrar::UninstallExtension(
+     return false;
+   }
+ 
++  if (reason == UNINSTALL_REASON_USER_INITIATED &&
++      !NotifyUserSettingsRequested(*extension, false, false)) {
++    return false;
++  }
++
+   // Prepare to uninstall the extension.
+   delegate_->PreUninstallExtension(extension.get());
+ 
+@@ -1042,6 +1047,23 @@ bool ExtensionRegistrar::GrantPermissionsAndEnableExtension(
+   return weak_this && IsExtensionEnabled(retained_extension->id());
+ }
+ 
++base::CallbackListSubscription ExtensionRegistrar::ObserveUserSettingsRequests(
++    UserSettingsRequestCallback callback) {
++  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
++  return user_settings_observers_->Add(std::move(callback));
++}
++
++bool ExtensionRegistrar::NotifyUserSettingsRequested(const Extension& extension,
++                                                     bool installed,
++                                                     bool enabled) {
++  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
++  const auto lifetime = weak_factory_.GetWeakPtr();
++  const auto observers = user_settings_observers_;
++  scoped_refptr<const Extension> retained = &extension;
++  observers->Notify(*retained, installed, enabled);
++  return !!lifetime;
++}
++
+ void ExtensionRegistrar::AddDisableFlagExemptedExtension(
+     const ExtensionId& extension_id) {
+   disable_flag_exempted_extensions_.insert(extension_id);
+diff --git a/extensions/browser/extension_registrar.h b/extensions/browser/extension_registrar.h
+index a8427f3bc57972de8f8edfd26df5b855749c4764..7db357d78207d72c558af850a5bbbe4452b321e3 100644
+--- a/extensions/browser/extension_registrar.h
++++ b/extensions/browser/extension_registrar.h
+@@ -9,6 +9,7 @@
+ #include <set>
+ 
+ #include "base/auto_reset.h"
++#include "base/callback_list.h"
+ #include "base/containers/span.h"
+ #include "base/files/file_path.h"
+ #include "base/functional/callback.h"
+@@ -224,6 +225,17 @@ class ExtensionRegistrar : public KeyedService,
+   // extensions cannot be enabled.)
+   void EnableExtension(const ExtensionId& extension_id);
+ 
++  // Explicit user entry points only, not registry/lifecycle observations.
++  // This is desired intent, not permission or a successful native write.
++  using UserSettingsRequestCallback = base::RepeatingCallback<
++      void(const Extension&, bool installed, bool enabled)>;
++  base::CallbackListSubscription ObserveUserSettingsRequests(
++      UserSettingsRequestCallback callback);
++  // Returns false if a subscriber released the registrar/profile.
++  bool NotifyUserSettingsRequested(const Extension& extension,
++                                   bool installed,
++                                   bool enabled);
++
+   // Marks `extension` as disabled and deactivates it. The ExtensionRegistry
+   // retains a reference to it, so it can be enabled later.
+   void DisableExtension(const ExtensionId& extension_id,
+@@ -516,6 +528,10 @@ class ExtensionRegistrar : public KeyedService,
+   base::ScopedObservation<DelayedInstallManager,
+                           DelayedInstallManager::Observer>
+       delayed_install_manager_observation_{this};
++  using UserSettingsObservers =
++      base::RepeatingCallbackList<void(const Extension&, bool, bool)>;
++  std::shared_ptr<UserSettingsObservers> user_settings_observers_ =
++      std::make_shared<UserSettingsObservers>();
+   base::WeakPtrFactory<ExtensionRegistrar> weak_factory_{this};
+ };
+ 

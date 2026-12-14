@@ -1,0 +1,33 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+source_set("sidebar_tab_drag_payload") {
+  sources = [
+    "sidebar_tab_drag_payload.cc",
+    "sidebar_tab_drag_payload.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//ui/base",
+    "//ui/base/clipboard:clipboard_types",
+  ]
+}
+
+# #79 Z3: links, files and bookmark folders dropped on the sidebar tab lists.
+source_set("external_tab_drop_data") {
+  sources = [
+    "external_tab_drop_data.cc",
+    "external_tab_drop_data.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//components/bookmarks/browser",
+    "//ui/base",
+    "//ui/base/clipboard:clipboard_types",
+    "//url",
+  ]
+
+  deps = [ ":sidebar_tab_drag_payload" ]
+}

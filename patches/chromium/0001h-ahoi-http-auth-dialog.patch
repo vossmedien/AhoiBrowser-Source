@@ -1,0 +1,1212 @@
+diff --git a/chrome/browser/ui/login/BUILD.gn b/chrome/browser/ui/login/BUILD.gn
+index f00e5088eb82cc26f88e2d105d461bd44e17fc70..e1fe6d380a4a8e497eda1f4006de716de0fd7452 100644
+--- a/chrome/browser/ui/login/BUILD.gn
++++ b/chrome/browser/ui/login/BUILD.gn
+@@ -34,6 +34,7 @@ source_set("impl") {
+ 
+   deps = [
+     ":login",
++    "//ahoi/browser/http_auth",
+     "//chrome/browser/enterprise",
+     "//chrome/browser/password_manager",
+     "//chrome/browser/preloading/prefetch/no_state_prefetch",
+diff --git a/chrome/browser/ui/login/login_handler.cc b/chrome/browser/ui/login/login_handler.cc
+index b1d7986adc617bd9a26048adc7e175c975740ba7..33933d9cb19965316eb752c2d6ff2690f77f302b 100644
+--- a/chrome/browser/ui/login/login_handler.cc
++++ b/chrome/browser/ui/login/login_handler.cc
+@@ -9,6 +9,8 @@
+ #include <utility>
+ #include <vector>
+ 
++#include "ahoi/browser/http_auth/http_auth_credential_service.h"
++#include "ahoi/browser/http_auth/http_auth_credential_service_factory.h"
+ #include "base/command_line.h"
+ #include "base/feature_list.h"
+ #include "base/functional/bind.h"
+@@ -17,6 +19,7 @@
+ #include "base/synchronization/lock.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/password_manager/chrome_password_manager_client.h"
++#include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/tab_contents/tab_util.h"
+ #include "components/autofill/core/browser/logging/log_manager.h"
+ #include "components/autofill/core/browser/logging/log_router.h"
+@@ -45,6 +48,7 @@
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/gfx/text_elider.h"
+ #include "url/origin.h"
++#include "url/url_constants.h"
+ 
+ using content::BrowserThread;
+ using content::NavigationController;
+@@ -68,11 +72,20 @@ LoginHandlerVector& GetAllLoginHandlers() {
+ 
+ LoginHandler::LoginModelData::LoginModelData(
+     password_manager::HttpAuthManager* login_model,
+-    const password_manager::PasswordForm& observed_form)
+-    : model(login_model), form(observed_form) {
++    const password_manager::PasswordForm& observed_form,
++    LoginHandler* login_handler)
++    : model(login_model), form(observed_form), login_handler(login_handler) {
+   CHECK(model, base::NotFatalUntil::M162);
+ }
+ 
++struct LoginHandler::AhoiCredentialState {
++  raw_ptr<ahoi::HttpAuthCredentialService> service = nullptr;
++  ahoi::HttpAuthProtectionSpace protection_space;
++  ahoi::HttpAuthRequestContext request_context =
++      ahoi::HttpAuthRequestContext::kRegular;
++  std::string request_path;
++};
++
+ LoginHandler::~LoginHandler() {
+   PrepareForDestruction();
+ 
+@@ -121,22 +134,42 @@ void LoginHandler::SetAuth(std::u16string_view username,
+     return;
+   }
+ 
++  if (credential_save_decision_ ==
++          CredentialSaveDecision::kSaveAfterSuccessfulAuth &&
++      ahoi_credential_state_ && ahoi_credential_state_->service &&
++      ahoi_credential_state_->request_context !=
++          ahoi::HttpAuthRequestContext::kIncognito &&
++      !username.empty() && !password.empty()) {
++    credential_save_request_ = CredentialSaveRequest{
++        .auth_info = auth_info_,
++        .request_url = request_url_,
++        .network_anonymization_key = network_anonymization_key_,
++        .username = std::u16string(username),
++        .password = std::u16string(password),
++        .user_confirmed_insecure_http = request_url_.SchemeIs("http")};
++  }
++
+   // Tell the http-auth manager the credentials were submitted / accepted.
+   net::AuthCredentials credentials{std::u16string(username),
+                                    std::u16string(password)};
+-  if (password_manager::HttpAuthManager* httpauth_manager =
+-          GetHttpAuthManagerForLogin()) {
+-    password_form_.username_value = credentials.username();
+-    // TODO(crbug.com/513276101): Explicit construction of std::u16string
+-    // R-Value to be removed once AuthCredentials converted to use
+-    // PasswordString
+-    password_form_.password_value =
+-        PasswordString(std::u16string(credentials.password()));
+-    httpauth_manager->OnPasswordFormSubmitted(password_form_);
+-    if (logger) {
+-      logger->LogPasswordForm(
+-          autofill::SavePasswordProgressLogger::STRING_LOGINHANDLER_FORM,
+-          password_form_);
++  // Ahoi's supported Basic/Digest flow has an explicit save choice and writes
++  // through HttpAuthCredentialService only after a successful challenge. Do
++  // not also arm Chromium's generic save prompt for the same submission.
++  if (!HasAhoiCredentialService()) {
++    if (password_manager::HttpAuthManager* httpauth_manager =
++            GetHttpAuthManagerForLogin()) {
++      password_form_.username_value = credentials.username();
++      // TODO(crbug.com/513276101): Explicit construction of std::u16string
++      // R-Value to be removed once AuthCredentials converted to use
++      // PasswordString
++      password_form_.password_value =
++          PasswordString(std::u16string(credentials.password()));
++      httpauth_manager->OnPasswordFormSubmitted(password_form_);
++      if (logger) {
++        logger->LogPasswordForm(
++            autofill::SavePasswordProgressLogger::STRING_LOGINHANDLER_FORM,
++            password_form_);
++      }
+     }
+   }
+ 
+@@ -165,6 +198,129 @@ void LoginHandler::SetAuth(std::u16string_view username,
+   std::move(callback).Run(std::move(credentials));
+ }
+ 
++void LoginHandler::LoadSavedCredentials(bool explicit_user_selection,
++                                        SavedCredentialsCallback callback) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  if (!callback) {
++    return;
++  }
++
++  if (!ahoi_credential_state_ || !ahoi_credential_state_->service ||
++      (ahoi_credential_state_->request_context ==
++           ahoi::HttpAuthRequestContext::kIncognito &&
++       !explicit_user_selection)) {
++    std::move(callback).Run({});
++    return;
++  }
++
++  ahoi_credential_state_->service->GetCredentials(
++      ahoi_credential_state_->protection_space,
++      ahoi_credential_state_->request_path,
++      ahoi_credential_state_->request_context,
++      explicit_user_selection
++          ? ahoi::HttpAuthSelectionMode::kExplicitUserSelection
++          : ahoi::HttpAuthSelectionMode::kAutomatic,
++      base::BindOnce(
++          [](SavedCredentialsCallback callback,
++             std::vector<ahoi::HttpAuthCredential> credentials) {
++            std::vector<SavedCredential> result;
++            result.reserve(credentials.size());
++            for (auto& credential : credentials) {
++              result.push_back(
++                  {.username = std::move(credential.metadata.username),
++                   .password = std::move(credential.password),
++                   .preferred = credential.metadata.preferred,
++                   .last_successful = credential.metadata.last_successful});
++            }
++            std::move(callback).Run(std::move(result));
++          },
++          std::move(callback)));
++}
++
++void LoginHandler::SetCredentialSaveDecision(CredentialSaveDecision decision) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  if (WasAuthHandled()) {
++    return;
++  }
++  credential_save_decision_ = decision;
++  if (decision == CredentialSaveDecision::kNeverSaveForRealm &&
++      ahoi_credential_state_ && ahoi_credential_state_->service &&
++      ahoi_credential_state_->request_context !=
++          ahoi::HttpAuthRequestContext::kIncognito) {
++    ahoi_credential_state_->service->SetNeverSaveForRealm(
++        ahoi_credential_state_->protection_space, true,
++        ahoi_credential_state_->request_context);
++  }
++}
++
++void LoginHandler::DeleteSavedCredential(std::u16string_view username,
++                                         base::OnceClosure done) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  if (!ahoi_credential_state_ || !ahoi_credential_state_->service ||
++      ahoi_credential_state_->request_context ==
++          ahoi::HttpAuthRequestContext::kIncognito) {
++    std::move(done).Run();
++    return;
++  }
++  ahoi_credential_state_->service->DeleteCredential(
++      ahoi_credential_state_->protection_space, username,
++      ahoi_credential_state_->request_context, std::move(done));
++}
++
++bool LoginHandler::SetPreferredSavedCredential(std::u16string_view username) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  return ahoi_credential_state_ && ahoi_credential_state_->service &&
++         ahoi_credential_state_->request_context !=
++             ahoi::HttpAuthRequestContext::kIncognito &&
++         ahoi_credential_state_->service->SetPreferredCredential(
++             ahoi_credential_state_->protection_space, username,
++             ahoi_credential_state_->request_context);
++}
++
++std::optional<LoginHandler::CredentialSaveRequest>
++LoginHandler::TakeCredentialSaveRequest() {
++  std::optional<CredentialSaveRequest> result =
++      std::move(credential_save_request_);
++  credential_save_request_.reset();
++  return result;
++}
++
++bool LoginHandler::HasAhoiCredentialService() const {
++  return ahoi_credential_state_ && ahoi_credential_state_->service;
++}
++
++bool LoginHandler::IsAhoiCredentialRequestIncognito() const {
++  return ahoi_credential_state_ && ahoi_credential_state_->request_context ==
++                                       ahoi::HttpAuthRequestContext::kIncognito;
++}
++
++std::u16string LoginHandler::GetAuthRealmForDisplay() const {
++  return base::UTF8ToUTF16(auth_info_.realm);
++}
++
++std::u16string LoginHandler::GetAuthSchemeForDisplay() const {
++  if (base::EqualsCaseInsensitiveASCII(auth_info_.scheme,
++                                       net::kBasicAuthScheme)) {
++    return u"Basic";
++  }
++  if (base::EqualsCaseInsensitiveASCII(auth_info_.scheme,
++                                       net::kDigestAuthScheme)) {
++    return u"Digest";
++  }
++  return base::UTF8ToUTF16(auth_info_.scheme);
++}
++
++GURL LoginHandler::GetCredentialOriginUrl() const {
++  if (ahoi_credential_state_) {
++    return ahoi_credential_state_->protection_space.OriginUrl();
++  }
++  return auth_info_.challenger.GetURL();
++}
++
++bool LoginHandler::IsCredentialTransportSecure() const {
++  return GetCredentialOriginUrl().SchemeIs(url::kHttpsScheme);
++}
++
+ void LoginHandler::CancelAuth(bool notify_others) {
+   CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M162);
+   if (WasAuthHandled()) {
+@@ -426,9 +582,39 @@ void LoginHandler::GetDialogStrings(const GURL& request_url,
+   }
+ }
+ 
+-void LoginHandler::ShowLoginPrompt(const GURL& request_url) {
++void LoginHandler::ShowLoginPrompt(
++    const GURL& request_url,
++    net::NetworkAnonymizationKey network_anonymization_key,
++    bool previous_attempt_failed) {
+   CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M162);
+ 
++  request_url_ = request_url;
++  network_anonymization_key_ = std::move(network_anonymization_key);
++  previous_attempt_failed_ = previous_attempt_failed;
++
++  Profile* profile =
++      web_contents_
++          ? Profile::FromBrowserContext(web_contents_->GetBrowserContext())
++          : nullptr;
++  if (profile) {
++    std::optional<ahoi::HttpAuthProtectionSpace> protection_space =
++        ahoi::HttpAuthProtectionSpace::FromChallenge(
++            auth_info_, request_url_, network_anonymization_key_);
++    if (protection_space) {
++      ahoi_credential_state_ = std::make_unique<AhoiCredentialState>();
++      ahoi_credential_state_->service =
++          ahoi::HttpAuthCredentialServiceFactory::GetForProfile(profile);
++      ahoi_credential_state_->protection_space = std::move(*protection_space);
++      ahoi_credential_state_->request_context =
++          profile->IsOffTheRecord() ? ahoi::HttpAuthRequestContext::kIncognito
++                                    : ahoi::HttpAuthRequestContext::kRegular;
++      ahoi_credential_state_->request_path = request_url_.PathForRequest();
++      if (!ahoi_credential_state_->service) {
++        ahoi_credential_state_.reset();
++      }
++    }
++  }
++
+   std::u16string authority;
+   std::u16string explanation;
+   GetDialogStrings(request_url, auth_info(), &authority, &explanation);
+@@ -455,7 +641,7 @@ void LoginHandler::ShowLoginPrompt(const GURL& request_url) {
+ 
+   PasswordForm observed_form(
+       MakeInputForPasswordManager(request_url, auth_info()));
+-  LoginModelData model_data(httpauth_manager, observed_form);
++  LoginModelData model_data(httpauth_manager, observed_form, this);
+   BuildViewAndNotify(authority, explanation, &model_data);
+ }
+ 
+diff --git a/chrome/browser/ui/login/login_handler.h b/chrome/browser/ui/login/login_handler.h
+index 5e4e4bf851048ff88a4b24b3bbde47c4b9a9a413..3e35e0fd48db5e0d8c3b45c04381747e468da59b 100644
+--- a/chrome/browser/ui/login/login_handler.h
++++ b/chrome/browser/ui/login/login_handler.h
+@@ -18,12 +18,15 @@
+ #include "base/memory/scoped_refptr.h"
+ #include "base/memory/weak_ptr.h"
+ #include "base/synchronization/lock.h"
++#include "base/time/time.h"
+ #include "components/password_manager/core/browser/http_auth_manager.h"
+ #include "components/password_manager/core/browser/password_form.h"
+ #include "content/public/browser/global_request_id.h"
+ #include "content/public/browser/login_delegate.h"
+ #include "content/public/browser/web_contents.h"
+ #include "net/base/auth.h"
++#include "net/base/network_anonymization_key.h"
++#include "url/gurl.h"
+ 
+ class GURL;
+ 
+@@ -45,10 +48,43 @@ class LoginHandler : public content::LoginDelegate {
+   // the constructor DCHECKs that |login_model| is not null.
+   struct LoginModelData {
+     LoginModelData(password_manager::HttpAuthManager* login_model,
+-                   const password_manager::PasswordForm& observed_form);
++                   const password_manager::PasswordForm& observed_form,
++                   LoginHandler* login_handler);
+ 
+     const raw_ptr<password_manager::HttpAuthManager> model;
+     const raw_ref<const password_manager::PasswordForm> form;
++    const raw_ptr<LoginHandler> login_handler;
++  };
++
++  // This is intentionally a UI-neutral copy of a credential. Passwords are
++  // only kept in memory while the native dialog is alive and are never part
++  // of the persisted metadata.
++  struct SavedCredential {
++    std::u16string username;
++    std::u16string password;
++    bool preferred = false;
++    base::Time last_successful;
++  };
++
++  using SavedCredentialsCallback =
++      base::OnceCallback<void(std::vector<SavedCredential>)>;
++
++  enum class CredentialSaveDecision {
++    kUnset,
++    kSaveAfterSuccessfulAuth,
++    kNeverSaveForRealm,
++  };
++
++  // Data carried across LoginTabHelper's handler reset until the network has
++  // confirmed that the challenge succeeded. It deliberately contains the
++  // challenge and request identity, not an opaque service pointer.
++  struct CredentialSaveRequest {
++    net::AuthChallengeInfo auth_info;
++    GURL request_url;
++    net::NetworkAnonymizationKey network_anonymization_key;
++    std::u16string username;
++    std::u16string password;
++    bool user_confirmed_insecure_http = false;
+   };
+ 
+   ~LoginHandler() override;
+@@ -63,7 +99,10 @@ class LoginHandler : public content::LoginDelegate {
+       content::LoginDelegate::LoginAuthRequiredCallback auth_required_callback);
+ 
+   // Call after `Create()` to show the dialog.
+-  void ShowLoginPrompt(const GURL& request_url);
++  void ShowLoginPrompt(
++      const GURL& request_url,
++      net::NetworkAnonymizationKey network_anonymization_key = {},
++      bool previous_attempt_failed = false);
+ 
+   // Exposed for testing.
+   static std::vector<LoginHandler*> GetAllLoginHandlersForTest();
+@@ -72,6 +111,35 @@ class LoginHandler : public content::LoginDelegate {
+   // Must be called on the UI thread.
+   void SetAuth(std::u16string_view username, std::u16string_view password);
+ 
++  // Loads Ahoi HTTP-auth credentials. Regular profiles may use automatic
++  // lookup; OTR callers must pass true to make the disclosure explicit.
++  void LoadSavedCredentials(bool explicit_user_selection,
++                            SavedCredentialsCallback callback);
++
++  // Called by the native dialog before SetAuth(). A save is only carried
++  // forward and persisted after LoginTabHelper observes a successful reload.
++  void SetCredentialSaveDecision(CredentialSaveDecision decision);
++
++  // Dialog management actions never expose a password. Deleting a stored
++  // credential is intentionally separate from clearing the active auth cache.
++  void DeleteSavedCredential(std::u16string_view username,
++                             base::OnceClosure done);
++  bool SetPreferredSavedCredential(std::u16string_view username);
++
++  // Transfers a pending save request to LoginTabHelper. This is a one-shot
++  // operation and returns nullopt when saving was not explicitly requested or
++  // the request is not backed by Ahoi's credential service.
++  std::optional<CredentialSaveRequest> TakeCredentialSaveRequest();
++
++  bool HasAhoiCredentialService() const;
++  bool IsAhoiCredentialRequestIncognito() const;
++  const GURL& request_url() const { return request_url_; }
++  std::u16string GetAuthRealmForDisplay() const;
++  std::u16string GetAuthSchemeForDisplay() const;
++  GURL GetCredentialOriginUrl() const;
++  bool IsCredentialTransportSecure() const;
++  bool previous_attempt_failed() const { return previous_attempt_failed_; }
++
+   // Display the error page without asking for credentials again. Setting
+   // `notify_others` to `true` will close all other login handlers as well.
+   // Must be called on the UI thread.
+@@ -194,6 +262,20 @@ class LoginHandler : public content::LoginDelegate {
+   // Who/where/what asked for the authentication.
+   net::AuthChallengeInfo auth_info_;
+ 
++  // Request identity used by Ahoi's protection-space key. This is set before
++  // the view is built and remains stable for the lifetime of the prompt.
++  GURL request_url_;
++  net::NetworkAnonymizationKey network_anonymization_key_;
++
++  // Opaque implementation state for the profile-scoped Ahoi service. The
++  // header intentionally exposes only the UI-neutral methods above.
++  struct AhoiCredentialState;
++  std::unique_ptr<AhoiCredentialState> ahoi_credential_state_;
++  CredentialSaveDecision credential_save_decision_ =
++      CredentialSaveDecision::kUnset;
++  std::optional<CredentialSaveRequest> credential_save_request_;
++  bool previous_attempt_failed_ = false;
++
+   // The PasswordForm sent to the PasswordManager. This is so we can refer to it
+   // when later notifying the password manager if the credentials were accepted
+   // or rejected.  This should only be accessed on the UI loop.
+diff --git a/chrome/browser/ui/login/login_tab_helper.cc b/chrome/browser/ui/login/login_tab_helper.cc
+index 0965b7f6eb41b5b1cabdf499ccee59e733f04520..ec09e59c943f0cf7bb51419252d51931eea13d99 100644
+--- a/chrome/browser/ui/login/login_tab_helper.cc
++++ b/chrome/browser/ui/login/login_tab_helper.cc
+@@ -4,7 +4,14 @@
+ 
+ #include "chrome/browser/ui/login/login_tab_helper.h"
+ 
++#include <vector>
++
++#include "ahoi/browser/http_auth/http_auth_credential_service.h"
++#include "ahoi/browser/http_auth/http_auth_credential_service_factory.h"
++#include "ahoi/browser/http_auth/http_auth_session_controller.h"
+ #include "base/feature_list.h"
++#include "base/strings/string_util.h"
++#include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/login/login_handler.h"
+ #include "content/public/browser/browser_context.h"
+ #include "content/public/browser/browser_task_traits.h"
+@@ -49,6 +56,18 @@ void LoginTabHelper::DidStartNavigation(
+     return;
+   }
+ 
++  if (pending_credential_save_ &&
++      !pending_credential_save_->auth_info.is_proxy &&
++      url::Origin::Create(navigation_handle->GetURL()) !=
++          url::Origin::Create(pending_credential_save_->request_url)) {
++    pending_credential_save_.reset();
++  }
++  if (pending_auth_attempt_ && !pending_auth_attempt_->auth_info.is_proxy &&
++      url::Origin::Create(navigation_handle->GetURL()) !=
++          url::Origin::Create(pending_auth_attempt_->request_url)) {
++    pending_auth_attempt_.reset();
++  }
++
+   login_handler_.reset();
+ }
+ 
+@@ -87,6 +106,9 @@ void LoginTabHelper::DidFinishNavigation(
+     return;
+   }
+ 
++  const bool previous_attempt_failed =
++      MaybeFinalizeAuthentication(navigation_handle);
++
+   // Only show a login prompt for a navigation that committed. The prompt is
+   // displayed on top of the blank error page that
+   // WillProcessMainFrameUnauthorizedResponse() commits. A navigation that
+@@ -126,7 +148,8 @@ void LoginTabHelper::DidFinishNavigation(
+   login_handler_ = CreateLoginHandler(
+       challenge_, web_contents(),
+       base::BindOnce(&LoginTabHelper::HandleCredentials, weak_this));
+-  login_handler_->ShowLoginPrompt(url);
++  login_handler_->ShowLoginPrompt(url, network_anonymization_key_,
++                                  previous_attempt_failed);
+   if (!weak_this) {
+     return;
+   }
+@@ -231,6 +254,17 @@ std::unique_ptr<LoginHandler> LoginTabHelper::CreateLoginHandler(
+ void LoginTabHelper::HandleCredentials(
+     const std::optional<net::AuthCredentials>& credentials) {
+   base::WeakPtr<LoginTabHelper> weak_this = weak_ptr_factory_.GetWeakPtr();
++  if (credentials && login_handler_) {
++    pending_credential_save_ = login_handler_->TakeCredentialSaveRequest();
++    pending_auth_attempt_ = PendingAuthAttempt{
++        .auth_info = challenge_,
++        .request_url = login_handler_->request_url(),
++        .network_anonymization_key = network_anonymization_key_,
++        .username = credentials->username()};
++  } else {
++    pending_credential_save_.reset();
++    pending_auth_attempt_.reset();
++  }
+   login_handler_.reset();
+   if (!weak_this) {
+     return;
+@@ -272,6 +306,127 @@ void LoginTabHelper::HandleCredentials(
+   }
+ }
+ 
++bool LoginTabHelper::MaybeFinalizeAuthentication(
++    content::NavigationHandle* navigation_handle) {
++  if (!pending_auth_attempt_) {
++    return false;
++  }
++
++  const auto clear_pending = [&]() {
++    pending_credential_save_.reset();
++    pending_auth_attempt_.reset();
++  };
++  if (!navigation_handle->HasCommitted() ||
++      !navigation_handle->GetResponseHeaders()) {
++    clear_pending();
++    return false;
++  }
++
++  const int response_code =
++      navigation_handle->GetResponseHeaders()->response_code();
++  if (response_code == net::HttpStatusCode::HTTP_UNAUTHORIZED ||
++      response_code ==
++          net::HttpStatusCode::HTTP_PROXY_AUTHENTICATION_REQUIRED) {
++    // A failed retry must not delete, replace, or persist a saved account.
++    const std::optional<net::AuthChallengeInfo>& challenge =
++        navigation_handle->GetAuthChallengeInfo();
++    const bool same_protection_space =
++        challenge &&
++        challenge->challenger == pending_auth_attempt_->auth_info.challenger &&
++        challenge->is_proxy == pending_auth_attempt_->auth_info.is_proxy &&
++        challenge->realm == pending_auth_attempt_->auth_info.realm &&
++        base::EqualsCaseInsensitiveASCII(
++            challenge->scheme, pending_auth_attempt_->auth_info.scheme);
++    Profile* profile =
++        Profile::FromBrowserContext(web_contents()->GetBrowserContext());
++    ahoi::HttpAuthCredentialService* service =
++        ahoi::HttpAuthCredentialServiceFactory::GetForProfile(profile);
++    std::optional<ahoi::HttpAuthProtectionSpace> protection_space =
++        ahoi::HttpAuthProtectionSpace::FromChallenge(
++            pending_auth_attempt_->auth_info,
++            pending_auth_attempt_->request_url,
++            pending_auth_attempt_->network_anonymization_key);
++    if (service && profile && protection_space) {
++      service->RecordAuthenticationFailure(
++          *protection_space,
++          pending_auth_attempt_->request_url.PathForRequest(),
++          pending_auth_attempt_->username,
++          profile->IsOffTheRecord() ? ahoi::HttpAuthRequestContext::kIncognito
++                                    : ahoi::HttpAuthRequestContext::kRegular);
++    }
++    clear_pending();
++    return same_protection_space;
++  }
++  const bool same_origin =
++      url::Origin::Create(navigation_handle->GetURL()) ==
++      url::Origin::Create(pending_auth_attempt_->request_url);
++  const std::vector<GURL>& redirect_chain =
++      navigation_handle->GetRedirectChain();
++  const bool is_matching_auth_reload =
++      (!redirect_chain.empty() &&
++       redirect_chain.front() == pending_auth_attempt_->request_url) ||
++      navigation_handle->GetURL() == pending_auth_attempt_->request_url;
++  std::optional<ahoi::HttpAuthProtectionSpace> protection_space =
++      ahoi::HttpAuthProtectionSpace::FromChallenge(
++          pending_auth_attempt_->auth_info, pending_auth_attempt_->request_url,
++          pending_auth_attempt_->network_anonymization_key);
++  const bool same_server_path =
++      protection_space && protection_space->AllowsPath(
++                              navigation_handle->GetURL().PathForRequest());
++  if (response_code < 200 || response_code >= 400 || !same_origin ||
++      !is_matching_auth_reload ||
++      (!pending_auth_attempt_->auth_info.is_proxy && !same_server_path)) {
++    clear_pending();
++    return false;
++  }
++
++  Profile* profile =
++      Profile::FromBrowserContext(web_contents()->GetBrowserContext());
++  if (!profile) {
++    clear_pending();
++    return false;
++  }
++
++  if (protection_space) {
++    if (ahoi::HttpAuthSessionController* session =
++            ahoi::HttpAuthSessionController::GetOrCreate(web_contents())) {
++      session->RecordSuccessfulAuthentication(*protection_space);
++    }
++  }
++
++  if (!pending_credential_save_) {
++    clear_pending();
++    return false;
++  }
++  ahoi::HttpAuthCredentialService* service =
++      ahoi::HttpAuthCredentialServiceFactory::GetForProfile(profile);
++  if (!service) {
++    clear_pending();
++    return false;
++  }
++
++  protection_space = ahoi::HttpAuthProtectionSpace::FromChallenge(
++      pending_credential_save_->auth_info,
++      pending_credential_save_->request_url,
++      pending_credential_save_->network_anonymization_key);
++  if (!protection_space) {
++    clear_pending();
++    return false;
++  }
++
++  const ahoi::HttpAuthRequestContext request_context =
++      profile->IsOffTheRecord() ? ahoi::HttpAuthRequestContext::kIncognito
++                                : ahoi::HttpAuthRequestContext::kRegular;
++  net::AuthCredentials credentials(pending_credential_save_->username,
++                                   pending_credential_save_->password);
++  service->RecordSuccessfulAuthentication(
++      *protection_space, pending_credential_save_->request_url.PathForRequest(),
++      credentials, request_context,
++      pending_credential_save_->user_confirmed_insecure_http);
++  clear_pending();
++  return false;
++}
++
+ void LoginTabHelper::RegisterExtensionCancelledNavigation(
+     const content::GlobalRequestID& request_id) {
+   request_id_for_extension_cancelled_navigation_ = request_id;
+diff --git a/chrome/browser/ui/login/login_tab_helper.h b/chrome/browser/ui/login/login_tab_helper.h
+index 3ee2e4aea71f2d168ef6bb3c17c9254d1f5f888a..1469291c1813cdabdea6c6b5762e6fb7ecc49d28 100644
+--- a/chrome/browser/ui/login/login_tab_helper.h
++++ b/chrome/browser/ui/login/login_tab_helper.h
+@@ -5,21 +5,23 @@
+ #ifndef CHROME_BROWSER_UI_LOGIN_LOGIN_TAB_HELPER_H_
+ #define CHROME_BROWSER_UI_LOGIN_LOGIN_TAB_HELPER_H_
+ 
++#include <optional>
++
+ #include "base/memory/weak_ptr.h"
++#include "chrome/browser/ui/login/login_handler.h"
+ #include "content/public/browser/login_delegate.h"
+ #include "content/public/browser/navigation_throttle.h"
+ #include "content/public/browser/web_contents_observer.h"
+ #include "content/public/browser/web_contents_user_data.h"
+ #include "net/base/auth.h"
+ #include "net/base/network_anonymization_key.h"
++#include "url/gurl.h"
+ 
+ namespace content {
+ class NavigationHandle;
+ class WebContents;
+ }  // namespace content
+ 
+-class LoginHandler;
+-
+ // LoginTabHelper is responsible for observing navigations that need to trigger
+ // authentication prompts, showing the login prompt, and handling user-entered
+ // credentials from the prompt.
+@@ -76,6 +78,11 @@ class LoginTabHelper : public content::WebContentsObserver,
+   void HandleCredentials(
+       const std::optional<net::AuthCredentials>& credentials);
+ 
++  // Persists an explicitly requested Ahoi credential only after the reload
++  // which followed the auth challenge has committed successfully.
++  bool MaybeFinalizeAuthentication(
++      content::NavigationHandle* navigation_handle);
++
+   // When the user enters credentials into the login prompt, they are populated
+   // in the auth cache and then page is reloaded to re-send the request with the
+   // cached credentials. This method is passed as the callback to the call that
+@@ -84,6 +91,18 @@ class LoginTabHelper : public content::WebContentsObserver,
+ 
+   std::unique_ptr<LoginHandler> login_handler_;
+ 
++  // The password remains transient and is discarded on the next auth failure,
++  // navigation failure, or after the first successful reload.
++  std::optional<LoginHandler::CredentialSaveRequest> pending_credential_save_;
++
++  struct PendingAuthAttempt {
++    net::AuthChallengeInfo auth_info;
++    GURL request_url;
++    net::NetworkAnonymizationKey network_anonymization_key;
++    std::u16string username;
++  };
++  std::optional<PendingAuthAttempt> pending_auth_attempt_;
++
+   net::AuthChallengeInfo challenge_;
+   net::NetworkAnonymizationKey network_anonymization_key_;
+ 
+diff --git a/chrome/browser/ui/views/login_handler_views.cc b/chrome/browser/ui/views/login_handler_views.cc
+index 7a372a032e1bb05064c0c69a05e226df7576e7b9..80854ea6686405f86b89a29ff97de2e62d623722 100644
+--- a/chrome/browser/ui/views/login_handler_views.cc
++++ b/chrome/browser/ui/views/login_handler_views.cc
+@@ -169,6 +169,13 @@ LoginHandlerViewsDialog::LoginHandlerViewsDialog(
+         if (!dialog->handler_) {
+           return;
+         }
++        if (dialog->login_view_->ShouldNeverSaveCredential()) {
++          dialog->handler_->SetCredentialSaveDecision(
++              LoginHandler::CredentialSaveDecision::kNeverSaveForRealm);
++        } else if (dialog->login_view_->ShouldSaveCredential()) {
++          dialog->handler_->SetCredentialSaveDecision(
++              LoginHandler::CredentialSaveDecision::kSaveAfterSuccessfulAuth);
++        }
+         dialog->handler_->SetAuth(dialog->login_view_->GetUsername(),
+                                   dialog->login_view_->GetPassword());
+       },
+diff --git a/chrome/browser/ui/views/login_view.cc b/chrome/browser/ui/views/login_view.cc
+index 81c2464564946db33d1a1518e2e095ef8df21ceb..1675f6a56e2041c8e2a131a28ac9490f80b68715 100644
+--- a/chrome/browser/ui/views/login_view.cc
++++ b/chrome/browser/ui/views/login_view.cc
+@@ -4,18 +4,29 @@
+ 
+ #include "chrome/browser/ui/views/login_view.h"
+ 
++#include <algorithm>
+ #include <memory>
++#include <ranges>
+ #include <string_view>
++#include <utility>
+ 
++#include "base/functional/bind.h"
++#include "chrome/browser/favicon/favicon_service_factory.h"
++#include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/views/chrome_layout_provider.h"
+ #include "chrome/browser/ui/views/chrome_typography.h"
++#include "components/favicon/core/favicon_service.h"
++#include "components/favicon_base/favicon_types.h"
++#include "components/keyed_service/core/service_access_type.h"
+ #include "components/strings/grit/components_strings.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+-#include "ui/base/models/combobox_model.h"
++#include "ui/gfx/range/range.h"
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/border.h"
+-#include "ui/views/controls/combobox/combobox.h"
++#include "ui/views/controls/button/md_text_button.h"
++#include "ui/views/controls/button/radio_button.h"
++#include "ui/views/controls/editable_combobox/editable_combobox.h"
+ #include "ui/views/controls/label.h"
+ #include "ui/views/controls/textfield/textfield.h"
+ #include "ui/views/layout/box_layout.h"
+@@ -26,7 +37,12 @@
+ LoginView::LoginView(const std::u16string& authority,
+                      const std::u16string& explanation,
+                      LoginHandler::LoginModelData* login_model_data)
+-    : http_auth_manager_(login_model_data ? login_model_data->model.get()
++    : login_handler_(login_model_data ? login_model_data->login_handler.get()
++                                      : nullptr),
++      realm_for_display_(login_handler_
++                             ? login_handler_->GetAuthRealmForDisplay()
++                             : std::u16string()),
++      http_auth_manager_(login_model_data ? login_model_data->model.get()
+                                           : nullptr) {
+   ChromeLayoutProvider* provider = ChromeLayoutProvider::Get();
+   SetLayoutManager(std::make_unique<views::BoxLayout>(
+@@ -55,6 +71,117 @@ LoginView::LoginView(const std::u16string& authority,
+     explanation_label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+   }
+ 
++  if (login_handler_ && login_handler_->HasAhoiCredentialService()) {
++    auto* realm_label =
++        authority_container->AddChildView(std::make_unique<views::Label>(
++            l10n_util::GetStringFUTF16(
++                IDS_LOGIN_DIALOG_REALM,
++                login_handler_->GetAuthRealmForDisplay()),
++            views::style::CONTEXT_LABEL, views::style::STYLE_SECONDARY));
++    realm_label->SetSubpixelRenderingEnabled(false);
++    realm_label->SetMultiLine(true);
++    realm_label->SetMaximumWidth(kMessageWidth);
++    realm_label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
++
++    auto* scheme_label =
++        authority_container->AddChildView(std::make_unique<views::Label>(
++            l10n_util::GetStringFUTF16(
++                IDS_LOGIN_DIALOG_AUTH_SCHEME,
++                login_handler_->GetAuthSchemeForDisplay()),
++            views::style::CONTEXT_LABEL, views::style::STYLE_SECONDARY));
++    scheme_label->SetSubpixelRenderingEnabled(false);
++    scheme_label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
++
++    const int transport_message =
++        login_handler_->IsCredentialTransportSecure()
++            ? IDS_LOGIN_DIALOG_SECURE_TRANSPORT
++            : IDS_LOGIN_DIALOG_INSECURE_TRANSPORT_WARNING;
++    auto* transport_label =
++        authority_container->AddChildView(std::make_unique<views::Label>(
++            l10n_util::GetStringUTF16(transport_message),
++            views::style::CONTEXT_LABEL, views::style::STYLE_SECONDARY));
++    transport_label->SetSubpixelRenderingEnabled(false);
++    transport_label->SetMultiLine(true);
++    transport_label->SetMaximumWidth(kMessageWidth);
++    transport_label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
++
++    if (login_handler_->previous_attempt_failed()) {
++      auto* failure_label =
++          authority_container->AddChildView(std::make_unique<views::Label>(
++              l10n_util::GetStringUTF16(IDS_LOGIN_DIALOG_RETRY_FAILED),
++              views::style::CONTEXT_LABEL, views::style::STYLE_PRIMARY));
++      failure_label->SetSubpixelRenderingEnabled(false);
++      failure_label->SetMultiLine(true);
++      failure_label->SetMaximumWidth(kMessageWidth);
++      failure_label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
++    }
++  }
++
++  if (login_handler_ && login_handler_->HasAhoiCredentialService()) {
++    auto* saved_accounts =
++        AddChildView(std::make_unique<views::BoxLayoutView>());
++    saved_accounts->SetOrientation(views::BoxLayout::Orientation::kVertical);
++    saved_accounts->SetBetweenChildSpacing(
++        provider->GetDistanceMetric(views::DISTANCE_RELATED_CONTROL_VERTICAL));
++
++    saved_accounts_container_ = saved_accounts;
++    saved_accounts_container_->SetVisible(false);
++
++    use_saved_account_button_ =
++        saved_accounts->AddChildView(std::make_unique<views::MdTextButton>(
++            base::BindRepeating(&LoginView::OnUseSavedAccountPressed,
++                                weak_ptr_factory_.GetWeakPtr()),
++            l10n_util::GetStringUTF16(IDS_LOGIN_DIALOG_USE_SAVED_ACCOUNT)));
++    use_saved_account_button_->SetTextSubpixelRenderingEnabled(false);
++    use_saved_account_button_->SetVisible(false);
++
++    auto* account_actions =
++        saved_accounts->AddChildView(std::make_unique<views::BoxLayoutView>());
++    account_actions->SetOrientation(views::BoxLayout::Orientation::kHorizontal);
++    account_actions->SetBetweenChildSpacing(
++        provider->GetDistanceMetric(views::DISTANCE_RELATED_BUTTON_HORIZONTAL));
++    make_preferred_button_ =
++        account_actions->AddChildView(std::make_unique<views::MdTextButton>(
++            base::BindRepeating(&LoginView::OnMakePreferredPressed,
++                                weak_ptr_factory_.GetWeakPtr()),
++            l10n_util::GetStringUTF16(
++                IDS_LOGIN_DIALOG_MAKE_ACCOUNT_PREFERRED)));
++    make_preferred_button_->SetTextSubpixelRenderingEnabled(false);
++    delete_saved_account_button_ =
++        account_actions->AddChildView(std::make_unique<views::MdTextButton>(
++            base::BindRepeating(&LoginView::OnDeleteSavedAccountPressed,
++                                weak_ptr_factory_.GetWeakPtr()),
++            l10n_util::GetStringUTF16(IDS_LOGIN_DIALOG_DELETE_SAVED_ACCOUNT)));
++    delete_saved_account_button_->SetTextSubpixelRenderingEnabled(false);
++    make_preferred_button_->SetVisible(false);
++    delete_saved_account_button_->SetVisible(false);
++
++    if (!login_handler_->IsAhoiCredentialRequestIncognito()) {
++      auto* persistence =
++          AddChildView(std::make_unique<views::BoxLayoutView>());
++      persistence->SetOrientation(views::BoxLayout::Orientation::kVertical);
++      persistence->SetBetweenChildSpacing(provider->GetDistanceMetric(
++          views::DISTANCE_RELATED_CONTROL_VERTICAL));
++      constexpr int kCredentialPersistenceGroup = 1;
++      auto* use_once_radio =
++          persistence->AddChildView(std::make_unique<views::RadioButton>(
++              l10n_util::GetStringUTF16(IDS_LOGIN_DIALOG_USE_CREDENTIAL_ONCE),
++              kCredentialPersistenceGroup));
++      use_once_radio->SetTextSubpixelRenderingEnabled(false);
++      save_radio_ =
++          persistence->AddChildView(std::make_unique<views::RadioButton>(
++              l10n_util::GetStringUTF16(IDS_LOGIN_DIALOG_SAVE_CREDENTIAL),
++              kCredentialPersistenceGroup));
++      save_radio_->SetTextSubpixelRenderingEnabled(false);
++      never_save_radio_ =
++          persistence->AddChildView(std::make_unique<views::RadioButton>(
++              l10n_util::GetStringUTF16(IDS_LOGIN_DIALOG_NEVER_SAVE_CREDENTIAL),
++              kCredentialPersistenceGroup));
++      never_save_radio_->SetTextSubpixelRenderingEnabled(false);
++      use_once_radio->SetChecked(true);
++    }
++  }
++
+   auto* fields_container =
+       AddChildView(std::make_unique<views::TableLayoutView>());
+   fields_container
+@@ -77,9 +204,16 @@ LoginView::LoginView(const std::u16string& authority,
+       fields_container->AddChildView(std::make_unique<views::Label>(
+           l10n_util::GetStringUTF16(IDS_LOGIN_DIALOG_USERNAME_FIELD),
+           views::style::CONTEXT_LABEL, views::style::STYLE_PRIMARY));
++  auto saved_accounts_model = std::make_unique<ui::SimpleComboboxModel>(
++      std::vector<ui::SimpleComboboxModel::Item>());
++  saved_account_model_ = saved_accounts_model.get();
+   username_field_ =
+-      fields_container->AddChildView(std::make_unique<views::Textfield>());
++      fields_container->AddChildView(std::make_unique<views::EditableCombobox>(
++          std::move(saved_accounts_model), /*filter_on_edit=*/true,
++          /*show_on_empty=*/true));
+   username_field_->GetViewAccessibility().SetName(*username_label);
++  username_field_->SetCallback(base::BindRepeating(
++      &LoginView::OnUsernameChanged, weak_ptr_factory_.GetWeakPtr()));
+   auto* password_label =
+       fields_container->AddChildView(std::make_unique<views::Label>(
+           l10n_util::GetStringUTF16(IDS_LOGIN_DIALOG_PASSWORD_FIELD),
+@@ -89,10 +223,43 @@ LoginView::LoginView(const std::u16string& authority,
+   password_field_->GetViewAccessibility().SetName(*password_label);
+   password_field_->SetTextInputType(ui::TEXT_INPUT_TYPE_PASSWORD);
+ 
+-  if (http_auth_manager_) {
++  if (http_auth_manager_ &&
++      !(login_handler_ && login_handler_->HasAhoiCredentialService())) {
+     http_auth_manager_->SetObserverAndDeliverCredentials(
+         this, *login_model_data->form);
+   }
++
++  if (login_handler_ && login_handler_->HasAhoiCredentialService()) {
++    Profile* profile =
++        login_handler_->web_contents()
++            ? Profile::FromBrowserContext(
++                  login_handler_->web_contents()->GetBrowserContext())
++            : nullptr;
++    if (profile) {
++      favicon::FaviconService* favicon_service =
++          FaviconServiceFactory::GetForProfile(
++              profile, ServiceAccessType::EXPLICIT_ACCESS);
++      if (favicon_service) {
++        favicon_service->GetFaviconImageForPageURL(
++            login_handler_->GetCredentialOriginUrl(),
++            base::BindOnce(&LoginView::OnFaviconAvailable,
++                           weak_ptr_factory_.GetWeakPtr()),
++            &favicon_task_tracker_);
++      }
++    }
++
++    if (login_handler_->IsAhoiCredentialRequestIncognito()) {
++      // OTR must not perform an automatic lookup. The button below is the
++      // explicit user gesture that permits a one-shot PasswordStore read.
++      saved_accounts_container_->SetVisible(true);
++      use_saved_account_button_->SetVisible(true);
++    } else {
++      login_handler_->LoadSavedCredentials(
++          /*explicit_user_selection=*/false,
++          base::BindOnce(&LoginView::OnSavedCredentials,
++                         weak_ptr_factory_.GetWeakPtr()));
++    }
++  }
+ }
+ 
+ LoginView::~LoginView() {
+@@ -109,6 +276,14 @@ std::u16string_view LoginView::GetPassword() const {
+   return password_field_->GetText();
+ }
+ 
++bool LoginView::ShouldSaveCredential() const {
++  return save_radio_ && save_radio_->GetChecked();
++}
++
++bool LoginView::ShouldNeverSaveCredential() const {
++  return never_save_radio_ && never_save_radio_->GetChecked();
++}
++
+ views::View* LoginView::GetInitiallyFocusedView() {
+   return username_field_;
+ }
+@@ -118,7 +293,7 @@ void LoginView::OnAutofillDataAvailable(std::u16string_view username,
+   if (username_field_->GetText().empty()) {
+     username_field_->SetText(username);
+     password_field_->SetText(password);
+-    username_field_->SelectAll(true);
++    username_field_->SelectRange(gfx::Range(0, username.size()));
+   }
+ }
+ 
+@@ -126,6 +301,150 @@ void LoginView::OnLoginModelDestroying() {
+   http_auth_manager_ = nullptr;
+ }
+ 
++void LoginView::OnSavedCredentials(
++    std::vector<LoginHandler::SavedCredential> credentials) {
++  saved_credentials_ = std::move(credentials);
++  if (saved_credentials_.empty() || !saved_account_model_ ||
++      !saved_accounts_container_) {
++    return;
++  }
++
++  RefreshSavedAccountModel();
++  saved_accounts_container_->SetVisible(true);
++  use_saved_account_button_->SetVisible(false);
++  username_field_->SetText(saved_credentials_.front().username);
++  OnUsernameChanged();
++}
++
++void LoginView::OnUsernameChanged() {
++  const LoginHandler::SavedCredential* credential =
++      FindSavedCredential(username_field_->GetText());
++  if (!credential) {
++    if (selected_saved_username_) {
++      password_field_->SetText(std::u16string());
++    }
++    selected_saved_username_.reset();
++    delete_armed_username_.reset();
++    if (make_preferred_button_) {
++      make_preferred_button_->SetVisible(false);
++    }
++    if (delete_saved_account_button_) {
++      delete_saved_account_button_->SetVisible(false);
++      delete_saved_account_button_->SetText(
++          l10n_util::GetStringUTF16(IDS_LOGIN_DIALOG_DELETE_SAVED_ACCOUNT));
++    }
++    if (save_radio_) {
++      save_radio_->SetText(
++          l10n_util::GetStringUTF16(IDS_LOGIN_DIALOG_SAVE_CREDENTIAL));
++    }
++    return;
++  }
++  selected_saved_username_ = credential->username;
++  delete_armed_username_.reset();
++  password_field_->SetText(credential->password);
++  make_preferred_button_->SetVisible(!credential->preferred);
++  delete_saved_account_button_->SetVisible(true);
++  delete_saved_account_button_->SetText(
++      l10n_util::GetStringUTF16(IDS_LOGIN_DIALOG_DELETE_SAVED_ACCOUNT));
++  if (save_radio_) {
++    save_radio_->SetText(
++        l10n_util::GetStringUTF16(IDS_LOGIN_DIALOG_UPDATE_CREDENTIAL));
++  }
++}
++
++void LoginView::OnUseSavedAccountPressed() {
++  if (!login_handler_) {
++    return;
++  }
++  login_handler_->LoadSavedCredentials(
++      /*explicit_user_selection=*/true,
++      base::BindOnce(&LoginView::OnSavedCredentials,
++                     weak_ptr_factory_.GetWeakPtr()));
++}
++
++void LoginView::OnMakePreferredPressed() {
++  if (!login_handler_ || !selected_saved_username_ ||
++      !login_handler_->SetPreferredSavedCredential(*selected_saved_username_)) {
++    return;
++  }
++  for (auto& credential : saved_credentials_) {
++    credential.preferred = credential.username == *selected_saved_username_;
++  }
++  std::stable_sort(saved_credentials_.begin(), saved_credentials_.end(),
++                   [](const auto& lhs, const auto& rhs) {
++                     return lhs.preferred && !rhs.preferred;
++                   });
++  RefreshSavedAccountModel();
++  make_preferred_button_->SetVisible(false);
++}
++
++void LoginView::OnDeleteSavedAccountPressed() {
++  if (!login_handler_ || !selected_saved_username_) {
++    return;
++  }
++  if (delete_armed_username_ != selected_saved_username_) {
++    delete_armed_username_ = selected_saved_username_;
++    delete_saved_account_button_->SetText(l10n_util::GetStringUTF16(
++        IDS_LOGIN_DIALOG_CONFIRM_DELETE_SAVED_ACCOUNT));
++    return;
++  }
++  const std::u16string username = *selected_saved_username_;
++  login_handler_->DeleteSavedCredential(
++      username, base::BindOnce(&LoginView::OnSavedAccountDeleted,
++                               weak_ptr_factory_.GetWeakPtr(), username));
++}
++
++void LoginView::OnSavedAccountDeleted(std::u16string username) {
++  std::erase_if(saved_credentials_, [&username](const auto& credential) {
++    return credential.username == username;
++  });
++  RefreshSavedAccountModel();
++  selected_saved_username_.reset();
++  delete_armed_username_.reset();
++  username_field_->SetText(std::u16string());
++  password_field_->SetText(std::u16string());
++  make_preferred_button_->SetVisible(false);
++  delete_saved_account_button_->SetVisible(false);
++}
++
++const LoginHandler::SavedCredential* LoginView::FindSavedCredential(
++    std::u16string_view username) const {
++  const auto it = std::ranges::find(saved_credentials_, username,
++                                    &LoginHandler::SavedCredential::username);
++  return it == saved_credentials_.end() ? nullptr : &*it;
++}
++
++void LoginView::RefreshSavedAccountModel() {
++  if (!saved_account_model_) {
++    return;
++  }
++  saved_account_items_.clear();
++  saved_account_items_.reserve(saved_credentials_.size());
++  for (const auto& credential : saved_credentials_) {
++    saved_account_items_.emplace_back(
++        credential.username,
++        l10n_util::GetStringFUTF16(IDS_LOGIN_DIALOG_REALM, realm_for_display_),
++        favicon_icon_.value_or(ui::ImageModel()));
++  }
++  saved_account_model_->UpdateItemList(saved_account_items_);
++}
++
++void LoginView::OnFaviconAvailable(
++    const favicon_base::FaviconImageResult& result) {
++  if (result.image.IsEmpty() || !saved_account_model_) {
++    return;
++  }
++  favicon_icon_ = ui::ImageModel::FromImage(result.image);
++  if (saved_account_items_.empty()) {
++    return;
++  }
++  const ui::ImageModel& icon = favicon_icon_.value();
++  for (auto& item : saved_account_items_) {
++    item.icon = icon;
++  }
++  saved_account_model_->UpdateItemList(saved_account_items_);
++}
++
+ BEGIN_METADATA(LoginView)
+ ADD_READONLY_PROPERTY_METADATA(std::u16string_view, Username)
+ ADD_READONLY_PROPERTY_METADATA(std::u16string_view, Password)
+diff --git a/chrome/browser/ui/views/login_view.h b/chrome/browser/ui/views/login_view.h
+index 27e642f304298e97559c1d39c6c774c81681c1e0..a78408d465e340d15c2227a0831b4a2480b57335 100644
+--- a/chrome/browser/ui/views/login_view.h
++++ b/chrome/browser/ui/views/login_view.h
+@@ -5,17 +5,29 @@
+ #ifndef CHROME_BROWSER_UI_VIEWS_LOGIN_VIEW_H_
+ #define CHROME_BROWSER_UI_VIEWS_LOGIN_VIEW_H_
+ 
++#include <optional>
+ #include <string>
+ #include <string_view>
++#include <vector>
+ 
+ #include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
++#include "base/task/cancelable_task_tracker.h"
+ #include "chrome/browser/ui/login/login_handler.h"
+ #include "components/password_manager/core/browser/http_auth_observer.h"
+ #include "ui/base/metadata/metadata_header_macros.h"
++#include "ui/base/models/simple_combobox_model.h"
+ #include "ui/views/view.h"
+ 
+ namespace views {
++class EditableCombobox;
++class MdTextButton;
++class RadioButton;
+ class Textfield;
++}  // namespace views
++
++namespace favicon_base {
++struct FaviconImageResult;
+ }
+ 
+ namespace password_manager {
+@@ -43,6 +55,9 @@ class LoginView : public views::View,
+   std::u16string_view GetUsername() const;
+   std::u16string_view GetPassword() const;
+ 
++  bool ShouldSaveCredential() const;
++  bool ShouldNeverSaveCredential() const;
++
+   // password_manager::HttpAuthObserver:
+   void OnAutofillDataAvailable(std::u16string_view username,
+                                std::u16string_view password) override;
+@@ -52,13 +67,43 @@ class LoginView : public views::View,
+   views::View* GetInitiallyFocusedView();
+ 
+  private:
++  void OnSavedCredentials(
++      std::vector<LoginHandler::SavedCredential> credentials);
++  void OnUsernameChanged();
++  void OnUseSavedAccountPressed();
++  void OnMakePreferredPressed();
++  void OnDeleteSavedAccountPressed();
++  void OnSavedAccountDeleted(std::u16string username);
++  void OnFaviconAvailable(const favicon_base::FaviconImageResult& result);
++  const LoginHandler::SavedCredential* FindSavedCredential(
++      std::u16string_view username) const;
++  void RefreshSavedAccountModel();
++
+   // Non-owning refs to the input text fields.
+-  raw_ptr<views::Textfield> username_field_;
++  raw_ptr<views::EditableCombobox> username_field_;
+   raw_ptr<views::Textfield> password_field_;
+ 
++  raw_ptr<LoginHandler> login_handler_ = nullptr;
++  std::u16string realm_for_display_;
++  raw_ptr<views::View> saved_accounts_container_ = nullptr;
++  raw_ptr<views::MdTextButton> use_saved_account_button_ = nullptr;
++  raw_ptr<views::MdTextButton> make_preferred_button_ = nullptr;
++  raw_ptr<views::MdTextButton> delete_saved_account_button_ = nullptr;
++  raw_ptr<views::RadioButton> save_radio_ = nullptr;
++  raw_ptr<views::RadioButton> never_save_radio_ = nullptr;
++  raw_ptr<ui::SimpleComboboxModel> saved_account_model_ = nullptr;
++  std::vector<LoginHandler::SavedCredential> saved_credentials_;
++  std::vector<ui::SimpleComboboxModel::Item> saved_account_items_;
++  std::optional<std::u16string> selected_saved_username_;
++  std::optional<std::u16string> delete_armed_username_;
++  std::optional<ui::ImageModel> favicon_icon_;
++  base::CancelableTaskTracker favicon_task_tracker_;
++
+   // If not null, points to a model we need to notify of our own destruction
+   // so it doesn't try and access this when its too late.
+   raw_ptr<password_manager::HttpAuthManager> http_auth_manager_;
++
++  base::WeakPtrFactory<LoginView> weak_ptr_factory_{this};
+ };
+ 
+ #endif  // CHROME_BROWSER_UI_VIEWS_LOGIN_VIEW_H_

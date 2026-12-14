@@ -1,0 +1,91 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+source_set("visual_style") {
+  sources = [ "visual_style.h" ]
+
+  public_deps = [
+    "//ahoi/browser/ui/motion:motion_tokens",
+    "//base",
+    "//skia",
+    "//ui/color",
+  ]
+}
+
+source_set("dialog_style") {
+  sources = [
+    "dialog_style.cc",
+    "dialog_style.h",
+  ]
+
+  public_deps = [ "//ui/gfx" ]
+
+  deps = [
+    ":visual_style",
+    "//ahoi/browser/ui/appearance",
+    "//ui/accessibility",
+    "//ui/views",
+  ]
+}
+
+source_set("dialog_style_unit_tests") {
+  testonly = true
+  sources = [ "dialog_style_unittest.cc" ]
+  deps = [
+    ":dialog_style",
+    ":visual_style",
+    "//testing/gtest",
+    "//ui/gfx",
+    "//ui/views",
+    "//ui/views:test_support",
+  ]
+}
+
+source_set("modal_overlay") {
+  sources = [
+    "modal_overlay_controller.cc",
+    "modal_overlay_controller.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//cc",
+    "//ui/views",
+  ]
+
+  deps = [
+    "//ahoi/browser/ui/motion:motion_trace",
+    ":visual_style",
+    "//ui/accessibility",
+    "//ui/color",
+    "//ui/compositor",
+    "//ui/events",
+    "//ui/gfx",
+    "//ui/gfx/animation",
+  ]
+}
+
+source_set("modal_overlay_unit_tests") {
+  testonly = true
+  sources = [ "modal_overlay_controller_unittest.cc" ]
+  deps = [
+    ":modal_overlay",
+    "//base/test:test_support",
+    "//testing/gtest",
+    "//ui/accessibility",
+    "//ui/events",
+    "//ui/gfx",
+    "//ui/gfx/animation",
+    "//ui/views",
+    "//ui/views:test_support",
+  ]
+}
+
+if (!is_android) {
+  group("settings_private_unit_tests") {
+    testonly = true
+    deps = [ "//ahoi/browser/ui/settings:ahoi_settings_private_unittests" ]
+  }
+}

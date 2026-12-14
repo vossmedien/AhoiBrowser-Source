@@ -1,0 +1,523 @@
+diff --git a/chrome/browser/content_settings/BUILD.gn b/chrome/browser/content_settings/BUILD.gn
+index 762da129a499c748b120860b598afa62459d05d2..a23c5516ac5a73d976f0a0df329e9232cb1753b8 100644
+--- a/chrome/browser/content_settings/BUILD.gn
++++ b/chrome/browser/content_settings/BUILD.gn
+@@ -159,6 +159,7 @@ source_set("content_settings_factory_impl") {
+   deps = [
+     ":content_settings",
+     ":content_settings_factory",
++    "//ahoi/browser/privacy:privacy_mode",
+     "//chrome/browser/browsing_data",
+     "//chrome/browser/notifications",
+     "//chrome/browser/permissions",
+diff --git a/chrome/browser/content_settings/cookie_settings_factory.cc b/chrome/browser/content_settings/cookie_settings_factory.cc
+index 13ea8b211485143e0c410bb787b0e15657d14471..8d5a3132211dee8a135a126c772ec724b1803e2e 100644
+--- a/chrome/browser/content_settings/cookie_settings_factory.cc
++++ b/chrome/browser/content_settings/cookie_settings_factory.cc
+@@ -4,7 +4,11 @@
+ 
+ #include "chrome/browser/content_settings/cookie_settings_factory.h"
+ 
++#include <utility>
++
++#include "ahoi/browser/privacy/privacy_mode_service.h"
+ #include "base/check_op.h"
++#include "base/memory/ref_counted.h"
+ #include "base/metrics/histogram_functions.h"
+ #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -101,8 +105,14 @@ CookieSettingsFactory::BuildServiceInstanceFor(
+           },
+           profile, scoped_refptr(host_content_settings_map));
+ 
+-  return new content_settings::CookieSettings(
++  auto settings = base::MakeRefCounted<content_settings::CookieSettings>(
+       host_content_settings_map, prefs,
+       profile->IsPrimaryOTRProfileWithRegularParent(),
+       compute_fedcm_sharing_permissions, extension_scheme);
++  ahoi::privacy::CookieEnforcementPolicy policy =
++      ahoi::privacy::BuildCookieEnforcementPolicy(*prefs,
++                                                  profile->IsOffTheRecord());
++  settings->SetThirdPartyCookieBlockingPolicy(
++      policy.block_third_party_cookies, std::move(policy.top_frame_overrides));
++  return settings;
+ }
+diff --git a/chrome/browser/file_select_helper.cc b/chrome/browser/file_select_helper.cc
+index a4371ce077f7ad5f1d7b28d03720e22e27ab7983..fe4a554e0fe62b4ac00116e709562a9363a6b7ee 100644
+--- a/chrome/browser/file_select_helper.cc
++++ b/chrome/browser/file_select_helper.cc
+@@ -62,6 +62,8 @@
+ #include "base/android/content_uri_utils.h"
+ #include "components/enterprise/connectors/core/features.h"
+ #else
++#include "ahoi/browser/resource_policy/resource_policy_service.h"
++#include "ahoi/browser/resource_policy/resource_policy_service_factory.h"
+ #include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
+ #include "chrome/browser/picture_in_picture/scoped_disallow_picture_in_picture.h"
+ #include "chrome/browser/picture_in_picture/scoped_tuck_picture_in_picture.h"
+@@ -861,6 +863,7 @@ void FileSelectHelper::RunFileChooserOnUIThread(
+ // reference we added in RunFileChooser().
+ void FileSelectHelper::RunFileChooserEnd() {
+ #if !BUILDFLAG(IS_ANDROID)
++  file_chooser_resource_protection_.RunAndReset();
+   // Ensure picture-in-picture occlusion mitigation stops, even if we need to
+   // keep this instance alive for temporary files.
+   scoped_disallow_picture_in_picture_.reset();
+@@ -1000,6 +1003,15 @@ void FileSelectHelper::InitLifecycleObserver(
+     tab_deactivated_subscription_ =
+         tab_interface->RegisterWillDeactivate(base::BindRepeating(
+             &FileSelectHelper::OnTabDeactivated, base::Unretained(this)));
++#if !BUILDFLAG(IS_ANDROID)
++    if (auto* resource_policy = ahoi::resource_policy::
++            ResourcePolicyServiceFactory::GetForProfile(profile_)) {
++      file_chooser_resource_protection_ =
++          resource_policy->AcquireCriticalFlowProtection(
++              tab_interface,
++              ahoi::resource_policy::CriticalFlow::kFileChooser);
++    }
++#endif
+   }
+ }
+ 
+diff --git a/chrome/browser/file_select_helper.h b/chrome/browser/file_select_helper.h
+index 4da35a9d0d5d49fd3d45f3446df514bee50f77e7..f258f2aaf8c32ec3b6983709cc736135f004b627 100644
+--- a/chrome/browser/file_select_helper.h
++++ b/chrome/browser/file_select_helper.h
+@@ -10,6 +10,7 @@
+ 
+ #include "base/callback_list.h"
+ #include "base/feature_list.h"
++#include "base/functional/callback_helpers.h"
+ #include "base/gtest_prod_util.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/ref_counted.h"
+@@ -361,6 +362,11 @@ class FileSelectHelper : public base::RefCountedThreadSafe<
+ 
+   // When not null, this tucks picture-in-picture windows out of the way.
+   std::unique_ptr<ScopedTuckPictureInPicture> scoped_tuck_picture_in_picture_;
++
++  // Scoped Ahoi hold on Chromium's auto-discardable bit while the native
++  // chooser owns the renderer callback. All chooser completion paths release
++  // it; no timer or polling is introduced.
++  base::ScopedClosureRunner file_chooser_resource_protection_;
+ #endif  // !BUILDFLAG(IS_ANDROID)
+ 
+   base::WeakPtrFactory<FileSelectHelper> weak_ptr_factory_{this};
+diff --git a/chrome/browser/net/BUILD.gn b/chrome/browser/net/BUILD.gn
+index d6361372df16f76e0073f3cc2561551647a9c616..64cd608b26e547caf2cbe3ae762ea27c57a7e719 100644
+--- a/chrome/browser/net/BUILD.gn
++++ b/chrome/browser/net/BUILD.gn
+@@ -171,6 +171,7 @@ source_set("impl") {
+ 
+   deps = [
+     ":key_pinning_proto",
++    "//ahoi/browser/privacy:privacy_mode",
+     "//base:build_time",
+     "//build/config/linux/dbus:buildflags",
+     "//chrome/browser:browser_features",
+diff --git a/chrome/browser/net/profile_network_context_service.cc b/chrome/browser/net/profile_network_context_service.cc
+index 31b1f2b2b066498293da5e3e2d59acfa7710a580..2b2f39606f08bde6704480247011857811777cd0 100644
+--- a/chrome/browser/net/profile_network_context_service.cc
++++ b/chrome/browser/net/profile_network_context_service.cc
+@@ -9,6 +9,7 @@
+ #include <string>
+ #include <string_view>
+ 
++#include "ahoi/browser/privacy/privacy_mode_service.h"
+ #include "base/base64.h"
+ #include "base/byte_size.h"
+ #include "base/check_op.h"
+@@ -552,6 +553,19 @@ ProfileNetworkContextService::ProfileNetworkContextService(Profile* profile)
+   HostContentSettingsMapFactory::GetForProfile(profile_)->AddObserver(this);
+ 
+   pref_change_registrar_.Init(profile_prefs);
++  if (profile_prefs->FindPreference(ahoi::privacy::kGlobalModePref) &&
++      profile_prefs->FindPreference(ahoi::privacy::kOriginModesPref)) {
++    pref_change_registrar_.Add(
++        ahoi::privacy::kGlobalModePref,
++        base::BindRepeating(
++            &ProfileNetworkContextService::UpdateAhoiCookiePolicy,
++            base::Unretained(this)));
++    pref_change_registrar_.Add(
++        ahoi::privacy::kOriginModesPref,
++        base::BindRepeating(
++            &ProfileNetworkContextService::UpdateAhoiCookiePolicy,
++            base::Unretained(this)));
++  }
+ 
+   // When any of the following CT preferences change, we schedule an update
+   // to aggregate the actual update using a |ct_policy_update_timer_|.
+@@ -701,11 +715,27 @@ void ProfileNetworkContextService::UpdateAcceptLanguage() {
+ }
+ 
+ void ProfileNetworkContextService::OnThirdPartyCookieBlockingChanged(
+-    bool block_third_party_cookies) {
++    bool /*block_third_party_cookies*/) {
++  UpdateAhoiCookiePolicy();
++}
++
++void ProfileNetworkContextService::UpdateAhoiCookiePolicy() {
++  ahoi::privacy::CookieEnforcementPolicy policy =
++      ahoi::privacy::BuildCookieEnforcementPolicy(*profile_->GetPrefs(),
++                                                  profile_->IsOffTheRecord());
++  cookie_settings_->SetThirdPartyCookieBlockingPolicy(
++      policy.block_third_party_cookies, policy.top_frame_overrides);
++  const bool chromium_block_third_party_cookies =
++      cookie_settings_->ShouldBlockThirdPartyCookiesByCookieControls();
++
+   profile_->ForEachLoadedStoragePartition(
+       [&](content::StoragePartition* storage_partition) {
+-        storage_partition->GetCookieManagerForBrowserProcess()
+-            ->BlockThirdPartyCookies(block_third_party_cookies);
++        network::mojom::CookieManager* cookie_manager =
++            storage_partition->GetCookieManagerForBrowserProcess();
++        cookie_manager->BlockThirdPartyCookies(
++            chromium_block_third_party_cookies);
++        cookie_manager->SetThirdPartyCookieBlockingPolicy(
++            policy.block_third_party_cookies, policy.top_frame_overrides);
+       });
+ }
+ 
+@@ -1107,8 +1137,14 @@ ProfileNetworkContextService::CreateCookieManagerParams(
+     Profile* profile,
+     const content_settings::CookieSettings& cookie_settings) {
+   auto out = network::mojom::CookieManagerParams::New();
++  ahoi::privacy::CookieEnforcementPolicy policy =
++      ahoi::privacy::BuildCookieEnforcementPolicy(*profile->GetPrefs(),
++                                                  profile->IsOffTheRecord());
+   out->block_third_party_cookies =
+-      cookie_settings.ShouldBlockThirdPartyCookies();
++      cookie_settings.ShouldBlockThirdPartyCookiesByCookieControls();
++  out->third_party_cookie_blocking_override = policy.block_third_party_cookies;
++  out->third_party_cookie_blocking_overrides =
++      std::move(policy.top_frame_overrides);
+   // This allows cookies to be sent on https requests from chrome:// pages,
+   // ignoring SameSite attribute rules. For example, this is needed for browser
+   // UI to interact with SameSite cookies on accounts.google.com, which is used
+diff --git a/chrome/browser/net/profile_network_context_service.h b/chrome/browser/net/profile_network_context_service.h
+index 9991f0770de0a192e66858cf5918bacca9b22652..6ef4c3d68896710c84bf644e94bab03c05c56763 100644
+--- a/chrome/browser/net/profile_network_context_service.h
++++ b/chrome/browser/net/profile_network_context_service.h
+@@ -237,6 +237,11 @@ class ProfileNetworkContextService
+   void OnThirdPartyCookieBlockingChanged(
+       bool block_third_party_cookies) override;
+ 
++  // Rebuilds Ahoi's product policy and forwards it to every loaded Network
++  // Service CookieManager without replacing Chromium content-setting,
++  // extension, Storage Access or enterprise decisions.
++  void UpdateAhoiCookiePolicy();
++
+ #if BUILDFLAG(ENTERPRISE_CACHE_ENCRYPTION)
+   void SaveEncryptedCachePrimaryKey(
+       const std::vector<uint8_t>& encrypted_primary_key);
+diff --git a/components/content_settings/core/browser/cookie_settings.cc b/components/content_settings/core/browser/cookie_settings.cc
+index 183e84960da3ff5681415b08a5d9861976a04efa..d0749a90de5c7c667df0b2eea1c459f01dec04d6 100644
+--- a/components/content_settings/core/browser/cookie_settings.cc
++++ b/components/content_settings/core/browser/cookie_settings.cc
+@@ -298,15 +298,24 @@ void CookieSettings::OnCookiePreferencesChanged() {
+   DCHECK(thread_checker_.CalledOnValidThread());
+ 
+   bool new_block_third_party_cookies = ShouldBlockThirdPartyCookiesInternal();
++  bool new_effective_block_third_party_cookies;
+   {
+     base::AutoLock auto_lock(lock_);
+-    if (block_third_party_cookies_ == new_block_third_party_cookies) {
++    const bool old_effective_block_third_party_cookies =
++        block_third_party_cookies_ ||
++        third_party_cookie_blocking_override_.value_or(false);
++    block_third_party_cookies_ = new_block_third_party_cookies;
++    new_effective_block_third_party_cookies =
++        block_third_party_cookies_ ||
++        third_party_cookie_blocking_override_.value_or(false);
++    if (old_effective_block_third_party_cookies ==
++        new_effective_block_third_party_cookies) {
+       return;
+     }
+-    block_third_party_cookies_ = new_block_third_party_cookies;
+   }
+   for (Observer& obs : observers_) {
+-    obs.OnThirdPartyCookieBlockingChanged(new_block_third_party_cookies);
++    obs.OnThirdPartyCookieBlockingChanged(
++        new_effective_block_third_party_cookies);
+   }
+ }
+ 
+@@ -315,6 +324,11 @@ bool CookieSettings::ShouldBlockThirdPartyCookies() const {
+                                       net::CookieSettingOverrides());
+ }
+ 
++bool CookieSettings::ShouldBlockThirdPartyCookiesByCookieControls() const {
++  base::AutoLock auto_lock(lock_);
++  return block_third_party_cookies_;
++}
++
+ bool CookieSettings::ShouldBlockThirdPartyCookies(
+     base::optional_ref<const url::Origin> top_frame_origin,
+     net::CookieSettingOverrides overrides) const {
+@@ -325,7 +339,44 @@ bool CookieSettings::ShouldBlockThirdPartyCookies(
+   }
+ 
+   base::AutoLock auto_lock(lock_);
+-  return block_third_party_cookies_;
++  if (top_frame_origin.has_value() && !top_frame_origin->opaque()) {
++    auto it = third_party_cookie_blocking_overrides_.find(
++        top_frame_origin->Serialize());
++    if (it != third_party_cookie_blocking_overrides_.end()) {
++      return block_third_party_cookies_ || it->second;
++    }
++  }
++  return block_third_party_cookies_ ||
++         third_party_cookie_blocking_override_.value_or(false);
++}
++
++void CookieSettings::SetThirdPartyCookieBlockingPolicy(
++    std::optional<bool> global_override,
++    base::flat_map<std::string, bool> top_frame_overrides) {
++  DCHECK(thread_checker_.CalledOnValidThread());
++
++  bool old_effective_block_third_party_cookies;
++  bool new_effective_block_third_party_cookies;
++  {
++    base::AutoLock auto_lock(lock_);
++    old_effective_block_third_party_cookies =
++        block_third_party_cookies_ ||
++        third_party_cookie_blocking_override_.value_or(false);
++    third_party_cookie_blocking_override_ = global_override;
++    third_party_cookie_blocking_overrides_ = std::move(top_frame_overrides);
++    new_effective_block_third_party_cookies =
++        block_third_party_cookies_ ||
++        third_party_cookie_blocking_override_.value_or(false);
++  }
++
++  if (old_effective_block_third_party_cookies ==
++      new_effective_block_third_party_cookies) {
++    return;
++  }
++  for (Observer& obs : observers_) {
++    obs.OnThirdPartyCookieBlockingChanged(
++        new_effective_block_third_party_cookies);
++  }
+ }
+ 
+ void CookieSettings::UpdateFedCmSharingPermissions() {
+diff --git a/components/content_settings/core/browser/cookie_settings.h b/components/content_settings/core/browser/cookie_settings.h
+index be8e4d629ce90186c3b49b068d4eefcbdecc1f09..e56e562ae41aa6cf4cf138dad571b3c5396b1df7 100644
+--- a/components/content_settings/core/browser/cookie_settings.h
++++ b/components/content_settings/core/browser/cookie_settings.h
+@@ -9,6 +9,7 @@
+ #include <string>
+ #include <utility>
+ 
++#include "base/containers/flat_map.h"
+ #include "base/observer_list.h"
+ #include "base/scoped_observation.h"
+ #include "base/synchronization/lock.h"
+@@ -147,6 +148,21 @@ class CookieSettings
+   // This method may be called on any thread. Virtual for testing.
+   bool ShouldBlockThirdPartyCookies() const;
+ 
++  // Returns only Chromium's CookieControls/force-flag decision, excluding the
++  // product-level policy below. Used when serializing the two independent
++  // layers to the Network Service.
++  bool ShouldBlockThirdPartyCookiesByCookieControls() const;
++
++  // Applies a product-level third-party-cookie default and exact top-frame
++  // origin additions without bypassing CookieSettingsBase's handling of
++  // CHIPS, Storage Access grants, extension schemes, explicit settings or
++  // enterprise policy. A null global override keeps the Chromium pref-driven
++  // decision. A false Ahoi value removes only Ahoi's stricter layer; it never
++  // weakens the Chromium CookieControls decision.
++  void SetThirdPartyCookieBlockingPolicy(
++      std::optional<bool> global_override,
++      base::flat_map<std::string, bool> top_frame_overrides);
++
+   // Returns true if there is an active storage access exception with
+   // |first_party_url| as the secondary pattern.
+   bool HasAnyFrameRequestedStorageAccess(const GURL& first_party_url) const;
+@@ -223,6 +239,9 @@ class CookieSettings
+ 
+   mutable base::Lock lock_;
+   bool block_third_party_cookies_ GUARDED_BY(lock_);
++  std::optional<bool> third_party_cookie_blocking_override_ GUARDED_BY(lock_);
++  base::flat_map<std::string, bool> third_party_cookie_blocking_overrides_
++      GUARDED_BY(lock_);
+ 
+   mutable base::Lock fedcm_sharing_permissions_lock_;
+   HostIndexedContentSettings fedcm_sharing_permissions_
+diff --git a/services/network/cookie_manager.cc b/services/network/cookie_manager.cc
+index b980d4df597a77ac915369a9543a74189156dc2a..f6c995fd26f626dae89ce3f570ed2d8d00b20687 100644
+--- a/services/network/cookie_manager.cc
++++ b/services/network/cookie_manager.cc
+@@ -363,6 +363,14 @@ void CookieManager::BlockThirdPartyCookies(bool block) {
+   cookie_settings_.set_block_third_party_cookies(block);
+ }
+ 
++void CookieManager::SetThirdPartyCookieBlockingPolicy(
++    std::optional<bool> global_override,
++    const base::flat_map<std::string, bool>& top_frame_overrides) {
++  OnSettingsWillChange();
++  cookie_settings_.SetThirdPartyCookieBlockingPolicy(global_override,
++                                                     top_frame_overrides);
++}
++
+ void CookieManager::OnSettingsWillChange() {
+   if (settings_will_change_callback_) {
+     settings_will_change_callback_.Run();
+@@ -374,6 +382,9 @@ void CookieManager::ConfigureCookieSettings(
+     const network::mojom::CookieManagerParams& params,
+     CookieSettings* out) {
+   out->set_block_third_party_cookies(params.block_third_party_cookies);
++  out->SetThirdPartyCookieBlockingPolicy(
++      params.third_party_cookie_blocking_override,
++      params.third_party_cookie_blocking_overrides);
+   out->set_secure_origin_cookies_allowed_schemes(
+       params.secure_origin_cookies_allowed_schemes);
+   std::vector<std::pair<url::Origin, std::vector<net::SchemefulSite>>>
+diff --git a/services/network/cookie_manager.h b/services/network/cookie_manager.h
+index 32bb2056418769a4bead5da3adf305e6a091c6eb..01d41b8dfb8c38c66c5ee72431217104c2feb981 100644
+--- a/services/network/cookie_manager.h
++++ b/services/network/cookie_manager.h
+@@ -6,10 +6,12 @@
+ #define SERVICES_NETWORK_COOKIE_MANAGER_H_
+ 
+ #include <memory>
++#include <optional>
+ #include <string>
+ #include <vector>
+ 
+ #include "base/component_export.h"
++#include "base/containers/flat_map.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
+ #include "base/synchronization/lock.h"
+@@ -107,6 +109,9 @@ class COMPONENT_EXPORT(NETWORK_SERVICE) CookieManager
+                               AllowFileSchemeCookiesCallback callback) override;
+   void SetForceKeepSessionState() override;
+   void BlockThirdPartyCookies(bool block) override;
++  void SetThirdPartyCookieBlockingPolicy(
++      std::optional<bool> global_override,
++      const base::flat_map<std::string, bool>& top_frame_overrides) override;
+ 
+   // Configures |out| based on |params|. (This doesn't honor
+   // allow_file_scheme_cookies, which affects the cookie store rather than the
+diff --git a/services/network/cookie_settings.cc b/services/network/cookie_settings.cc
+index 96a402b8ab9b13c1a1bda5bc60c071e46131a5db..de443e3412659cbee3be7e073e06aaf2946f38c7 100644
+--- a/services/network/cookie_settings.cc
++++ b/services/network/cookie_settings.cc
+@@ -371,7 +371,17 @@ bool CookieSettings::ShouldBlockThirdPartyCookies(
+                                                   overrides)) {
+     return modifier_decision.value();
+   }
++
++  if (top_frame_origin.has_value() && !top_frame_origin->opaque()) {
++    auto it = third_party_cookie_blocking_overrides_.find(
++        top_frame_origin->Serialize());
++    if (it != third_party_cookie_blocking_overrides_.end()) {
++      return block_third_party_cookies_ || it->second ||
++             net::cookie_util::IsForceThirdPartyCookieBlockingEnabled();
++    }
++  }
+   return block_third_party_cookies_ ||
++         third_party_cookie_blocking_override_.value_or(false) ||
+          net::cookie_util::IsForceThirdPartyCookieBlockingEnabled();
+ }
+ 
+diff --git a/services/network/cookie_settings.h b/services/network/cookie_settings.h
+index 20d895250d50e3f468014308ad3ca72968bf0eba..71ec030409138f9f1409635b83418d8a91248f83 100644
+--- a/services/network/cookie_settings.h
++++ b/services/network/cookie_settings.h
+@@ -5,8 +5,10 @@
+ #ifndef SERVICES_NETWORK_COOKIE_SETTINGS_H_
+ #define SERVICES_NETWORK_COOKIE_SETTINGS_H_
+ 
++#include <optional>
+ #include <set>
+ #include <string>
++#include <utility>
+ #include <vector>
+ 
+ #include "base/component_export.h"
+@@ -54,6 +56,13 @@ class COMPONENT_EXPORT(NETWORK_SERVICE) CookieSettings
+     block_third_party_cookies_ = block_third_party_cookies;
+   }
+ 
++  void SetThirdPartyCookieBlockingPolicy(
++      std::optional<bool> global_override,
++      base::flat_map<std::string, bool> top_frame_overrides) {
++    third_party_cookie_blocking_override_ = global_override;
++    third_party_cookie_blocking_overrides_ = std::move(top_frame_overrides);
++  }
++
+   void set_secure_origin_cookies_allowed_schemes(
+       const std::vector<std::string>& secure_origin_cookies_allowed_schemes) {
+     secure_origin_cookies_allowed_schemes_.clear();
+@@ -220,6 +229,10 @@ class COMPONENT_EXPORT(NETWORK_SERVICE) CookieSettings
+   // Returns true if user blocks 3PC or 3PCD is on.
+   bool block_third_party_cookies_ =
+       net::cookie_util::IsForceThirdPartyCookieBlockingEnabled();
++  // Ahoi adds a stricter product layer; false compatibility values never
++  // weaken the Chromium/enterprise CookieControls layer above.
++  std::optional<bool> third_party_cookie_blocking_override_;
++  base::flat_map<std::string, bool> third_party_cookie_blocking_overrides_;
+ 
+   std::set<std::string, std::less<>> secure_origin_cookies_allowed_schemes_;
+   absl::flat_hash_map<url::Origin, std::vector<net::SchemefulSite>>
+diff --git a/services/network/public/mojom/cookie_manager.mojom b/services/network/public/mojom/cookie_manager.mojom
+index 6ebca2a235f1f2b77e94817912c6f4626bf782eb..c2b032a5a5287800186910432237e73a12b53ceb 100644
+--- a/services/network/public/mojom/cookie_manager.mojom
++++ b/services/network/public/mojom/cookie_manager.mojom
+@@ -18,6 +18,14 @@ struct CookieManagerParams {
+   // Whether or not third party cookies should be blocked.
+   bool block_third_party_cookies = false;
+ 
++  // Optional product-level addition and exact top-frame-origin exceptions.
++  // False values remove only this stricter layer and cannot weaken Chromium's
++  // block_third_party_cookies decision.
++  // CookieSettings still evaluates force modifiers, CHIPS, Storage Access,
++  // explicit content settings, enterprise policy and allowed schemes.
++  bool? third_party_cookie_blocking_override;
++  map<string, bool> third_party_cookie_blocking_overrides;
++
+   // Content settings for CookieManager.
+   map<content_settings.mojom.ContentSettingsType,
+     array<content_settings.mojom.ContentSettingPatternSource>> content_settings;
+@@ -529,6 +537,13 @@ interface CookieManager {
+   // Enables/Disables blocking of third-party cookies.
+   BlockThirdPartyCookies(bool block);
+ 
++  // Updates the product-level third-party-cookie policy. False values remove
++  // only the product layer. The map keys are serialized, non-opaque top-frame
++  // origins.
++  SetThirdPartyCookieBlockingPolicy(
++      bool? global_override,
++      map<string, bool> top_frame_overrides);
++
+   // Adds a pre-commit delay to the cookie database sqlite persistent store.
+   // This delay occurs before every commit and blocks the background task
+   // runner.
+diff --git a/services/network/test/test_cookie_manager.h b/services/network/test/test_cookie_manager.h
+index c7136042902c5bf2aaba888f3d59127c409c93db..29e7421b39ba657b751161f3cc8308d7dfa21df3 100644
+--- a/services/network/test/test_cookie_manager.h
++++ b/services/network/test/test_cookie_manager.h
+@@ -5,9 +5,11 @@
+ #ifndef SERVICES_NETWORK_TEST_TEST_COOKIE_MANAGER_H_
+ #define SERVICES_NETWORK_TEST_TEST_COOKIE_MANAGER_H_
+ 
++#include <optional>
+ #include <string>
+ #include <vector>
+ 
++#include "base/containers/flat_map.h"
+ #include "base/functional/callback_forward.h"
+ #include "components/content_settings/core/common/content_settings.h"
+ #include "components/content_settings/core/common/content_settings_types.h"
+@@ -63,6 +65,9 @@ class TestCookieManager : public network::mojom::CookieManager {
+       SetContentSettingsCallback callback) override {}
+   void SetForceKeepSessionState() override {}
+   void BlockThirdPartyCookies(bool block) override {}
++  void SetThirdPartyCookieBlockingPolicy(
++      std::optional<bool> global_override,
++      const base::flat_map<std::string, bool>& top_frame_overrides) override {}
+   void SetPreCommitCallbackDelayForTesting(base::TimeDelta delay) override {}
+ 
+   virtual void DispatchCookieChange(const net::CookieChangeInfo& change);

@@ -1,0 +1,33 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+source_set("motion_tokens") {
+  sources = [ "motion_tokens.h" ]
+  public_deps = [
+    "//base",
+    "//ui/gfx/animation",
+  ]
+}
+
+source_set("motion_trace") {
+  sources = [
+    "motion_trace.cc",
+    "motion_trace.h",
+  ]
+  public_deps = [
+    ":motion_tokens",
+    "//cc",
+    "//ui/compositor",
+  ]
+  deps = [ "//base" ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [ "motion_tokens_unittest.cc" ]
+  deps = [
+    ":motion_tokens",
+    ":motion_trace",
+    "//testing/gtest",
+  ]
+}

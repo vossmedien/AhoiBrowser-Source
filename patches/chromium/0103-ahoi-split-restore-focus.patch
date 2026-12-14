@@ -1,0 +1,22 @@
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -4055,8 +4055,17 @@
+       const tabs::TabInterface* active_tab =
+           browser_->GetTabStripModel()->GetActiveTab();
+       if (active_tab->IsSplit()) {
++        // A restored split comes back with the Omnibox focused and no pane
++        // focused, so the upstream condition left every pane without focus.
++        // Focus the active pane whenever no visible pane holds focus.
++        const bool no_pane_focused = std::ranges::none_of(
++            multi_contents_view_->contents_container_views(),
++            [](ContentsContainerView* container) {
++              return container->GetVisible() &&
++                     container->contents_view()->HasFocus();
++            });
+         ShowSplitView(GetActiveContentsWebView()->HasFocus() ||
+-                      !GetFocusManager()->GetFocusedView());
++                      !GetFocusManager()->GetFocusedView() || no_pane_focused);
+       }
+       break;
+     }

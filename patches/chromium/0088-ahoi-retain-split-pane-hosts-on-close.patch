@@ -1,0 +1,126 @@
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index e5ea88b13d3e4235f5be09e0ce89dd9c0120783a..83ad1f7560cd6bf590795e61c27a182a2c13e515 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -4965,7 +4965,10 @@ void BrowserView::ShowSplitView(bool focus_active_view) {
+   // use the overlap-safe two-phase binding lifecycle below.
+   if (multi_contents_view_->ReorderContentsInSplitView(
+           desired_visible_bindings)) {
+-    multi_contents_view_->UpdateSplitVisualData(*split_data->visual_data());
++    // Surviving hosts also handle a shrinking split without detaching the
++    // live pages while TabStripModel is delivering its removal notification.
++    multi_contents_view_->ShowSplitView(*split_data->visual_data(),
++                                       split_tabs.size());
+   } else {
+     ahoi::split_drop::RebindSplitPanesWithoutOverlap(
+         desired_bindings,
+diff --git a/chrome/browser/ui/views/frame/multi_contents_view.cc b/chrome/browser/ui/views/frame/multi_contents_view.cc
+index 2b97e96aa0d355d91b4f89e5dcd9f0a1672051e6..f7eafa2a71bb895a69b9a711c7cff82890da24ee 100644
+--- a/chrome/browser/ui/views/frame/multi_contents_view.cc
++++ b/chrome/browser/ui/views/frame/multi_contents_view.cc
+@@ -443,31 +443,42 @@ void MultiContentsView::CloseSplitView() {
+     return;
+   }
+ 
+-  std::vector<content::WebContents*> desired_bindings(
+-      contents_container_views_.size(), nullptr);
+-  desired_bindings[0] = GetActiveContentsView()->web_contents();
+-  ahoi::split_drop::RebindSplitPanesWithoutOverlap(
+-      desired_bindings,
+-      [this](size_t index) {
+-        return contents_container_views_[index]
+-            ->contents_view()
+-            ->web_contents();
+-      },
+-      [this](size_t index, content::WebContents* web_contents) {
+-        contents_container_views_[index]->contents_view()->SetWebContents(
+-            web_contents);
+-      },
+-      [this]() {
+-        for (size_t index = 0; index < contents_container_views_.size();
+-             ++index) {
+-          contents_container_views_[index]->SetVisible(index == 0);
+-        }
+-        for (auto& resize_area : resize_areas_) {
+-          resize_area->SetVisible(false);
+-        }
+-        SetActiveIndex(0);
+-        UpdateContentsBorderAndOverlay();
+-      });
++  const auto finish_layout = [this]() {
++    for (size_t index = 0; index < contents_container_views_.size(); ++index) {
++      contents_container_views_[index]->SetVisible(index == 0);
++    }
++    for (auto& resize_area : resize_areas_) {
++      resize_area->SetVisible(false);
++    }
++    SetActiveIndex(0);
++    UpdateContentsBorderAndOverlay();
++  };
++  content::WebContents* const retained =
++      GetActiveContentsView()->web_contents();
++  if (retained && ReorderContentsInSplitView({retained})) {
++    // Keep the retained page attached to its existing host. Detaching it
++    // synchronously can advance native focus during the model notification.
++    finish_layout();
++    for (size_t index = 1; index < contents_container_views_.size(); ++index) {
++      contents_container_views_[index]->contents_view()->SetWebContents(nullptr);
++    }
++  } else {
++    std::vector<content::WebContents*> desired_bindings(
++        contents_container_views_.size(), nullptr);
++    desired_bindings[0] = retained;
++    ahoi::split_drop::RebindSplitPanesWithoutOverlap(
++        desired_bindings,
++        [this](size_t index) {
++          return contents_container_views_[index]
++              ->contents_view()
++              ->web_contents();
++        },
++        [this](size_t index, content::WebContents* web_contents) {
++          contents_container_views_[index]->contents_view()->SetWebContents(
++              web_contents);
++        },
++        finish_layout);
++  }
+ 
+   SafeInvoke(GetActiveContentsView()->web_contents())
+       .Then(Overload<content::WebContents*>(
+@@ -480,7 +491,8 @@ bool MultiContentsView::ReorderContentsInSplitView(
+     const std::vector<content::WebContents*>& desired_contents) {
+   RestoreSplitPresentation();
+   const size_t pane_count = GetVisiblePaneCount();
+-  if (pane_count < 2u || desired_contents.size() != pane_count) {
++  if (pane_count < 2u || desired_contents.empty() ||
++      desired_contents.size() > pane_count) {
+     return false;
+   }
+ 
+@@ -502,7 +514,8 @@ bool MultiContentsView::ReorderContentsInSplitView(
+ 
+   ContentsContainerView* const active_container =
+       GetActiveContentsContainerView();
+-  for (size_t destination = 0; destination < pane_count; ++destination) {
++  for (size_t destination = 0; destination < desired_contents.size();
++       ++destination) {
+     if (contents_container_views_[destination] ==
+         desired_containers[destination]) {
+       continue;
+@@ -529,10 +542,13 @@ bool MultiContentsView::ReorderContentsInSplitView(
+ 
+   const auto active = std::ranges::find(
+       contents_container_views_.begin(),
+-      contents_container_views_.begin() + pane_count, active_container);
+-  CHECK(active != contents_container_views_.begin() + pane_count);
+-  SetActiveIndex(
+-      static_cast<int>(active - contents_container_views_.begin()));
++      contents_container_views_.begin() + desired_contents.size(),
++      active_container);
++  SetActiveIndex(active == contents_container_views_.begin() +
++                              desired_contents.size()
++                     ? 0
++                     : static_cast<int>(active -
++                                        contents_container_views_.begin()));
+   return true;
+ }
+ 

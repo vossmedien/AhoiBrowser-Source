@@ -1,0 +1,91 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+source_set("popup") {
+  sources = [
+    "popup_overlay_service.cc",
+    "popup_overlay_service.h",
+    "popup_types.cc",
+    "popup_types.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//content/public/browser",
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//ui/base",
+    "//url",
+  ]
+}
+
+# Context-menu entry point of Link-Peek; no browser window dependencies.
+source_set("link_peek") {
+  sources = [
+    "link_peek.cc",
+    "link_peek.h",
+    "link_peek_input.cc",
+    "link_peek_input.h",
+  ]
+  public_deps = [
+    "//base",
+    "//content/public/browser",
+    "//content/public/common",
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//ui/base",
+    "//url",
+  ]
+  deps = [
+    "//base:i18n",
+    "//net",
+    "//third_party/blink/public/common",
+  ]
+}
+
+# Automatic Peek from saved pages (patch 0060 registers it).
+source_set("link_peek_throttle") {
+  sources = [
+    "link_peek_throttle.cc",
+    "link_peek_throttle.h",
+  ]
+  public_deps = [ "//content/public/browser" ]
+  deps = [
+    ":link_peek",
+    "//base",
+    "//chrome/browser/profiles:profile",
+    "//components/prefs",
+    "//content/public/common",
+    "//ui/base",
+    "//url",
+  ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "link_peek_input_unittest.cc",
+    "link_peek_prefs_unittest.cc",
+    "link_peek_unittest.cc",
+    "popup_overlay_service_unittest.cc",
+    "popup_types_unittest.cc",
+  ]
+  deps = [
+    ":link_peek",
+    ":popup",
+    "//ahoi/browser/navigation:navigation_preferences",
+    "//base",
+    "//components/sync_preferences:test_support",
+    "//content/test:test_support",
+    "//testing/gtest",
+    "//third_party/blink/public/common",
+  ]
+}
+
+test("ahoi_popup_unittests") {
+  deps = [
+    ":unit_tests",
+    "//content/test:run_all_unittests",
+    "//testing/gtest",
+  ]
+}

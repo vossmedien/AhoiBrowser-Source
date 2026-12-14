@@ -1,0 +1,51 @@
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+index d5f2b3fd59c2b0e7611211e10b8fbd59686cfd5b..064977fd3ddf15484d3d21bbb014e6a41f592f1c 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -1679,11 +1679,16 @@ void BrowserViewTabbedLayoutImpl::DoPreLayoutComputations(
+ 
+ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+     const BrowserLayoutParams& params) {
+-  if (IsAhoiShell(views()) && !is_fullscreen(layout_data_->window_state)) {
++  const bool is_ahoi_shell = IsAhoiShell(views());
++  if (is_ahoi_shell && !is_fullscreen(layout_data_->window_state)) {
+     views().multi_contents_view->SetBackgroundRadii(
+         gfx::RoundedCornersF(ahoi::visual_style::kContentCardCornerRadius,
+                              ahoi::visual_style::kContentCardCornerRadius,
+                              0.0f, 0.0f));
++  } else if (is_ahoi_shell) {
++    // Fullscreen drops the card gutter; keep the zero-tab clip square even
++    // when the native Glass mode is disabled.
++    views().multi_contents_view->SetBackgroundRadii(gfx::RoundedCornersF());
+   } else if (in_glass_mode()) {
+     // If the window goes out of glass mode, these changes won't hurt anything.
+     gfx::RoundedCornersF content_corners;
+diff --git a/chrome/browser/ui/views/frame/multi_contents_view.cc b/chrome/browser/ui/views/frame/multi_contents_view.cc
+index 2eb9d8bfda520f312718172807d18f3c7055c269..2b97e96aa0d355d91b4f89e5dcd9f0a1672051e6 100644
+--- a/chrome/browser/ui/views/frame/multi_contents_view.cc
++++ b/chrome/browser/ui/views/frame/multi_contents_view.cc
+@@ -127,7 +127,9 @@ MultiContentsView::MultiContentsView(
+   ahoi_empty_state_view_ =
+       AddChildView(ahoi::empty_state::CreateEmptyStateView(
+           browser_view_->GetProfile()->GetPrefs()));
+   ahoi_empty_state_view_->SetVisible(false);
++  ahoi_empty_state_view_->SetPaintToLayer();
++  ahoi_empty_state_view_->layer()->SetFillsBoundsOpaquely(false);
+ 
+   drop_target_view_ =
+       AddChildView(std::make_unique<MultiContentsDropTargetView>());
+@@ -302,6 +304,14 @@ void MultiContentsView::SetBackgroundRadii(const gfx::RoundedCornersF& radii) {
+ 
+   background_view_->SetRoundedCorners(radii);
+ 
++  // The zero-tab surface paints an opaque rectangle of its own. Clip that
++  // layer to the same live card corners as a normal ContentsContainerView;
++  // fullscreen and other square layouts must also clear the clip.
++  ui::Layer* const empty_state_layer = ahoi_empty_state_view_->layer();
++  empty_state_layer->SetRoundedCornerRadius(radii);
++  empty_state_layer->SetIsFastRoundedCorner(!radii.IsEmpty());
++  empty_state_layer->SetMasksToBounds(!radii.IsEmpty());
++
+   if (!IsInSplitView()) {
+     GetActiveContentsContainerView()->SetRoundedCorners(radii);
+     for (auto& container : contents_container_views_) {

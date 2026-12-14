@@ -1,0 +1,793 @@
+diff --git a/chrome/browser/ui/views/location_bar/BUILD.gn b/chrome/browser/ui/views/location_bar/BUILD.gn
+index 3868c81ddb6935097ff47f663cfb9534fc4c3e48..4afc3bdecd495de0bc8d5915e10fb76de6009d84 100644
+--- a/chrome/browser/ui/views/location_bar/BUILD.gn
++++ b/chrome/browser/ui/views/location_bar/BUILD.gn
+@@ -105,6 +105,10 @@ source_set("impl") {
+     ]
+ 
+     deps += [
++      "//ahoi/browser/developer_toolkit",
++      "//ahoi/browser/privacy:privacy_mode",
++      "//ahoi/browser/ui:visual_style",
++      "//ahoi/browser/ui/developer_toolkit:developer_toolkit_ui",
+       "//chrome/app:generated_resources",
+       "//chrome/app/vector_icons",
+       "//chrome/browser:primitives",
+@@ -123,6 +127,7 @@ source_set("impl") {
+       "//chrome/browser/sharing_hub",
+       "//chrome/browser/signin",
+       "//chrome/browser/themes",
++      "//chrome/browser/ui/toasts",
+       "//chrome/browser/translate",
+       "//chrome/browser/ui:browser_actions",
+       "//chrome/browser/ui:browser_tabstrip",
+diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+index 0bf5b0e521edb4bf56e6eacac405eca784589206..fd5454215bb47b0c1b8b6f96bb820dd0cf404ed8 100644
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+@@ -10,6 +10,13 @@
+ #include <string_view>
+ #include <utility>
+ 
++#include "ahoi/browser/developer_toolkit/developer_toolkit_prefs.h"
++#include "ahoi/browser/developer_toolkit/developer_toolkit_types.h"
++#include "ahoi/browser/privacy/privacy_mode_service.h"
++#include "ahoi/browser/ui/developer_toolkit/developer_toolbar_menu_controller.h"
++#include "ahoi/browser/ui/developer_toolkit/developer_toolkit_controller.h"
++#include "ahoi/browser/ui/developer_toolkit/location_bar_bubble_button.h"
++#include "ahoi/browser/ui/visual_style.h"
+ #include "base/auto_reset.h"
+ #include "base/feature_list.h"
+ #include "base/functional/bind.h"
+@@ -56,6 +63,8 @@
+ #include "chrome/browser/ui/passwords/manage_passwords_ui_controller.h"
+ #include "chrome/browser/ui/tabs/saved_tab_groups/saved_tab_group_utils.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
++#include "chrome/browser/ui/toasts/api/toast_id.h"
++#include "chrome/browser/ui/toasts/toast_controller.h"
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/views/bubble_anchor_util_views.h"
+ #include "chrome/browser/ui/views/chrome_layout_provider.h"
+@@ -117,7 +126,9 @@
+ #include "components/search_engines/template_url_service.h"
+ #include "components/security_state/core/security_state.h"
+ #include "components/startup_metric_utils/common/startup_metric_utils.h"
++#include "components/strings/grit/components_strings.h"
+ #include "components/tabs/public/tab_interface.h"
++#include "components/vector_icons/vector_icons.h"
+ #include "content/public/browser/navigation_controller.h"
+ #include "content/public/browser/navigation_entry.h"
+ #include "content/public/browser/render_widget_host_view.h"
+@@ -128,6 +139,8 @@
+ #include "third_party/skia/include/core/SkColor.h"
+ #include "ui/accessibility/ax_enums.mojom.h"
+ #include "ui/actions/actions.h"
++#include "ui/base/clipboard/clipboard.h"
++#include "ui/base/clipboard/scoped_clipboard_writer.h"
+ #include "ui/base/dragdrop/drag_drop_types.h"
+ #include "ui/base/ime/input_method.h"
+ #include "ui/base/ime/virtual_keyboard_controller.h"
+@@ -203,6 +216,12 @@ bool CanHostWebUIOmnibox(BrowserWindowInterface* browser, bool is_popup_mode) {
+   return !web_app::AppBrowserController::IsWebApp(browser) &&
+          browser->GetType() != BrowserWindowInterface::Type::TYPE_DEVTOOLS;
+ }
++// Keep the visible 18 px glyph compact while giving every Ahoi action a
++// forgiving, non-overlapping pointer target. Without this, clicks in the
++// narrow decoration padding fall through to LocationBarView and are treated as
++// address-field clicks that open the command bar.
++constexpr int kAhoiLocationBarActionHitTargetSize = 28;
++
+ }  // namespace
+ 
+ using content::WebContents;
+@@ -231,6 +250,30 @@ LocationBarView::LocationBarView(BrowserWindowInterface* browser,
+     pref_registrar_->Add(omnibox::kShowAiModeOmniboxButton,
+                          base::BindRepeating(&LocationBarView::OnChanged,
+                                              base::Unretained(this)));
++    pref_registrar_->Add(
++        ahoi::developer_toolkit_prefs::kToolkitEnabled,
++        base::BindRepeating(&LocationBarView::UpdateAhoiDeveloperButtons,
++                            base::Unretained(this)));
++    pref_registrar_->Add(
++        ahoi::developer_toolkit_prefs::kShowCookieButton,
++        base::BindRepeating(&LocationBarView::UpdateAhoiDeveloperButtons,
++                            base::Unretained(this)));
++    pref_registrar_->Add(
++        ahoi::developer_toolkit_prefs::kShowCacheButton,
++        base::BindRepeating(&LocationBarView::UpdateAhoiDeveloperButtons,
++                            base::Unretained(this)));
++    pref_registrar_->Add(
++        ahoi::developer_toolkit_prefs::kShowToolkitButton,
++        base::BindRepeating(&LocationBarView::UpdateAhoiDeveloperButtons,
++                            base::Unretained(this)));
++    pref_registrar_->Add(
++        ahoi::privacy::kGlobalModePref,
++        base::BindRepeating(&LocationBarView::UpdateAhoiPrivacyButton,
++                            base::Unretained(this)));
++    pref_registrar_->Add(
++        ahoi::privacy::kOriginModesPref,
++        base::BindRepeating(&LocationBarView::UpdateAhoiPrivacyButton,
++                            base::Unretained(this)));
+   }
+ 
+   run_omnibox_context_menu_callback_ =
+@@ -545,6 +588,98 @@ void LocationBarView::Init() {
+   clear_all_button_ = AddChildView(std::move(clear_all_button));
+   RefreshClearAllButtonIcon();
+ 
++  if (browser_ &&
++      browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL &&
++      profile_ &&
++      profile_->IsRegularProfile() && !profile_->IsOffTheRecord() &&
++      !is_popup_mode_) {
++    auto configure_ahoi_action_button = [](views::ImageButton* button) {
++      button->SetPreferredSize(gfx::Size(kAhoiLocationBarActionHitTargetSize,
++                                         kAhoiLocationBarActionHitTargetSize));
++      button->SetFocusBehavior(views::View::FocusBehavior::ALWAYS);
++      views::InstallCircleHighlightPathGenerator(button);
++    };
++    auto copy_url_button = views::CreateVectorImageButton(base::BindRepeating(
++        &LocationBarView::CopyCurrentUrl, base::Unretained(this)));
++    copy_url_button->SetImageModel(
++        views::Button::STATE_NORMAL,
++        ui::ImageModel::FromVectorIcon(vector_icons::kContentCopyIcon,
++                                       kColorOmniboxActionIcon, 18));
++    // IDS_COPY_URL is a menu label and may contain a platform mnemonic marker
++    // (for example "&URL kopieren"). Tooltips and accessible names are plain
++    // text surfaces and must never expose that accelerator syntax.
++    const std::u16string copy_url_label =
++        gfx::RemoveAccelerator(l10n_util::GetStringUTF16(IDS_COPY_URL));
++    copy_url_button->SetTooltipText(copy_url_label);
++    copy_url_button->SetAccessibleName(copy_url_label);
++    configure_ahoi_action_button(copy_url_button.get());
++    ahoi_copy_url_button_ = AddChildView(std::move(copy_url_button));
++
++    auto privacy_button = std::make_unique<ahoi::LocationBarBubbleButton>(
++        base::BindRepeating(&LocationBarView::ShowAhoiPrivacyMode,
++                            base::Unretained(this)),
++        base::BindRepeating(&LocationBarView::IsAhoiPrivacyModeShowing,
++                            base::Unretained(this)));
++    privacy_button->SetTooltipText(
++        l10n_util::GetStringUTF16(IDS_AHOI_PRIVACY_BUTTON_TOOLTIP));
++    privacy_button->SetAccessibleName(
++        l10n_util::GetStringUTF16(IDS_AHOI_PRIVACY_BUTTON_TOOLTIP));
++    privacy_button->SetImageModel(
++        views::Button::STATE_DISABLED,
++        ui::ImageModel::FromVectorIcon(vector_icons::kShieldIcon,
++                                       kColorToolbarButtonIconDisabled, 18));
++    configure_ahoi_action_button(privacy_button.get());
++    ahoi_privacy_button_ = AddChildView(std::move(privacy_button));
++    UpdateAhoiPrivacyButton();
++
++    auto add_developer_button = [this, &configure_ahoi_action_button](
++                                    views::Button::PressedCallback callback,
++                                    const gfx::VectorIcon& icon, int tooltip_id,
++                                    ahoi::DeveloperToolbarSurface surface) {
++      auto button = std::make_unique<ahoi::LocationBarBubbleButton>(
++          std::move(callback),
++          base::BindRepeating(
++              &LocationBarView::IsAhoiDeveloperToolbarSurfaceShowing,
++              base::Unretained(this), surface));
++      button->SetImageModel(
++          views::Button::STATE_NORMAL,
++          ui::ImageModel::FromVectorIcon(icon, kColorOmniboxActionIcon, 18));
++      button->SetImageModel(views::Button::STATE_DISABLED,
++                            ui::ImageModel::FromVectorIcon(
++                                icon, kColorToolbarButtonIconDisabled, 18));
++      const std::u16string label = l10n_util::GetStringUTF16(tooltip_id);
++      button->SetTooltipText(label);
++      button->SetAccessibleName(label);
++      configure_ahoi_action_button(button.get());
++      return AddChildView(std::move(button));
++    };
++    ahoi_cookie_button_ = add_developer_button(
++        base::BindRepeating(&LocationBarView::ShowAhoiSiteData,
++                            base::Unretained(this)),
++        vector_icons::kCookieIcon, IDS_AHOI_DEVELOPER_COOKIE_BUTTON_TOOLTIP,
++        ahoi::DeveloperToolbarSurface::kCookieManager);
++    ahoi_cache_button_ = add_developer_button(
++        base::BindRepeating(&LocationBarView::ClearAhoiSiteCache,
++                            base::Unretained(this)),
++        vector_icons::kRefreshIcon, IDS_AHOI_DEVELOPER_CACHE_BUTTON_TOOLTIP,
++        ahoi::DeveloperToolbarSurface::kCacheClear);
++    ahoi_developer_toolkit_button_ = add_developer_button(
++        base::BindRepeating(&LocationBarView::ShowAhoiDeveloperToolkit,
++                            base::Unretained(this)),
++        vector_icons::kCodeIcon, IDS_AHOI_DEVELOPER_HELPERS_BUTTON_TOOLTIP,
++        ahoi::DeveloperToolbarSurface::kToolkit);
++    ahoi_developer_toolbar_menu_controller_ =
++        std::make_unique<ahoi::DeveloperToolbarMenuController>(
++            profile_->GetOriginalProfile()->GetPrefs());
++    ahoi_cookie_button_->set_context_menu_controller(
++        ahoi_developer_toolbar_menu_controller_.get());
++    ahoi_cache_button_->set_context_menu_controller(
++        ahoi_developer_toolbar_menu_controller_.get());
++    ahoi_developer_toolkit_button_->set_context_menu_controller(
++        ahoi_developer_toolbar_menu_controller_.get());
++    UpdateAhoiDeveloperButtons();
++  }
++
+   auto ai_mode_hint_label = std::make_unique<views::Label>(
+       std::u16string(), CONTEXT_OMNIBOX_PRIMARY, views::style::STYLE_PRIMARY);
+   ai_mode_hint_label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+@@ -637,6 +772,12 @@ void LocationBarView::SelectAll() {
+ 
+ void LocationBarView::FocusLocation(bool is_user_initiated,
+                                     bool clear_focus_if_failed) {
++  base::ScopedClosureRunner ahoi_focus_reveal;
++  if (browser_) {
++    if (auto* browser_view = BrowserView::GetBrowserViewForBrowser(browser_)) {
++      ahoi_focus_reveal = browser_view->RevealAhoiNavigationForOmnibox();
++    }
++  }
+   if (is_full_webui_omnibox_) {
+     if (IsFullWebUiOmniboxReady()) {
+       // In Full WebUI mode, `LocationBarView` is the focusable Views proxy for
+@@ -963,6 +1104,27 @@ void LocationBarView::Layout(PassKey) {
+ 
+   add_trailing_decoration(clear_all_button_, /*intra_item_padding=*/0,
+                           /*edge_padding=*/trailing_decorations_edge_padding);
++  if (ahoi_developer_toolkit_button_) {
++    add_trailing_decoration(ahoi_developer_toolkit_button_,
++                            /*intra_item_padding=*/0,
++                            /*edge_padding=*/trailing_decorations_edge_padding);
++  }
++  if (ahoi_cache_button_) {
++    add_trailing_decoration(ahoi_cache_button_, /*intra_item_padding=*/0,
++                            /*edge_padding=*/trailing_decorations_edge_padding);
++  }
++  if (ahoi_cookie_button_) {
++    add_trailing_decoration(ahoi_cookie_button_, /*intra_item_padding=*/0,
++                            /*edge_padding=*/trailing_decorations_edge_padding);
++  }
++  if (ahoi_copy_url_button_) {
++    add_trailing_decoration(ahoi_copy_url_button_, /*intra_item_padding=*/0,
++                            /*edge_padding=*/trailing_decorations_edge_padding);
++  }
++  if (ahoi_privacy_button_) {
++    add_trailing_decoration(ahoi_privacy_button_, /*intra_item_padding=*/0,
++                            /*edge_padding=*/trailing_decorations_edge_padding);
++  }
+ 
+   // Perform layout.
+   int entry_width = width();
+@@ -1072,6 +1234,7 @@ void LocationBarView::OnThemeChanged() {
+ 
+   RefreshBackground();
+   RefreshClearAllButtonIcon();
++  UpdateAhoiPrivacyButton();
+ }
+ 
+ void LocationBarView::ChildPreferredSizeChanged(views::View* child) {
+@@ -1100,6 +1263,8 @@ void LocationBarView::Update(WebContents* contents) {
+     location_icon_view_->Update(/*suppress_animations=*/contents,
+                                 ShouldUsePopupOpenAppearance());
+   }
++  UpdateAhoiDeveloperButtons();
++  UpdateAhoiPrivacyButton();
+ 
+   {
+     base::AutoReset<bool> in_update(&in_update_, skip_redundant_updates);
+@@ -1488,7 +1653,12 @@ int LocationBarView::GetMinimumLeadingWidth() const {
+ }
+ 
+ int LocationBarView::GetMinimumTrailingWidth() const {
+-  int trailing_width = IncrementalMinimumWidth(page_action_container_);
++  int trailing_width = IncrementalMinimumWidth(page_action_container_) +
++                       IncrementalMinimumWidth(ahoi_copy_url_button_) +
++                       IncrementalMinimumWidth(ahoi_privacy_button_) +
++                       IncrementalMinimumWidth(ahoi_cookie_button_) +
++                       IncrementalMinimumWidth(ahoi_cache_button_) +
++                       IncrementalMinimumWidth(ahoi_developer_toolkit_button_);
+ 
+   for (ContentSettingImageView* content_setting_view : content_setting_views_) {
+     trailing_width += IncrementalMinimumWidth(content_setting_view);
+@@ -1497,6 +1667,146 @@ int LocationBarView::GetMinimumTrailingWidth() const {
+   return trailing_width;
+ }
+ 
++void LocationBarView::CopyCurrentUrl(const ui::Event&) {
++  content::WebContents* contents = GetWebContents();
++  if (!contents) {
++    return;
++  }
++  GURL url = contents->GetVisibleURL();
++  if (!url.is_valid() || url.is_empty()) {
++    url = contents->GetLastCommittedURL();
++  }
++  if (!url.is_valid() || url.is_empty()) {
++    return;
++  }
++  {
++    ui::ScopedClipboardWriter writer(ui::ClipboardBuffer::kCopyPaste);
++    writer.WriteText(base::UTF8ToUTF16(url.spec()));
++  }
++  if (ToastController* const toast_controller =
++          ToastController::MaybeGetForWebContents(contents)) {
++    toast_controller->MaybeShowToast(ToastParams(ToastId::kLinkCopied));
++  }
++}
++
++void LocationBarView::ShowAhoiPrivacyMode(const ui::Event&) {
++  BrowserView* const browser_view =
++      browser_ ? BrowserView::GetBrowserViewForBrowser(browser_) : nullptr;
++  if (browser_view && ahoi_privacy_button_) {
++    browser_view->ShowAhoiPrivacyMode(ahoi_privacy_button_);
++  }
++}
++
++bool LocationBarView::IsAhoiPrivacyModeShowing() const {
++  BrowserView* const browser_view =
++      browser_ ? BrowserView::GetBrowserViewForBrowser(browser_) : nullptr;
++  return browser_view && browser_view->IsAhoiPrivacyModeShowing();
++}
++
++void LocationBarView::UpdateAhoiPrivacyButton() {
++  if (!ahoi_privacy_button_ || !profile_) {
++    return;
++  }
++  content::WebContents* const contents = GetWebContents();
++  const GURL url = contents ? contents->GetLastCommittedURL() : GURL();
++  const bool supported = url.is_valid() && url.SchemeIsHTTPOrHTTPS();
++  const bool compatible =
++      supported && ahoi::privacy::GetModeForUrl(*profile_->GetPrefs(), url,
++                                                profile_->IsOffTheRecord()) ==
++                       ahoi::privacy::PrivacyMode::kChromiumCompatible;
++  const ui::ColorId icon_color =
++      compatible ? ahoi::visual_style::kAccent : kColorOmniboxActionIcon;
++  ahoi_privacy_button_->SetImageModel(
++      views::Button::STATE_NORMAL,
++      ui::ImageModel::FromVectorIcon(vector_icons::kShieldIcon, icon_color,
++                                     18));
++  ahoi_privacy_button_->SetEnabled(supported);
++  const std::u16string tooltip = l10n_util::GetStringUTF16(
++      !supported   ? IDS_AHOI_PRIVACY_UNSUPPORTED_SITE
++      : compatible ? IDS_AHOI_PRIVACY_BUTTON_COMPATIBLE_TOOLTIP
++                   : IDS_AHOI_PRIVACY_BUTTON_TOOLTIP);
++  ahoi_privacy_button_->SetTooltipText(tooltip);
++  ahoi_privacy_button_->SetAccessibleName(tooltip);
++}
++
++void LocationBarView::ShowAhoiSiteData(const ui::Event&) {
++  BrowserView* const browser_view =
++      browser_ ? BrowserView::GetBrowserViewForBrowser(browser_) : nullptr;
++  if (browser_view && ahoi_cookie_button_ &&
++      ahoi_cookie_button_->GetEnabled()) {
++    ahoi::DeveloperToolkitController::ConfigureToolbarAnchor(
++        ahoi_cookie_button_, ahoi::DeveloperToolbarSurface::kCookieManager);
++    browser_view->ShowAhoiDeveloperToolkit(ahoi_cookie_button_);
++  }
++}
++
++void LocationBarView::ClearAhoiSiteCache(const ui::Event&) {
++  BrowserView* const browser_view =
++      browser_ ? BrowserView::GetBrowserViewForBrowser(browser_) : nullptr;
++  if (browser_view && ahoi_cache_button_ && ahoi_cache_button_->GetEnabled()) {
++    ahoi::DeveloperToolkitController::ConfigureToolbarAnchor(
++        ahoi_cache_button_, ahoi::DeveloperToolbarSurface::kCacheClear);
++    browser_view->ShowAhoiDeveloperToolkit(ahoi_cache_button_);
++  }
++}
++
++void LocationBarView::ShowAhoiDeveloperToolkit(const ui::Event&) {
++  BrowserView* const browser_view =
++      browser_ ? BrowserView::GetBrowserViewForBrowser(browser_) : nullptr;
++  if (browser_view && ahoi_developer_toolkit_button_) {
++    browser_view->ShowAhoiDeveloperToolkit(ahoi_developer_toolkit_button_);
++  }
++}
++
++bool LocationBarView::IsAhoiDeveloperToolbarSurfaceShowing(
++    ahoi::DeveloperToolbarSurface surface) const {
++  BrowserView* const browser_view =
++      browser_ ? BrowserView::GetBrowserViewForBrowser(browser_) : nullptr;
++  return browser_view &&
++         browser_view->IsAhoiDeveloperToolbarSurfaceShowing(surface);
++}
++
++void LocationBarView::UpdateAhoiDeveloperButtons() {
++  if (!ahoi_cookie_button_ || !ahoi_cache_button_ ||
++      !ahoi_developer_toolkit_button_ || !profile_) {
++    return;
++  }
++  Profile* const original_profile = profile_->GetOriginalProfile();
++  const auto visibility = ahoi::developer_toolkit_prefs::GetToolbarVisibility(
++      *original_profile->GetPrefs());
++  BrowserView* const browser_view =
++      browser_ ? BrowserView::GetBrowserViewForBrowser(browser_) : nullptr;
++  const bool site_actions_enabled =
++      browser_view && browser_view->CanExecuteAhoiDeveloperAction();
++  const bool toolkit_enabled = browser_view && GetWebContents();
++
++  ahoi_cookie_button_->SetVisible(visibility.cookie);
++  ahoi_cache_button_->SetVisible(visibility.cache);
++  ahoi_developer_toolkit_button_->SetVisible(visibility.toolkit);
++  ahoi_cookie_button_->SetEnabled(site_actions_enabled);
++  ahoi_cache_button_->SetEnabled(site_actions_enabled);
++  ahoi_developer_toolkit_button_->SetEnabled(toolkit_enabled);
++  if (!site_actions_enabled) {
++    const std::u16string unavailable =
++        l10n_util::GetStringUTF16(IDS_AHOI_DEVELOPER_UNSUPPORTED_PAGE);
++    ahoi_cookie_button_->SetTooltipText(unavailable);
++    ahoi_cookie_button_->SetAccessibleName(unavailable);
++    ahoi_cache_button_->SetTooltipText(unavailable);
++    ahoi_cache_button_->SetAccessibleName(unavailable);
++  } else {
++    const std::u16string cookie =
++        l10n_util::GetStringUTF16(IDS_AHOI_DEVELOPER_COOKIE_BUTTON_TOOLTIP);
++    const std::u16string cache =
++        l10n_util::GetStringUTF16(IDS_AHOI_DEVELOPER_CACHE_BUTTON_TOOLTIP);
++    ahoi_cookie_button_->SetTooltipText(cookie);
++    ahoi_cookie_button_->SetAccessibleName(cookie);
++    ahoi_cache_button_->SetTooltipText(cache);
++    ahoi_cache_button_->SetAccessibleName(cache);
++  }
++  InvalidateLayout();
++  SchedulePaint();
++}
++
+ gfx::Rect LocationBarView::GetLocalBoundsWithoutEndcaps() const {
+   const int border_radius = height() / 2;
+   gfx::Rect bounds_without_endcaps(GetLocalBounds());
+@@ -1949,6 +2259,9 @@ void LocationBarView::OnPaintBorder(gfx::Canvas* canvas) {
+ }
+ 
+ bool LocationBarView::OnMousePressed(const ui::MouseEvent& event) {
++  // The actual Omnibox owns Ahoi's click-to-command-bar behavior. Keeping the
++  // interception there means child decorations remain real buttons instead of
++  // every press in the location-bar container becoming a command-bar press.
+   return omnibox_view_->OnMousePressed(
+       AdjustMouseEventLocationForOmniboxView(event));
+ }
+@@ -2085,6 +2398,12 @@ void LocationBarView::OnFullWebUiOmniboxReady() {
+ void LocationBarView::OnPopupStateChanged(OmniboxPopupState old_state,
+                                           OmniboxPopupState new_state) {
+   CHECK_NE(old_state, new_state);
++  if (browser_) {
++    if (auto* browser_view = BrowserView::GetBrowserViewForBrowser(browser_)) {
++      browser_view->SetAhoiOmniboxPopupVisible(
++          new_state != OmniboxPopupState::kNone);
++    }
++  }
+ 
+   // Set the transition flag used to skip popup state validation during
+   // asynchronous widget hide/show transitions. Clear the flag after a delay.
+@@ -2702,7 +3021,6 @@ void LocationBarView::OnAppShimChanged(const webapps::AppId& app_id) {
+ }
+ #endif
+ 
+-
+ BEGIN_METADATA(LocationBarView)
+ ADD_READONLY_PROPERTY_METADATA(int, BorderRadius)
+ ADD_READONLY_PROPERTY_METADATA(gfx::Point, OmniboxViewOrigin)
+diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.h b/chrome/browser/ui/views/location_bar/location_bar_view.h
+index ed670840a80e133a218ed12f8172de093c38891b..0d535c1946de80bae1736b205973eb092390d1b9 100644
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.h
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.h
+@@ -69,6 +69,11 @@ class Profile;
+ class SelectedKeywordView;
+ class PrefChangeRegistrar;
+ 
++namespace ahoi {
++class DeveloperToolbarMenuController;
++enum class DeveloperToolbarSurface;
++}  // namespace ahoi
++
+ namespace page_actions {
+ class PageActionContainerView;
+ class PageActionController;
+@@ -623,7 +628,6 @@ class LocationBarView
+   // Shown if the user has selected a keyword.
+   raw_ptr<SelectedKeywordView> selected_keyword_view_ = nullptr;
+ 
+-
+   // The content setting views.
+   ContentSettingViews content_setting_views_;
+ 
+@@ -635,6 +639,15 @@ class LocationBarView
+   // user to clear all text.
+   raw_ptr<views::ImageButton> clear_all_button_ = nullptr;
+ 
++  // Ahoi exposes copying the current page URL as a direct location-bar action.
++  raw_ptr<views::ImageButton> ahoi_copy_url_button_ = nullptr;
++  raw_ptr<views::ImageButton> ahoi_privacy_button_ = nullptr;
++  raw_ptr<views::ImageButton> ahoi_cookie_button_ = nullptr;
++  raw_ptr<views::ImageButton> ahoi_cache_button_ = nullptr;
++  raw_ptr<views::ImageButton> ahoi_developer_toolkit_button_ = nullptr;
++  std::unique_ptr<ahoi::DeveloperToolbarMenuController>
++      ahoi_developer_toolbar_menu_controller_;
++
+   // A label to show the AI Mode hint text.
+   raw_ptr<views::Label> ai_mode_hint_label_ = nullptr;
+ 
+@@ -695,6 +708,16 @@ class LocationBarView
+   bool is_toolbar_visible_ = true;
+ 
+   void OnMiddleClickPaste(base::TimeTicks event_timestamp, std::u16string text);
++  void CopyCurrentUrl(const ui::Event& event);
++  void ShowAhoiPrivacyMode(const ui::Event& event);
++  bool IsAhoiPrivacyModeShowing() const;
++  void UpdateAhoiPrivacyButton();
++  void ShowAhoiSiteData(const ui::Event& event);
++  void ClearAhoiSiteCache(const ui::Event& event);
++  void ShowAhoiDeveloperToolkit(const ui::Event& event);
++  bool IsAhoiDeveloperToolbarSurfaceShowing(
++      ahoi::DeveloperToolbarSurface surface) const;
++  void UpdateAhoiDeveloperButtons();
+ 
+   // The active tab when a tab drag started in this window, if the Full WebUI
+   // omnibox was focused then.  Only populated when `FullWebUIOmnibox` is
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc b/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc
+index 9068bee343264ff56fccbc38fed819813fa034b1..24be84eb5d99118f918364db973652cf6cb8dad3 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc
+@@ -336,7 +336,10 @@ void OmniboxPopupViewViews::UpdatePopupAppearance() {
+       controller()->popup_state_manager()->popup_state() !=
+           OmniboxPopupState::kAim &&
+       !autocomplete_controller->result().empty() &&
+-      !omnibox_view_->IsImeShowingPopup();
++      // The popup cuts out its editor row to reveal the native location bar.
++      // Ahoi can hide that bar independently of this separate popup widget;
++      // late results must not punch a hole through to the page underneath.
++      location_bar_view_->IsDrawn() && !omnibox_view_->IsImeShowingPopup();
+   const bool was_open = !!widget_;
+ 
+   if (!should_be_open) {
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_popup_view_views_browsertest.cc b/chrome/browser/ui/views/omnibox/omnibox_popup_view_views_browsertest.cc
+index f3d2d2e177154cb8fb88f22b853dc87f6a618ae7..4520119f601d8644a168f723dec1096762caec10 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_popup_view_views_browsertest.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_popup_view_views_browsertest.cc
+@@ -368,6 +368,34 @@ IN_PROC_BROWSER_TEST_F(OmniboxRichSuggestionImageTest,
+   EXPECT_GT(observer.count, 0);
+ }
+ 
++// A late autocomplete result must not expose the page through the popup's
++// transparent editor cutout while Ahoi's floating toolbar is hidden.
++IN_PROC_BROWSER_TEST_F(OmniboxPopupViewViewsTest,
++                       AhoiHiddenLocationBarDoesNotExposePopupCutout) {
++  views::View* const toolbar = location_bar()->parent();
++  ASSERT_TRUE(toolbar);
++  toolbar->SetVisible(false);
++  ASSERT_FALSE(location_bar()->IsDrawn());
++
++  edit_model()->SetUserText(u"foo");
++  AutocompleteInput input(
++      u"foo", metrics::OmniboxEventProto::BLANK,
++      ChromeAutocompleteSchemeClassifier(browser()->GetProfile()));
++  input.set_omit_asynchronous_matches(true);
++  controller()->StartAutocomplete(input);
++  ASSERT_FALSE(controller()->autocomplete_controller()->result().empty());
++  EXPECT_FALSE(popup_view()->IsOpen());
++
++  toolbar->SetVisible(true);
++  popup_view()->UpdatePopupAppearance();
++  EXPECT_TRUE(popup_view()->IsOpen());
++
++  toolbar->SetVisible(false);
++  popup_view()->UpdatePopupAppearance();
++  EXPECT_FALSE(popup_view()->IsOpen());
++  toolbar->SetVisible(true);
++}
++
+ // Tests widget alignment of the different popup types.
+ IN_PROC_BROWSER_TEST_F(OmniboxPopupViewViewsTest, PopupAlignment) {
+   views::Widget* popup = CreatePopupForTestQuery();
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_view_views.cc b/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
+index 008ca390b347e2e21d17e109c4de1900bfc3c4e8..6c122a72efe7bbefc61c4ce2eb1816d135d1279b 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
+@@ -16,6 +16,7 @@
+ #include "base/command_line.h"
+ #include "base/feature_list.h"
+ #include "base/functional/bind.h"
++#include "base/functional/callback_helpers.h"
+ #include "base/i18n/rtl.h"
+ #include "base/memory/safety_checks.h"
+ #include "base/metrics/histogram_functions.h"
+@@ -58,6 +59,7 @@
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/view_ids.h"
+ #include "chrome/browser/ui/views/chrome_layout_provider.h"
++#include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/frame/contents_web_view.h"
+ #include "chrome/browser/ui/views/location_bar/icon_label_bubble_view.h"
+ #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
+@@ -536,6 +538,13 @@ void OmniboxViewViews::RevertAll() {
+ }
+ 
+ void OmniboxViewViews::SetFocus(bool is_user_initiated) {
++  base::ScopedClosureRunner ahoi_focus_reveal;
++  if (location_bar_view_ && location_bar_view_->browser()) {
++    if (auto* browser_view = BrowserView::GetBrowserViewForBrowser(
++            location_bar_view_->browser())) {
++      ahoi_focus_reveal = browser_view->RevealAhoiNavigationForOmnibox();
++    }
++  }
+   // Temporarily reveal the top-of-window views (if not already revealed) so
+   // that the location bar view is visible and is considered focusable. When it
+   // actually receives focus, ImmersiveFocusWatcher will add another lock to
+@@ -1454,6 +1463,24 @@ bool OmniboxViewViews::SupportsDrag() const {
+ }
+ 
+ bool OmniboxViewViews::OnMousePressed(const ui::MouseEvent& event) {
++  ahoi_command_bar_opened_on_mouse_press_ = false;
++  if (event.IsOnlyLeftMouseButton() && event.GetClickCount() == 1 &&
++      location_bar_view_) {
++    BrowserWindowInterface* browser = location_bar_view_->browser();
++    Profile* profile = location_bar_view_->GetProfile();
++    if (browser &&
++        browser->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL &&
++        profile &&
++        profile->IsRegularProfile() && !profile->IsOffTheRecord()) {
++      if (BrowserView* browser_view =
++              BrowserView::GetBrowserViewForBrowser(browser);
++          browser_view &&
++          browser_view->ShowAhoiCommandBar(IDC_FOCUS_LOCATION)) {
++        ahoi_command_bar_opened_on_mouse_press_ = true;
++        return true;
++      }
++    }
++  }
+   PermitExternalProtocolHandler();
+ 
+   // Clear focus of buttons, but do not clear keyword mode.
+@@ -1633,6 +1660,9 @@ bool OmniboxViewViews::OnMouseDragged(const ui::MouseEvent& event) {
+ }
+ 
+ void OmniboxViewViews::OnMouseReleased(const ui::MouseEvent& event) {
++  if (std::exchange(ahoi_command_bar_opened_on_mouse_press_, false)) {
++    return;
++  }
+   PermitExternalProtocolHandler();
+ 
+   views::Textfield::OnMouseReleased(event);
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_view_views.h b/chrome/browser/ui/views/omnibox/omnibox_view_views.h
+index dd7350ba1dccccc3445b4c21793803b76ad3fdf9..fcf6301ad0d583918151cd6120be79fdbebe5768 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_view_views.h
++++ b/chrome/browser/ui/views/omnibox/omnibox_view_views.h
+@@ -481,6 +481,11 @@ class OmniboxViewViews
+   // True if any mouse button is currently depressed.
+   bool is_mouse_pressed_ = false;
+ 
++  // Opening Ahoi's command bar consumes the matching release as well. Without
++  // this guard the legacy omnibox release path can open its own popup beneath
++  // the modal command surface.
++  bool ahoi_command_bar_opened_on_mouse_press_ = false;
++
+   // Applies a minimum threshold to drag events after unelision. Because the
+   // text shifts after unelision, we don't want unintentional mouse drags to
+   // change the selection.
+diff --git a/chrome/browser/ui/views/page_info/page_info_main_view.cc b/chrome/browser/ui/views/page_info/page_info_main_view.cc
+index de5de76c8a443a0023fff9e39a1ea97bb8c1e5d9..b5223357ba23fa908644c3099e6563692ba6333b 100644
+--- a/chrome/browser/ui/views/page_info/page_info_main_view.cc
++++ b/chrome/browser/ui/views/page_info/page_info_main_view.cc
+@@ -7,6 +7,8 @@
+ #include <memory>
+ #include <optional>
+ 
++#include "ahoi/browser/http_auth/http_auth_management_dialog.h"
++#include "ahoi/browser/http_auth/http_auth_session_controller.h"
+ #include "base/i18n/message_formatter.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "build/build_config.h"
+@@ -31,6 +33,7 @@
+ #include "chrome/browser/ui/views/sub_apps_permission_explanation.h"
+ #include "chrome/browser/vr/vr_tab_helper.h"
+ #include "chrome/common/url_constants.h"
++#include "chrome/grit/generated_resources.h"
+ #include "components/page_info/core/about_this_site_service.h"
+ #include "components/page_info/core/features.h"
+ #include "components/page_info/page_info_ui_delegate.h"
+@@ -38,6 +41,7 @@
+ #include "components/strings/grit/components_branded_strings.h"
+ #include "components/strings/grit/components_strings.h"
+ #include "components/vector_icons/vector_icons.h"
++#include "content/public/browser/browser_context.h"
+ #include "content/public/browser/browser_task_traits.h"
+ #include "content/public/browser/browser_thread.h"
+ #include "ui/base/l10n/l10n_util.h"
+@@ -204,6 +208,38 @@ PageInfoMainView::PageInfoMainView(
+         views::style::STYLE_BODY_4, kColorPageInfoSubtitleForeground);
+   }
+ 
++  content::WebContents* const web_contents = ui_delegate_->GetWebContents();
++  if (web_contents &&
++      web_contents->GetLastCommittedURL().SchemeIsHTTPOrHTTPS()) {
++    ahoi::HttpAuthSessionController* const auth_controller =
++        ahoi::HttpAuthSessionController::GetOrCreate(web_contents);
++    site_settings_view_->AddChildView(std::make_unique<RichHoverButton>(
++        base::BindRepeating(&PageInfoMainView::SwitchHttpAuthAccount,
++                            base::Unretained(this)),
++        PageInfoViewFactory::GetImageModel(vector_icons::kPasswordManagerIcon),
++        l10n_util::GetStringUTF16(IDS_AHOI_HTTP_AUTH_SWITCH_ACCOUNT_COMMAND),
++        /*subtitle_text=*/std::u16string(),
++        PageInfoViewFactory::GetImageModel(vector_icons::kRefreshIcon)));
++    if (!web_contents->GetBrowserContext()->IsOffTheRecord()) {
++      site_settings_view_->AddChildView(std::make_unique<RichHoverButton>(
++          base::BindRepeating(&PageInfoMainView::ManageHttpAuthCredentials,
++                              base::Unretained(this)),
++          PageInfoViewFactory::GetImageModel(
++              vector_icons::kPasswordManagerIcon),
++          l10n_util::GetStringUTF16(IDS_AHOI_HTTP_AUTH_MANAGE_COMMAND),
++          /*subtitle_text=*/std::u16string()));
++    }
++    if (auth_controller && auth_controller->active_protection_space() &&
++        !web_contents->GetBrowserContext()->IsOffTheRecord()) {
++      site_settings_view_->AddChildView(std::make_unique<RichHoverButton>(
++          base::BindRepeating(&PageInfoMainView::ForgetHttpAuthRealm,
++                              base::Unretained(this)),
++          PageInfoViewFactory::GetImageModel(views::kDeleteIcon),
++          l10n_util::GetStringUTF16(IDS_AHOI_HTTP_AUTH_FORGET_REALM_COMMAND),
++          /*subtitle_text=*/std::u16string()));
++    }
++  }
++
+   int link_text_id = 0;
+   int tooltip_text_id = 0;
+   if (ui_delegate_->ShouldShowSiteSettings(&link_text_id, &tooltip_text_id)) {
+@@ -253,6 +289,33 @@ PageInfoMainView::PageInfoMainView(
+ 
+ PageInfoMainView::~PageInfoMainView() = default;
+ 
++void PageInfoMainView::SwitchHttpAuthAccount() {
++  content::WebContents* const contents = ui_delegate_->GetWebContents();
++  ahoi::HttpAuthSessionController* const controller =
++      ahoi::HttpAuthSessionController::GetOrCreate(contents);
++  if (controller && contents->GetLastCommittedURL().SchemeIsHTTPOrHTTPS()) {
++    controller->SwitchAccount();
++  }
++}
++
++void PageInfoMainView::ForgetHttpAuthRealm() {
++  content::WebContents* const contents = ui_delegate_->GetWebContents();
++  ahoi::HttpAuthSessionController* const controller =
++      ahoi::HttpAuthSessionController::GetOrCreate(contents);
++  if (controller && contents->GetLastCommittedURL().SchemeIsHTTPOrHTTPS() &&
++      !contents->GetBrowserContext()->IsOffTheRecord() &&
++      controller->active_protection_space()) {
++    controller->ForgetRealmAndSwitch();
++  }
++}
++
++void PageInfoMainView::ManageHttpAuthCredentials() {
++  content::WebContents* const contents = ui_delegate_->GetWebContents();
++  if (contents && !contents->GetBrowserContext()->IsOffTheRecord()) {
++    ahoi::ShowHttpAuthManagementDialog(contents);
++  }
++}
++
+ void PageInfoMainView::SetCookieInfo(const CookiesInfo& cookie_info) {
+   // Ensure we don't add this button multiple times in error.
+   if (cookie_button_ != nullptr) {
+diff --git a/chrome/browser/ui/views/page_info/page_info_main_view.h b/chrome/browser/ui/views/page_info/page_info_main_view.h
+index 983d2cea838098e59fb333b6452072848186d366..5a92c137a8ac9a87c01e19580c135e69e65d8814 100644
+--- a/chrome/browser/ui/views/page_info/page_info_main_view.h
++++ b/chrome/browser/ui/views/page_info/page_info_main_view.h
+@@ -131,6 +131,14 @@ class PageInfoMainView : public views::View,
+   // be alive to finish handling the mouse or keyboard click.
+   void HandleMoreInfoRequestAsync(int view_id);
+ 
++  // AhoiBrowser keeps saved HTTP-auth secrets in Chromium's PasswordStore,
++  // but switching the active account is a separate volatile network action.
++  // These rows intentionally expose only the narrow active-site operations;
++  // they never route to the generic website-password manager.
++  void SwitchHttpAuthAccount();
++  void ForgetHttpAuthRealm();
++  void ManageHttpAuthCredentials();
++
+   // Makes the permission reset button visible if there is any permission and
+   // enables it if any permission is in a non-default state. Also updates
+   // the label depending on the number of visible permissions.
+diff --git a/chrome/browser/ui/views/page_info/safety_tip_page_info_bubble_view_browsertest.cc b/chrome/browser/ui/views/page_info/safety_tip_page_info_bubble_view_browsertest.cc
+index 7567c22c19e7bfb015e8ff8195f6bca7686ee99e..2e606e9b6f6f6cd92bb68abb3f9cc732b2c8a1cb 100644
+--- a/chrome/browser/ui/views/page_info/safety_tip_page_info_bubble_view_browsertest.cc
++++ b/chrome/browser/ui/views/page_info/safety_tip_page_info_bubble_view_browsertest.cc
+@@ -1994,7 +1994,7 @@ IN_PROC_BROWSER_TEST_F(SafetyTipPageInfoBubbleViewBrowserTest,
+       BrowserView::GetBrowserViewForBrowser(browser())
+           ->multi_contents_view()
+           ->contents_container_views();
+-  ASSERT_EQ(contents_container_views.size(), 2U);
++  ASSERT_EQ(contents_container_views.size(), MultiContentsView::kMaxContents);
+   EXPECT_TRUE(
+       contents_container_views[0]->contents_outline_view()->is_highlighted());
+   EXPECT_FALSE(

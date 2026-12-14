@@ -1,0 +1,58 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+source_set("ubo_install_presenter") {
+  sources = [
+    "ubo_install_presenter.cc",
+    "ubo_install_presenter.h",
+  ]
+  public_deps = [
+    "//ahoi/browser/extensions:service",
+    "//base",
+  ]
+  deps = [ "//chrome/app:generated_resources" ]
+}
+
+# Compiled into the browser through //chrome/browser:browser, which since
+# Chromium 157 aggregates the UI targets and has no sources of its own.
+source_set("ubo_install_dialog") {
+  sources = [
+    "ubo_bundled_notice.cc",
+    "ubo_bundled_notice.h",
+    "ubo_install_dialog.cc",
+    "ubo_install_dialog.h",
+  ]
+  public_deps = [
+    ":ubo_install_presenter",
+    "//ahoi/browser/extensions:service",
+    "//base",
+    "//ui/views",
+  ]
+  deps = [
+    "//chrome/app:generated_resources",
+    "//ahoi/browser/chromium_deps",
+    "//base:i18n",
+    "//components/constrained_window",
+  ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [ "ubo_install_presenter_unittest.cc" ]
+  deps = [
+    ":ubo_install_presenter",
+    "//ahoi/browser/extensions:service",
+    "//chrome/app:generated_resources",
+    "//testing/gtest",
+  ]
+}
+
+test("ahoi_extension_ui_unittests") {
+  deps = [
+    ":unit_tests",
+    "//base/test:run_all_unittests",
+    "//testing/gtest",
+  ]
+}

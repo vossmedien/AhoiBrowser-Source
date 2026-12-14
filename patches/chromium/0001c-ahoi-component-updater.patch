@@ -1,0 +1,134 @@
+diff --git a/chrome/browser/component_updater/BUILD.gn b/chrome/browser/component_updater/BUILD.gn
+index 094cdcd785d9a9d0ba3cd4c750e5e0ee2c788e9b..dd48e0a33764e038c4a2bf1f215fef656417627c 100644
+--- a/chrome/browser/component_updater/BUILD.gn
++++ b/chrome/browser/component_updater/BUILD.gn
+@@ -144,6 +144,7 @@ source_set("impl") {
+   public_deps = [ ":component_updater" ]
+ 
+   deps = [
++    "//ahoi/browser/privacy:secure_component_transport",
+     "//chrome/browser:browser_features",
+     "//chrome/browser:browser_process",
+     "//chrome/browser:buildflags",
+diff --git a/chrome/browser/component_updater/chrome_component_updater_configurator.cc b/chrome/browser/component_updater/chrome_component_updater_configurator.cc
+index da79189b0448440f331916fc2869ca3ecbaca1a0..754945afd91f648fc603fae485b58228deff17d6 100644
+--- a/chrome/browser/component_updater/chrome_component_updater_configurator.cc
++++ b/chrome/browser/component_updater/chrome_component_updater_configurator.cc
+@@ -9,6 +9,7 @@
+ #include <string>
+ #include <vector>
+ 
++#include "ahoi/browser/privacy/secure_component_transport.h"
+ #include "base/check.h"
+ #include "base/files/file_path.h"
+ #include "base/functional/bind.h"
+@@ -118,13 +119,13 @@ class ChromeConfigurator : public update_client::Configurator {
+   scoped_refptr<update_client::CrxCache> crx_cache_;
+ };
+ 
+-// Allows the component updater to use non-encrypted communication with the
+-// update backend. The security of the update checks is enforced using
+-// a custom message signing protocol and it does not depend on using HTTPS.
++// AhoiBrowser requires encrypted transport in addition to CUP response
++// signing. Signed metadata alone does not protect endpoint metadata on a
++// plaintext hop.
+ ChromeConfigurator::ChromeConfigurator(const base::CommandLine* cmdline,
+                                        PrefService* pref_service)
+     : configurator_impl_(ComponentUpdaterCommandLineConfigPolicy(cmdline),
+-                         /*require_encryption=*/false),
++                         /*require_encryption=*/true),
+       pref_service_(pref_service),
+       persisted_data_(update_client::CreatePersistedData(
+           base::BindRepeating(
+@@ -225,11 +226,12 @@ ChromeConfigurator::GetNetworkFetcherFactory() {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+   if (!network_fetcher_factory_) {
+     network_fetcher_factory_ =
+-        base::MakeRefCounted<update_client::NetworkFetcherChromiumFactory>(
+-            g_browser_process->system_network_context_manager()
+-                ->GetSharedURLLoaderFactory(),
+-            // Never send cookies for component update downloads.
+-            base::BindRepeating([](const GURL& url) { return false; }));
++        ahoi::privacy::WrapSecureComponentNetworkFetcherFactory(
++            base::MakeRefCounted<update_client::NetworkFetcherChromiumFactory>(
++                g_browser_process->system_network_context_manager()
++                    ->GetSharedURLLoaderFactory(),
++                // Never send cookies for component update downloads.
++                base::BindRepeating([](const GURL& url) { return false; })));
+   }
+   return network_fetcher_factory_;
+ }
+@@ -268,7 +270,10 @@ ChromeConfigurator::GetPatcherFactory() {
+ 
+ bool ChromeConfigurator::EnabledBackgroundDownloader() const {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+-  return configurator_impl_.EnabledBackgroundDownloader();
++  // The platform background downloader receives server-provided URLs before
++  // the Ahoi transport guard can inspect them. Use the guarded Chromium
++  // fetcher instead; component hashes and CUP verification still apply.
++  return false;
+ }
+ 
+ bool ChromeConfigurator::EnabledCupSigning() const {
+diff --git a/chrome/browser/component_updater/chrome_component_updater_configurator_unittest.cc b/chrome/browser/component_updater/chrome_component_updater_configurator_unittest.cc
+index 70c9d7fc38fa8ea5c6429b5a8b5c99d63008bd90..e6763b872ec76d9a7c6ef5b5ad37acafcf4f436d 100644
+--- a/chrome/browser/component_updater/chrome_component_updater_configurator_unittest.cc
++++ b/chrome/browser/component_updater/chrome_component_updater_configurator_unittest.cc
+@@ -81,8 +81,7 @@ TEST_F(ChromeComponentUpdaterConfiguratorTest, TestOverrideUrl) {
+ 
+   const std::vector<GURL> urls = config->UpdateUrl();
+ 
+-  ASSERT_EQ(1U, urls.size());
+-  ASSERT_EQ(overrideUrl, urls.at(0).possibly_invalid_spec());
++  EXPECT_TRUE(urls.empty());
+ }
+ 
+ TEST_F(ChromeComponentUpdaterConfiguratorTest, TestSwitchRequestParam) {
+@@ -114,6 +113,15 @@ TEST_F(ChromeComponentUpdaterConfiguratorTest, TestEnabledCupSigning) {
+   EXPECT_TRUE(config->EnabledCupSigning());
+ }
+ 
++TEST_F(ChromeComponentUpdaterConfiguratorTest,
++       TestBackgroundDownloaderCannotBypassSecureTransport) {
++  base::CommandLine cmdline(*base::CommandLine::ForCurrentProcess());
++  const auto config(
++      MakeChromeComponentUpdaterConfigurator(&cmdline, pref_service()));
++
++  EXPECT_FALSE(config->EnabledBackgroundDownloader());
++}
++
+ TEST_F(ChromeComponentUpdaterConfiguratorTest, TestUseEncryption) {
+   base::CommandLine* cmdline = base::CommandLine::ForCurrentProcess();
+ 
+@@ -121,9 +129,8 @@ TEST_F(ChromeComponentUpdaterConfiguratorTest, TestUseEncryption) {
+     const auto config(
+         MakeChromeComponentUpdaterConfigurator(cmdline, pref_service()));
+     const auto urls = config->UpdateUrl();
+-    ASSERT_EQ(2u, urls.size());
++    ASSERT_EQ(1u, urls.size());
+     ASSERT_STREQ(kUpdaterJSONDefaultUrl, urls[0].spec().c_str());
+-    ASSERT_STREQ(kUpdaterJSONFallbackUrl, urls[1].spec().c_str());
+     ASSERT_EQ(config->UpdateUrl(), config->PingUrl());
+   }
+ 
+diff --git a/components/component_updater/configurator_impl.cc b/components/component_updater/configurator_impl.cc
+index 2d595664a6c2235e558c9a574e7a43b032f1d637..d9a7f9872c2f7837f6a745f2f92356a23e9174dc 100644
+--- a/components/component_updater/configurator_impl.cc
++++ b/components/component_updater/configurator_impl.cc
+@@ -77,12 +77,12 @@ base::TimeDelta ConfiguratorImpl::UpdateDelay() const {
+ 
+ std::vector<GURL> ConfiguratorImpl::UpdateUrl() const {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
++  std::vector<GURL> urls;
+   if (url_source_override_.is_valid()) {
+-    return {GURL(url_source_override_)};
++    urls = {GURL(url_source_override_)};
++  } else {
++    urls = {GURL(kUpdaterJSONDefaultUrl), GURL(kUpdaterJSONFallbackUrl)};
+   }
+-
+-  std::vector<GURL> urls{GURL(kUpdaterJSONDefaultUrl),
+-                         GURL(kUpdaterJSONFallbackUrl)};
+   if (require_encryption_) {
+     update_client::RemoveUnsecureUrls(&urls);
+   }

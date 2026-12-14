@@ -1,0 +1,38 @@
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index 814b9d649a31646c7bc072d882a5e11b70d5d6d6..2b22e5e1c335122a5610941b830b4f6fd36ce32d 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1755,6 +1755,9 @@ source_set("core") {
+       "//third_party/crashpad/crashpad/client",
+     ]
+ 
++    # AhoiBrowser: app_controller_mac.mm installs the background test mode.
++    deps += [ "//ahoi/browser/ui/shell:background_test_mode_mac" ]
++
+     frameworks = [
+       "Accelerate.framework",
+       "AudioUnit.framework",
+diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
+index ead883ef957da19dd88cfb75e85be72a5c31918c..c5e43be92c901ef0fde3ae32d56ab064b600a8ce 100644
+--- a/chrome/browser/app_controller_mac.mm
++++ b/chrome/browser/app_controller_mac.mm
+@@ -12,6 +12,7 @@
+ #include <memory>
+ #include <vector>
+ 
++#include "ahoi/browser/ui/shell/background_test_mode_mac.h"
+ #include "base/apple/bridging.h"
+ #include "base/apple/foundation_util.h"
+ #include "base/apple/scoped_cftyperef.h"
+@@ -896,6 +897,11 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+ // the profile is loaded or any preferences have been registered). Defer any
+ // user-data initialization until -applicationDidFinishLaunching:.
+ - (void)mainMenuCreated {
++  // AhoiBrowser: a background test instance gives up activation before its
++  // first window exists. Without --ahoi-background-test-mode and an explicit
++  // test data directory this call changes nothing.
++  ahoi::InstallBackgroundTestModeIfRequested();
++
+   NSNotificationCenter* notificationCenter = NSNotificationCenter.defaultCenter;
+   [notificationCenter
+       addObserver:self

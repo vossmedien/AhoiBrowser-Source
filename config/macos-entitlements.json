@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 2,
+  "chromiumCommit": "5a8465c2f0d8a642643ed08b19b7070c354b5cad",
+  "chromiumVersion": "160.0.8195.19",
+  "frameworkVersion": "160.0.8195.19",
+  "upstreamPolicySource": "Chromium 160.0.8195.19 chrome/installer/mac/signing/parts.py, chrome/app/*-entitlements.plist, chrome/version.gni and chrome/BUILD.gn",
+  "defaultSigningProfile": "provider-free",
+  "publicIdentity": {
+    "teamIdentifier": "ABCDE12345",
+    "appIdentifierPrefix": "ABCDE12345",
+    "bundleIdentifier": "example.ahoibrowser.AhoiBrowser",
+    "cloudKitContainerIdentifier": "iCloud.example.ahoibrowser.AhoiBrowser",
+    "keychainAccessGroups": [
+      "ABCDE12345.example.ahoibrowser.sync",
+      "ABCDE12345.example.ahoibrowser.commands"
+    ]
+  },
+  "runtimeConfiguration": {
+    "zoneName": "AhoiBrowserSyncV3",
+    "subscriptionIdentifier": "AhoiBrowserSyncSubscription",
+    "syncKeychainService": "example.ahoibrowser.sync.payload-key",
+    "syncKeychainAccount": "payload-key",
+    "syncKeyVersion": "1",
+    "commandKeychainService": "example.ahoibrowser.remote-command.signing-key",
+    "commandKeychainAccount": "device-signing-key"
+  },
+  "signingProfiles": {
+    "provider-free": {
+      "signingAuthorityPrefix": "Developer ID Application: ",
+      "embeddedProvisioningProfile": "forbidden",
+      "cloudKitEnvironment": null,
+      "apsEnvironment": null,
+      "getTaskAllow": null
+    },
+    "cloudkit-development": {
+      "signingAuthorityPrefix": "Apple Development: ",
+      "embeddedProvisioningProfile": "required",
+      "cloudKitEnvironment": "Development",
+      "apsEnvironment": "development",
+      "getTaskAllow": true
+    },
+    "cloudkit-production": {
+      "signingAuthorityPrefix": "Developer ID Application: ",
+      "embeddedProvisioningProfile": "required",
+      "cloudKitEnvironment": "Production",
+      "apsEnvironment": "production",
+      "getTaskAllow": false
+    }
+  },
+  "rules": [
+    {
+      "id": "browser-app",
+      "pathPattern": "^Contents/MacOS/AhoiBrowser$",
+      "entitlements": {
+        "com.apple.security.device.audio-input": true,
+        "com.apple.security.device.bluetooth": true,
+        "com.apple.security.device.camera": true,
+        "com.apple.security.device.print": true,
+        "com.apple.security.device.usb": true,
+        "com.apple.security.personal-information.location": true,
+        "com.apple.security.personal-information.photos-library": true
+      }
+    },
+    {
+      "id": "renderer-helper",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/Helpers/AhoiBrowser Helper \\(Renderer\\)\\.app/Contents/MacOS/AhoiBrowser Helper \\(Renderer\\)$",
+      "entitlements": {
+        "com.apple.security.cs.allow-jit": true
+      }
+    },
+    {
+      "id": "gpu-helper",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/Helpers/AhoiBrowser Helper \\(GPU\\)\\.app/Contents/MacOS/AhoiBrowser Helper \\(GPU\\)$",
+      "entitlements": {
+        "com.apple.security.cs.allow-jit": true
+      }
+    },
+    {
+      "id": "framework",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/AhoiBrowser Framework$",
+      "entitlements": {}
+    },
+    {
+      "id": "crashpad",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/Helpers/chrome_crashpad_handler$",
+      "entitlements": {}
+    },
+    {
+      "id": "generic-helper",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/Helpers/AhoiBrowser Helper\\.app/Contents/MacOS/AhoiBrowser Helper$",
+      "entitlements": {}
+    },
+    {
+      "id": "alerts-helper",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/Helpers/AhoiBrowser Helper \\(Alerts\\)\\.app/Contents/MacOS/AhoiBrowser Helper \\(Alerts\\)$",
+      "entitlements": {}
+    },
+    {
+      "id": "app-mode-loader",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/Helpers/app_mode_loader$",
+      "entitlements": {}
+    },
+    {
+      "id": "web-app-shortcut-copier",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/Helpers/web_app_shortcut_copier$",
+      "entitlements": {}
+    },
+    {
+      "id": "chromium-library",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/Libraries/(?:libEGL|libGLESv2|libaperitif|libvk_swiftshader|libvulkan)\\.dylib$",
+      "entitlements": {}
+    },
+    {
+      "id": "sparkle-framework",
+      "pathPattern": "^Contents/Frameworks/Sparkle\\.framework/Versions/[^/]+/Sparkle$",
+      "entitlements": {}
+    },
+    {
+      "id": "sparkle-autoupdate",
+      "pathPattern": "^Contents/Frameworks/Sparkle\\.framework/Versions/[^/]+/Autoupdate$",
+      "entitlements": {}
+    },
+    {
+      "id": "sparkle-updater-app",
+      "pathPattern": "^Contents/Frameworks/Sparkle\\.framework/Versions/[^/]+/Updater\\.app/Contents/MacOS/Updater$",
+      "entitlements": {}
+    },
+    {
+      "id": "sparkle-downloader-xpc",
+      "pathPattern": "^Contents/Frameworks/Sparkle\\.framework/Versions/[^/]+/XPCServices/Downloader\\.xpc/Contents/MacOS/Downloader$",
+      "entitlements": {}
+    },
+    {
+      "id": "sparkle-installer-xpc",
+      "pathPattern": "^Contents/Frameworks/Sparkle\\.framework/Versions/[^/]+/XPCServices/Installer\\.xpc/Contents/MacOS/Installer$",
+      "entitlements": {}
+    }
+  ]
+}

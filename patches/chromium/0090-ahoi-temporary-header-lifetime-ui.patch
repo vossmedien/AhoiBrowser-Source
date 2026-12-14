@@ -1,0 +1,32 @@
+diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
+index 4c07d9577004ca6d494a1cda5bc2e377f344f3c7..36e1dd5e4334068377d652a31e22cc26fbdf30c3 100644
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -21683,6 +21683,15 @@ Please help our engineers fix this problem. Tell us what happened right before y
+     <message name="IDS_AHOI_DEVELOPER_PROFILE_USER_AGENT_PLACEHOLDER" desc="Placeholder in the custom User Agent field." meaning="AhoiBrowser developer toolkit">
+       Custom User Agent string
+     </message>
++    <message name="IDS_AHOI_DEVELOPER_HEADER_LIFETIME" desc="Label for the shared lifetime of request and response developer header rules." meaning="AhoiBrowser developer toolkit">
++      Header rule lifetime
++    </message>
++    <message name="IDS_AHOI_DEVELOPER_HEADER_LIFETIME_TAB" desc="Temporary developer header rules belong only to the current tab." meaning="AhoiBrowser developer toolkit">
++      Until this tab is closed
++    </message>
++    <message name="IDS_AHOI_DEVELOPER_HEADER_LIFETIME_HELP" desc="Explains the scope and sync restriction of temporary developer header rules." meaning="AhoiBrowser developer toolkit">
++      Temporary header rules apply only in this tab and stay out of sync.
++    </message>
+     <message name="IDS_AHOI_DEVELOPER_PROFILE_HEADERS" desc="Checkbox enabling persistent request-header rules for the current site." meaning="AhoiBrowser developer toolkit">
+       Modify request headers
+     </message>
+diff --git a/chrome/app/resources/generated_resources_de.xtb b/chrome/app/resources/generated_resources_de.xtb
+index e751bcb7a7f474f4acb22c837de20c7b1a545e27..e74a62419b8c4ae2795e20098c51372f60c15dff 100644
+--- a/chrome/app/resources/generated_resources_de.xtb
++++ b/chrome/app/resources/generated_resources_de.xtb
+@@ -11440,4 +11440,7 @@ Informationen dazu, welche Daten von Google erhoben werden und warum, findest du
+ <translation id="4772486138467656777">Passwort anzeigen</translation>
+ <translation id="4156509787962966072">Adressleiste einblenden</translation>
+ <translation id="6205724696772443279">Ohne Cache neu laden</translation>
++<translation id="3477672943250760514">Dauer der Headerregeln</translation>
++<translation id="4595629620678597857">Bis dieser Tab geschlossen wird</translation>
++<translation id="3570996243294328609">Vorübergehende Headerregeln gelten nur in diesem Tab und werden nicht synchronisiert.</translation>
+ </translationbundle>

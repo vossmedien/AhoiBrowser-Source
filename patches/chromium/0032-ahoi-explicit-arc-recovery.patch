@@ -1,0 +1,55 @@
+diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
+index 31ce815c0c78537eb4317988ca68c26d1e3f6256..9e9f833841b04208acb843f72224d387b19c4774 100644
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -20815,6 +20815,18 @@ Please help our engineers fix this problem. Tell us what happened right before y
+     <message name="IDS_SETTINGS_AHOI_ARC_IMPORT_RECOVERY_REQUIRED" desc="Fail-closed status shown when a previous Arc import requires manual recovery." meaning="AhoiBrowser Arc import">
+       A previous Arc import needs manual recovery before another import can start.
+     </message>
++    <message name="IDS_SETTINGS_AHOI_ARC_IMPORT_RECOVERY_NOTICE" desc="Safety conditions and scope of explicit failed Arc import recovery." meaning="AhoiBrowser Arc import">
++      Restore the sidebar backup from before this failed import only if the imported tree is unchanged and no affected tab is open or saved in the current session. Otherwise recovery stops without replacing your sidebar. The backup is kept.
++    </message>
++    <message name="IDS_SETTINGS_AHOI_ARC_IMPORT_RECOVER" desc="Explicit action restoring the sidebar snapshot from before a failed Arc import." meaning="AhoiBrowser Arc import">
++      Restore the pre-import sidebar
++    </message>
++    <message name="IDS_SETTINGS_AHOI_ARC_IMPORT_RECOVERING" desc="Progress status during explicit failed Arc import recovery." meaning="AhoiBrowser Arc import">
++      Checking the backup and restoring the sidebar…
++    </message>
++    <message name="IDS_SETTINGS_AHOI_ARC_IMPORT_RECOVERED" desc="Sidebar recovery succeeded, without starting another import." meaning="AhoiBrowser Arc import">
++      The previous sidebar was restored. Review it, then create a new import preview when ready.
++    </message>
+     <message name="IDS_SETTINGS_AHOI_ARC_IMPORT_CLOSE_SOURCE" desc="Instruction shown when Arc must be closed before importing." meaning="AhoiBrowser Arc import">Close Arc before importing</message>
+     <message name="IDS_SETTINGS_AHOI_ARC_IMPORT_CLOSE_ARC_TITLE" desc="Instruction to close Arc before import discovery." meaning="AhoiBrowser Arc import">
+       Close Arc completely
+diff --git a/chrome/app/resources/generated_resources_de.xtb b/chrome/app/resources/generated_resources_de.xtb
+index a9c77f42808d279d42ccc2f7a2287ba145c0e615..f4705841f94f4c437f60c66fec307d6a9487fe52 100644
+--- a/chrome/app/resources/generated_resources_de.xtb
++++ b/chrome/app/resources/generated_resources_de.xtb
+@@ -11404,4 +11404,8 @@ Informationen dazu, welche Daten von Google erhoben werden und warum, findest du
+ <translation id="4131831590543916816">Kürzlich geschlossener Split</translation>
+ <translation id="5502679562240472247">Kürzlich geschlossene Gruppe</translation>
+ <translation id="5461107725978398953">Kürzlich geschlossenes Fenster</translation>
++<translation id="3951572487430475774">Die Seitenleiste aus der Sicherung vor diesem fehlgeschlagenen Import wiederherstellen – nur wenn der importierte Baum unverändert ist und kein betroffener Tab geöffnet oder in der aktuellen Sitzung gespeichert ist. Andernfalls wird die Wiederherstellung beendet, ohne die Seitenleiste zu ersetzen. Die Sicherung bleibt erhalten.</translation>
++<translation id="8353852870894009464">Seitenleiste vor dem Import wiederherstellen</translation>
++<translation id="8579437155006490485">Sicherung prüfen und Seitenleiste wiederherstellen…</translation>
++<translation id="2591003491818479675">Die vorherige Seitenleiste wurde wiederhergestellt. Prüfe sie und erstelle anschließend bei Bedarf eine neue Importvorschau.</translation>
+ </translationbundle>
+diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+index 1e4d9d6d4d3c53e6708eea923c0c8c8e8f21d160..39bc516a3d94bb0267ae8d8cb31daa23e074ff6c 100644
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -677,6 +677,14 @@ void AddAppearanceStrings(content::WebUIDataSource* html_source,
+        IDS_SETTINGS_AHOI_ARC_IMPORT_BACKUP_QUOTA_EXCEEDED},
+       {"ahoiArcImportRecoveryRequired",
+        IDS_SETTINGS_AHOI_ARC_IMPORT_RECOVERY_REQUIRED},
++      {"ahoiArcImportRecoveryNotice",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_RECOVERY_NOTICE},
++      {"ahoiArcImportRecover",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_RECOVER},
++      {"ahoiArcImportRecovering",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_RECOVERING},
++      {"ahoiArcImportRecovered",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_RECOVERED},
+       {"ahoiArcImportCloseSource", IDS_SETTINGS_AHOI_ARC_IMPORT_CLOSE_SOURCE},
+       {"ahoiArcImportCloseArcTitle",
+        IDS_SETTINGS_AHOI_ARC_IMPORT_CLOSE_ARC_TITLE},

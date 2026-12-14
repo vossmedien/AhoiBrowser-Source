@@ -1,0 +1,87 @@
+diff --git a/chrome/browser/ui/window_feature_controller/window_feature_controller.cc b/chrome/browser/ui/window_feature_controller/window_feature_controller.cc
+--- a/chrome/browser/ui/window_feature_controller/window_feature_controller.cc
++++ b/chrome/browser/ui/window_feature_controller/window_feature_controller.cc
+@@ -61,16 +61,17 @@ bool WindowFeatureController::IsTrustedSource() const {
+ #if BUILDFLAG(IS_MAC)
+ bool WindowFeatureController::UsesImmersiveFullscreenMode() const {
+   const bool is_pwa = app_controller_ != nullptr;
+-  const bool is_tabbed_window =
+-      CanSupportWindowFeature(WindowFeature::kFeatureTabStrip);
+-  return is_pwa || is_tabbed_window;
++  // Ahoi: a normal window keeps its own floating navigation row in full
++  // screen, exactly as in the window, instead of Chromium's immersive
++  // toolbar in a separate overlay window (#113, user 22 Nov). Web apps keep
++  // immersive full screen.
++  return is_pwa;
+ }
+ 
+ bool WindowFeatureController::UsesImmersiveFullscreenTabbedMode() const {
+-  const bool is_pwa = app_controller_ != nullptr;
+-  const bool is_tabbed_window =
+-      CanSupportWindowFeature(WindowFeature::kFeatureTabStrip);
+-  return is_tabbed_window && !is_pwa;
++  // Ahoi: only web apps use immersive full screen, and they have no
++  // separate tab strip widget (#113).
++  return false;
+ }
+ #endif
+ 
+diff --git a/chrome/browser/ui/views/frame/browser_frame_view_mac.mm b/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
+--- a/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
++++ b/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
+@@ -189,6 +189,8 @@ void BrowserFrameViewMac::OnFullscreenStateChanged() {
+   }
+ 
+   if (GetBrowserView()->IsFullscreen()) {
++    // Ahoi decides its top UI before the controller lays it out (#113).
++    UpdateFullscreenTopUI();
+     [fullscreen_toolbar_controller_ enterFullscreenMode];
+   } else {
+     // Exiting tab fullscreen requires updating Top UI.
+@@ -264,6 +266,12 @@ void BrowserFrameViewMac::UpdateFullscreenTopUI() {
+   FullscreenToolbarStyle new_style;
+   if (fullscreen_utils::IsInContentFullscreen(browser)) {
+     new_style = FullscreenToolbarStyle::TOOLBAR_NONE;
++  } else if (GetBrowserView()->IsAhoiBrowserSurface()) {
++    // Ahoi: browser full screen keeps sidebar and floating row as in the
++    // window; the row hides and comes back by Ahoi's own auto-hide setting,
++    // not by Chromium's full-screen toolbar preference (#113, user 22 Nov:
++    // "im Vollbild wie im Fenster").
++    new_style = FullscreenToolbarStyle::TOOLBAR_PRESENT;
+   } else {
+     bool always_show = fullscreen_utils::IsAlwaysShowToolbarEnabled(browser);
+     new_style = GetUserPreferredToolbarStyle(always_show);
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -3722,7 +3722,12 @@ bool BrowserView::IsToolbarVisible() const {
+   // kShowFullscreenToolbar is not set.
+   if (!WindowFeatureController::From(browser())
+            ->UsesImmersiveFullscreenMode()) {
+-    if (IsFullscreen() &&
++    // Ahoi: the floating row stays available in browser full screen and
++    // hides by itself (#113).
++    const bool ahoi_keeps_row =
++        IsAhoiBrowserSurface() &&
++        !fullscreen_utils::IsInContentFullscreen(browser());
++    if (IsFullscreen() && !ahoi_keeps_row &&
+         !fullscreen_utils::IsAlwaysShowToolbarEnabled(browser())) {
+       return false;
+     }
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_layout_delegate_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_layout_delegate_impl.cc
+--- a/chrome/browser/ui/views/frame/layout/browser_view_layout_delegate_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_layout_delegate_impl.cc
+@@ -125,6 +125,13 @@ BrowserViewLayoutDelegateImpl::WindowState
+ BrowserViewLayoutDelegateImpl::GetBrowserWindowState() const {
+   if (browser_view_->IsFullscreen()) {
+ #if BUILDFLAG(IS_MAC)
++    // Ahoi: in browser full screen the window keeps its floating layout,
++    // sidebar, content card, row and seam (#113). Content full screen still
++    // gives the page the whole screen.
++    if (browser_view_->IsAhoiBrowserSurface() &&
++        !fullscreen_utils::IsInContentFullscreen(browser_view_->browser())) {
++      return WindowState::kMaximized;
++    }
+     if (fullscreen_utils::IsAlwaysShowToolbarEnabled(
+             browser_view_->browser()) &&
+         !fullscreen_utils::IsInContentFullscreen(browser_view_->browser())) {

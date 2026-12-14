@@ -1,0 +1,49 @@
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+index 48becea8c1d72902f59ec1d865bb18708be2fe1d..9a146aa9911ff318ec24809ec8f8730a8041a2e3 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -1348,7 +1348,9 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+     if (is_ahoi_shell) {
+       // Ahoi's toolbar is a floating overlay. Its current visibility must not
+       // resize the stable macOS caption/title area above the sidebar.
+-      toolbar_height = ahoi::visual_style::kSidebarTitlebarHeight;
++      toolbar_height = is_fullscreen(layout_data_->window_state)
++                           ? 0
++                           : ahoi::visual_style::kSidebarTitlebarHeight;
+       caption_button_width =
+           base::ClampCeil(browser_params.leading_exclusion.content.width()) -
+           tabstrip_bounds->x();
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index 8340b85f79d7ce4e61bded53f8f52507ada284b0..176d08d3e524c2fddc511f797e78a71dce6c5695 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -111,8 +111,9 @@ gfx::Insets GetAhoiSidebarMargins(bool floating,
+   }
+   const int vertical_margin = GetLayoutConstant(
+       LayoutConstant::kVerticalTabStripCollapsedVerticalPadding);
+-  return gfx::Insets::TLBR(std::max(toolbar_height, vertical_margin), 0,
+-                           vertical_margin, 0);
++  const int top_margin =
++      toolbar_height > 0 ? std::max(toolbar_height, vertical_margin) : 0;
++  return gfx::Insets::TLBR(top_margin, 0, vertical_margin, 0);
+ }
+ 
+ class AccessibleSidebarResizeArea final : public views::ResizeArea {
+@@ -722,13 +723,12 @@ bool VerticalTabStripRegionView::IsPositionInWindowCaption(
+     return false;
+   }
+ 
+-  // A docked sidebar reserves the stable native titlebar band. A floating card
+-  // starts at its own compact outer inset instead, so applying the docked band
+-  // there would turn the workspace and presentation buttons into caption drag
+-  // targets.
++  // A docked sidebar reserves only the current native titlebar band. In
++  // fullscreen there is none; a floating card uses its compact outer inset
++  // instead so the workspace controls never become caption drag targets.
+   const int caption_height =
+       IsAhoiSidebarFloating() ? ahoi::visual_style::kFloatingSidebarOuterInset
+-                              : ahoi::visual_style::kSidebarTitlebarHeight;
++                              : toolbar_height_for_layout_;
+   if (ahoi_sidebar_tree_view_ && point.y() < caption_height) {
+     return true;
+   }

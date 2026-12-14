@@ -1,0 +1,4932 @@
+{
+  "schemaVersion": 1,
+  "protocol": "acp/1",
+  "transport": {
+    "kind": "unix",
+    "path": "<profil>/control.sock",
+    "fileMode": "0600",
+    "directoryMode": "0700",
+    "framing": "ndjson",
+    "maxMessageBytes": 4194304,
+    "networkListener": false
+  },
+  "scopes": [
+    "read_structure",
+    "read_content",
+    "page_script",
+    "control",
+    "manage",
+    "admin",
+    "read_private"
+  ],
+  "errorCodes": [
+    "parse_error",
+    "invalid_request",
+    "method_not_found",
+    "invalid_params",
+    "unauthorized",
+    "scope_denied",
+    "not_found",
+    "conflict",
+    "unsupported",
+    "message_too_large",
+    "rate_limited",
+    "job_failed",
+    "internal",
+    "not_allowed",
+    "split_limit",
+    "package_rejected"
+  ],
+  "revision": {
+    "kind": "integer",
+    "meaning": "monotone Zustandsrevision des Fensters bzw. Profils nach der Mutation",
+    "idempotency": "gleiche request_id liefert dasselbe Ergebnis ohne zweite Wirkung"
+  },
+  "toolCount": 95,
+  "phases": [
+    "P0",
+    "P1",
+    "P2",
+    "P3"
+  ],
+  "tools": [
+    {
+      "name": "session.hello",
+      "phase": "P0",
+      "scope": "none",
+      "summary": "Erste Nachricht jeder Verbindung; authentifiziert das Token und nennt Protokoll- und Produktversion.",
+      "params": {
+        "type": "object",
+        "required": [
+          "token",
+          "client"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 32
+          },
+          "client": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "protocol",
+          "product",
+          "chromium",
+          "profilePath",
+          "scopes",
+          "revision"
+        ],
+        "properties": {
+          "protocol": {
+            "const": "acp/1"
+          },
+          "product": {
+            "type": "string"
+          },
+          "chromium": {
+            "type": "string"
+          },
+          "profilePath": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "app.info",
+      "phase": "P0",
+      "scope": "read_structure",
+      "summary": "Produkt-, Chromium- und Steuerungszustand.",
+      "params": {
+        "type": "object",
+        "properties": {}
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "product",
+          "chromium",
+          "protocol",
+          "profilePath",
+          "controlEnabled",
+          "connectedClients",
+          "revision"
+        ],
+        "properties": {
+          "product": {
+            "type": "string"
+          },
+          "chromium": {
+            "type": "string"
+          },
+          "protocol": {
+            "const": "acp/1"
+          },
+          "profilePath": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "controlEnabled": {
+            "type": "boolean"
+          },
+          "connectedClients": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "app.screenshot",
+      "phase": "P0",
+      "scope": "read_content",
+      "summary": "Screenshot eines Fensters als PNG.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "windowId": {
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "png"
+            ],
+            "default": "png"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "windowId",
+          "dataBase64",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "windowId": {
+            "type": "string"
+          },
+          "dataBase64": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "window.list",
+      "phase": "P0",
+      "scope": "read_structure",
+      "summary": "Alle Fenster mit Geometrie, Workspace und Privat-Kennung.",
+      "params": {
+        "type": "object",
+        "properties": {}
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "windows"
+        ],
+        "properties": {
+          "windows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "bounds",
+                "isPrivate",
+                "focused"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "bounds": {
+                  "type": "object",
+                  "required": [
+                    "x",
+                    "y",
+                    "width",
+                    "height"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "integer"
+                    },
+                    "y": {
+                      "type": "integer"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "workspaceId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "isPrivate": {
+                  "type": "boolean"
+                },
+                "focused": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "window.snapshot",
+      "phase": "P3",
+      "scope": "read_content",
+      "summary": "Bild eines ganzen Fensters samt Seiteninhalt als PNG, im Prozess aus dem Fenster-Compositor kopiert: ohne Bildschirmaufnahme-Recht und auch dann vollständig, wenn das Fenster verdeckt ist.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "windowId": {
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "png"
+            ],
+            "default": "png"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "windowId",
+          "dataBase64",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "windowId": {
+            "type": "string"
+          },
+          "dataBase64": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "nativeMaterial": {
+            "const": "omitted",
+            "description": "nur macOS, steht immer: natives AppKit-Material unter dem Compositor (Glas-Hintergrund des Fensters und der angedockten Seitenleiste) fehlt im Bild, dort ist nur der Schleier der Oberfläche zu sehen; bei deckender Darstellung gibt es keins und das Bild stimmt"
+          }
+        }
+      }
+    },
+    {
+      "name": "workspace.list",
+      "phase": "P0",
+      "scope": "read_structure",
+      "summary": "Workspaces eines Fensters in Sidebar-Reihenfolge.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "windowId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "workspaces"
+        ],
+        "properties": {
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "active",
+                "order",
+                "tabCount"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "active": {
+                  "type": "boolean"
+                },
+                "order": {
+                  "type": "integer"
+                },
+                "tabCount": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "tab.list",
+      "phase": "P0",
+      "scope": "read_structure",
+      "summary": "Offene Tabs in Strip-Reihenfolge inklusive Split-Zugehörigkeit.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "windowId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "tabs"
+        ],
+        "properties": {
+          "tabs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "index",
+                "active",
+                "pinned",
+                "saved",
+                "sleeping"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "index": {
+                  "type": "integer"
+                },
+                "active": {
+                  "type": "boolean"
+                },
+                "pinned": {
+                  "type": "boolean"
+                },
+                "saved": {
+                  "type": "boolean"
+                },
+                "sleeping": {
+                  "type": "boolean"
+                },
+                "splitId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "paneIndex": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "tree.snapshot",
+      "phase": "P0",
+      "scope": "read_structure",
+      "summary": "Vollständiger Seitenbaum je Workspace (Ordner, Reihenfolge, Splits, gespeicherte Seiten).",
+      "params": {
+        "type": "object",
+        "properties": {
+          "windowId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "workspaces"
+        ],
+        "properties": {
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "nodes"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "nodes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "page.evaluate",
+      "phase": "P0",
+      "scope": "page_script",
+      "summary": "JavaScript im genannten Tab ausführen und JSON-Wert zurückgeben.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId",
+          "expression"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "expression": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1048576
+          },
+          "awaitPromise": {
+            "type": "boolean",
+            "default": true
+          },
+          "frameId": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Frame-ID aus page.frames; fremde Origins brauchen page_script"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {}
+        }
+      }
+    },
+    {
+      "name": "page.screenshot",
+      "phase": "P0",
+      "scope": "read_content",
+      "summary": "Screenshot des Seiteninhalts eines Tabs.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "fullPage": {
+            "type": "boolean",
+            "default": false
+          },
+          "format": {
+            "enum": [
+              "png"
+            ],
+            "default": "png"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "dataBase64",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "dataBase64": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "app.activate",
+      "phase": "P1",
+      "scope": "admin",
+      "summary": "Holt das Produkt in den Vordergrund, ohne den Fensterfokus zu wechseln.",
+      "params": {
+        "type": "object",
+        "properties": {}
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "app.quit",
+      "phase": "P1",
+      "scope": "admin",
+      "summary": "Beendet den Browser; verlangt ausdrückliche Bestätigung und wird auditiert.",
+      "params": {
+        "type": "object",
+        "required": [
+          "confirm"
+        ],
+        "properties": {
+          "confirm": {
+            "const": true
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "window.create",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Öffnet ein neues Fenster, wahlweise in einem Workspace oder als Inkognito-Fenster.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "incognito": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "windowId",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "windowId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "window.close",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Schließt genau das genannte Fenster.",
+      "params": {
+        "type": "object",
+        "required": [
+          "windowId"
+        ],
+        "properties": {
+          "windowId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "window.focus",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Setzt den Fokus auf das genannte Fenster.",
+      "params": {
+        "type": "object",
+        "required": [
+          "windowId"
+        ],
+        "properties": {
+          "windowId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "window.set_bounds",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Setzt Position und Größe eines Fensters in Bildschirmpunkten.",
+      "params": {
+        "type": "object",
+        "required": [
+          "windowId",
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "windowId": {
+            "type": "string"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 200
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 200
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "bounds",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "bounds": {
+            "type": "object",
+            "required": [
+              "x",
+              "y",
+              "width",
+              "height"
+            ],
+            "properties": {
+              "x": {
+                "type": "integer"
+              },
+              "y": {
+                "type": "integer"
+              },
+              "width": {
+                "type": "integer"
+              },
+              "height": {
+                "type": "integer"
+              }
+            }
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "workspace.create",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Legt einen Workspace am Ende der Sidebar-Reihenfolge an.",
+      "params": {
+        "type": "object",
+        "required": [
+          "windowId",
+          "name"
+        ],
+        "properties": {
+          "windowId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "icon": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "workspaceId",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "workspace.rename",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Benennt einen Workspace um.",
+      "params": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "name"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "workspace.delete",
+      "phase": "P1",
+      "scope": "manage",
+      "summary": "Löscht einen Workspace samt Tabs; verlangt ausdrückliche Bestätigung und wird auditiert.",
+      "params": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "confirm"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "confirm": {
+            "const": true
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "workspace.activate",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Aktiviert den genannten Workspace in der Sidebar.",
+      "params": {
+        "type": "object",
+        "required": [
+          "workspaceId"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "workspace.export",
+      "phase": "P3",
+      "scope": "manage",
+      "summary": "Schreibt einen Workspace als neue Datei direkt in den Download-Ordner und liefert Pfad, SHA-256 und Datensatzzahl. Andere Orte, Symlinks und vorhandene Dateien werden abgelehnt.",
+      "params": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "path"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "path",
+          "sha256",
+          "records"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "records": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "workspace.import",
+      "phase": "P3",
+      "scope": "manage",
+      "summary": "Liest ein portables Exportdokument und führt es mit dem Bestand zusammen.",
+      "params": {
+        "type": "object",
+        "required": [
+          "path",
+          "mode"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mode": {
+            "enum": [
+              "merge"
+            ]
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "imported",
+          "skipped",
+          "revision"
+        ],
+        "properties": {
+          "imported": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "tab.open",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Öffnet eine URL als neuen Tab, wahlweise im Hintergrund an einer Position.",
+      "params": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "background": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tabId",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "tabId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "tab.close",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Schließt genau den genannten Tab; Splits verhalten sich wie in der UI.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "tab.activate",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Aktiviert den genannten Tab im Tab-Strip.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "tab.move",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Verschiebt einen Tab auf eine Position oder in einen Ordner des Seitenbaums.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "index"
+            ]
+          },
+          {
+            "required": [
+              "intoFolderId"
+            ]
+          }
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "intoFolderId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "tab.save",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Speichert einen Tab als Seite im Seitenbaum, optional als Favorit.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "favorite": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "nodeId",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "tab.archive",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Archiviert einen Tab oder einen ganzen Split; genau eines von tabId und splitId ist anzugeben.",
+      "params": {
+        "type": "object",
+        "anyOf": [
+          {
+            "required": [
+              "tabId"
+            ]
+          },
+          {
+            "required": [
+              "splitId"
+            ]
+          }
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "splitId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "archiveId",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "archiveId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "tab.restore",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Stellt einen archivierten Eintrag als Tab wieder her.",
+      "params": {
+        "type": "object",
+        "required": [
+          "archiveId"
+        ],
+        "properties": {
+          "archiveId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tabId",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "tabId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "tab.sleep",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Versetzt einen Tab in den Schlafzustand, ohne ihn zu schließen.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "tab.wake",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Weckt einen schlafenden Tab und lädt ihn neu.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "tab.duplicate",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Dupliziert einen Tab direkt hinter dem Original.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tabId",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "tabId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "tab.navigate",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Navigiert einen Tab und liefert die committete URL passend zur Wartebedingung.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId",
+          "url"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1
+          },
+          "wait": {
+            "enum": [
+              "load",
+              "domcontentloaded",
+              "commit"
+            ],
+            "default": "commit"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "committedUrl",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "committedUrl": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "tab.reload",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Lädt einen Tab neu, optional ohne Cache.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "hard": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "tab.stop",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Bricht den laufenden Ladevorgang eines Tabs ab.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "tab.back",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Geht in der Verlaufsliste eines Tabs einen Schritt zurück.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "tab.forward",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Geht in der Verlaufsliste eines Tabs einen Schritt vorwärts.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "split.create",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Fasst zwei Tabs zu einem Split mit der verlangten Anordnung zusammen.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId",
+          "secondTabId",
+          "layout"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "secondTabId": {
+            "type": "string"
+          },
+          "layout": {
+            "enum": [
+              "side_by_side",
+              "stacked"
+            ]
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "splitId",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "splitId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "split.add",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Fügt einem bestehenden Split einen weiteren Tab als Pane hinzu.",
+      "params": {
+        "type": "object",
+        "required": [
+          "splitId",
+          "tabId"
+        ],
+        "properties": {
+          "splitId": {
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "splitId",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "splitId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "split.layout",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Ändert die Anordnung eines Splits, optional in umgekehrter Reihenfolge.",
+      "params": {
+        "type": "object",
+        "required": [
+          "splitId",
+          "layout"
+        ],
+        "properties": {
+          "splitId": {
+            "type": "string"
+          },
+          "layout": {
+            "enum": [
+              "side_by_side",
+              "stacked"
+            ]
+          },
+          "reverse": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "split.ratio",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Setzt den Teiler eines Splits auf ein Verhältnis zwischen 0 und 1.",
+      "params": {
+        "type": "object",
+        "required": [
+          "splitId",
+          "divider",
+          "ratio"
+        ],
+        "properties": {
+          "splitId": {
+            "type": "string"
+          },
+          "divider": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ratio": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "split.focus",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Setzt den Fokus auf das genannte Pane eines Splits.",
+      "params": {
+        "type": "object",
+        "required": [
+          "splitId",
+          "paneIndex"
+        ],
+        "properties": {
+          "splitId": {
+            "type": "string"
+          },
+          "paneIndex": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "split.dissolve",
+      "phase": "P1",
+      "scope": "control",
+      "summary": "Löst einen Split auf und lässt alle Tabs offen.",
+      "params": {
+        "type": "object",
+        "required": [
+          "splitId"
+        ],
+        "properties": {
+          "splitId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tabIds",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "tabIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "folder.create",
+      "phase": "P3",
+      "scope": "control",
+      "summary": "Legt im Seitenbaum eines Workspaces einen Ordner an, auf oberster Ebene oder in parentFolderId.",
+      "params": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "title"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "parentFolderId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "folderId": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "folder.rename",
+      "phase": "P3",
+      "scope": "control",
+      "summary": "Benennt einen Ordner des Seitenbaums um.",
+      "params": {
+        "type": "object",
+        "required": [
+          "folderId",
+          "title"
+        ],
+        "properties": {
+          "folderId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "folder.move",
+      "phase": "P3",
+      "scope": "control",
+      "summary": "Verschiebt einen Ordner in einen anderen Ordner, neben eine Zeile oder an das Ende der obersten Ebene desselben Workspaces; nie in sich selbst.",
+      "params": {
+        "type": "object",
+        "required": [
+          "folderId"
+        ],
+        "properties": {
+          "folderId": {
+            "type": "string"
+          },
+          "intoFolderId": {
+            "type": "string"
+          },
+          "beforeNodeId": {
+            "type": "string"
+          },
+          "afterNodeId": {
+            "type": "string"
+          },
+          "toRoot": {
+            "const": true
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "intoFolderId"
+            ]
+          },
+          {
+            "required": [
+              "beforeNodeId"
+            ]
+          },
+          {
+            "required": [
+              "afterNodeId"
+            ]
+          },
+          {
+            "required": [
+              "toRoot"
+            ]
+          }
+        ]
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "folder.dissolve",
+      "phase": "P3",
+      "scope": "control",
+      "summary": "Löst einen Ordner auf: sein Inhalt rückt in Reihenfolge an seine Stelle, nichts wird geschlossen oder gelöscht.",
+      "params": {
+        "type": "object",
+        "required": [
+          "folderId"
+        ],
+        "properties": {
+          "folderId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "moved": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "folder.delete",
+      "phase": "P3",
+      "scope": "manage",
+      "summary": "Löscht einen Ordner samt den gespeicherten Seiten darin, wie „Löschen“ in der Seitenleiste; verlangt confirm: true.",
+      "params": {
+        "type": "object",
+        "required": [
+          "folderId",
+          "confirm"
+        ],
+        "properties": {
+          "folderId": {
+            "type": "string"
+          },
+          "confirm": {
+            "const": true
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "page.content",
+      "phase": "P1",
+      "scope": "read_content",
+      "summary": "Liest den Webinhalt eines Tabs als HTML, Text oder Accessibility-Baum.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId",
+          "format"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "html",
+              "text"
+            ]
+          },
+          "frameId": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Frame-ID aus page.frames; fremde Origins brauchen page_script"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "format"
+        ],
+        "properties": {
+          "format": {
+            "enum": [
+              "html",
+              "text"
+            ]
+          },
+          "content": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "page.wait_for",
+      "phase": "P1",
+      "scope": "read_content",
+      "summary": "Wartet bis Selektor, Text oder URL-Muster zutreffen, und liefert nach Ablauf matched false statt zu hängen.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId",
+          "timeoutMs"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "selector"
+            ]
+          },
+          {
+            "required": [
+              "text"
+            ]
+          },
+          {
+            "required": [
+              "urlPattern"
+            ]
+          }
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "selector": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "urlPattern": {
+            "type": "string"
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60000
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "matched"
+        ],
+        "properties": {
+          "matched": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "page.click",
+      "phase": "P1",
+      "scope": "page_script",
+      "summary": "Klickt im Tab auf eine Elementreferenz, einen Selektor, einen Text oder eine Koordinate und meldet, was sich geändert hat.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "ref"
+            ]
+          },
+          {
+            "required": [
+              "selector"
+            ]
+          },
+          {
+            "required": [
+              "text"
+            ]
+          },
+          {
+            "required": [
+              "x",
+              "y"
+            ]
+          }
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "selector": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "button": {
+            "enum": [
+              "left",
+              "right",
+              "middle"
+            ],
+            "default": "left"
+          },
+          "clickCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3,
+            "default": 1
+          },
+          "ref": {
+            "type": "string",
+            "pattern": "^e[1-9][0-9]{0,9}$",
+            "description": "Elementreferenz aus page.snapshot"
+          },
+          "changes": {
+            "type": "boolean",
+            "default": true,
+            "description": "false lässt den Änderungsbericht weg"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "changes": {
+            "type": "object",
+            "description": "Änderungsbericht: added/removed/changed/more/focus (leere Listen fehlen, ohne Wirkung {}), oder navigated+url, available:false, tabClosed",
+            "properties": {
+              "added": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "changed": {
+                "type": "array",
+                "description": "Zustand nach der Aktion, Zeile mit Verweis am Ende",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "more": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "focus": {
+                "type": "string",
+                "description": "Verweis des Elements, das den Fokus übernommen hat"
+              },
+              "navigated": {
+                "const": true
+              },
+              "url": {
+                "type": "string"
+              },
+              "available": {
+                "const": false
+              },
+              "tabClosed": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "page.type",
+      "phase": "P1",
+      "scope": "page_script",
+      "summary": "Tippt Text in das fokussierte Feld, ein referenziertes Element oder einen Selektor und meldet, was sich geändert hat.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId",
+          "text"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "selector": {
+            "type": "string"
+          },
+          "clear": {
+            "type": "boolean",
+            "default": false
+          },
+          "ref": {
+            "type": "string",
+            "pattern": "^e[1-9][0-9]{0,9}$",
+            "description": "Elementreferenz aus page.snapshot"
+          },
+          "changes": {
+            "type": "boolean",
+            "default": true,
+            "description": "false lässt den Änderungsbericht weg"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "changes": {
+            "type": "object",
+            "description": "Änderungsbericht: added/removed/changed/more/focus (leere Listen fehlen, ohne Wirkung {}), oder navigated+url, available:false, tabClosed",
+            "properties": {
+              "added": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "changed": {
+                "type": "array",
+                "description": "Zustand nach der Aktion, Zeile mit Verweis am Ende",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "more": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "focus": {
+                "type": "string",
+                "description": "Verweis des Elements, das den Fokus übernommen hat"
+              },
+              "navigated": {
+                "const": true
+              },
+              "url": {
+                "type": "string"
+              },
+              "available": {
+                "const": false
+              },
+              "tabClosed": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "page.key",
+      "phase": "P1",
+      "scope": "page_script",
+      "summary": "Drückt eine Taste mit optionalen Modifikatoren, auf Wunsch in einem referenzierten Element, und meldet, was sich geändert hat.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId",
+          "key"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "modifiers": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "alt",
+                "ctrl",
+                "meta",
+                "shift"
+              ]
+            }
+          },
+          "ref": {
+            "type": "string",
+            "pattern": "^e[1-9][0-9]{0,9}$",
+            "description": "Elementreferenz aus page.snapshot"
+          },
+          "changes": {
+            "type": "boolean",
+            "default": true,
+            "description": "false lässt den Änderungsbericht weg"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "changes": {
+            "type": "object",
+            "description": "Änderungsbericht: added/removed/changed/more/focus (leere Listen fehlen, ohne Wirkung {}), oder navigated+url, available:false, tabClosed",
+            "properties": {
+              "added": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "changed": {
+                "type": "array",
+                "description": "Zustand nach der Aktion, Zeile mit Verweis am Ende",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "more": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "focus": {
+                "type": "string",
+                "description": "Verweis des Elements, das den Fokus übernommen hat"
+              },
+              "navigated": {
+                "const": true
+              },
+              "url": {
+                "type": "string"
+              },
+              "available": {
+                "const": false
+              },
+              "tabClosed": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "page.pdf",
+      "phase": "P1",
+      "scope": "read_content",
+      "summary": "Schreibt den Seiteninhalt eines Tabs als PDF-Datei und liefert Pfad und SHA-256.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId",
+          "path"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "path",
+          "sha256"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    {
+      "name": "page.snapshot",
+      "phase": "P3",
+      "scope": "read_content",
+      "summary": "Liest den Accessibility-Baum eines Tabs als kompakten Text mit Referenzen (e12), die page.click, page.type und die Zeigerwerkzeuge annehmen; Elemente ohne Namen erscheinen mit ihrem Text, gefilterte Listen sind flach; mit interactive oder role tragen nur bedienbare Elemente eine Referenz, Treffer von text behalten ihre.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "interactive": {
+            "type": "boolean",
+            "default": false,
+            "description": "nur bedienbare Elemente"
+          },
+          "maxChars": {
+            "type": "integer",
+            "minimum": 500,
+            "maximum": 200000,
+            "default": 20000
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "frameId": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Frame-ID aus page.frames; fremde Origins brauchen page_script"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "snapshot",
+          "url"
+        ],
+        "properties": {
+          "snapshot": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "truncated": {
+            "const": true,
+            "description": "nur gesetzt, wenn maxChars die Ausgabe gekürzt hat"
+          }
+        }
+      }
+    },
+    {
+      "name": "page.frames",
+      "phase": "P3",
+      "scope": "read_content",
+      "summary": "Listet die Frames eines Tabs mit Frame-ID, Origin und ob sie im selben Prozess laufen; URLs fremder Frames ohne Query, außer mit page_script.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "frames",
+          "truncated"
+        ],
+        "properties": {
+          "frames": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "frameId",
+                "url",
+                "origin",
+                "sameOrigin",
+                "outOfProcess"
+              ],
+              "properties": {
+                "frameId": {
+                  "type": "string"
+                },
+                "parentFrameId": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "origin": {
+                  "type": "string"
+                },
+                "sameOrigin": {
+                  "type": "boolean"
+                },
+                "outOfProcess": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "page.console",
+      "phase": "P3",
+      "scope": "read_content",
+      "summary": "Liest Konsolenzeilen und Seitenfehler eines Tabs seit dem ersten Aufruf (Abo), fortsetzbar über since, mit Limit; Zeilen fremder Frames nur mit page_script.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "since": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "default": 100
+          },
+          "errorsOnly": {
+            "type": "boolean",
+            "default": false
+          },
+          "stop": {
+            "type": "boolean",
+            "default": false,
+            "description": "beendet die Aufzeichnung dieses Tabs"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "seq",
+                "level",
+                "text"
+              ],
+              "properties": {
+                "seq": {
+                  "type": "integer"
+                },
+                "level": {
+                  "enum": [
+                    "debug",
+                    "info",
+                    "warning",
+                    "error"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "line": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "next": {
+            "type": "integer"
+          },
+          "dropped": {
+            "type": "integer"
+          },
+          "hiddenForeign": {
+            "type": "integer"
+          },
+          "started": {
+            "type": "boolean"
+          },
+          "stopped": {
+            "const": true
+          }
+        }
+      }
+    },
+    {
+      "name": "page.hover",
+      "phase": "P3",
+      "scope": "page_script",
+      "summary": "Bewegt den Zeiger auf eine Elementreferenz oder Koordinate und meldet, was sich geändert hat.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string",
+            "pattern": "^e[1-9][0-9]{0,9}$",
+            "description": "Elementreferenz aus page.snapshot"
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0
+          },
+          "changes": {
+            "type": "boolean",
+            "default": true,
+            "description": "false lässt den Änderungsbericht weg"
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "ref"
+            ]
+          },
+          {
+            "required": [
+              "x",
+              "y"
+            ]
+          }
+        ]
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "changes": {
+            "type": "object",
+            "description": "Änderungsbericht: added/removed/changed/more/focus (leere Listen fehlen, ohne Wirkung {}), oder navigated+url, available:false, tabClosed",
+            "properties": {
+              "added": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "changed": {
+                "type": "array",
+                "description": "Zustand nach der Aktion, Zeile mit Verweis am Ende",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "more": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "focus": {
+                "type": "string",
+                "description": "Verweis des Elements, das den Fokus übernommen hat"
+              },
+              "navigated": {
+                "const": true
+              },
+              "url": {
+                "type": "string"
+              },
+              "available": {
+                "const": false
+              },
+              "tabClosed": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "page.drag",
+      "phase": "P3",
+      "scope": "page_script",
+      "summary": "Zieht mit gedrückter Maustaste von einer Quelle zu einem Ziel (Referenz oder Koordinate); native Drag-and-drop-Quellen antworten unsupported.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "fromRef": {
+            "type": "string",
+            "pattern": "^e[1-9][0-9]{0,9}$",
+            "description": "Elementreferenz aus page.snapshot"
+          },
+          "fromX": {
+            "type": "number",
+            "minimum": 0
+          },
+          "fromY": {
+            "type": "number",
+            "minimum": 0
+          },
+          "toRef": {
+            "type": "string",
+            "pattern": "^e[1-9][0-9]{0,9}$",
+            "description": "Elementreferenz aus page.snapshot"
+          },
+          "toX": {
+            "type": "number",
+            "minimum": 0
+          },
+          "toY": {
+            "type": "number",
+            "minimum": 0
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10
+          },
+          "changes": {
+            "type": "boolean",
+            "default": true,
+            "description": "false lässt den Änderungsbericht weg"
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "fromRef",
+              "toRef"
+            ]
+          },
+          {
+            "required": [
+              "fromRef",
+              "toX",
+              "toY"
+            ]
+          },
+          {
+            "required": [
+              "fromX",
+              "fromY",
+              "toRef"
+            ]
+          },
+          {
+            "required": [
+              "fromX",
+              "fromY",
+              "toX",
+              "toY"
+            ]
+          }
+        ]
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "changes": {
+            "type": "object",
+            "description": "Änderungsbericht: added/removed/changed/more/focus (leere Listen fehlen, ohne Wirkung {}), oder navigated+url, available:false, tabClosed",
+            "properties": {
+              "added": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "changed": {
+                "type": "array",
+                "description": "Zustand nach der Aktion, Zeile mit Verweis am Ende",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "more": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "focus": {
+                "type": "string",
+                "description": "Verweis des Elements, das den Fokus übernommen hat"
+              },
+              "navigated": {
+                "const": true
+              },
+              "url": {
+                "type": "string"
+              },
+              "available": {
+                "const": false
+              },
+              "tabClosed": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "page.scroll",
+      "phase": "P3",
+      "scope": "page_script",
+      "summary": "Scrollt eine Elementreferenz in den sichtbaren Bereich oder dreht das Mausrad um deltaX/deltaY über einem Element, einem Punkt oder der Mitte.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string",
+            "pattern": "^e[1-9][0-9]{0,9}$",
+            "description": "Elementreferenz aus page.snapshot"
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0
+          },
+          "deltaX": {
+            "type": "number",
+            "minimum": -100000,
+            "maximum": 100000
+          },
+          "deltaY": {
+            "type": "number",
+            "minimum": -100000,
+            "maximum": 100000
+          },
+          "changes": {
+            "type": "boolean",
+            "default": true,
+            "description": "false lässt den Änderungsbericht weg"
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "ref"
+            ]
+          },
+          {
+            "required": [
+              "deltaX"
+            ]
+          },
+          {
+            "required": [
+              "deltaY"
+            ]
+          }
+        ]
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "changes": {
+            "type": "object",
+            "description": "Änderungsbericht: added/removed/changed/more/focus (leere Listen fehlen, ohne Wirkung {}), oder navigated+url, available:false, tabClosed",
+            "properties": {
+              "added": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "changed": {
+                "type": "array",
+                "description": "Zustand nach der Aktion, Zeile mit Verweis am Ende",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "more": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "focus": {
+                "type": "string",
+                "description": "Verweis des Elements, das den Fokus übernommen hat"
+              },
+              "navigated": {
+                "const": true
+              },
+              "url": {
+                "type": "string"
+              },
+              "available": {
+                "const": false
+              },
+              "tabClosed": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "page.check",
+      "phase": "P3",
+      "scope": "page_script",
+      "summary": "Setzt eine Checkbox, ein Optionsfeld oder einen Schalter auf checked (Standard true) und meldet, ob sich der Zustand änderte.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId",
+          "ref"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string",
+            "pattern": "^e[1-9][0-9]{0,9}$",
+            "description": "Elementreferenz aus page.snapshot"
+          },
+          "checked": {
+            "type": "boolean",
+            "default": true
+          },
+          "changes": {
+            "type": "boolean",
+            "default": true,
+            "description": "false lässt den Änderungsbericht weg"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "changed"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "changes": {
+            "type": "object",
+            "description": "Änderungsbericht: added/removed/changed/more/focus (leere Listen fehlen, ohne Wirkung {}), oder navigated+url, available:false, tabClosed",
+            "properties": {
+              "added": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "changed": {
+                "type": "array",
+                "description": "Zustand nach der Aktion, Zeile mit Verweis am Ende",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "more": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "focus": {
+                "type": "string",
+                "description": "Verweis des Elements, das den Fokus übernommen hat"
+              },
+              "navigated": {
+                "const": true
+              },
+              "url": {
+                "type": "string"
+              },
+              "available": {
+                "const": false
+              },
+              "tabClosed": {
+                "const": true
+              }
+            }
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "page.select",
+      "phase": "P3",
+      "scope": "page_script",
+      "summary": "Wählt in einem <select> eine Option nach value, label oder index und löst input und change aus.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId",
+          "ref"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string",
+            "pattern": "^e[1-9][0-9]{0,9}$",
+            "description": "Elementreferenz aus page.snapshot"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "changes": {
+            "type": "boolean",
+            "default": true,
+            "description": "false lässt den Änderungsbericht weg"
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "value"
+            ]
+          },
+          {
+            "required": [
+              "label"
+            ]
+          },
+          {
+            "required": [
+              "index"
+            ]
+          }
+        ]
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "changed"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "changes": {
+            "type": "object",
+            "description": "Änderungsbericht: added/removed/changed/more/focus (leere Listen fehlen, ohne Wirkung {}), oder navigated+url, available:false, tabClosed",
+            "properties": {
+              "added": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "changed": {
+                "type": "array",
+                "description": "Zustand nach der Aktion, Zeile mit Verweis am Ende",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "more": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "focus": {
+                "type": "string",
+                "description": "Verweis des Elements, das den Fokus übernommen hat"
+              },
+              "navigated": {
+                "const": true
+              },
+              "url": {
+                "type": "string"
+              },
+              "available": {
+                "const": false
+              },
+              "tabClosed": {
+                "const": true
+              }
+            }
+          },
+          "value": {
+            "type": "string"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "bookmark.list",
+      "phase": "P2",
+      "scope": "read_content",
+      "summary": "Liest Lesezeichen und Ordner in Sidebar-Reihenfolge, optional unterhalb eines Ordners.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "parentId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "bookmarks"
+        ],
+        "properties": {
+          "bookmarks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "kind",
+                "title",
+                "index"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "bookmark",
+                    "folder"
+                  ]
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "parentId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "index": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "bookmark.create",
+      "phase": "P2",
+      "scope": "manage",
+      "summary": "Legt ein Lesezeichen oder einen Ordner an der genannten Position an.",
+      "params": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "url": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kind": {
+            "enum": [
+              "bookmark",
+              "folder"
+            ],
+            "default": "bookmark"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "bookmarkId",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "bookmarkId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "bookmark.move",
+      "phase": "P2",
+      "scope": "manage",
+      "summary": "Verschiebt ein Lesezeichen in einen anderen Ordner oder an eine andere Position.",
+      "params": {
+        "type": "object",
+        "required": [
+          "bookmarkId",
+          "index"
+        ],
+        "properties": {
+          "bookmarkId": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "bookmark.delete",
+      "phase": "P2",
+      "scope": "manage",
+      "summary": "Entfernt ein Lesezeichen oder einen Ordner samt Inhalt aus dem Lesezeichenbaum.",
+      "params": {
+        "type": "object",
+        "required": [
+          "bookmarkId",
+          "confirm"
+        ],
+        "properties": {
+          "bookmarkId": {
+            "type": "string"
+          },
+          "confirm": {
+            "const": true
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "history.search",
+      "phase": "P2",
+      "scope": "read_content",
+      "summary": "Durchsucht den Verlauf mit Zeitfenster und Ergebnisgrenze.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "url",
+                "title",
+                "visitedAt"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "visitedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "transition": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "history.delete",
+      "phase": "P2",
+      "scope": "manage",
+      "summary": "Löscht Verlaufseinträge einer URL oder eines Zeitraums; verlangt Bestätigung und wird auditiert.",
+      "params": {
+        "type": "object",
+        "required": [
+          "confirm"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "url"
+            ]
+          },
+          {
+            "required": [
+              "from",
+              "to"
+            ]
+          }
+        ],
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirm": {
+            "const": true
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "deleted",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "deleted": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "download.list",
+      "phase": "P2",
+      "scope": "read_content",
+      "summary": "Listet laufende und beendete Downloads mit Status und Fortschritt.",
+      "params": {
+        "type": "object",
+        "properties": {}
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "downloads"
+        ],
+        "properties": {
+          "downloads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "filename",
+                "state",
+                "bytesReceived"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "filename": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "state": {
+                  "enum": [
+                    "pending",
+                    "in_progress",
+                    "paused",
+                    "completed",
+                    "cancelled",
+                    "interrupted"
+                  ]
+                },
+                "bytesReceived": {
+                  "type": "integer"
+                },
+                "totalBytes": {
+                  "type": "integer"
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "download.pause",
+      "phase": "P2",
+      "scope": "manage",
+      "summary": "Pausiert einen laufenden Download.",
+      "params": {
+        "type": "object",
+        "required": [
+          "downloadId"
+        ],
+        "properties": {
+          "downloadId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "download.resume",
+      "phase": "P2",
+      "scope": "manage",
+      "summary": "Setzt einen pausierten oder unterbrochenen Download fort.",
+      "params": {
+        "type": "object",
+        "required": [
+          "downloadId"
+        ],
+        "properties": {
+          "downloadId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "download.cancel",
+      "phase": "P2",
+      "scope": "manage",
+      "summary": "Bricht einen Download ab und entfernt die Teildatei.",
+      "params": {
+        "type": "object",
+        "required": [
+          "downloadId"
+        ],
+        "properties": {
+          "downloadId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "download.open",
+      "phase": "P2",
+      "scope": "manage",
+      "summary": "Öffnet einen abgeschlossenen Download mit der Standardanwendung; verlangt die Bestätigung.",
+      "params": {
+        "type": "object",
+        "required": [
+          "downloadId",
+          "confirm"
+        ],
+        "properties": {
+          "downloadId": {
+            "type": "string"
+          },
+          "confirm": {
+            "const": true
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "path",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "path": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "extension.list",
+      "phase": "P2",
+      "scope": "read_structure",
+      "summary": "Listet Erweiterungen mit ID, Name, Version, Aktivstatus und Installationsquelle.",
+      "params": {
+        "type": "object",
+        "properties": {}
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "extensions"
+        ],
+        "properties": {
+          "extensions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "version",
+                "enabled",
+                "source"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "source": {
+                  "enum": [
+                    "store",
+                    "unpacked",
+                    "verified_ubo_classic"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "extension.enable",
+      "phase": "P2",
+      "scope": "admin",
+      "summary": "Aktiviert eine installierte Erweiterung.",
+      "params": {
+        "type": "object",
+        "required": [
+          "extensionId"
+        ],
+        "properties": {
+          "extensionId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "extension.disable",
+      "phase": "P2",
+      "scope": "admin",
+      "summary": "Deaktiviert eine installierte Erweiterung, ohne sie zu entfernen.",
+      "params": {
+        "type": "object",
+        "required": [
+          "extensionId"
+        ],
+        "properties": {
+          "extensionId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "extension.install",
+      "phase": "P2",
+      "scope": "admin",
+      "summary": "Installiert eine Erweiterung aus dem Store oder über den verifizierten uBO-Classic-Produktpfad samt CRX-Prüfung. Mit confirm:true und der Einstellung „Erweiterungen ohne Rückfrage installieren“ ohne Chromiums Berechtigungsdialog.",
+      "params": {
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "if": {
+          "properties": {
+            "source": {
+              "const": "store"
+            }
+          },
+          "required": [
+            "source"
+          ]
+        },
+        "then": {
+          "required": [
+            "extensionId"
+          ]
+        },
+        "properties": {
+          "source": {
+            "enum": [
+              "store",
+              "verified_ubo_classic"
+            ]
+          },
+          "extensionId": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Mit true und der Einstellungs-Freigabe ohne Berechtigungsdialog installieren; sonst bleibt Chromiums Dialog."
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "extensionId",
+          "requiresRestart",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "extensionId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "requiresRestart": {
+            "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "store",
+              "verified_ubo_classic"
+            ]
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
+          "silent": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "extension.uninstall",
+      "phase": "P2",
+      "scope": "admin",
+      "summary": "Entfernt genau die genannte Erweiterung; verlangt Bestätigung und wird auditiert.",
+      "params": {
+        "type": "object",
+        "required": [
+          "extensionId",
+          "confirm"
+        ],
+        "properties": {
+          "extensionId": {
+            "type": "string"
+          },
+          "confirm": {
+            "const": true
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "settings.get",
+      "phase": "P2",
+      "scope": "read_structure",
+      "summary": "Liest einen Einstellungswert; erlaubt sind ausschließlich Schlüssel der Allowlist, alle anderen liefern not_allowed.",
+      "params": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "key",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {}
+        }
+      }
+    },
+    {
+      "name": "settings.set",
+      "phase": "P2",
+      "scope": "admin",
+      "summary": "Setzt einen Einstellungswert sofort wirksam; erlaubt sind ausschließlich Schlüssel der Allowlist, alle anderen liefern not_allowed.",
+      "params": {
+        "type": "object",
+        "required": [
+          "key",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "key",
+          "value",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "key": {
+            "type": "string"
+          },
+          "value": {},
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "privacy.mode",
+      "phase": "P2",
+      "scope": "read_structure",
+      "summary": "Liest ohne mode den Privatsphäre-Modus und setzt ihn mit mode; Lesen genügt dem Scope read, Setzen verlangt control.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "standard",
+              "more_protection"
+            ]
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "mode",
+          "revision"
+        ],
+        "properties": {
+          "mode": {
+            "enum": [
+              "standard",
+              "more_protection"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "session.list",
+      "phase": "P3",
+      "scope": "read_structure",
+      "summary": "Listet gespeicherte Sitzungen mit Fenster, Workspace und Tab-Anzahl.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "windowId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "sessions"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "windowId",
+                "tabCount"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "windowId": {
+                  "type": "string"
+                },
+                "workspaceId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tabCount": {
+                  "type": "integer"
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "session.restore",
+      "phase": "P3",
+      "scope": "manage",
+      "summary": "Nicht verfügbar: antwortet immer unsupported, weil Ahoi keine benannten Sitzungen speichert.",
+      "params": {
+        "type": "object",
+        "required": [
+          "sessionId"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "windowId",
+          "tabCount",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "windowId": {
+            "type": "string"
+          },
+          "tabCount": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      },
+      "available": false,
+      "unavailableReason": "Ahoi kennt keine benannten Sitzungen."
+    },
+    {
+      "name": "session.save",
+      "phase": "P3",
+      "scope": "manage",
+      "summary": "Nicht verfügbar: antwortet immer unsupported, weil Ahoi keine benannten Sitzungen speichert.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "windowId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "sessionId",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      },
+      "available": false,
+      "unavailableReason": "Ahoi kennt keine benannten Sitzungen."
+    },
+    {
+      "name": "sync.status",
+      "phase": "P3",
+      "scope": "read_structure",
+      "summary": "Liest den echten Sync-Zustand statt eines Caches.",
+      "params": {
+        "type": "object",
+        "properties": {}
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "state",
+          "pendingChanges",
+          "revision"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "idle",
+              "syncing",
+              "error",
+              "disabled"
+            ]
+          },
+          "lastSyncAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "pendingChanges": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "sync.trigger",
+      "phase": "P3",
+      "scope": "manage",
+      "summary": "Startet einen Sync-Lauf und liefert die neue Revision.",
+      "params": {
+        "type": "object",
+        "properties": {}
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "startedAt",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "devtools.open",
+      "phase": "P3",
+      "scope": "manage",
+      "summary": "Öffnet die DevTools des genannten Tabs.",
+      "params": {
+        "type": "object",
+        "required": [
+          "tabId"
+        ],
+        "properties": {
+          "tabId": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "devtools.header_rules",
+      "phase": "P3",
+      "scope": "manage",
+      "summary": "Liest die Header-Regeln und ersetzt sie, wenn rules mitgegeben wird.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "pattern",
+                "headers"
+              ],
+              "properties": {
+                "pattern": {
+                  "type": "string"
+                },
+                "headers": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "name",
+                      "value"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "rules",
+          "revision"
+        ],
+        "properties": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "devtools.cookies",
+      "phase": "P3",
+      "scope": "read_content",
+      "summary": "Listet Cookies des Tabs redigiert: Name, Domain, Pfad, Ablauf, HttpOnly, Secure. Werte werden niemals zurückgegeben.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "cookies"
+        ],
+        "properties": {
+          "cookies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "domain",
+                "path",
+                "secure",
+                "httpOnly"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "domain": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "secure": {
+                  "type": "boolean"
+                },
+                "httpOnly": {
+                  "type": "boolean"
+                },
+                "expiresAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "http_auth.list",
+      "phase": "P3",
+      "scope": "read_structure",
+      "summary": "Listet HTTP-Auth-Zugänge redigiert mit Realm und Benutzername, niemals mit Secret.",
+      "params": {
+        "type": "object",
+        "properties": {}
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "credentials"
+        ],
+        "properties": {
+          "credentials": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "realm",
+                "username",
+                "hasSecret"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "realm": {
+                  "type": "string"
+                },
+                "username": {
+                  "type": "string"
+                },
+                "hasSecret": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "http_auth.add",
+      "phase": "P3",
+      "scope": "manage",
+      "summary": "Nicht verfügbar: antwortet immer unsupported. Zugänge entstehen nur durch eine erfolgreiche Anmeldung im Browser.",
+      "params": {
+        "type": "object",
+        "required": [
+          "realm",
+          "username",
+          "secretRef"
+        ],
+        "properties": {
+          "realm": {
+            "type": "string",
+            "minLength": 1
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1
+          },
+          "secretRef": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "id",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      },
+      "available": false,
+      "unavailableReason": "Ein Steueraufruf schreibt nie ein Geheimnis; Zugangsdaten entstehen nur nach einer vom Netzwerk bestätigten Anmeldung."
+    },
+    {
+      "name": "http_auth.remove",
+      "phase": "P3",
+      "scope": "manage",
+      "summary": "Entfernt den HTTP-Auth-Zugang zu Realm und Benutzername aus dem echten Speicher.",
+      "params": {
+        "type": "object",
+        "required": [
+          "realm",
+          "username"
+        ],
+        "properties": {
+          "realm": {
+            "type": "string",
+            "minLength": 1
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok",
+          "revision"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "events.subscribe",
+      "phase": "P1",
+      "scope": "read_content",
+      "summary": "Abonniert Browser-Ereignisse als Notifications (tab.created, tab.closed, workspace.activated, split.changed, navigation.committed, download.finished, extension.installed, tab.pinned, window.opened, window.closed, media.started, media.stopped, page.error, system.suspended, system.resumed). URLs kommen ohne Query und Fragment, außer mit fullUrls; private Fenster nur mit read_private.",
+      "params": {
+        "type": "object",
+        "required": [
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "tab.created",
+                "tab.closed",
+                "workspace.activated",
+                "split.changed",
+                "navigation.committed",
+                "download.finished",
+                "extension.installed",
+                "tab.pinned",
+                "window.opened",
+                "window.closed",
+                "media.started",
+                "media.stopped",
+                "page.error",
+                "system.suspended",
+                "system.resumed"
+              ]
+            },
+            "minItems": 1
+          },
+          "fullUrls": {
+            "type": "boolean",
+            "default": false,
+            "description": "true liefert URLs mit Query und Fragment; das Audit nennt den Parameter"
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "subscribed"
+        ],
+        "properties": {
+          "subscribed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "events.unsubscribe",
+      "phase": "P1",
+      "scope": "read_content",
+      "summary": "Beendet ein oder alle Ereignis-Abonnements der Verbindung.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "tab.created",
+                "tab.closed",
+                "workspace.activated",
+                "split.changed",
+                "navigation.committed",
+                "download.finished",
+                "extension.installed",
+                "tab.pinned",
+                "window.opened",
+                "window.closed",
+                "media.started",
+                "media.stopped",
+                "page.error",
+                "system.suspended",
+                "system.resumed"
+              ]
+            }
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "subscribed"
+        ],
+        "properties": {
+          "subscribed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "batch",
+      "phase": "P3",
+      "scope": "none",
+      "summary": "Führt bis zu 50 Werkzeugaufrufe nacheinander in einer Anfrage aus; jeder Schritt wird gegen seinen eigenen Scope geprüft und einzeln protokolliert. stopOnError (Standard true) bricht beim ersten Fehler ab.",
+      "params": {
+        "type": "object",
+        "required": [
+          "steps"
+        ],
+        "properties": {
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "required": [
+                "method"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "method": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "params": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "stopOnError": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "completed",
+          "failed",
+          "stopped",
+          "results"
+        ],
+        "properties": {
+          "completed": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "stopped": {
+            "type": "boolean"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "results[i] beantwortet steps[i]; Index und Methode stehen in der Anfrage",
+              "required": [
+                "ok"
+              ],
+              "properties": {
+                "ok": {
+                  "type": "boolean"
+                },
+                "result": {},
+                "error": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {}
+                  }
+                },
+                "resultOmitted": {
+                  "const": "too_large"
+                },
+                "revision": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "scopeModel": {
+    "read_structure": "Fenster, Workspaces, Tab-Metadaten, Baum, Session- und Sync-Status. Keine Seiteninhalte.",
+    "read_content": "Seiteninhalte, Screenshots, Verlauf, Lesezeichen, Downloads, redigierte Cookies. Datenexport möglich.",
+    "page_script": "JavaScript im Tab ausführen, klicken, tippen, Tasten senden. Kann Seiten- und Speicherdaten lesen und senden; nur bewusst vergeben.",
+    "control": "UI-Zustand ändern: Tabs, Workspaces, Splits, Fenster, Navigation.",
+    "manage": "Daten ändern: Lesezeichen, Verlauf, Downloads, Session, Export/Import, Sync-Trigger, DevTools-Regeln.",
+    "admin": "Einstellungen, Erweiterungen, Beenden. Destruktive Aktionen zusätzlich mit confirm:true.",
+    "read_private": "Modifikator: erlaubt Lesetools den Zugriff auf private Fenster. Ohne ihn werden sie ausgelassen."
+  }
+}

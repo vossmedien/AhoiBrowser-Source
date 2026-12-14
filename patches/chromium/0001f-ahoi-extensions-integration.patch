@@ -1,0 +1,270 @@
+diff --git a/chrome/browser/extensions/BUILD.gn b/chrome/browser/extensions/BUILD.gn
+index 8f5ae8c9a383c1bc09dd83c10a00d6e92f8dc90e..004eebb37e093d2e31a1a1c4aca314039dabf757 100644
+--- a/chrome/browser/extensions/BUILD.gn
++++ b/chrome/browser/extensions/BUILD.gn
+@@ -494,6 +494,10 @@ source_set("extensions") {
+     "//chrome/browser/ui/toolbar",
+   ]
+   deps = [
++    "//ahoi/browser/developer_toolkit:developer_toolkit_preferences",
++    "//ahoi/browser/session:session_preferences",
++    "//ahoi/browser/sync:profile_sync_preferences",
++    "//ahoi/browser/ui/appearance:appearance_preferences",
+     "//base",
+     "//chrome/app:command_ids",
+     "//chrome/app/theme:chrome_unscaled_resources",
+@@ -1823,6 +1827,7 @@ source_set("chrome_extensions_browser_client") {
+   ]
+ 
+   deps = [
++    "//ahoi/browser/extensions:policy",
+     "//chrome/browser:browser_process",
+     "//chrome/browser/app_mode",
+     "//chrome/browser/content_settings:content_settings_factory",
+diff --git a/chrome/browser/extensions/DEPS b/chrome/browser/extensions/DEPS
+index 71589622bac2b2c65a5d3a20a6e74246497dc123..c15514f0df149a6aa6a25510778683caa4da6395 100644
+--- a/chrome/browser/extensions/DEPS
++++ b/chrome/browser/extensions/DEPS
+@@ -1,4 +1,8 @@
+ include_rules = [
++  "+ahoi/browser/developer_toolkit",
++  "+ahoi/browser/session",
++  "+ahoi/browser/sync",
++  "+ahoi/browser/ui/appearance",
+   "+components/app_constants/constants.h",
+   "+components/crash/content/browser/error_reporting",
+   "+components/guest_view/common",
+diff --git a/chrome/browser/extensions/chrome_extensions_browser_client.cc b/chrome/browser/extensions/chrome_extensions_browser_client.cc
+index 92742e80ff78149af705255e0138d64dfe8decd5..e12d588b397fd7b6410eb9c617d2fa9f40e62c21 100644
+--- a/chrome/browser/extensions/chrome_extensions_browser_client.cc
++++ b/chrome/browser/extensions/chrome_extensions_browser_client.cc
+@@ -8,6 +8,7 @@
+ #include <optional>
+ #include <utility>
+ 
++#include "ahoi/browser/extensions/ubo_authorization.h"
+ #include "base/command_line.h"
+ #include "base/logging.h"
+ #include "base/memory/scoped_refptr.h"
+@@ -1325,6 +1326,17 @@ bool ChromeExtensionsBrowserClient::CanUseNonComponentExtensions(
+       Profile::FromBrowserContext(context));
+ }
+ 
++bool ChromeExtensionsBrowserClient::IsManifestV2ExceptionAllowed(
++    content::BrowserContext* context,
++    const Extension& extension) {
++  Profile* profile = Profile::FromBrowserContext(context);
++  if (!profile) {
++    return false;
++  }
++  return ahoi::extensions::IsUboManifestV2ExtensionAllowed(
++      *profile->GetOriginalProfile()->GetPrefs(), extension);
++}
++
+ void ChromeExtensionsBrowserClient::CanInstallExtensionByPolicy(
+     content::BrowserContext* context,
+     const ExtensionId& extension_id,
+diff --git a/chrome/browser/extensions/chrome_extensions_browser_client.h b/chrome/browser/extensions/chrome_extensions_browser_client.h
+index 8c67cc716b1ce54bc3eed88adb229e9f80fd43aa..d492171fb30c06d5147e5d8c2e6fb712c5b0c8e2 100644
+--- a/chrome/browser/extensions/chrome_extensions_browser_client.h
++++ b/chrome/browser/extensions/chrome_extensions_browser_client.h
+@@ -329,6 +329,9 @@ class ChromeExtensionsBrowserClient : public ExtensionsBrowserClient {
+       const download::DownloadItem& download) override;
+   std::unique_ptr<image_fetcher::ImageDecoder> CreateImageDecoder() override;
+   bool CanUseNonComponentExtensions(content::BrowserContext* context) override;
++  bool IsManifestV2ExceptionAllowed(
++      content::BrowserContext* context,
++      const Extension& extension) override;
+   void CanInstallExtensionByPolicy(
+       content::BrowserContext* context,
+       const ExtensionId& extension_id,
+diff --git a/extensions/browser/crx_file_info.cc b/extensions/browser/crx_file_info.cc
+index 0b788a24e9a1cfb8ca8c8dc451661acd111bc7f0..54337319c296dd581b4d231a67032650d5a79751 100644
+--- a/extensions/browser/crx_file_info.cc
++++ b/extensions/browser/crx_file_info.cc
+@@ -23,7 +23,8 @@ CRXFileInfo::CRXFileInfo(const CRXFileInfo& other)
+       required_format(other.required_format),
+       extension_id(other.extension_id),
+       expected_hash(other.expected_hash),
+-      expected_version(other.expected_version) {
++      expected_version(other.expected_version),
++      require_expected_hash(other.require_expected_hash) {
+   DCHECK(!path.empty());
+ }
+ 
+@@ -33,7 +34,8 @@ bool CRXFileInfo::operator==(const CRXFileInfo& that) const {
+   return path == that.path && required_format == that.required_format &&
+          extension_id == that.extension_id &&
+          expected_hash == that.expected_hash &&
+-         expected_version == that.expected_version;
++         expected_version == that.expected_version &&
++         require_expected_hash == that.require_expected_hash;
+ }
+ 
+ }  // namespace extensions
+diff --git a/extensions/browser/crx_file_info.h b/extensions/browser/crx_file_info.h
+index 2e90ba673c275ee0fbbdca111c98cec46323b120..23b725c744339b388234b3c32a8a978c7379503f 100644
+--- a/extensions/browser/crx_file_info.h
++++ b/extensions/browser/crx_file_info.h
+@@ -34,6 +34,12 @@ struct CRXFileInfo {
+   ExtensionId extension_id;
+   std::string expected_hash;
+   base::Version expected_version;
++
++  // Forces `expected_hash` verification for an embedder-owned trusted
++  // distribution entry (static bootstrap or signed update catalog), even when
++  // the legacy command-line hash-check switch is absent. This is false for
++  // every existing Chromium caller.
++  bool require_expected_hash = false;
+ };
+ 
+ }  // namespace extensions
+diff --git a/extensions/browser/crx_installer.h b/extensions/browser/crx_installer.h
+index 2d7004d706ddeff120a2ca77f5f87a3b7dc65ada..a7f1b9c807d188c075cd15003028202a95f8f173 100644
+--- a/extensions/browser/crx_installer.h
++++ b/extensions/browser/crx_installer.h
+@@ -94,6 +94,11 @@ class CrxInstaller : public SandboxedUnpackerClient {
+     OffStoreInstallAllowedFromSettingsPage,
+     OffStoreInstallAllowedBecausePref,
+     OffStoreInstallAllowedInTest,
++    // An embedder-owned flow verified trusted browser-owned entry metadata,
++    // CRX identity, signing key, version, and mandatory package hash before
++    // invoking CrxInstaller. The stable enum name covers both the static
++    // bootstrap and the later signed update catalog.
++    OffStoreInstallAllowedByVerifiedCatalog,
+     NumOffStoreInstallAllowReasons
+   };
+ 
+diff --git a/extensions/browser/extensions_browser_client.cc b/extensions/browser/extensions_browser_client.cc
+index 7b02536bdef7308c933ae08eb847b5413de301b0..c4c329b80b1bf151eb07c699eb71e89dbb8ca075 100644
+--- a/extensions/browser/extensions_browser_client.cc
++++ b/extensions/browser/extensions_browser_client.cc
+@@ -388,6 +388,12 @@ bool ExtensionsBrowserClient::CanUseNonComponentExtensions(
+   return true;
+ }
+ 
++bool ExtensionsBrowserClient::IsManifestV2ExceptionAllowed(
++    content::BrowserContext* context,
++    const Extension& extension) {
++  return false;
++}
++
+ void ExtensionsBrowserClient::CanInstallExtensionByPolicy(
+     content::BrowserContext* context,
+     const ExtensionId& extension_id,
+diff --git a/extensions/browser/extensions_browser_client.h b/extensions/browser/extensions_browser_client.h
+index 95ec450960fb886319f024bc24d990c419081b82..3a2dda09202d71bc32e7cef616e45b124e6c00df 100644
+--- a/extensions/browser/extensions_browser_client.h
++++ b/extensions/browser/extensions_browser_client.h
+@@ -703,6 +703,14 @@ class ExtensionsBrowserClient {
+   // extensions.
+   virtual bool CanUseNonComponentExtensions(content::BrowserContext* context);
+ 
++  // Returns whether a fully materialized MV2 extension is exempt from the
++  // general MV2 deprecation block. Embedders must fail closed; the default
++  // permits no exceptions. This does not affect manifest-only installation
++  // checks, so it cannot globally re-enable MV2 packages.
++  virtual bool IsManifestV2ExceptionAllowed(
++      content::BrowserContext* context,
++      const Extension& extension);
++
+   // Checks whether the extension can be installed based on policy.
+   virtual void CanInstallExtensionByPolicy(
+       content::BrowserContext* context,
+diff --git a/extensions/browser/manifest_v2_handler.cc b/extensions/browser/manifest_v2_handler.cc
+index 5841d3dfbc88884916629485c70b7c2671a6bc6b..cab5dbd5c2c195a670f2145a49638105f2f6e1e5 100644
+--- a/extensions/browser/manifest_v2_handler.cc
++++ b/extensions/browser/manifest_v2_handler.cc
+@@ -151,7 +151,9 @@ BrowserContextKeyedServiceFactory* ManifestV2Handler::GetFactory() {
+ }
+ 
+ bool ManifestV2Handler::IsExtensionAffected(const Extension& extension) {
+-  return manifest_v2_util::IsExtensionAffected(extension);
++  return manifest_v2_util::IsExtensionAffected(extension) &&
++         !ExtensionsBrowserClient::Get()->IsManifestV2ExceptionAllowed(
++             browser_context_, extension);
+ }
+ 
+ bool ManifestV2Handler::ShouldBlockExtensionInstallation(
+@@ -211,7 +213,7 @@ void ManifestV2Handler::DisableAffectedExtensions() {
+ 
+   // Disable all applicable MV2 extensions.
+   for (const auto& extension : extension_registry->enabled_extensions()) {
+-    if (!manifest_v2_util::IsExtensionAffected(*extension)) {
++    if (!IsExtensionAffected(*extension)) {
+       continue;
+     }
+ 
+@@ -252,8 +254,7 @@ void ManifestV2Handler::MaybeReEnableExtension(const Extension& extension) {
+   // still one in which extensions should be disabled. It's possible the global
+   // state changed (e.g. in testing), in which case extensions should be
+   // re-enabled.
+-  if (manifest_v2_util::IsExtensionAffected(extension) &&
+-      ShouldDisableLegacyExtensions()) {
++  if (IsExtensionAffected(extension) && ShouldDisableLegacyExtensions()) {
+     return;
+   }
+ 
+@@ -292,7 +293,7 @@ void ManifestV2Handler::EmitMetricsForProfileReady() {
+     }
+ 
+     MV2ExtensionState extension_state = MV2ExtensionState::kUnaffected;
+-    if (!manifest_v2_util::IsExtensionAffected(extension)) {
++    if (!IsExtensionAffected(extension)) {
+       extension_state = MV2ExtensionState::kUnaffected;
+     } else if (extension_prefs()->HasDisableReason(
+                    extension.id(),
+diff --git a/extensions/browser/sandboxed_unpacker.cc b/extensions/browser/sandboxed_unpacker.cc
+index f590c5f00affaf0c0f19fb8764adc56927b4b9bb..170f9bd8a8a500ac9145b5ef3da729e5cf0a5b7b 100644
+--- a/extensions/browser/sandboxed_unpacker.cc
++++ b/extensions/browser/sandboxed_unpacker.cc
+@@ -289,8 +289,9 @@ void SandboxedUnpacker::StartWithCrx(const CRXFileInfo& crx_info) {
+   DCHECK(unpacker_io_task_runner_->RunsTasksInCurrentSequence());
+   std::string expected_hash;
+   if (!crx_info.expected_hash.empty() &&
+-      base::CommandLine::ForCurrentProcess()->HasSwitch(
+-          extensions::switches::kEnableCrxHashCheck)) {
++      (crx_info.require_expected_hash ||
++       base::CommandLine::ForCurrentProcess()->HasSwitch(
++           extensions::switches::kEnableCrxHashCheck))) {
+     expected_hash = base::ToLowerASCII(crx_info.expected_hash);
+   }
+ 
+diff --git a/extensions/browser/sandboxed_unpacker_unittest.cc b/extensions/browser/sandboxed_unpacker_unittest.cc
+index 29d1189d5327b2b4399d9efc280651f1d83dbb81..f8af58f563fd84cc68417e9726680d65e2a89300 100644
+--- a/extensions/browser/sandboxed_unpacker_unittest.cc
++++ b/extensions/browser/sandboxed_unpacker_unittest.cc
+@@ -232,10 +232,12 @@ class SandboxedUnpackerTest : public ExtensionsTest {
+   }
+ 
+   void SetupUnpacker(const std::string& crx_name,
+-                     const std::string& package_hash) {
++                     const std::string& package_hash,
++                     bool require_expected_hash = false) {
+     base::FilePath crx_path = GetCrxFullPath(crx_name);
+     extensions::CRXFileInfo crx_info(crx_path, GetTestVerifierFormat());
+     crx_info.expected_hash = package_hash;
++    crx_info.require_expected_hash = require_expected_hash;
+ 
+     base::RunLoop run_loop;
+     client_->SetQuitClosure(run_loop.QuitClosure());
+@@ -508,6 +510,19 @@ TEST_F(SandboxedUnpackerTest, FailHashCheck) {
+             GetInstallErrorDetail());
+ }
+ 
++TEST_F(SandboxedUnpackerTest, FailMandatoryHashCheckWithoutLegacySwitch) {
++  base::CommandLine::ForCurrentProcess()->RemoveSwitch(
++      extensions::switches::kEnableCrxHashCheck);
++  SetupUnpacker("good_l10n.crx", std::string(64, '0'),
++                /*require_expected_hash=*/true);
++  EXPECT_FALSE(GetInstallErrorMessage().empty());
++  ASSERT_EQ(CrxInstallErrorType::SANDBOXED_UNPACKER_FAILURE,
++            GetInstallErrorType());
++  EXPECT_EQ(static_cast<int>(
++                SandboxedUnpackerFailureReason::CRX_HASH_VERIFICATION_FAILED),
++            GetInstallErrorDetail());
++}
++
+ TEST_F(SandboxedUnpackerTest, TestRewriteManifestInjections) {
+   constexpr char kTestKey[] = "test_key";
+   constexpr char kTestVersion[] = "1.2.3";

@@ -1,0 +1,57 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+# The wording of the button and its notice; no browser dependency.
+source_set("translate_strings") {
+  sources = [
+    "translate_strings.cc",
+    "translate_strings.h",
+  ]
+  public_deps = [
+    "//ahoi/browser/translate",
+    "//base",
+  ]
+  deps = [ "//base:i18n" ]
+}
+
+# The toolbar button of CONCEPT.md. The toolbar reaches it through
+# CreateTranslateToolbarButton(); see //ahoi/browser/translate/README.md for
+# the patch that adds it.
+source_set("translate_toolbar_button") {
+  sources = [
+    "translate_toolbar_button.cc",
+    "translate_toolbar_button.h",
+    "translation_notice.cc",
+    "translation_notice.h",
+  ]
+  public_deps = [ "//ui/views" ]
+  deps = [
+    ":translate_strings",
+    "//ahoi/browser/translate:tab_helper",
+    "//ahoi/browser/ui:visual_style",
+    "//base",
+    "//base:i18n",
+    "//chrome/app/vector_icons",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/browser/ui/tabs:tab_strip_model_observer",
+    "//chrome/browser/ui/views/toolbar",
+    "//content/public/browser",
+    "//ui/accessibility",
+    "//ui/base",
+    "//ui/gfx",
+  ]
+}
+
+test("ahoi_translate_ui_unittests") {
+  sources = [ "translate_strings_unittest.cc" ]
+  deps = [
+    ":translate_strings",
+    "//base:i18n",
+    "//base/test:run_all_unittests",
+    "//base/test:test_support",
+    "//testing/gtest",
+  ]
+}

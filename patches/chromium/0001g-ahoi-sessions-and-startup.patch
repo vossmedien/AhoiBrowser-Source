@@ -1,0 +1,2262 @@
+diff --git a/chrome/browser/sessions/BUILD.gn b/chrome/browser/sessions/BUILD.gn
+index 0314f32cc625f1ce3dcd5d5927d0092ab776d42b..1754ba618fec71a642f25191f7ca433ddd8e4168 100644
+--- a/chrome/browser/sessions/BUILD.gn
++++ b/chrome/browser/sessions/BUILD.gn
+@@ -112,6 +112,7 @@ source_set("impl") {
+   if (!is_android) {
+     sources += [ "restore_on_startup_policy_handler.cc" ]
+     deps += [
++      "//ahoi/browser/session:session_restore_integration",
+       "//chrome/browser/prefs:util",
+       "//chrome/browser/ui:browser_window_header",
+     ]
+diff --git a/chrome/browser/sessions/DEPS b/chrome/browser/sessions/DEPS
+index 76ec91b598190c6ca8766851a3ae33a8ce6e91d9..128d69c56b07b2fdcfa24591f0bc8e7a3fc17f48 100644
+--- a/chrome/browser/sessions/DEPS
++++ b/chrome/browser/sessions/DEPS
+@@ -1,3 +1,7 @@
++include_rules = [
++  "+ahoi/browser/session",
++]
++
+ specific_include_rules = {
+   '.*test\\.cc': [
+     # Tests may depend upon views.
+diff --git a/chrome/browser/sessions/session_restore.cc b/chrome/browser/sessions/session_restore.cc
+index dc66f4031d827e3f3b53fa38bd73bc37ab9f9a00..bd88f313a1c0cfd6bd565411cdfceda9f1bc92bd 100644
+--- a/chrome/browser/sessions/session_restore.cc
++++ b/chrome/browser/sessions/session_restore.cc
+@@ -39,6 +39,9 @@
+ #include "base/time/time.h"
+ #include "base/token.h"
+ #include "build/build_config.h"
++#if !BUILDFLAG(IS_ANDROID)
++#include "ahoi/browser/session/session_restore_integration.h"
++#endif
+ #include "chrome/browser/after_startup_task_utils.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/buildflags.h"
+@@ -1138,9 +1141,9 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+             browser->GetTabStripModel()->GetIndexOfTab(tab));
+       }
+ 
+-      // The number of supported split tabs is 2. Do not attempt to restore
+-      // more than this to future proof it.
+-      if (tab_contents_list.size() == 2) {
++      if (tab_contents_list.size() >= 2 &&
++          tab_contents_list.size() <=
++              split_tabs::SplitTabVisualData::kMaxPanes) {
+         browser->GetTabStripModel()->RestoreSplit(
+             split_id, tab_index_list, split_tabs::SplitTabVisualData());
+       }
+@@ -1226,6 +1229,12 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+             /*new_tab_id=*/new_tab_id.id());
+       }
+     }
++#if !BUILDFLAG(IS_ANDROID)
++    (void)ahoi::session::RestoreTabSessionExtraData(
++        browser,
++        browser->GetTabStripModel()->GetTabForWebContents(web_contents),
++        tab.extra_data);
++#endif
+ 
+     RestoredTab restored_tab(web_contents, is_selected_tab,
+                              tab.extension_app_id.empty(), tab.pinned,
+@@ -1269,6 +1278,12 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+       browser->GetTabStripModel()->UpdateSplitRatio(
+           session_split_tab->id_,
+           session_split_tab->split_visual_data_.split_ratio());
++      browser->GetTabStripModel()->UpdateSplitArrangement(
++          session_split_tab->id_,
++          session_split_tab->split_visual_data_.arrangement());
++      browser->GetTabStripModel()->UpdateSplitRatio(
++          session_split_tab->id_, 1,
++          session_split_tab->split_visual_data_.secondary_split_ratio());
+     }
+   }
+ 
+@@ -1428,6 +1443,10 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+     BrowserWindowInterface* browser_window =
+         waap::CreateBrowserWindowAndRecordCreationSource(
+             std::move(params), waap::NewWindowCreationSource::kSessionRestore);
++#if !BUILDFLAG(IS_ANDROID)
++    (void)ahoi::session::RestoreWindowSessionExtraData(browser_window,
++                                                       extra_data);
++#endif
+     g_is_any_session_restored = true;
+     return browser_window;
+   }
+diff --git a/chrome/browser/sessions/tab_restore_service_unittest.cc b/chrome/browser/sessions/tab_restore_service_unittest.cc
+index b93739f5116d54656122c2370c972357a9264b68..040f998422ba2cec49dd9c3be671ca977608413d 100644
+--- a/chrome/browser/sessions/tab_restore_service_unittest.cc
++++ b/chrome/browser/sessions/tab_restore_service_unittest.cc
+@@ -178,11 +178,12 @@ class MockLiveTabContext : public sessions::LiveTabContext {
+               ReplaceRestoredTab,
+               ((const sessions::tab_restore::Tab&)),
+               (override));
+-  MOCK_METHOD4(ReconstructSplit,
+-               void(sessions::LiveTab* leading_tab,
+-                    sessions::LiveTab* trailing_tab,
+-                    split_tabs::SplitTabId split_id,
+-                    const split_tabs::SplitTabVisualData& visual_data));
++  MOCK_METHOD(void,
++              ReconstructSplit,
++              ((const std::vector<sessions::LiveTab*>& tabs),
++               split_tabs::SplitTabId split_id,
++               const split_tabs::SplitTabVisualData& visual_data),
++              (override));
+   MOCK_METHOD0(CloseTab, void());
+ };
+ 
+@@ -343,13 +344,16 @@ class TabRestoreServiceImplTest : public ChromeRenderViewHostTestHarness {
+     session_service->SetTabWindow(window_id(), tab_id());
+     session_service->SetTabIndexInWindow(window_id(), tab_id(), 0);
+     session_service->SetSelectedTabInWindow(window_id(), 0);
+-    if (pinned)
++    if (pinned) {
+       session_service->SetPinnedState(window_id(), tab_id(), true);
+-    if (group)
++    }
++    if (group) {
+       session_service->SetTabGroup(window_id(), tab_id(), group);
+-    if (group && group_visual_data)
++    }
++    if (group && group_visual_data) {
+       session_service->SetTabGroupMetadata(window_id(), *group,
+                                            &*group_visual_data);
++    }
+ 
+     session_service->UpdateTabNavigation(
+         window_id(), tab_id(),
+@@ -446,6 +450,23 @@ class TabRestoreServiceImplWithMockClientTest
+         .WillByDefault(Return(context));
+   }
+ 
++  void SetupMockThreePaneSplit(MockLiveTabContext* context,
++                               MockLiveTab* tab1,
++                               MockLiveTab* tab2,
++                               MockLiveTab* tab3,
++                               const split_tabs::SplitTabId& split_id) {
++    SetupMockSplit(context, tab1, tab2, GURL("http://split1"),
++                   GURL("http://split2"), split_id);
++    ON_CALL(*context, GetTabCount()).WillByDefault(Return(3));
++    ON_CALL(*tab3, GetSessionID())
++        .WillByDefault(Return(SessionID::NewUnique()));
++    ON_CALL(*tab3, GetEntryCount()).WillByDefault(Return(1));
++    ON_CALL(*tab3, GetEntryAtIndex(_))
++        .WillByDefault(Return(sessions::ContentTestHelper::CreateNavigation(
++            "http://split3", "T3")));
++    ON_CALL(*context, GetLiveTabAt(2)).WillByDefault(Return(tab3));
++  }
++
+   raw_ptr<MockTabRestoreServiceClient, DanglingUntriaged>
+       mock_tab_restore_service_client_;
+ };
+@@ -1276,8 +1297,9 @@ TEST_F(TabRestoreServiceImplTest, LoadPreviousSessionAndTabsPinned) {
+ TEST_F(TabRestoreServiceImplTest, ManyWindowsInSessionService) {
+   CreateSessionServiceWithOneWindow(false);
+ 
+-  for (size_t i = 0; i < kMaxEntries; ++i)
++  for (size_t i = 0; i < kMaxEntries; ++i) {
+     AddWindowWithOneTabToSessionService(false);
++  }
+ 
+   SessionServiceFactory::GetForProfile(profile())
+       ->MoveCurrentSessionToLastSession();
+@@ -1652,7 +1674,7 @@ TEST_F(TabRestoreServiceImplWithMockClientTest, SplitVisualDataPersistence) {
+ 
+   // Now verify that restoring the split passes the correct visual data.
+   EXPECT_CALL(mock_live_tab_context,
+-              ReconstructSplit(_, _, split_id, testing::Eq(visual_data)))
++              ReconstructSplit(_, split_id, testing::Eq(visual_data)))
+       .Times(1);
+ 
+   service_->RestoreEntryById(
+@@ -1701,7 +1723,7 @@ TEST_F(TabRestoreServiceImplWithMockClientTest,
+ 
+   // Now verify that restoring the window passes the correct visual data.
+   EXPECT_CALL(mock_live_tab_context,
+-              ReconstructSplit(_, _, split_id, testing::Eq(visual_data)))
++              ReconstructSplit(_, split_id, testing::Eq(visual_data)))
+       .Times(1);
+ 
+   service_->RestoreEntryById(
+@@ -1752,7 +1774,7 @@ TEST_F(TabRestoreServiceImplWithMockClientTest,
+   // Now verify that restoring the split after restart passes the correct visual
+   // data.
+   EXPECT_CALL(mock_live_tab_context,
+-              ReconstructSplit(_, _, split_id, testing::Eq(visual_data)))
++              ReconstructSplit(_, split_id, testing::Eq(visual_data)))
+       .Times(1);
+ 
+   service_->RestoreEntryById(
+@@ -1760,6 +1782,46 @@ TEST_F(TabRestoreServiceImplWithMockClientTest,
+       ui::mojom::WindowOpenDisposition::kNewForegroundTab);
+ }
+ 
++TEST_F(TabRestoreServiceImplWithMockClientTest,
++       ThreePaneSplitPersistenceAfterRestart) {
++  ON_CALL(*mock_tab_restore_service_client_, ShouldTrackURLForRestore(_))
++      .WillByDefault(testing::Return(true));
++
++  testing::NiceMock<MockLiveTabContext> mock_live_tab_context;
++  testing::NiceMock<MockLiveTab> mock_tab1, mock_tab2, mock_tab3;
++  const split_tabs::SplitTabId split_id = split_tabs::SplitTabId::GenerateNew();
++  SetupMockThreePaneSplit(&mock_live_tab_context, &mock_tab1, &mock_tab2,
++                          &mock_tab3, split_id);
++
++  ON_CALL(mock_live_tab_context, AddRestoredTab(_, _, _, _, _))
++      .WillByDefault(testing::Return(&mock_tab1));
++  const split_tabs::SplitTabVisualData visual_data(
++      split_tabs::SplitTabLayout::kStacked, 0.4,
++      split_tabs::SplitTabArrangement::kMainEnd, 0.6);
++  ON_CALL(mock_live_tab_context, GetVisualDataForSplit(split_id))
++      .WillByDefault(testing::Return(&visual_data));
++
++  service_->CreateHistoricalSplit(&mock_live_tab_context, split_id);
++  ASSERT_EQ(1u, service_->entries().size());
++  RecreateService();
++  ON_CALL(*mock_tab_restore_service_client_, ShouldTrackURLForRestore(_))
++      .WillByDefault(testing::Return(true));
++
++  ASSERT_EQ(1u, service_->entries().size());
++  auto& entry = service_->entries().front();
++  ASSERT_EQ(sessions::tab_restore::Type::SPLIT, entry->type);
++  auto* split_entry = static_cast<sessions::tab_restore::Split*>(entry.get());
++  ASSERT_EQ(3u, split_entry->tabs.size());
++  EXPECT_EQ(visual_data, split_entry->visual_data);
++
++  EXPECT_CALL(
++      mock_live_tab_context,
++      ReconstructSplit(testing::SizeIs(3), split_id, testing::Eq(visual_data)))
++      .Times(1);
++  service_->RestoreEntryById(&mock_live_tab_context, entry->id,
++                             WindowOpenDisposition::kNewForegroundTab);
++}
++
+ TEST_F(TabRestoreServiceImplWithMockClientTest, RestoreOneTabFromSplit) {
+   testing::NiceMock<MockLiveTabContext> mock_live_tab_context;
+   testing::NiceMock<MockLiveTab> mock_tab1, mock_tab2;
+diff --git a/chrome/browser/tab/protocol/split_collection_state.proto b/chrome/browser/tab/protocol/split_collection_state.proto
+index 6f9c38f9ed2daff80ce534e90473a53e43094246..1f1b9df2cfaf90e2ed6bb8e5480ad46c16a0cf96 100644
+--- a/chrome/browser/tab/protocol/split_collection_state.proto
++++ b/chrome/browser/tab/protocol/split_collection_state.proto
+@@ -13,4 +13,6 @@ message SplitCollectionState {
+   optional fixed64 split_tab_id_low = 2;
+   optional int32 split_layout = 3;
+   optional float split_ratio = 4;
++  optional int32 split_arrangement = 5;
++  optional float secondary_split_ratio = 6 [default = 0.5];
+ }
+diff --git a/chrome/browser/tab/tab_storage_packager.cc b/chrome/browser/tab/tab_storage_packager.cc
+index a8b9670c286b11db6f6783602ac36e6c77a51cf3..984a1acc1b2aea926114d6158b40e98466300c1e 100644
+--- a/chrome/browser/tab/tab_storage_packager.cc
++++ b/chrome/browser/tab/tab_storage_packager.cc
+@@ -202,6 +202,8 @@ std::unique_ptr<Payload> TabStoragePackager::PackageSplitTabCollectionData(
+   split_tabs::SplitTabVisualData* visual_data = data->visual_data();
+   state.set_split_layout(static_cast<int32_t>(visual_data->split_layout()));
+   state.set_split_ratio(visual_data->split_ratio());
++  state.set_split_arrangement(static_cast<int32_t>(visual_data->arrangement()));
++  state.set_secondary_split_ratio(visual_data->secondary_split_ratio());
+ 
+   return std::make_unique<SplitCollectionStorageData>(std::move(state));
+ }
+diff --git a/chrome/browser/ui/android/tab_model/android_live_tab_context.cc b/chrome/browser/ui/android/tab_model/android_live_tab_context.cc
+index 01acfe982ca6fc6bd48bfe71004411c54339fa16..06edff3b24e180dbd73ed385beded8514b407fb8 100644
+--- a/chrome/browser/ui/android/tab_model/android_live_tab_context.cc
++++ b/chrome/browser/ui/android/tab_model/android_live_tab_context.cc
+@@ -290,13 +290,12 @@ sessions::LiveTab* AndroidLiveTabContext::ReplaceRestoredTab(
+ }
+ 
+ void AndroidLiveTabContext::ReconstructSplit(
+-    sessions::LiveTab* leading_tab,
+-    sessions::LiveTab* trailing_tab,
++    const std::vector<sessions::LiveTab*>& tabs,
+     split_tabs::SplitTabId split_id,
+     const split_tabs::SplitTabVisualData& visual_data) {
+   // Split views are currently not supported on the Android platform.
+   // This function serves as a placeholder to store the logic that would combine
+-  // two tabs into a singular SplitView object.
++  // tabs into a singular SplitView object.
+   NOTIMPLEMENTED();
+ }
+ 
+diff --git a/chrome/browser/ui/android/tab_model/android_live_tab_context.h b/chrome/browser/ui/android/tab_model/android_live_tab_context.h
+index c80a9039605f599dc17159f9049ae1129fc9ed8a..69c9d61741d4236c8b4b9b60afaee8f5f620b8b8 100644
+--- a/chrome/browser/ui/android/tab_model/android_live_tab_context.h
++++ b/chrome/browser/ui/android/tab_model/android_live_tab_context.h
+@@ -96,8 +96,7 @@ class AndroidLiveTabContext : public sessions::LiveTabContext {
+   sessions::LiveTab* ReplaceRestoredTab(
+       const sessions::tab_restore::Tab&) override;
+   void ReconstructSplit(
+-      sessions::LiveTab* leading_tab,
+-      sessions::LiveTab* trailing_tab,
++      const std::vector<sessions::LiveTab*>& tabs,
+       split_tabs::SplitTabId split_id,
+       const split_tabs::SplitTabVisualData& visual_data) override;
+   void CloseTab() override;
+diff --git a/chrome/browser/ui/browser_live_tab_context.cc b/chrome/browser/ui/browser_live_tab_context.cc
+index 96d3d1acef115abea2b47408494c4e17cb82f1f2..8297a19f6a3ab62a6e50548cffa47a9f202fd5cb 100644
+--- a/chrome/browser/ui/browser_live_tab_context.cc
++++ b/chrome/browser/ui/browser_live_tab_context.cc
+@@ -10,6 +10,7 @@
+ #include <optional>
+ #include <utility>
+ 
++#include "ahoi/browser/session/session_restore_integration.h"
+ #include "base/check_deref.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/to_string.h"
+@@ -57,6 +58,7 @@
+ #include "components/split_tabs/split_tab_visual_data.h"
+ #include "components/tab_groups/tab_group_id.h"
+ #include "components/tab_groups/tab_group_visual_data.h"
++#include "components/tabs/public/split_tab_collection.h"
+ #include "components/tabs/public/split_tab_data.h"
+ #include "components/tabs/public/tab_group.h"
+ #include "components/tabs/public/tab_interface.h"
+@@ -208,6 +210,8 @@ std::map<std::string, std::string> BrowserLiveTabContext::GetExtraDataForTab(
+               &browser_.get())) {
+     extra_data.merge(contextual_tasks_controller->GetTabRestoreData(tab));
+   }
++  (void)ahoi::session::PopulateTabSessionExtraData(&browser_.get(), tab,
++                                                   &extra_data);
+ 
+   return extra_data;
+ }
+@@ -234,6 +238,8 @@ BrowserLiveTabContext::GetExtraDataForWindow() const {
+     }
+   }
+ 
++  (void)ahoi::session::PopulateWindowSessionExtraData(&browser_.get(), &data);
++
+   return data;
+ }
+ 
+@@ -463,6 +469,9 @@ sessions::LiveTab* BrowserLiveTabContext::AddRestoredTab(
+   }
+ 
+   CHECK(web_contents);
++  (void)ahoi::session::RestoreTabSessionExtraData(
++      &browser_.get(), tab_strip_model_->GetTabForWebContents(web_contents),
++      tab.extra_data);
+ 
+   if (performance_manager::policies::CanScheduleLoadForRestoredTabs()) {
+     performance_manager::policies::ScheduleLoadForRestoredTabs({web_contents});
+@@ -492,29 +501,26 @@ sessions::LiveTab* BrowserLiveTabContext::ReplaceRestoredTab(
+ }
+ 
+ void BrowserLiveTabContext::ReconstructSplit(
+-    sessions::LiveTab* leading_tab,
+-    sessions::LiveTab* trailing_tab,
++    const std::vector<sessions::LiveTab*>& tabs,
+     split_tabs::SplitTabId split_id,
+     const split_tabs::SplitTabVisualData& visual_data) {
+-  auto* leading_content_tab =
+-      static_cast<sessions::ContentLiveTab*>(leading_tab);
+-  auto* trailing_content_tab =
+-      static_cast<sessions::ContentLiveTab*>(trailing_tab);
+-
+-  const int leading_index = tab_strip_model_->GetIndexOfWebContents(
+-      &leading_content_tab->GetWebContents());
+-  const int trailing_index = tab_strip_model_->GetIndexOfWebContents(
+-      &trailing_content_tab->GetWebContents());
+-
+-  // When restoring a window or group whose Saved Tab Group is already open,
+-  // `AddRestoredTab()` moves the live group (and any active split within it)
+-  // as-is. Do not attempt to recreate a split if either tab is already split.
+-  if (leading_index != TabStripModel::kNoTab &&
+-      trailing_index != TabStripModel::kNoTab &&
+-      !tab_strip_model_->GetTabAtIndex(leading_index)->IsSplit() &&
+-      !tab_strip_model_->GetTabAtIndex(trailing_index)->IsSplit()) {
+-    tab_strip_model_->RestoreSplit(split_id, {leading_index, trailing_index},
+-                                   visual_data);
++  std::vector<int> tab_indices;
++  tab_indices.reserve(tabs.size());
++  for (sessions::LiveTab* tab : tabs) {
++    auto* content_tab = static_cast<sessions::ContentLiveTab*>(tab);
++    const int tab_index =
++        tab_strip_model_->GetIndexOfWebContents(&content_tab->GetWebContents());
++    if (tab_index == TabStripModel::kNoTab ||
++        tab_strip_model_->GetTabAtIndex(tab_index)->IsSplit()) {
++      return;
++    }
++    tab_indices.push_back(tab_index);
++  }
++
++  if (tab_indices.size() >= 2 &&
++      tab_indices.size() <= tabs::SplitTabCollection::kMaxTabs) {
++    std::ranges::sort(tab_indices);
++    tab_strip_model_->RestoreSplit(split_id, tab_indices, visual_data);
+   }
+ }
+ 
+@@ -590,6 +596,7 @@ sessions::LiveTabContext* BrowserLiveTabContext::Create(
+       waap::CreateBrowserWindowAndRecordCreationSource(
+           std::move(*create_params),
+           waap::NewWindowCreationSource::kSessionRestore);
++  (void)ahoi::session::RestoreWindowSessionExtraData(browser, extra_data);
+ 
+   return BrowserLiveTabContext::From(browser);
+ }
+diff --git a/chrome/browser/ui/browser_live_tab_context.h b/chrome/browser/ui/browser_live_tab_context.h
+index 135eff521820e6fb8213cb44e89adcc29c518ab5..fafb1400f126ba89e78f5995cf2c373b060bbfdf 100644
+--- a/chrome/browser/ui/browser_live_tab_context.h
++++ b/chrome/browser/ui/browser_live_tab_context.h
+@@ -109,8 +109,7 @@ class BrowserLiveTabContext : public sessions::LiveTabContext {
+   sessions::LiveTab* ReplaceRestoredTab(
+       const sessions::tab_restore::Tab& tab) override;
+   void ReconstructSplit(
+-      sessions::LiveTab* leading_tab,
+-      sessions::LiveTab* trailing_tab,
++      const std::vector<sessions::LiveTab*>& tabs,
+       split_tabs::SplitTabId split_id,
+       const split_tabs::SplitTabVisualData& visual_data) override;
+   void CloseTab() override;
+diff --git a/chrome/browser/ui/startup/BUILD.gn b/chrome/browser/ui/startup/BUILD.gn
+index a3f355e8e394a4082f818fa8716d1c32211b19af..e94ca66f89a4149cc6eacf32f0fbc15420b0e303 100644
+--- a/chrome/browser/ui/startup/BUILD.gn
++++ b/chrome/browser/ui/startup/BUILD.gn
+@@ -218,6 +218,8 @@ source_set("impl") {
+     ]
+     deps += [
+       ":startup_tab",
++      "//ahoi/browser/session:session_preferences",
++      "//ahoi/browser/session:startup_policy",
+       "//apps",
+       "//base:i18n",
+       "//build:branding_buildflags",
+@@ -229,6 +231,7 @@ source_set("impl") {
+       "//chrome/browser/apps/platform_apps",
+       "//chrome/browser/custom_handlers",
+       "//chrome/browser/extensions",
++      "//chrome/browser/headless",
+       "//chrome/browser/headless:command_processor",
+       "//chrome/browser/lifetime",
+       "//chrome/browser/obsolete_system",
+@@ -281,6 +284,9 @@ source_set("impl") {
+       "//net",
+       "//printing/buildflags",
+     ]
++    if (toolkit_views) {
++      deps += [ "//ahoi/browser/ui/startup:startup_choice_ui" ]
++    }
+     if (is_chromeos) {
+       deps += [
+         "//chrome/browser/ash/app_mode",
+@@ -493,6 +499,8 @@ if (!is_android) {
+     ]
+     deps = [
+       ":startup",
++      "//ahoi/browser/session:session_preferences",
++      "//ahoi/browser/ui/startup:startup_choice_ui",
+       "//base",
+       "//base/test:test_support",
+       "//base/version_info",
+@@ -506,6 +514,7 @@ if (!is_android) {
+       "//chrome/browser/first_run:test_support",
+       "//chrome/browser/infobars",
+       "//chrome/browser/lifetime",
++      "//chrome/browser/policy:test_support",
+       "//chrome/browser/prefs:util",
+       "//chrome/browser/profiles",
+       "//chrome/browser/profiles:misc",
+diff --git a/chrome/browser/ui/startup/infobar_utils.cc b/chrome/browser/ui/startup/infobar_utils.cc
+index 94d977bdfcc44454f27542ac3cd8d7f72055d7da..7b4c23986a548abeafadb047f185de6e4e92dd9a 100644
+--- a/chrome/browser/ui/startup/infobar_utils.cc
++++ b/chrome/browser/ui/startup/infobar_utils.cc
+@@ -25,7 +25,6 @@
+ #include "chrome/browser/ui/session_crashed_bubble.h"
+ #include "chrome/browser/ui/startup/automation_infobar_delegate.h"
+ #include "chrome/browser/ui/startup/bad_flags_prompt.h"
+-#include "chrome/browser/ui/startup/google_api_keys_infobar_delegate.h"
+ #include "chrome/browser/ui/startup/obsolete_system_infobar_delegate.h"
+ #include "chrome/browser/ui/startup/oscryptasync_availability_infobar_delegate.h"
+ #include "chrome/browser/ui/startup/startup_browser_creator.h"
+@@ -40,7 +39,6 @@
+ #include "components/prefs/pref_service.h"
+ #include "components/tabs/public/tab_interface.h"
+ #include "content/public/common/content_switches.h"
+-#include "google_apis/google_api_keys.h"
+ 
+ #if !BUILDFLAG(IS_CHROMEOS) && !BUILDFLAG(IS_ANDROID)
+ #include "chrome/browser/ui/startup/default_browser_prompt/default_browser_prompt.h"
+@@ -253,19 +251,11 @@ void AddInfoBarsIfNecessary(BrowserWindowInterface* browser,
+   infobars::ContentInfoBarManager* infobar_manager =
+       infobars::ContentInfoBarManager::FromWebContents(web_contents);
+ 
+-  if (!google_apis::HasAPIKeyConfigured()) {
+-    if (infobars::IsInfoBarMigrated(
+-            infobars::InfoBarDelegate::GOOGLE_API_KEYS_INFOBAR_DELEGATE)) {
+-      if (auto* manager =
+-              infobars::BrowserInfoBarManager::From(g_browser_process)) {
+-        manager->Show(
+-            tabs::TabInterface::GetFromContents(web_contents),
+-            infobars::InfoBarDelegate::GOOGLE_API_KEYS_INFOBAR_DELEGATE);
+-      }
+-    } else {
+-      GoogleApiKeysInfoBarDelegate::Create(infobar_manager);
+-    }
+-  }
++  // Ahoi deliberately ships without Google's private Chrome APIs. The
++  // upstream missing-key infobar suggests that users need to configure a key
++  // themselves even though ordinary browsing remains supported and Chrome
++  // Sync is unavailable to third-party Chromium derivatives. Keep that
++  // developer-only warning out of the product UI.
+ 
+   if (ObsoleteSystem::IsObsoleteNowOrSoon()) {
+     PrefService* local_state = g_browser_process->local_state();
+diff --git a/chrome/browser/ui/startup/startup_browser_creator_browsertest.cc b/chrome/browser/ui/startup/startup_browser_creator_browsertest.cc
+index 8d81fb8519cd2357822fea3520fe1a0590613f3f..f37935b618cc0efd21417b50739020675e9972fd 100644
+--- a/chrome/browser/ui/startup/startup_browser_creator_browsertest.cc
++++ b/chrome/browser/ui/startup/startup_browser_creator_browsertest.cc
+@@ -16,6 +16,8 @@
+ #include <utility>
+ #include <vector>
+ 
++#include "ahoi/browser/session/session_prefs.h"
++#include "ahoi/browser/ui/startup/startup_choice_dialog.h"
+ #include "base/command_line.h"
+ #include "base/files/file_path.h"
+ #include "base/files/file_util.h"
+@@ -24,6 +26,7 @@
+ #include "base/json/json_reader.h"
+ #include "base/json/json_writer.h"
+ #include "base/path_service.h"
++#include "base/run_loop.h"
+ #include "base/scoped_observation.h"
+ #include "base/strings/string_util.h"
+ #include "base/strings/stringprintf.h"
+@@ -33,6 +36,7 @@
+ #include "base/test/mock_callback.h"
+ #include "base/test/mock_log.h"
+ #include "base/test/run_until.h"
++#include "base/test/scoped_command_line.h"
+ #include "base/test/scoped_feature_list.h"
+ #include "base/test/test_future.h"
+ #include "base/threading/thread_restrictions.h"
+@@ -50,6 +54,7 @@
+ #include "chrome/browser/first_run/first_run.h"
+ #include "chrome/browser/infobars/infobar_features.h"
+ #include "chrome/browser/lifetime/application_lifetime.h"
++#include "chrome/browser/policy/policy_test_utils.h"
+ #include "chrome/browser/prefs/session_startup_pref.h"
+ #include "chrome/browser/profiles/keep_alive/profile_keep_alive_types.h"
+ #include "chrome/browser/profiles/keep_alive/scoped_profile_keep_alive.h"
+@@ -66,6 +71,7 @@
+ #include "chrome/browser/sessions/session_restore_test_helper.h"
+ #include "chrome/browser/sessions/session_restore_test_utils.h"
+ #include "chrome/browser/sessions/session_service_factory.h"
++#include "chrome/browser/sessions/session_service_test_helper.h"
+ #include "chrome/browser/signin/signin_util.h"
+ #include "chrome/browser/ui/browser_commands.h"
+ #include "chrome/browser/ui/browser_init_state.h"
+@@ -85,6 +91,7 @@
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/toasts/toast_controller.h"
+ #include "chrome/browser/ui/ui_features.h"
++#include "chrome/browser/ui/views/session_crashed_bubble_view.h"
+ #include "chrome/browser/ui/web_applications/test/web_app_browsertest_util.h"
+ #include "chrome/browser/ui/window_metadata/window_metadata_controller.h"
+ #include "chrome/browser/web_applications/test/os_integration_test_override_impl.h"
+@@ -100,6 +107,7 @@
+ #include "chrome/common/chrome_switches.h"
+ #include "chrome/common/chrome_version.h"
+ #include "chrome/common/pref_names.h"
++#include "chrome/common/webui_url_constants.h"
+ #include "chrome/test/base/chrome_test_path_utils.h"
+ #include "chrome/test/base/in_process_browser_test.h"
+ #include "chrome/test/base/scoped_browser_test_keep_alive.h"
+@@ -139,6 +147,8 @@
+ #include "ui/base/mojom/window_open_disposition.mojom.h"
+ #include "ui/base/ozone_buildflags.h"
+ #include "ui/views/controls/webview/webview.h"
++#include "ui/views/widget/widget.h"
++#include "ui/views/window/dialog_delegate.h"
+ #include "url/gurl.h"
+ #include "url/url_constants.h"
+ 
+@@ -150,7 +160,6 @@
+ #include "base/check.h"
+ #include "base/json/values_util.h"
+ #include "base/logging.h"
+-#include "base/run_loop.h"
+ #include "chrome/browser/first_run/scoped_relaunch_chrome_browser_override.h"
+ #include "chrome/browser/first_run/upgrade_util.h"
+ #include "chrome/browser/ui/profiles/profile_picker.h"
+@@ -177,7 +186,6 @@
+ #include "components/services/app_service/public/cpp/protocol_handler_info.h"
+ #include "third_party/blink/public/common/features.h"
+ #include "ui/views/widget/any_widget_observer.h"
+-#include "ui/views/widget/widget.h"
+ #endif
+ 
+ using testing::Return;
+@@ -232,6 +240,16 @@ void DisableWhatsNewPage() {
+                            version_info::GetMajorVersionNumberAsInt());
+ }
+ 
++void AllowAhoiStartupInBrowserTest(
++    base::test::ScopedCommandLine* scoped_process_command_line) {
++  base::CommandLine* process_command_line =
++      scoped_process_command_line->GetProcessCommandLine();
++  process_command_line->RemoveSwitch(switches::kTestType);
++  process_command_line->RemoveSwitch(switches::kEnableAutomation);
++  process_command_line->RemoveSwitch(switches::kRemoteDebuggingPipe);
++  process_command_line->RemoveSwitch(switches::kRemoteDebuggingPort);
++}
++
+ BrowserWindowInterface* OpenNewBrowser(
+     Profile* profile,
+     const std::optional<std::string>& version_string_for_testing =
+@@ -392,10 +410,460 @@ class StartupBrowserCreatorTest : public extensions::ExtensionBrowserTest {
+ #endif  // BUILDFLAG(IS_MAC)
+   }
+ 
++  void TearDownOnMainThread() override {
++    profile_keep_alive_.reset();
++    session_keep_alive_.reset();
++    extensions::ExtensionBrowserTest::TearDownOnMainThread();
++  }
++
++  void SaveCurrentBrowserAsLastSession(const GURL& saved_url) {
++    Profile* profile = browser()->GetProfile();
++    ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), saved_url));
++
++    SessionService* session_service =
++        SessionServiceFactory::GetForProfileForSessionRestore(profile);
++    ASSERT_TRUE(session_service);
++    SessionServiceTestHelper session_helper(session_service);
++    session_helper.SaveNow();
++    session_service->MoveCurrentSessionToLastSession();
++    session_keep_alive_ = std::make_unique<ScopedKeepAlive>(
++        KeepAliveOrigin::SESSION_RESTORE, KeepAliveRestartOption::DISABLED);
++    profile_keep_alive_ = std::make_unique<ScopedProfileKeepAlive>(
++        profile, ProfileKeepAliveOrigin::kBrowserWindow);
++    CloseBrowserSynchronously(browser());
++  }
++
++  void ChooseAhoiStartup(views::Widget* dialog,
++                         ahoi::startup::StartupChoice choice,
++                         bool remember) {
++    ASSERT_TRUE(dialog);
++    ASSERT_TRUE(ahoi::startup::SetRememberStartupChoiceForTesting(remember));
++
++    views::DialogDelegate* dialog_delegate =
++        dialog->widget_delegate()->AsDialogDelegate();
++    ASSERT_TRUE(dialog_delegate);
++    if (choice == ahoi::startup::StartupChoice::kContinue) {
++      dialog_delegate->AcceptDialog();
++    } else {
++      dialog_delegate->CancelDialog();
++    }
++  }
++
+  private:
++  std::unique_ptr<ScopedKeepAlive> session_keep_alive_;
++  std::unique_ptr<ScopedProfileKeepAlive> profile_keep_alive_;
+   base::test::ScopedFeatureList scoped_feature_list_;
+ };
+ 
++#if !BUILDFLAG(IS_CHROMEOS)
++class AhoiManagedStartupPolicyTest : public policy::PolicyTest {};
++
++IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest,
++                       AhoiEmptyStartupCreatesTrueZeroTabWindow) {
++  base::test::ScopedCommandLine scoped_process_command_line;
++  AllowAhoiStartupInBrowserTest(&scoped_process_command_line);
++  Profile* profile = browser()->GetProfile();
++  const GURL suppressed_url(chrome::kChromeUIVersionURL);
++  ASSERT_NO_FATAL_FAILURE(SaveCurrentBrowserAsLastSession(suppressed_url));
++  ASSERT_TRUE(ahoi::session::SetStartupMode(
++      profile->GetPrefs(), ahoi::session::StartupMode::kEmpty));
++  DisableWhatsNewPage();
++
++  base::CommandLine command_line(base::CommandLine::NO_PROGRAM);
++  StartupBrowserCreatorImpl creator(base::FilePath(), command_line,
++                                    chrome::startup::IsFirstRun::kNo);
++  ui_test_utils::BrowserCreatedObserver browser_created_observer;
++  creator.Launch(profile, chrome::startup::IsProcessStartup::kYes,
++                 /*restore_tabbed_browser=*/true);
++  BrowserWindowInterface* empty_browser = browser_created_observer.Wait();
++
++  ASSERT_TRUE(empty_browser);
++  EXPECT_EQ(0, empty_browser->tab_strip_model()->count());
++  EXPECT_EQ(nullptr, empty_browser->tab_strip_model()->GetActiveWebContents());
++  EXPECT_FALSE(profile->restored_last_session());
++
++  chrome::NewTab(empty_browser, NewTabTypes::kNewTabCommand);
++  EXPECT_EQ(1, empty_browser->tab_strip_model()->count());
++  EXPECT_NE(nullptr, empty_browser->tab_strip_model()->GetActiveWebContents());
++}
++
++IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest,
++                       AhoiAskWithoutRestorableSessionSkipsChoice) {
++  base::test::ScopedCommandLine scoped_process_command_line;
++  AllowAhoiStartupInBrowserTest(&scoped_process_command_line);
++  Profile* profile = browser()->GetProfile();
++  ASSERT_TRUE(ahoi::session::SetStartupMode(profile->GetPrefs(),
++                                            ahoi::session::StartupMode::kAsk));
++  DisableWhatsNewPage();
++
++  base::CommandLine command_line(base::CommandLine::NO_PROGRAM);
++  StartupBrowserCreatorImpl creator(base::FilePath(), command_line,
++                                    chrome::startup::IsFirstRun::kNo);
++  ui_test_utils::BrowserCreatedObserver browser_created_observer;
++  creator.Launch(profile, chrome::startup::IsProcessStartup::kYes,
++                 /*restore_tabbed_browser=*/true);
++  BrowserWindowInterface* empty_browser = browser_created_observer.Wait();
++
++  ASSERT_TRUE(empty_browser);
++  base::RunLoop().RunUntilIdle();
++  EXPECT_FALSE(ahoi::startup::GetStartupChoiceDialogForTesting());
++  EXPECT_EQ(0, empty_browser->tab_strip_model()->count());
++  EXPECT_EQ(nullptr, empty_browser->tab_strip_model()->GetActiveWebContents());
++  EXPECT_EQ(ahoi::session::StartupMode::kAsk,
++            ahoi::session::GetStartupMode(*profile->GetPrefs()));
++}
++
++IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest,
++                       AhoiAskContinueRestoresAndRemembersChoice) {
++  base::test::ScopedCommandLine scoped_process_command_line;
++  AllowAhoiStartupInBrowserTest(&scoped_process_command_line);
++  Profile* profile = browser()->GetProfile();
++  const GURL restored_url(chrome::kChromeUIVersionURL);
++  ASSERT_NO_FATAL_FAILURE(SaveCurrentBrowserAsLastSession(restored_url));
++  ASSERT_TRUE(ahoi::session::SetStartupMode(profile->GetPrefs(),
++                                            ahoi::session::StartupMode::kAsk));
++  DisableWhatsNewPage();
++
++  base::CommandLine command_line(base::CommandLine::NO_PROGRAM);
++  StartupBrowserCreatorImpl creator(base::FilePath(), command_line,
++                                    chrome::startup::IsFirstRun::kNo);
++  ui_test_utils::BrowserCreatedObserver browser_created_observer;
++  creator.Launch(profile, chrome::startup::IsProcessStartup::kYes,
++                 /*restore_tabbed_browser=*/true);
++  BrowserWindowInterface* choice_browser = browser_created_observer.Wait();
++
++  ASSERT_TRUE(choice_browser);
++  ASSERT_TRUE(base::test::RunUntil([] {
++    return ahoi::startup::GetStartupChoiceDialogForTesting() != nullptr;
++  }));
++  EXPECT_EQ(0, choice_browser->tab_strip_model()->count());
++  EXPECT_EQ(nullptr, choice_browser->tab_strip_model()->GetActiveWebContents());
++  ASSERT_NO_FATAL_FAILURE(ChooseAhoiStartup(
++      ahoi::startup::GetStartupChoiceDialogForTesting(),
++      ahoi::startup::StartupChoice::kContinue, /*remember=*/true));
++  ASSERT_TRUE(base::test::RunUntil([&] {
++    content::WebContents* active_contents =
++        choice_browser->tab_strip_model()->GetActiveWebContents();
++    return active_contents &&
++           active_contents->GetLastCommittedURL() == restored_url &&
++           profile->restored_last_session() &&
++           !ahoi::startup::GetStartupChoiceDialogForTesting();
++  }));
++  EXPECT_EQ(ahoi::session::StartupMode::kContinue,
++            ahoi::session::GetStartupMode(*profile->GetPrefs()));
++}
++
++IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest,
++                       AhoiAskEmptyStaysEmptyAndRemembersChoice) {
++  base::test::ScopedCommandLine scoped_process_command_line;
++  AllowAhoiStartupInBrowserTest(&scoped_process_command_line);
++  Profile* profile = browser()->GetProfile();
++  const GURL suppressed_url(chrome::kChromeUIVersionURL);
++  ASSERT_NO_FATAL_FAILURE(SaveCurrentBrowserAsLastSession(suppressed_url));
++  ASSERT_TRUE(ahoi::session::SetStartupMode(profile->GetPrefs(),
++                                            ahoi::session::StartupMode::kAsk));
++  DisableWhatsNewPage();
++
++  base::CommandLine command_line(base::CommandLine::NO_PROGRAM);
++  StartupBrowserCreatorImpl creator(base::FilePath(), command_line,
++                                    chrome::startup::IsFirstRun::kNo);
++  ui_test_utils::BrowserCreatedObserver browser_created_observer;
++  creator.Launch(profile, chrome::startup::IsProcessStartup::kYes,
++                 /*restore_tabbed_browser=*/true);
++  BrowserWindowInterface* choice_browser = browser_created_observer.Wait();
++
++  ASSERT_TRUE(choice_browser);
++  ASSERT_TRUE(base::test::RunUntil([] {
++    return ahoi::startup::GetStartupChoiceDialogForTesting() != nullptr;
++  }));
++  ASSERT_NO_FATAL_FAILURE(ChooseAhoiStartup(
++      ahoi::startup::GetStartupChoiceDialogForTesting(),
++      ahoi::startup::StartupChoice::kEmpty, /*remember=*/true));
++  ASSERT_TRUE(base::test::RunUntil([&] {
++    return ahoi::session::GetStartupMode(*profile->GetPrefs()) ==
++               ahoi::session::StartupMode::kEmpty &&
++           !ahoi::startup::GetStartupChoiceDialogForTesting();
++  }));
++  EXPECT_EQ(0, choice_browser->tab_strip_model()->count());
++  EXPECT_EQ(nullptr, choice_browser->tab_strip_model()->GetActiveWebContents());
++  EXPECT_FALSE(profile->restored_last_session());
++}
++
++IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest,
++                       AhoiAskContinueWithoutRememberRestoresOnce) {
++  base::test::ScopedCommandLine scoped_process_command_line;
++  AllowAhoiStartupInBrowserTest(&scoped_process_command_line);
++  Profile* profile = browser()->GetProfile();
++  const GURL restored_url(chrome::kChromeUIVersionURL);
++  ASSERT_NO_FATAL_FAILURE(SaveCurrentBrowserAsLastSession(restored_url));
++  ASSERT_TRUE(ahoi::session::SetStartupMode(profile->GetPrefs(),
++                                            ahoi::session::StartupMode::kAsk));
++  DisableWhatsNewPage();
++
++  base::CommandLine command_line(base::CommandLine::NO_PROGRAM);
++  StartupBrowserCreatorImpl creator(base::FilePath(), command_line,
++                                    chrome::startup::IsFirstRun::kNo);
++  ui_test_utils::BrowserCreatedObserver browser_created_observer;
++  creator.Launch(profile, chrome::startup::IsProcessStartup::kYes,
++                 /*restore_tabbed_browser=*/true);
++  BrowserWindowInterface* choice_browser = browser_created_observer.Wait();
++
++  ASSERT_TRUE(choice_browser);
++  ASSERT_TRUE(base::test::RunUntil([] {
++    return ahoi::startup::GetStartupChoiceDialogForTesting() != nullptr;
++  }));
++  ASSERT_NO_FATAL_FAILURE(ChooseAhoiStartup(
++      ahoi::startup::GetStartupChoiceDialogForTesting(),
++      ahoi::startup::StartupChoice::kContinue, /*remember=*/false));
++  ASSERT_TRUE(base::test::RunUntil([&] {
++    content::WebContents* active_contents =
++        choice_browser->tab_strip_model()->GetActiveWebContents();
++    return active_contents &&
++           active_contents->GetLastCommittedURL() == restored_url &&
++           profile->restored_last_session() &&
++           !ahoi::startup::GetStartupChoiceDialogForTesting();
++  }));
++  EXPECT_EQ(ahoi::session::StartupMode::kAsk,
++            ahoi::session::GetStartupMode(*profile->GetPrefs()));
++}
++
++IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest,
++                       AhoiAskEmptyWithoutRememberStaysEmptyOnce) {
++  base::test::ScopedCommandLine scoped_process_command_line;
++  AllowAhoiStartupInBrowserTest(&scoped_process_command_line);
++  Profile* profile = browser()->GetProfile();
++  const GURL suppressed_url(chrome::kChromeUIVersionURL);
++  ASSERT_NO_FATAL_FAILURE(SaveCurrentBrowserAsLastSession(suppressed_url));
++  ASSERT_TRUE(ahoi::session::SetStartupMode(profile->GetPrefs(),
++                                            ahoi::session::StartupMode::kAsk));
++  DisableWhatsNewPage();
++
++  base::CommandLine command_line(base::CommandLine::NO_PROGRAM);
++  StartupBrowserCreatorImpl creator(base::FilePath(), command_line,
++                                    chrome::startup::IsFirstRun::kNo);
++  ui_test_utils::BrowserCreatedObserver browser_created_observer;
++  creator.Launch(profile, chrome::startup::IsProcessStartup::kYes,
++                 /*restore_tabbed_browser=*/true);
++  BrowserWindowInterface* choice_browser = browser_created_observer.Wait();
++
++  ASSERT_TRUE(choice_browser);
++  ASSERT_TRUE(base::test::RunUntil([] {
++    return ahoi::startup::GetStartupChoiceDialogForTesting() != nullptr;
++  }));
++  ASSERT_NO_FATAL_FAILURE(ChooseAhoiStartup(
++      ahoi::startup::GetStartupChoiceDialogForTesting(),
++      ahoi::startup::StartupChoice::kEmpty, /*remember=*/false));
++  ASSERT_TRUE(base::test::RunUntil(
++      [] { return !ahoi::startup::GetStartupChoiceDialogForTesting(); }));
++  base::RunLoop().RunUntilIdle();
++  EXPECT_EQ(0, choice_browser->tab_strip_model()->count());
++  EXPECT_EQ(nullptr, choice_browser->tab_strip_model()->GetActiveWebContents());
++  EXPECT_FALSE(profile->restored_last_session());
++  EXPECT_EQ(ahoi::session::StartupMode::kAsk,
++            ahoi::session::GetStartupMode(*profile->GetPrefs()));
++}
++
++IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest,
++                       AhoiStartupChoiceAcceptWithoutRememberReturnsContinue) {
++  base::test::TestFuture<ahoi::startup::StartupChoiceResult> future;
++  ASSERT_TRUE(
++      ahoi::startup::ShowStartupChoiceDialog(browser(), future.GetCallback()));
++  views::Widget* dialog = ahoi::startup::GetStartupChoiceDialogForTesting();
++  ASSERT_TRUE(dialog);
++
++  ASSERT_NO_FATAL_FAILURE(ChooseAhoiStartup(
++      dialog, ahoi::startup::StartupChoice::kContinue, /*remember=*/false));
++  ASSERT_TRUE(future.Wait());
++  const ahoi::startup::StartupChoiceResult result = future.Take();
++
++  EXPECT_EQ(ahoi::startup::StartupChoice::kContinue, result.choice);
++  EXPECT_FALSE(result.remember);
++  ASSERT_TRUE(base::test::RunUntil(
++      [] { return !ahoi::startup::GetStartupChoiceDialogForTesting(); }));
++}
++
++IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest,
++                       AhoiStartupChoiceCancelWithoutRememberReturnsEmpty) {
++  base::test::TestFuture<ahoi::startup::StartupChoiceResult> future;
++  ASSERT_TRUE(
++      ahoi::startup::ShowStartupChoiceDialog(browser(), future.GetCallback()));
++  views::Widget* dialog = ahoi::startup::GetStartupChoiceDialogForTesting();
++  ASSERT_TRUE(dialog);
++
++  ASSERT_NO_FATAL_FAILURE(ChooseAhoiStartup(
++      dialog, ahoi::startup::StartupChoice::kEmpty, /*remember=*/false));
++  ASSERT_TRUE(future.Wait());
++  const ahoi::startup::StartupChoiceResult result = future.Take();
++
++  EXPECT_EQ(ahoi::startup::StartupChoice::kEmpty, result.choice);
++  EXPECT_FALSE(result.remember);
++  ASSERT_TRUE(base::test::RunUntil(
++      [] { return !ahoi::startup::GetStartupChoiceDialogForTesting(); }));
++}
++
++IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest,
++                       AhoiStartupChoiceCloseButtonForcesEmptyWithoutRemember) {
++  base::test::TestFuture<ahoi::startup::StartupChoiceResult> future;
++  ASSERT_TRUE(
++      ahoi::startup::ShowStartupChoiceDialog(browser(), future.GetCallback()));
++  views::Widget* dialog = ahoi::startup::GetStartupChoiceDialogForTesting();
++  ASSERT_TRUE(dialog);
++  ASSERT_TRUE(ahoi::startup::SetRememberStartupChoiceForTesting(true));
++
++  dialog->CloseWithReason(views::Widget::ClosedReason::kCloseButtonClicked);
++  ASSERT_TRUE(future.Wait());
++  const ahoi::startup::StartupChoiceResult result = future.Take();
++
++  EXPECT_EQ(ahoi::startup::StartupChoice::kEmpty, result.choice);
++  EXPECT_FALSE(result.remember);
++  ASSERT_TRUE(base::test::RunUntil(
++      [] { return !ahoi::startup::GetStartupChoiceDialogForTesting(); }));
++}
++
++IN_PROC_BROWSER_TEST_F(
++    StartupBrowserCreatorTest,
++    AhoiStartupChoiceWidgetDestroyForcesEmptyWithoutRemember) {
++  base::test::TestFuture<ahoi::startup::StartupChoiceResult> future;
++  ASSERT_TRUE(
++      ahoi::startup::ShowStartupChoiceDialog(browser(), future.GetCallback()));
++  views::Widget* dialog = ahoi::startup::GetStartupChoiceDialogForTesting();
++  ASSERT_TRUE(dialog);
++  ASSERT_TRUE(ahoi::startup::SetRememberStartupChoiceForTesting(true));
++
++  dialog->CloseNow();
++  ASSERT_TRUE(future.Wait());
++  const ahoi::startup::StartupChoiceResult result = future.Take();
++
++  EXPECT_EQ(ahoi::startup::StartupChoice::kEmpty, result.choice);
++  EXPECT_FALSE(result.remember);
++  ASSERT_TRUE(base::test::RunUntil(
++      [] { return !ahoi::startup::GetStartupChoiceDialogForTesting(); }));
++}
++
++IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest,
++                       AhoiContinueRestoresNormalLastSession) {
++  base::test::ScopedCommandLine scoped_process_command_line;
++  AllowAhoiStartupInBrowserTest(&scoped_process_command_line);
++  Profile* profile = browser()->GetProfile();
++  const GURL restored_url(chrome::kChromeUIVersionURL);
++  ASSERT_NO_FATAL_FAILURE(SaveCurrentBrowserAsLastSession(restored_url));
++  ASSERT_TRUE(ahoi::session::SetStartupMode(
++      profile->GetPrefs(), ahoi::session::StartupMode::kContinue));
++  DisableWhatsNewPage();
++
++  base::CommandLine command_line(base::CommandLine::NO_PROGRAM);
++  StartupBrowserCreatorImpl creator(base::FilePath(), command_line,
++                                    chrome::startup::IsFirstRun::kNo);
++  ui_test_utils::BrowserCreatedObserver browser_created_observer;
++  creator.Launch(profile, chrome::startup::IsProcessStartup::kYes,
++                 /*restore_tabbed_browser=*/true);
++  BrowserWindowInterface* restored_browser = browser_created_observer.Wait();
++
++  ASSERT_TRUE(restored_browser);
++  ASSERT_TRUE(base::test::RunUntil([&] {
++    content::WebContents* active_contents =
++        restored_browser->tab_strip_model()->GetActiveWebContents();
++    return active_contents &&
++           active_contents->GetLastCommittedURL() == restored_url &&
++           profile->restored_last_session();
++  }));
++  ASSERT_GT(restored_browser->tab_strip_model()->count(), 0);
++  EXPECT_EQ(restored_url, restored_browser->tab_strip_model()
++                              ->GetActiveWebContents()
++                              ->GetLastCommittedURL());
++  EXPECT_TRUE(profile->restored_last_session());
++}
++
++IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest,
++                       ExplicitCommandLineURLWinsOverAhoiEmpty) {
++  base::test::ScopedCommandLine scoped_process_command_line;
++  AllowAhoiStartupInBrowserTest(&scoped_process_command_line);
++  Profile* profile = browser()->GetProfile();
++  ASSERT_TRUE(ahoi::session::SetStartupMode(
++      profile->GetPrefs(), ahoi::session::StartupMode::kEmpty));
++  DisableWhatsNewPage();
++
++  const GURL requested_url(url::kAboutBlankURL);
++  base::CommandLine command_line(base::CommandLine::NO_PROGRAM);
++  command_line.AppendArg(requested_url.spec());
++  StartupBrowserCreatorImpl creator(base::FilePath(), command_line,
++                                    chrome::startup::IsFirstRun::kNo);
++  ui_test_utils::BrowserCreatedObserver browser_created_observer;
++  creator.Launch(profile, chrome::startup::IsProcessStartup::kYes,
++                 /*restore_tabbed_browser=*/true);
++  BrowserWindowInterface* launched_browser = browser_created_observer.Wait();
++
++  ASSERT_TRUE(launched_browser);
++  ASSERT_EQ(1, launched_browser->tab_strip_model()->count());
++  EXPECT_EQ(requested_url, launched_browser->tab_strip_model()
++                               ->GetActiveWebContents()
++                               ->GetVisibleURL());
++}
++
++IN_PROC_BROWSER_TEST_F(AhoiManagedStartupPolicyTest,
++                       ManagedRestorePolicyWinsOverAhoiEmpty) {
++  base::test::ScopedCommandLine scoped_process_command_line;
++  AllowAhoiStartupInBrowserTest(&scoped_process_command_line);
++  Profile* profile = browser()->GetProfile();
++  ASSERT_TRUE(ahoi::session::SetStartupMode(
++      profile->GetPrefs(), ahoi::session::StartupMode::kEmpty));
++  policy::PolicyMap policies;
++  policies.Set(policy::key::kRestoreOnStartup, policy::POLICY_LEVEL_MANDATORY,
++               policy::POLICY_SCOPE_USER, policy::POLICY_SOURCE_CLOUD,
++               base::Value(SessionStartupPref::kPrefValueNewTab), nullptr);
++  UpdateProviderPolicy(policies);
++  DisableWhatsNewPage();
++
++  base::CommandLine command_line(base::CommandLine::NO_PROGRAM);
++  StartupBrowserCreatorImpl creator(base::FilePath(), command_line,
++                                    chrome::startup::IsFirstRun::kNo);
++  ui_test_utils::BrowserCreatedObserver browser_created_observer;
++  creator.Launch(profile, chrome::startup::IsProcessStartup::kYes,
++                 /*restore_tabbed_browser=*/true);
++  BrowserWindowInterface* launched_browser = browser_created_observer.Wait();
++
++  ASSERT_TRUE(launched_browser);
++  EXPECT_GT(launched_browser->tab_strip_model()->count(), 0);
++  EXPECT_NE(nullptr,
++            launched_browser->tab_strip_model()->GetActiveWebContents());
++}
++
++IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest,
++                       PostCrashDoesNotAutomaticallyContinueAhoiSession) {
++  base::test::ScopedCommandLine scoped_process_command_line;
++  AllowAhoiStartupInBrowserTest(&scoped_process_command_line);
++  Profile* profile = browser()->GetProfile();
++  const GURL suppressed_url(chrome::kChromeUIVersionURL);
++  ASSERT_NO_FATAL_FAILURE(SaveCurrentBrowserAsLastSession(suppressed_url));
++  ASSERT_TRUE(ahoi::session::SetStartupMode(
++      profile->GetPrefs(), ahoi::session::StartupMode::kContinue));
++  ExitTypeService::GetInstanceForProfile(profile)
++      ->SetLastSessionExitTypeForTest(ExitType::kCrashed);
++  StartupBrowserCreator::ClearLaunchedProfilesForTesting();
++  DisableWhatsNewPage();
++
++  base::CommandLine command_line(base::CommandLine::NO_PROGRAM);
++  StartupBrowserCreatorImpl creator(base::FilePath(), command_line,
++                                    chrome::startup::IsFirstRun::kNo);
++  ui_test_utils::BrowserCreatedObserver browser_created_observer;
++  creator.Launch(profile, chrome::startup::IsProcessStartup::kYes,
++                 /*restore_tabbed_browser=*/true);
++  BrowserWindowInterface* recovery_browser = browser_created_observer.Wait();
++
++  ASSERT_TRUE(recovery_browser);
++  ASSERT_GT(recovery_browser->tab_strip_model()->count(), 0);
++  ASSERT_NE(nullptr,
++            recovery_browser->tab_strip_model()->GetActiveWebContents());
++  EXPECT_FALSE(profile->restored_last_session());
++  EXPECT_NE(suppressed_url, recovery_browser->tab_strip_model()
++                                ->GetActiveWebContents()
++                                ->GetLastCommittedURL());
++  ASSERT_TRUE(base::test::RunUntil([] {
++    return SessionCrashedBubbleView::GetInstanceForTest() != nullptr;
++  }));
++}
++#endif  // !BUILDFLAG(IS_CHROMEOS)
++
+ // Test that when there is a popup as the active browser any requests to
+ // StartupBrowserCreatorImpl::OpenURLsInBrowser don't crash because there's no
+ // explicit profile given.
+diff --git a/chrome/browser/ui/startup/startup_browser_creator_impl.cc b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
+index 23a56131e3f17654eec61d54b9fdc8577657e1c4..023f44280447db974e34859c5b98f051e3a92409 100644
+--- a/chrome/browser/ui/startup/startup_browser_creator_impl.cc
++++ b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
+@@ -12,12 +12,18 @@
+ #include <utility>
+ #include <vector>
+ 
++#include "ahoi/browser/session/session_prefs.h"
++#include "ahoi/browser/session/startup_policy.h"
++#if defined(TOOLKIT_VIEWS)
++#include "ahoi/browser/ui/startup/startup_choice_dialog.h"
++#endif
+ #include "base/auto_reset.h"
+ #include "base/check.h"
+ #include "base/command_line.h"
+ #include "base/feature_list.h"
+ #include "base/files/file_path.h"
+ #include "base/functional/bind.h"
++#include "base/memory/weak_ptr.h"
+ #include "base/not_fatal_until.h"
+ #include "base/time/time.h"
+ #include "base/version.h"
+@@ -28,6 +34,7 @@
+ #include "chrome/browser/defaults.h"
+ #include "chrome/browser/headless/headless_command_processor.h"
+ #include "chrome/browser/lifetime/application_lifetime_desktop.h"
++#include "chrome/browser/headless/headless_mode_util.h"
+ #include "chrome/browser/prefs/session_startup_pref.h"
+ #include "chrome/browser/profiles/keep_alive/profile_keep_alive_types.h"
+ #include "chrome/browser/profiles/keep_alive/scoped_profile_keep_alive.h"
+@@ -66,6 +73,9 @@
+ #include "chrome/common/webui_url_constants.h"
+ #include "components/custom_handlers/protocol_handler_registry.h"
+ #include "components/prefs/pref_service.h"
++#include "components/sessions/core/command_storage_read_status.h"
++#include "components/sessions/core/session_service_commands.h"
++#include "components/sessions/core/session_types.h"
+ #include "content/public/browser/storage_partition.h"
+ #include "content/public/common/content_switches.h"
+ #include "ui/base/mojom/window_open_disposition.mojom.h"
+@@ -221,6 +231,143 @@ BrowserWindowInterface* GetExistingBrowserForOpenBehavior(
+   return workspace_browser;
+ }
+ 
++bool HasExplicitAhoiStartupIntent(
++    const base::CommandLine& command_line,
++    bool has_command_line_tabs,
++    chrome::startup::IsProcessStartup process_startup) {
++  if (process_startup == chrome::startup::IsProcessStartup::kNo ||
++      has_command_line_tabs || !command_line.GetArgs().empty() ||
++      headless::IsHeadlessMode()) {
++    return true;
++  }
++
++  // Do not treat infrastructure switches such as --user-data-dir,
++  // --enable-features or logging flags as a navigation request. These switches
++  // directly select a startup journey and must remain authoritative.
++  constexpr const char* kIntentSwitches[] = {
++      switches::kApp,
++      switches::kAppId,
++      switches::kEnableAutomation,
++      switches::kGuest,
++      switches::kIncognito,
++      switches::kKioskMode,
++      switches::kNoStartupWindow,
++      switches::kOpenInNewWindow,
++      switches::kProfileDirectory,
++      switches::kRemoteDebuggingPipe,
++      switches::kRemoteDebuggingPort,
++      switches::kRestoreLastSession,
++      switches::kSameTab,
++      switches::kSilentLaunch,
++      switches::kStartFullscreen,
++      switches::kTestType,
++  };
++  const base::CommandLine* process_command_line =
++      base::CommandLine::ForCurrentProcess();
++  return std::ranges::any_of(kIntentSwitches, [&](const char* name) {
++    return command_line.HasSwitch(name) ||
++           (process_command_line && process_command_line != &command_line &&
++            process_command_line->HasSwitch(name));
++  });
++}
++
++#if BUILDFLAG(IS_LINUX)
++std::string GetLinuxStartupId(const base::CommandLine& command_line) {
++  // Consume the stored token every time, so a later activation cannot reuse the
++  // old or outdated token.
++  auto token = base::nix::TakeXdgActivationToken();
++  if (auto command_line_token =
++          base::nix::GetXdgActivationTokenFromCommandLine(command_line)) {
++    token = std::move(command_line_token);
++  }
++  return std::move(token).value_or("");
++}
++#endif  // BUILDFLAG(IS_LINUX)
++
++#if defined(TOOLKIT_VIEWS)
++void OnAhoiStartupChoice(base::WeakPtr<BrowserWindowInterface> browser,
++                         SessionRestore::BehaviorBitmask restore_options,
++                         ahoi::startup::StartupChoiceResult result) {
++  if (!browser) {
++    return;
++  }
++
++  Profile* profile = browser->GetProfile();
++  if (result.remember) {
++    const ahoi::session::StartupMode mode =
++        result.choice == ahoi::startup::StartupChoice::kContinue
++            ? ahoi::session::StartupMode::kContinue
++            : ahoi::session::StartupMode::kEmpty;
++    ahoi::session::SetStartupMode(profile->GetPrefs(), mode);
++  }
++
++  if (result.choice == ahoi::startup::StartupChoice::kContinue) {
++    // The choice is delivered after the modal widget has begun closing, so a
++    // synchronous restore is neither necessary nor safe. Passing the existing
++    // zero-tab browser lets Chromium populate it without clobbering a fake NTP.
++    restore_options &= ~static_cast<SessionRestore::BehaviorBitmask>(
++        SessionRestore::SYNCHRONOUS);
++    SessionRestore::RestoreSession(profile, browser.get(), restore_options,
++                                   StartupTabs());
++    return;
++  }
++
++  // This mirrors Chromium's normal non-crash clean-start cleanup without
++  // deleting the session history itself. A future explicit continue remains
++  // possible until the session service rotates it normally.
++  profile->GetDefaultStoragePartition()->DeleteStaleSessionData();
++}
++#endif  // defined(TOOLKIT_VIEWS)
++
++void OnGotAhoiStartupSession(
++    base::WeakPtr<BrowserWindowInterface> browser,
++    ahoi::session::StartupPolicyContext context,
++    SessionRestore::BehaviorBitmask restore_options,
++    std::vector<std::unique_ptr<sessions::SessionWindow>> windows,
++    SessionID /*active_window_id*/,
++    sessions::CommandStorageReadStatus read_status,
++    sessions::SessionReplayResult /*replay_result*/) {
++  if (!browser) {
++    return;
++  }
++
++  context.has_restorable_session =
++      !sessions::IsCommandStorageReadError(read_status) &&
++      std::ranges::any_of(
++          windows, [](const std::unique_ptr<sessions::SessionWindow>& window) {
++            return window && !window->tabs.empty();
++          });
++
++  Profile* profile = browser->GetProfile();
++  switch (ahoi::session::ResolveStartupDisposition(context)) {
++    case ahoi::session::StartupDisposition::kStartEmpty:
++      profile->GetDefaultStoragePartition()->DeleteStaleSessionData();
++      break;
++    case ahoi::session::StartupDisposition::kRestoreLastSession:
++      // SessionService completed the probe asynchronously. Keep the existing
++      // zero-tab browser alive and let the normal restore pipeline populate it.
++      restore_options &= ~static_cast<SessionRestore::BehaviorBitmask>(
++          SessionRestore::SYNCHRONOUS);
++      SessionRestore::RestoreSession(profile, browser.get(), restore_options,
++                                     StartupTabs());
++      break;
++    case ahoi::session::StartupDisposition::kShowChoice:
++#if defined(TOOLKIT_VIEWS)
++      if (!ahoi::startup::ShowStartupChoiceDialog(
++              browser.get(),
++              base::BindOnce(&OnAhoiStartupChoice, browser, restore_options))) {
++        profile->GetDefaultStoragePartition()->DeleteStaleSessionData();
++      }
++#else
++      profile->GetDefaultStoragePartition()->DeleteStaleSessionData();
++#endif  // defined(TOOLKIT_VIEWS)
++      break;
++    case ahoi::session::StartupDisposition::kDeferToChromium:
++      // High-priority Chromium startup cases do not schedule this probe.
++      NOTREACHED();
++  }
++}
++
+ }  // namespace
+ 
+ StartupBrowserCreatorImpl::StartupBrowserCreatorImpl(
+@@ -319,14 +466,7 @@ BrowserWindowInterface* StartupBrowserCreatorImpl::OpenTabsInBrowser(
+   }
+ 
+ #if BUILDFLAG(IS_LINUX)
+-  // Consume the stored token every time, so a later activation cannot reuse the
+-  // old or outdated token.
+-  auto token = base::nix::TakeXdgActivationToken();
+-  if (auto command_line_token =
+-          base::nix::GetXdgActivationTokenFromCommandLine(*command_line_)) {
+-    token = std::move(command_line_token);
+-  }
+-  std::string startup_id = std::move(token).value_or("");
++  const std::string startup_id = GetLinuxStartupId(*command_line_);
+ #endif
+ 
+   // Launchers that only need to hand a URL to an already-running browser can
+@@ -496,6 +636,38 @@ BrowserWindowInterface* StartupBrowserCreatorImpl::OpenTabsInBrowser(
+   return browser;
+ }
+ 
++BrowserWindowInterface* StartupBrowserCreatorImpl::CreateEmptyBrowser() {
++  CHECK(profile_);
++  if (GetBrowserWindowCreationStatusForProfile(*profile_) !=
++      BrowserWindowInterface::CreationStatus::kOk) {
++    return nullptr;
++  }
++
++  // Browser creation normally gives SessionService an opportunity to trigger
++  // an implicit restore. The explicit Ahoi startup decision owns that choice,
++  // so use Chromium's existing synchronous-launch guard while constructing the
++  // shell.
++  base::AutoReset<bool> synchronous_launch_resetter(
++      &StartupBrowserCreator::in_synchronous_profile_launch_, true);
++  BrowserWindowCreateParams params(profile_, false);
++  params.creation_source =
++      BrowserWindowCreateParams::CreationSource::kStartupCreator;
++#if BUILDFLAG(IS_LINUX)
++  params.startup_id = GetLinuxStartupId(*command_line_);
++#endif
++  if (command_line_->HasSwitch(switches::kWindowName)) {
++    params.user_title =
++        command_line_->GetSwitchValueUTF8(switches::kWindowName);
++  }
++
++  BrowserWindowInterface* browser = CreateBrowserWindow(std::move(params));
++  CHECK(browser);
++  CHECK(browser->GetTabStripModel()->empty());
++  CHECK(!browser->GetTabStripModel()->GetActiveWebContents());
++  browser->GetWindow()->Show();
++  return browser;
++}
++
+ void StartupBrowserCreatorImpl::DetermineURLsAndLaunch(
+     chrome::startup::IsProcessStartup process_startup,
+     bool restore_tabbed_browser) {
+@@ -549,12 +721,6 @@ void StartupBrowserCreatorImpl::DetermineURLsAndLaunch(
+       StartupTabProviderImpl(), process_startup, is_incognito_or_guest,
+       is_post_crash_launch, promotions_enabled, whats_new_enabled);
+   StartupTabs tabs = std::move(result.tabs);
+-
+-  // Return immediately if we start an async restore, since the remainder of
+-  // that process is self-contained.
+-  if (MaybeAsyncRestore(tabs, process_startup, is_post_crash_launch)) {
+-    return;
+-  }
+   BrowserOpenBehaviorOptions behavior_options = 0;
+   if (process_startup == chrome::startup::IsProcessStartup::kYes) {
+     behavior_options |= PROCESS_STARTUP;
+@@ -572,34 +738,122 @@ void StartupBrowserCreatorImpl::DetermineURLsAndLaunch(
+     behavior_options |= HAS_CMD_LINE_TABS;
+   }
+ 
+-  BrowserOpenBehavior behavior = DetermineBrowserOpenBehavior(
+-      StartupBrowserCreator::GetSessionStartupPref(*command_line_, profile_),
+-      behavior_options);
++  ahoi::session::StartupPolicyContext startup_context{
++      .mode = ahoi::session::GetStartupMode(*profile_->GetPrefs()),
++      .is_off_the_record = is_incognito_or_guest,
++      .has_managed_restore_policy =
++          SessionStartupPref::TypeIsManaged(profile_->GetPrefs()),
++      .has_explicit_command_line_intent = HasExplicitAhoiStartupIntent(
++          *command_line_, result.launch_result == LaunchResult::kWithGivenUrls,
++          process_startup),
++      .is_tabbed_restore_suppressed = !restore_tabbed_browser,
++      .is_browser_restart = StartupBrowserCreator::WasRestarted(),
++      .is_post_crash_launch = is_post_crash_launch,
++      .is_first_run = is_first_run_ == chrome::startup::IsFirstRun::kYes,
++      .has_restorable_session = false,
++  };
++  const ahoi::session::StartupDisposition without_session_disposition =
++      ahoi::session::ResolveStartupDisposition(startup_context);
++  ahoi::session::StartupPolicyContext context_with_session = startup_context;
++  context_with_session.has_restorable_session = true;
++  const ahoi::session::StartupDisposition with_session_disposition =
++      ahoi::session::ResolveStartupDisposition(context_with_session);
++  const bool needs_session_probe =
++      without_session_disposition != with_session_disposition;
+ 
+   SessionRestore::BehaviorBitmask restore_options =
+       restore_tabbed_browser ? SessionRestore::RESTORE_BROWSER : 0;
+-  if (behavior == BrowserOpenBehavior::SYNCHRONOUS_RESTORE) {
++  if (with_session_disposition ==
++          ahoi::session::StartupDisposition::kRestoreLastSession ||
++      with_session_disposition ==
++          ahoi::session::StartupDisposition::kShowChoice) {
++    // Unlike Chromium's generic restore fallback, a failed Ahoi continue must
++    // remain a real zero-tab window. In particular, do not set
++    // ALWAYS_CREATE_TABBED_BROWSER, which would manufacture an NTP.
++    restore_options |= SessionRestore::SYNCHRONOUS;
++  }
++
++  SessionService* session_service =
++      needs_session_probe
++          ? SessionServiceFactory::GetForProfileForSessionRestore(profile_)
++          : nullptr;
++  BrowserWindowInterface* browser = nullptr;
++  if (session_service) {
++    // Browser owns Profile lifetime while SessionService checks whether the
++    // previous session actually contains tabs. StartupBrowserCreatorImpl is
++    // stack-owned, so the callback intentionally captures no `this` pointer.
++    browser = CreateEmptyBrowser();
++    if (browser) {
++      session_service->GetLastSession(
++          base::BindOnce(&OnGotAhoiStartupSession, browser->GetWeakPtr(),
++                         startup_context, restore_options));
++    }
++  } else {
++    switch (without_session_disposition) {
++      case ahoi::session::StartupDisposition::kStartEmpty:
++        browser = CreateEmptyBrowser();
++        if (browser) {
++          profile_->GetDefaultStoragePartition()->DeleteStaleSessionData();
++        }
++        break;
++      case ahoi::session::StartupDisposition::kRestoreLastSession:
++        browser = SessionRestore::RestoreSession(
++            profile_, nullptr, restore_options, StartupTabs());
++        if (!browser) {
++          browser = CreateEmptyBrowser();
++        }
++        break;
++      case ahoi::session::StartupDisposition::kShowChoice:
++        browser = CreateEmptyBrowser();
++#if defined(TOOLKIT_VIEWS)
++        if (browser && !ahoi::startup::ShowStartupChoiceDialog(
++                           browser, base::BindOnce(&OnAhoiStartupChoice,
++                                                   browser->GetWeakPtr(),
++                                                   restore_options))) {
++          profile_->GetDefaultStoragePartition()->DeleteStaleSessionData();
++        }
++#else
++        if (browser) {
++          profile_->GetDefaultStoragePartition()->DeleteStaleSessionData();
++        }
++#endif  // defined(TOOLKIT_VIEWS)
++        break;
++      case ahoi::session::StartupDisposition::kDeferToChromium: {
++        // Return immediately if Chromium starts an async restore, since the
++        // remainder of that process is self-contained.
++        if (MaybeAsyncRestore(tabs, process_startup, is_post_crash_launch)) {
++          return;
++        }
++        BrowserOpenBehavior behavior = DetermineBrowserOpenBehavior(
++            StartupBrowserCreator::GetSessionStartupPref(*command_line_,
++                                                         profile_),
++            behavior_options);
++        if (behavior == BrowserOpenBehavior::SYNCHRONOUS_RESTORE) {
+ #if BUILDFLAG(IS_MAC)
+-    bool was_mac_login_or_resume = base::mac::WasLaunchedAsLoginOrResumeItem();
++          bool was_mac_login_or_resume =
++              base::mac::WasLaunchedAsLoginOrResumeItem();
+ #else
+-    bool was_mac_login_or_resume = false;
++          bool was_mac_login_or_resume = false;
+ #endif
+ #if BUILDFLAG(IS_CHROMEOS)
+-    bool has_create_browser_switch =
+-        base::CommandLine::ForCurrentProcess()->HasSwitch(
+-            ash::switches::kCreateBrowserOnStartupForTests);
++          bool has_create_browser_switch =
++              base::CommandLine::ForCurrentProcess()->HasSwitch(
++                  ash::switches::kCreateBrowserOnStartupForTests);
+ #else
+-    bool has_create_browser_switch = false;
++          bool has_create_browser_switch = false;
+ #endif
+-    restore_options = DetermineSynchronousRestoreOptions(
+-        browser_defaults::kAlwaysCreateTabbedBrowserOnSessionRestore,
+-        has_create_browser_switch, was_mac_login_or_resume,
+-        restore_tabbed_browser);
++          restore_options = DetermineSynchronousRestoreOptions(
++              browser_defaults::kAlwaysCreateTabbedBrowserOnSessionRestore,
++              has_create_browser_switch, was_mac_login_or_resume,
++              restore_tabbed_browser);
++        }
++        browser = RestoreOrCreateBrowser(tabs, behavior, restore_options,
++                                         process_startup, is_post_crash_launch);
++        break;
++      }
++    }
+   }
+ 
+-  BrowserWindowInterface* browser = RestoreOrCreateBrowser(
+-      tabs, behavior, restore_options, process_startup, is_post_crash_launch);
+-
+   tab_groups::MaybeShowSharedTabGroupVersionOutOfDateModal(browser);
+   tab_groups::MaybeShowSharedTabGroupVersionUpToDateToast(browser);
+ 
+diff --git a/chrome/browser/ui/startup/startup_browser_creator_impl.h b/chrome/browser/ui/startup/startup_browser_creator_impl.h
+index b7e85dab47c643fcd33b9a8acd8eca4684af0494..cb06df986a9c5690c6dd5ab6f7bc64e847aef669 100644
+--- a/chrome/browser/ui/startup/startup_browser_creator_impl.h
++++ b/chrome/browser/ui/startup/startup_browser_creator_impl.h
+@@ -164,6 +164,10 @@ class StartupBrowserCreatorImpl {
+ 
+   using BrowserOpenBehaviorOptions = uint32_t;
+ 
++  // Creates and shows a normal browser shell without manufacturing a tab or
++  // WebContents. The Ahoi empty state hosted by BrowserView is the content
++  // surface. Returns nullptr when browser creation is not allowed.
++  BrowserWindowInterface* CreateEmptyBrowser();
+   // Determines the URLs to be shown at startup by way of various policies
+   // (welcome, pinned tabs, etc.), determines whether a session restore
+   // is necessary, and opens the URLs in a new or restored browser accordingly.
+diff --git a/chrome/browser/ui/unload_controller.cc b/chrome/browser/ui/unload_controller.cc
+index e359e9cc62b7ed934bb44b4c7fe7aeec0b799e12..ac2222a8361ec4157ee0ec4e0e0d50377503f40f 100644
+--- a/chrome/browser/ui/unload_controller.cc
++++ b/chrome/browser/ui/unload_controller.cc
+@@ -33,6 +33,7 @@
+ #include "chrome/browser/ui/tabs/tab_group_model.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model_delegate.h"
++#include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/web_applications/app_browser_controller.h"
+ #include "chrome/browser/ui/web_applications/web_app_tabbed_utils.h"
+ #include "chrome/browser/web_applications/policy/web_app_policy_manager.h"
+@@ -184,6 +185,11 @@ void UnloadController::OnWindowClosing() {
+     return;
+   }
+ 
++  // M152 moved the close lifecycle out of Browser. Preserve Ahoi's explicit
++  // window-close signal here so an ordinary last-tab close can still leave the
++  // native empty surface alive while this path tears the window down normally.
++  ahoi_window_close_requested_ = true;
++
+   // Don't use GetForProfileIfExisting here, we want to force creation of the
+   // session service so that user can restore what was open.
+   SessionServiceBase* service =
+@@ -688,7 +694,15 @@ void UnloadController::OnTabStripModelChanged(
+ void UnloadController::TabStripEmpty() {
+   // Set state_ here, so that extensions, etc, do not attempt to add tabs to the
+   // browser before it closes.
+-  if (state_ == State::kIdle) {
++  // Ahoi deliberately keeps its native browser window alive when the user
++  // closes the last tab. In that state there is no browser-close unload pass;
++  // an explicit BrowserWindow close still completes the unload state and
++  // follows the regular Chromium lifecycle.
++  BrowserView* const browser_view =
++      BrowserView::GetBrowserViewForBrowser(browser_);
++  if (state_ == State::kIdle &&
++      (!browser_view || !browser_view->IsAhoiBrowserSurface() ||
++       ahoi_window_close_requested_)) {
+     TransitionTo(State::kUnloadCompleted);
+   }
+ }
+diff --git a/chrome/browser/ui/unload_controller.h b/chrome/browser/ui/unload_controller.h
+index 1f1824fe1bf9fc327fe7009fd8ac468e24be15a0..476632dee1d2aed98d23d3fcb425ea5e87f40216 100644
+--- a/chrome/browser/ui/unload_controller.h
++++ b/chrome/browser/ui/unload_controller.h
+@@ -86,6 +86,16 @@ class UnloadController : public WebContentsCollection::Observer,
+   static UnloadController* From(BrowserWindowInterface* browser);
+   static const UnloadController* From(const BrowserWindowInterface* browser);
+ 
++  // Ahoi keeps an empty browser surface open when its last tab closes; only
++  // an explicit window close (OnWindowClosing) tears it down. Canceling a
++  // close-all resets the request.
++  bool ahoi_window_close_requested() const {
++    return ahoi_window_close_requested_;
++  }
++  void set_ahoi_window_close_requested(bool requested) {
++    ahoi_window_close_requested_ = requested;
++  }
++
+   UnloadController(const UnloadController&) = delete;
+   UnloadController& operator=(const UnloadController&) = delete;
+ 
+@@ -426,6 +436,9 @@ class UnloadController : public WebContentsCollection::Observer,
+ 
+   State state_ = State::kIdle;
+ 
++  // See ahoi_window_close_requested().
++  bool ahoi_window_close_requested_ = false;
++
+   // A callback to call to report whether the user chose to close all tabs of
+   // |browser_| that have beforeunload event handlers. This is set only if we
+   // are currently confirming that the browser is closable. This can be called
+diff --git a/components/sessions/core/live_tab_context.h b/components/sessions/core/live_tab_context.h
+index f6daa879ed97355e4514e6160962e743f21a311b..ba32de2e5148d7deddc53f2f7919594f8642a8ee 100644
+--- a/components/sessions/core/live_tab_context.h
++++ b/components/sessions/core/live_tab_context.h
+@@ -104,11 +104,10 @@ class SESSIONS_EXPORT LiveTabContext {
+   // platform-specific data).
+   virtual LiveTab* ReplaceRestoredTab(const tab_restore::Tab& tab) = 0;
+ 
+-  // Reconstructs a split view by merging |leading_tab| and |trailing_tab|
+-  // back into a coupled state defined by |split_id|.
++  // Reconstructs a split view by merging two or three tabs back into a coupled
++  // state defined by `split_id`. The vector order is the pane order.
+   virtual void ReconstructSplit(
+-      LiveTab* leading_tab,
+-      LiveTab* trailing_tab,
++      const std::vector<LiveTab*>& tabs,
+       split_tabs::SplitTabId split_id,
+       const split_tabs::SplitTabVisualData& visual_data) = 0;
+ 
+diff --git a/components/sessions/core/session_service_commands.cc b/components/sessions/core/session_service_commands.cc
+index 059810b795f6283f1371b90e820fe94677a2dfab..1bf2f12719ae7216089a14ec6f31b8f8378be81f 100644
+--- a/components/sessions/core/session_service_commands.cc
++++ b/components/sessions/core/session_service_commands.cc
+@@ -52,6 +52,19 @@ split_tabs::SplitTabLayout SplitTabLayoutFromString(
+   return split_tabs::SplitTabLayout::kSideBySide;
+ }
+ 
++int SplitTabArrangementToInt(
++    split_tabs::SplitTabArrangement split_arrangement) {
++  return static_cast<int>(split_arrangement);
++}
++
++split_tabs::SplitTabArrangement SplitTabArrangementFromInt(int value) {
++  if (value < static_cast<int>(split_tabs::SplitTabArrangement::kLinear) ||
++      value > static_cast<int>(split_tabs::SplitTabArrangement::kMaxValue)) {
++    return split_tabs::SplitTabArrangement::kLinear;
++  }
++  return static_cast<split_tabs::SplitTabArrangement>(value);
++}
++
+ }  // namespace
+ 
+ namespace sessions {
+@@ -64,8 +77,8 @@ static const SessionCommand::id_type kCommandSetTabIndexInWindow = 2;
+ 
+ // OBSOLETE: Preserved for backward compatibility. Using
+ // kCommandTabNavigationPathPruned instead
+-static const SessionCommand::id_type
+-    kCommandTabNavigationPathPrunedFromBack = 5;
++static const SessionCommand::id_type kCommandTabNavigationPathPrunedFromBack =
++    5;
+ 
+ static const SessionCommand::id_type kCommandUpdateTabNavigation = 6;
+ static const SessionCommand::id_type kCommandSetSelectedNavigationIndex = 7;
+@@ -76,8 +89,8 @@ static const SessionCommand::id_type kCommandSetWindowType = 9;
+ 
+ // OBSOLETE: Preserved for backward compatibility. Using
+ // kCommandTabNavigationPathPruned instead
+-static const SessionCommand::id_type
+-    kCommandTabNavigationPathPrunedFromFront = 11;
++static const SessionCommand::id_type kCommandTabNavigationPathPrunedFromFront =
++    11;
+ 
+ static const SessionCommand::id_type kCommandSetPinnedState = 12;
+ static const SessionCommand::id_type kCommandSetExtensionAppID = 13;
+@@ -344,8 +357,9 @@ SessionTabGroup* GetTabGroup(tab_groups::TabGroupId group_id,
+   // For |group_id|, insert a corresponding group entry or get the existing one.
+   auto result = groups->emplace(group_id, nullptr);
+   GroupIdToSessionTabGroup::iterator it = result.first;
+-  if (result.second)
++  if (result.second) {
+     it->second = std::make_unique<SessionTabGroup>(group_id);
++  }
+   return it->second.get();
+ }
+ 
+@@ -367,13 +381,14 @@ SessionSplitTab* GetSplitTab(split_tabs::SplitTabId split_id,
+ //
+ // This assumes the navigations are ordered by index in ascending order.
+ std::vector<sessions::SerializedNavigationEntry>::iterator
+-  FindClosestNavigationWithIndex(
++FindClosestNavigationWithIndex(
+     std::vector<sessions::SerializedNavigationEntry>* navigations,
+     int index) {
+   DCHECK(navigations);
+   for (auto i = navigations->begin(); i != navigations->end(); ++i) {
+-    if (i->index() >= index)
++    if (i->index() >= index) {
+       return i;
++    }
+   }
+   return navigations->end();
+ }
+@@ -442,8 +457,9 @@ void AddTabsToWindows(IdToSessionTab* tabs,
+ 
+   for (auto& tab_pair : *tabs) {
+     std::unique_ptr<SessionTab> tab = std::move(tab_pair.second);
+-    if (!tab->window_id.id() || tab->navigations.empty())
++    if (!tab->window_id.id() || tab->navigations.empty()) {
+       continue;
++    }
+ 
+     SessionTab* tab_ptr = tab.get();
+     SessionWindow* window = GetWindow(tab_ptr->window_id, windows);
+@@ -536,8 +552,9 @@ void ProcessTabNavigationPathPrunedCommand(
+ 
+   // And update the index of existing navigations.
+   for (auto& entry : tab->navigations) {
+-    if (entry.index() < payload.index)
++    if (entry.index() < payload.index) {
+       continue;
++    }
+     entry.set_index(entry.index() - payload.count);
+   }
+ }
+@@ -692,8 +709,7 @@ std::optional<SessionCommand::id_type> CreateTabsAndWindows(
+       case kCommandUpdateTabNavigation: {
+         sessions::SerializedNavigationEntry navigation;
+         SessionID tab_id = SessionID::InvalidValue();
+-        if (!RestoreUpdateTabNavigationCommand(*command,
+-                                               &navigation,
++        if (!RestoreUpdateTabNavigationCommand(*command, &navigation,
+                                                &tab_id)) {
+           DVLOG(1) << "Failed reading command " << command->id();
+           return command->id();
+@@ -701,10 +717,11 @@ std::optional<SessionCommand::id_type> CreateTabsAndWindows(
+         SessionTab* tab = GetTab(tab_id, tabs);
+         auto i = FindClosestNavigationWithIndex(&(tab->navigations),
+                                                 navigation.index());
+-        if (i != tab->navigations.end() && i->index() == navigation.index())
++        if (i != tab->navigations.end() && i->index() == navigation.index()) {
+           *i = navigation;
+-        else
++        } else {
+           tab->navigations.insert(i, navigation);
++        }
+         break;
+       }
+ 
+@@ -847,8 +864,26 @@ std::optional<SessionCommand::id_type> CreateTabsAndWindows(
+           return command->id();
+         }
+ 
++        double secondary_split_ratio = 0.5;
++        int split_arrangement =
++            static_cast<int>(split_tabs::SplitTabArrangement::kLinear);
++        // These fields were appended in M151. An exhausted iterator identifies
++        // a legacy two-pane command and keeps the defaults above.
++        if (iter.ReadDouble(&secondary_split_ratio)) {
++          if (!iter.ReadInt(&split_arrangement)) {
++            return false;
++          }
++        }
++
++        if (!split_tabs::SplitTabVisualData::IsValidRatio(split_ratio) ||
++            !split_tabs::SplitTabVisualData::IsValidRatio(
++                secondary_split_ratio)) {
++          return false;
++        }
+         split->split_visual_data_ = split_tabs::SplitTabVisualData(
+-            SplitTabLayoutFromString(split_layout_str), split_ratio);
++            SplitTabLayoutFromString(split_layout_str), split_ratio,
++            SplitTabArrangementFromInt(split_arrangement),
++            secondary_split_ratio);
+         break;
+       }
+ 
+@@ -876,8 +911,7 @@ std::optional<SessionCommand::id_type> CreateTabsAndWindows(
+       case kCommandSetExtensionAppID: {
+         SessionID tab_id = SessionID::InvalidValue();
+         std::string extension_app_id;
+-        if (!RestoreSetTabExtensionAppIDCommand(*command,
+-                                                &tab_id,
++        if (!RestoreSetTabExtensionAppIDCommand(*command, &tab_id,
+                                                 &extension_app_id)) {
+           DVLOG(1) << "Failed reading command " << command->id();
+           return command->id();
+@@ -960,7 +994,7 @@ std::optional<SessionCommand::id_type> CreateTabsAndWindows(
+         base::PickleIterator it = command->ContentsAsPickle();
+         SessionID::id_type window_id = -1;
+         std::string workspace;
+-         if (!it.ReadInt(&window_id) || !it.ReadString(&workspace)) {
++        if (!it.ReadInt(&window_id) || !it.ReadString(&workspace)) {
+           DVLOG(1) << "Failed reading command " << command->id();
+           return command->id();
+         }
+@@ -1096,7 +1130,7 @@ std::unique_ptr<SessionCommand> CreateSetSelectedTabInWindowCommand(
+ 
+ std::unique_ptr<SessionCommand> CreateSetTabWindowCommand(SessionID window_id,
+                                                           SessionID tab_id) {
+-  SessionID::id_type payload[] = { window_id.id(), tab_id.id() };
++  SessionID::id_type payload[] = {window_id.id(), tab_id.id()};
+   return CreateSessionCommandForPayload(kCommandSetTabWindow, payload);
+ }
+ 
+@@ -1216,6 +1250,9 @@ std::unique_ptr<SessionCommand> CreateSplitTabDataUpdateCommand(
+   pickle.WriteDouble(split_tab_visual_data->split_ratio());
+   pickle.WriteString(
+       SplitTabLayoutToString(split_tab_visual_data->split_layout()));
++  pickle.WriteDouble(split_tab_visual_data->secondary_split_ratio());
++  pickle.WriteInt(
++      SplitTabArrangementToInt(split_tab_visual_data->arrangement()));
+ 
+   return std::make_unique<SessionCommand>(kCommandSetSplitTabData, pickle);
+ }
+@@ -1473,8 +1510,9 @@ SessionReplayResult RestoreSessionFromCommands(
+ #if DCHECK_IS_ON()
+   for (const auto& window : *valid_windows) {
+     DCHECK(!window->tabs.empty());
+-    for (const auto& tab : window->tabs)
++    for (const auto& tab : window->tabs) {
+       DCHECK(!tab->navigations.empty());
++    }
+   }
+ #endif
+   // AddTabsToWindows should have processed all the tabs and groups.
+diff --git a/components/sessions/core/tab_restore_service_helper.cc b/components/sessions/core/tab_restore_service_helper.cc
+index fddf2d92e877ad7751e2653be2da641d52428ebb..28b8e6b0ad583b63083e3e7a343967ac9e813675 100644
+--- a/components/sessions/core/tab_restore_service_helper.cc
++++ b/components/sessions/core/tab_restore_service_helper.cc
+@@ -187,16 +187,23 @@ void ReconstructSplits(
+                    std::vector<raw_ptr<tab_restore::Tab>>>& split_tabs_map,
+     const std::map<SessionID, LiveTab*>& restored_tab_map) {
+   for (const auto& [split_id, tabs] : split_tabs_map) {
+-    CHECK(tabs.size() == 2);
+-    auto leading_it = restored_tab_map.find(tabs[0]->id);
+-    auto trailing_it = restored_tab_map.find(tabs[1]->id);
+-    if (leading_it != restored_tab_map.end() &&
+-        trailing_it != restored_tab_map.end()) {
++    CHECK_GE(tabs.size(), 2u);
++    CHECK_LE(tabs.size(), split_tabs::SplitTabVisualData::kMaxPanes);
++    std::vector<LiveTab*> restored_tabs;
++    restored_tabs.reserve(tabs.size());
++    for (const tab_restore::Tab* tab : tabs) {
++      auto restored_it = restored_tab_map.find(tab->id);
++      if (restored_it == restored_tab_map.end()) {
++        restored_tabs.clear();
++        break;
++      }
++      restored_tabs.push_back(restored_it->second);
++    }
++
++    if (restored_tabs.size() == tabs.size()) {
+       const split_tabs::SplitTabVisualData visual_data =
+           tabs[0]->split_visual_data.value_or(split_tabs::SplitTabVisualData());
+-
+-      context->ReconstructSplit(leading_it->second, trailing_it->second,
+-                                split_id, visual_data);
++      context->ReconstructSplit(restored_tabs, split_id, visual_data);
+     }
+   }
+ }
+@@ -476,16 +483,17 @@ void TabRestoreServiceHelper::CreateHistoricalSplit(
+ 
+   auto split = CreateHistoricalSplitImpl(context, id, split_tabs);
+ 
+-  if (split && split->tabs.size() == 2) {
+-    bool tab0_valid = ValidateTab(*split->tabs[0]);
+-    bool tab1_valid = ValidateTab(*split->tabs[1]);
++  if (split) {
++    std::erase_if(split->tabs, [](const std::unique_ptr<Tab>& tab) {
++      return !tab || !ValidateTab(*tab);
++    });
+ 
+-    if (tab0_valid && tab1_valid) {
++    if (split->tabs.size() >= 2) {
+       AddEntry(std::move(split), true, true);
+-    } else if (tab0_valid) {
++    } else if (split->tabs.size() == 1) {
++      split->tabs[0]->split_id = std::nullopt;
++      split->tabs[0]->split_visual_data = std::nullopt;
+       AddEntry(std::move(split->tabs[0]), true, true);
+-    } else if (tab1_valid) {
+-      AddEntry(std::move(split->tabs[1]), true, true);
+     } else {
+       closing_split_tabs_.erase(id);
+     }
+@@ -576,8 +584,9 @@ std::unique_ptr<tab_restore::Split>
+ TabRestoreServiceHelper::CreateHistoricalSplitImpl(
+     LiveTabContext* context,
+     const split_tabs::SplitTabId& id,
+-    const std::vector<std::pair<int, LiveTab*>>& split_tabs) {
+-  if (split_tabs.size() != 2) {
++    const std::vector<std::pair<int, LiveTab*>>& tabs_in_split) {
++  if (tabs_in_split.size() < 2 ||
++      tabs_in_split.size() > split_tabs::SplitTabVisualData::kMaxPanes) {
+     return nullptr;
+   }
+ 
+@@ -590,7 +599,7 @@ TabRestoreServiceHelper::CreateHistoricalSplitImpl(
+     split->visual_data = *visual_data;
+   }
+ 
+-  for (const auto& split_tab : split_tabs) {
++  for (const auto& split_tab : tabs_in_split) {
+     auto tab = std::make_unique<Tab>();
+     PopulateTab(tab.get(), split_tab.first, context, split_tab.second);
+     split->tabs.push_back(std::move(tab));
+@@ -695,17 +704,21 @@ bool TabRestoreServiceHelper::DeleteFromSplit(
+     Split* split,
+     std::unique_ptr<Tab>& remaining_tab) {
+   CHECK(ValidateSplit(*split));
+-  DCHECK_EQ(split->tabs.size(), 2u);
+-  bool leading_deleted = DeleteFromTab(predicate, split->tabs[0].get());
+-  bool trailing_deleted = DeleteFromTab(predicate, split->tabs[1].get());
++  std::vector<std::unique_ptr<Tab>> remaining_tabs;
++  for (std::unique_ptr<Tab>& tab : split->tabs) {
++    if (!DeleteFromTab(predicate, tab.get())) {
++      remaining_tabs.push_back(std::move(tab));
++    }
++  }
++  split->tabs = std::move(remaining_tabs);
+ 
+-  if (leading_deleted && trailing_deleted) {
++  if (split->tabs.empty()) {
+     return true;
+   }
+-  if (leading_deleted) {
+-    remaining_tab = std::move(split->tabs[1]);
+-  } else if (trailing_deleted) {
++  if (split->tabs.size() == 1) {
+     remaining_tab = std::move(split->tabs[0]);
++    remaining_tab->split_id = std::nullopt;
++    remaining_tab->split_visual_data = std::nullopt;
+   }
+   return false;
+ }
+@@ -1280,7 +1293,6 @@ std::optional<std::vector<LiveTab*>> TabRestoreServiceHelper::RestoreEntryById(
+     case tab_restore::Type::SPLIT: {
+       auto& split = static_cast<tab_restore::Split&>(entry);
+       CHECK(ValidateSplit(split));
+-      CHECK_EQ(split.tabs.size(), 2u);
+ 
+       if (entry_id_matches_restore_id) {
+         if (split.timestamp != base::Time() &&
+@@ -1290,31 +1302,36 @@ std::optional<std::vector<LiveTab*>> TabRestoreServiceHelper::RestoreEntryById(
+               TimeNow() - split.timestamp);
+         }
+ 
+-        LiveTab* restored_leading_tab = nullptr;
++        std::vector<LiveTab*> restored_split_tabs;
++        LiveTab* restored_first_tab = nullptr;
+         context = RestoreTab(*split.tabs[0], context, disposition, entry.type,
+-                             &restored_leading_tab, false);
+-        if (restored_leading_tab) {
+-          live_tabs.push_back(restored_leading_tab->GetWeakPtr());
++                             &restored_first_tab, false);
++        if (restored_first_tab) {
++          live_tabs.push_back(restored_first_tab->GetWeakPtr());
++          restored_split_tabs.push_back(restored_first_tab);
+         }
+ 
+-        // Directly restore the trailing tab into the same context as the
+-        // leading tab to ensure that they remain unified in a single browser
+-        // window.
+-        LiveTab* restored_trailing_tab = context->AddRestoredTab(
+-            *split.tabs[1], context->GetTabCount(), false, false, entry.type);
+-        if (restored_trailing_tab && !split.tabs[1]->navigations.empty()) {
++        // Directly restore the remaining tabs into the same context as the
++        // first tab so they remain unified in one browser window.
++        for (size_t i = 1; i < split.tabs.size(); ++i) {
++          LiveTab* restored_tab = context->AddRestoredTab(
++              *split.tabs[i], context->GetTabCount(), false, false, entry.type);
++          if (!restored_tab || split.tabs[i]->navigations.empty()) {
++            continue;
++          }
+           int nav_index = std::clamp(
+-              split.tabs[1]->current_navigation_index, 0,
+-              static_cast<int>(split.tabs[1]->navigations.size() - 1));
++              split.tabs[i]->current_navigation_index, 0,
++              static_cast<int>(split.tabs[i]->navigations.size() - 1));
+           client_->OnTabRestored(
+-              split.tabs[1]->navigations.at(nav_index).virtual_url());
+-          live_tabs.push_back(restored_trailing_tab->GetWeakPtr());
++              split.tabs[i]->navigations.at(nav_index).virtual_url());
++          live_tabs.push_back(restored_tab->GetWeakPtr());
++          restored_split_tabs.push_back(restored_tab);
+         }
+ 
+-        if (restored_leading_tab && restored_trailing_tab &&
++        if (restored_split_tabs.size() == split.tabs.size() &&
+             split.split_id.has_value()) {
+-          context->ReconstructSplit(restored_leading_tab, restored_trailing_tab,
+-                                    split.split_id.value(), split.visual_data);
++          context->ReconstructSplit(restored_split_tabs, split.split_id.value(),
++                                    split.visual_data);
+         }
+ 
+       } else {
+@@ -1726,8 +1743,8 @@ TabRestoreServiceHelper::RestoreOneTabFromSplit(
+     ui::mojom::WindowOpenDisposition disposition,
+     tab_restore::Type session_restore_type,
+     std::vector<base::WeakPtr<LiveTab>>& live_tabs) {
+-  for (size_t i = 0; i < split.tabs.size(); i++) {
+-    const Tab& tab = *split.tabs[i];
++  for (auto it = split.tabs.begin(); it != split.tabs.end(); ++it) {
++    const Tab& tab = **it;
+     if (tab.id == id) {
+       LiveTab* restored_tab = nullptr;
+       *context =
+@@ -1737,11 +1754,14 @@ TabRestoreServiceHelper::RestoreOneTabFromSplit(
+         live_tabs.push_back(restored_tab->GetWeakPtr());
+       }
+ 
+-      // Extract the remaining tab, remove split association, and return it.
+-      std::unique_ptr<Tab> remaining_tab = std::move(split.tabs[1 - i]);
+-      remaining_tab->split_id = std::nullopt;
+-      remaining_tab->split_visual_data = std::nullopt;
+-      return remaining_tab;
++      split.tabs.erase(it);
++      if (split.tabs.size() == 1) {
++        std::unique_ptr<Tab> remaining_tab = std::move(split.tabs.front());
++        remaining_tab->split_id = std::nullopt;
++        remaining_tab->split_visual_data = std::nullopt;
++        return remaining_tab;
++      }
++      return nullptr;
+     }
+   }
+   return nullptr;
+@@ -1827,11 +1847,13 @@ bool TabRestoreServiceHelper::ValidateGroup(const Group& group) {
+ }
+ 
+ bool TabRestoreServiceHelper::ValidateSplit(const Split& split) {
+-  if (split.tabs.size() != 2) {
++  if (split.tabs.size() < 2 ||
++      split.tabs.size() > split_tabs::SplitTabVisualData::kMaxPanes) {
+     return false;
+   }
+-  return split.tabs[0] && split.tabs[1] && ValidateTab(*split.tabs[0]) &&
+-         ValidateTab(*split.tabs[1]);
++  return std::ranges::all_of(split.tabs, [](const std::unique_ptr<Tab>& tab) {
++    return tab && ValidateTab(*tab);
++  });
+ }
+ 
+ bool TabRestoreServiceHelper::IsTabInteresting(const Tab& tab) {
+@@ -1864,11 +1886,14 @@ bool TabRestoreServiceHelper::IsGroupInteresting(const Group& group) {
+ }
+ 
+ bool TabRestoreServiceHelper::IsSplitInteresting(const Split& split) {
+-  if (split.tabs.size() != 2) {
++  if (split.tabs.size() < 2 ||
++      split.tabs.size() > split_tabs::SplitTabVisualData::kMaxPanes) {
+     return false;
+   }
+-  return (split.tabs[0] && IsTabInteresting(*split.tabs[0])) ||
+-         (split.tabs[1] && IsTabInteresting(*split.tabs[1]));
++  return std::ranges::any_of(split.tabs,
++                             [this](const std::unique_ptr<Tab>& tab) {
++                               return tab && IsTabInteresting(*tab);
++                             });
+ }
+ 
+ bool TabRestoreServiceHelper::FilterEntry(const Entry& entry) {
+diff --git a/components/sessions/core/tab_restore_service_helper.h b/components/sessions/core/tab_restore_service_helper.h
+index d33d368c5408bba48f2223aecce2515bad0b25ee..0c411ab7e89cf4afc257b3522b43bdd41e8728b2 100644
+--- a/components/sessions/core/tab_restore_service_helper.h
++++ b/components/sessions/core/tab_restore_service_helper.h
+@@ -236,7 +236,7 @@ class SESSIONS_EXPORT TabRestoreServiceHelper
+   std::unique_ptr<tab_restore::Split> CreateHistoricalSplitImpl(
+       LiveTabContext* context,
+       const split_tabs::SplitTabId& id,
+-      const std::vector<std::pair<int, LiveTab*>>& split_tabs);
++      const std::vector<std::pair<int, LiveTab*>>& tabs_in_split);
+ 
+   // Returns true if |tab| has at least one navigation and
+   // |tab->current_navigation_index| is in bounds.
+diff --git a/components/sessions/core/tab_restore_service_impl.cc b/components/sessions/core/tab_restore_service_impl.cc
+index 3c8a77e940a248b970f0f6db54cf615db4fff731..1a5cd8995780955e6da29abaa801ac8ffe1ae148 100644
+--- a/components/sessions/core/tab_restore_service_impl.cc
++++ b/components/sessions/core/tab_restore_service_impl.cc
+@@ -130,6 +130,9 @@ const SessionCommand::id_type kCommandCreateGroup = 13;
+ const SessionCommand::id_type kCommandAddTabExtraData = 14;
+ const SessionCommand::id_type kCommandCreateSplit = 15;
+ const SessionCommand::id_type kCommandSetTabSplitData = 16;
++// Versioned split command which persists an explicit two-or-three tab count.
++// The original command is still read for backwards compatibility.
++const SessionCommand::id_type kCommandCreateSplit2 = 17;
+ 
+ // Number of entries (not commands) before we clobber the file and write
+ // everything.
+@@ -290,6 +293,20 @@ bool DeserializeSplitTabLayout(int layout_int,
+   return false;
+ }
+ 
++bool DeserializeSplitTabArrangement(
++    int arrangement_int,
++    split_tabs::SplitTabArrangement* arrangement) {
++  switch (static_cast<split_tabs::SplitTabArrangement>(arrangement_int)) {
++    case split_tabs::SplitTabArrangement::kLinear:
++    case split_tabs::SplitTabArrangement::kMainStart:
++    case split_tabs::SplitTabArrangement::kMainEnd:
++      *arrangement =
++          static_cast<split_tabs::SplitTabArrangement>(arrangement_int);
++      return true;
++  }
++  return false;
++}
++
+ // Reads split tab visual data from a pickle iterator. Returns true on success
+ // and if the values are valid, false otherwise.
+ bool ReadSplitTabVisualData(base::PickleIterator* iter,
+@@ -302,12 +319,31 @@ bool ReadSplitTabVisualData(base::PickleIterator* iter,
+   }
+ 
+   split_tabs::SplitTabLayout layout;
+-  if (split_ratio >= 0.0 && split_ratio <= 1.0 &&
+-      DeserializeSplitTabLayout(split_layout_type, &layout)) {
++  if (!split_tabs::SplitTabVisualData::IsValidRatio(split_ratio) ||
++      !DeserializeSplitTabLayout(split_layout_type, &layout)) {
++    return false;
++  }
++
++  // M151 and older persisted only the primary ratio and orientation. Keep
++  // accepting that prefix and default the new three-pane fields.
++  double secondary_split_ratio = 0.5;
++  if (!iter->ReadDouble(&secondary_split_ratio)) {
+     *visual_data = split_tabs::SplitTabVisualData(layout, split_ratio);
+     return true;
+   }
+-  return false;
++
++  int arrangement_type =
++      static_cast<int>(split_tabs::SplitTabArrangement::kLinear);
++  split_tabs::SplitTabArrangement arrangement;
++  if (!iter->ReadInt(&arrangement_type) ||
++      !split_tabs::SplitTabVisualData::IsValidRatio(secondary_split_ratio) ||
++      !DeserializeSplitTabArrangement(arrangement_type, &arrangement)) {
++    return false;
++  }
++
++  *visual_data = split_tabs::SplitTabVisualData(
++      layout, split_ratio, arrangement, secondary_split_ratio);
++  return true;
+ }
+ 
+ // Superset of WindowPayloadObsolete/WindowPayloadObsolete2 and the other fields
+@@ -529,15 +565,19 @@ std::unique_ptr<sessions::tab_restore::Group> CreateGroupEntryFromCommand(
+ 
+ std::unique_ptr<sessions::tab_restore::Split> CreateSplitEntryFromCommand(
+     const SessionCommand* command,
+-    SessionID* session_id) {
++    SessionID* session_id,
++    int* num_tabs,
++    bool has_tab_count) {
+   base::PickleIterator it = command->ContentsAsPickle();
+   std::optional<base::Token> split_token = ReadTokenFromPickle(&it);
+   if (!split_token.has_value()) {
+     return nullptr;
+   }
+   int session_id_val = 0;
++  int tab_count = 2;
+   int64_t timestamp = 0;
+-  if (!it.ReadInt(&session_id_val) || !it.ReadInt64(&timestamp)) {
++  if (!it.ReadInt(&session_id_val) ||
++      (has_tab_count && !it.ReadInt(&tab_count)) || !it.ReadInt64(&timestamp)) {
+     return nullptr;
+   }
+ 
+@@ -546,8 +586,11 @@ std::unique_ptr<sessions::tab_restore::Split> CreateSplitEntryFromCommand(
+   split->timestamp =
+       base::Time::FromDeltaSinceWindowsEpoch(base::Microseconds(timestamp));
+   *session_id = SessionID::FromSerializedValue(session_id_val);
++  *num_tabs = tab_count;
+ 
+-  ReadSplitTabVisualData(&it, &split->visual_data);
++  if (!ReadSplitTabVisualData(&it, &split->visual_data)) {
++    return nullptr;
++  }
+ 
+   return split;
+ }
+@@ -664,6 +707,7 @@ class TabRestoreServiceImpl::PersistenceDelegate
+   static std::unique_ptr<SessionCommand> CreateSplitCommand(
+       SessionID session_id,
+       split_tabs::SplitTabId split_id,
++      size_t num_tabs,
+       const split_tabs::SplitTabVisualData& visual_data,
+       base::Time timestamp);
+ 
+@@ -975,7 +1019,8 @@ void TabRestoreServiceImpl::PersistenceDelegate::ScheduleCommandsForGroup(
+ 
+ void TabRestoreServiceImpl::PersistenceDelegate::ScheduleCommandsForSplit(
+     const tab_restore::Split& split) {
+-  DCHECK_EQ(split.tabs.size(), 2u);
++  DCHECK_GE(split.tabs.size(), 2u);
++  DCHECK_LE(split.tabs.size(), split_tabs::SplitTabVisualData::kMaxPanes);
+ 
+   // Count how many tabs in the split are valid to persist.
+   std::vector<std::pair<const tab_restore::Tab*, int>> valid_tabs;
+@@ -986,11 +1031,12 @@ void TabRestoreServiceImpl::PersistenceDelegate::ScheduleCommandsForSplit(
+     }
+   }
+ 
+-  if (valid_tabs.size() == 2) {
++  if (valid_tabs.size() >= 2 &&
++      valid_tabs.size() <= split_tabs::SplitTabVisualData::kMaxPanes) {
+     command_storage_manager_->ScheduleCommand(CreateSplitCommand(
+         split.id,
+         split.split_id.value_or(split_tabs::SplitTabId::CreateEmpty()),
+-        split.visual_data, split.timestamp));
++        valid_tabs.size(), split.visual_data, split.timestamp));
+     for (const auto& [tab, index] : valid_tabs) {
+       ScheduleCommandsForTab(*tab, index);
+     }
+@@ -1070,6 +1116,8 @@ void TabRestoreServiceImpl::PersistenceDelegate::ScheduleCommandsForTab(
+         tab.split_visual_data.value_or(split_tabs::SplitTabVisualData());
+     pickle.WriteDouble(visual_data.split_ratio());
+     pickle.WriteInt(static_cast<int>(visual_data.split_layout()));
++    pickle.WriteDouble(visual_data.secondary_split_ratio());
++    pickle.WriteInt(static_cast<int>(visual_data.arrangement()));
+     command_storage_manager_->ScheduleCommand(
+         std::make_unique<SessionCommand>(kCommandSetTabSplitData, pickle));
+   }
+@@ -1179,17 +1227,23 @@ std::unique_ptr<SessionCommand>
+ TabRestoreServiceImpl::PersistenceDelegate::CreateSplitCommand(
+     SessionID session_id,
+     split_tabs::SplitTabId split_id,
++    size_t num_tabs,
+     const split_tabs::SplitTabVisualData& visual_data,
+     base::Time timestamp) {
++  CHECK_GE(num_tabs, 2u);
++  CHECK_LE(num_tabs, split_tabs::SplitTabVisualData::kMaxPanes);
+   base::Pickle pickle;
+   WriteTokenToPickle(&pickle, split_id.token());
+   pickle.WriteInt(static_cast<int>(session_id.id()));
++  pickle.WriteInt(static_cast<int>(num_tabs));
+   pickle.WriteInt64(timestamp.ToDeltaSinceWindowsEpoch().InMicroseconds());
+   pickle.WriteDouble(visual_data.split_ratio());
+   pickle.WriteInt(static_cast<int>(visual_data.split_layout()));
++  pickle.WriteDouble(visual_data.secondary_split_ratio());
++  pickle.WriteInt(static_cast<int>(visual_data.arrangement()));
+ 
+   std::unique_ptr<SessionCommand> command =
+-      std::make_unique<SessionCommand>(kCommandCreateSplit, pickle);
++      std::make_unique<SessionCommand>(kCommandCreateSplit2, pickle);
+   return command;
+ }
+ 
+@@ -1359,22 +1413,32 @@ void TabRestoreServiceImpl::PersistenceDelegate::CreateEntriesFromCommands(
+         entries.push_back(std::move(group));
+         break;
+       }
+-      case kCommandCreateSplit: {
++      case kCommandCreateSplit:
++      case kCommandCreateSplit2: {
+         if (current_window.has_value() || current_group.has_value() ||
+             current_split.has_value()) {
+           return;
+         }
+ 
++        int32_t num_tabs = 0;
+         SessionID split_id = SessionID::InvalidValue();
+         std::unique_ptr<tab_restore::Split> split =
+-            CreateSplitEntryFromCommand(&command, &split_id);
++            CreateSplitEntryFromCommand(&command, &split_id, &num_tabs,
++                                        command.id() == kCommandCreateSplit2);
+         if (!split) {
+           return;
+         }
+ 
++        if (num_tabs < 2 ||
++            num_tabs >
++                static_cast<int>(split_tabs::SplitTabVisualData::kMaxPanes)) {
++          return;
++        }
++
+         RemoveEntryByID(split_id, &entries);
+         split->original_id = split_id;
+-        current_split = std::make_optional(std::make_pair(split.get(), 2));
++        current_split =
++            std::make_optional(std::make_pair(split.get(), num_tabs));
+         entries.push_back(std::move(split));
+         break;
+       }
+diff --git a/ios/chrome/browser/sessions/model/live_tab_context_browser_agent.h b/ios/chrome/browser/sessions/model/live_tab_context_browser_agent.h
+index a65a2840669d8342b7ec42e68513939f703c00be..6830c604433098fcbadcc50a8098863945f2e93f 100644
+--- a/ios/chrome/browser/sessions/model/live_tab_context_browser_agent.h
++++ b/ios/chrome/browser/sessions/model/live_tab_context_browser_agent.h
+@@ -82,8 +82,7 @@ class LiveTabContextBrowserAgent
+   sessions::LiveTab* ReplaceRestoredTab(
+       const sessions::tab_restore::Tab& tab) override;
+   void ReconstructSplit(
+-      sessions::LiveTab* leading_tab,
+-      sessions::LiveTab* trailing_tab,
++      const std::vector<sessions::LiveTab*>& tabs,
+       split_tabs::SplitTabId split_id,
+       const split_tabs::SplitTabVisualData& visual_data) override;
+   void CloseTab() override;
+diff --git a/ios/chrome/browser/sessions/model/live_tab_context_browser_agent.mm b/ios/chrome/browser/sessions/model/live_tab_context_browser_agent.mm
+index 1eb61b5da41d82867080065fb2d757bb98888f9e..cee8e9273064e00d3e4c0955a6e0d6a108b881cf 100644
+--- a/ios/chrome/browser/sessions/model/live_tab_context_browser_agent.mm
++++ b/ios/chrome/browser/sessions/model/live_tab_context_browser_agent.mm
+@@ -198,13 +198,12 @@ sessions::LiveTab* LiveTabContextBrowserAgent::ReplaceRestoredTab(
+ }
+ 
+ void LiveTabContextBrowserAgent::ReconstructSplit(
+-    sessions::LiveTab* leading_tab,
+-    sessions::LiveTab* trailing_tab,
++    const std::vector<sessions::LiveTab*>& tabs,
+     split_tabs::SplitTabId split_id,
+     const split_tabs::SplitTabVisualData& visual_data) {
+   // Split views are currently not supported on the iOS platform.
+   // This function serves as a placeholder to store the logic that would combine
+-  // two tabs into a singular SplitView object.
++  // tabs into a singular SplitView object.
+   NOTREACHED();
+ }
+ 

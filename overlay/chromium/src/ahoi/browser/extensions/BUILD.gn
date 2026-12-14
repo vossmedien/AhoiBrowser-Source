@@ -1,0 +1,300 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//ahoi/browser/extensions/ubo_buildflags.gni")
+import("//build/buildflag_header.gni")
+import("//testing/test.gni")
+
+buildflag_header("buildflags") {
+  header = "ubo_buildflags.h"
+  flags = [ "ENABLE_AHOI_UBO_CLASSIC=$enable_ahoi_ubo_classic" ]
+}
+
+source_set("policy") {
+  sources = [
+    "ubo_authorization.cc",
+    "ubo_authorization.h",
+    "ubo_bundled_state.cc",
+    "ubo_bundled_state.h",
+    "ubo_catalog.cc",
+    "ubo_catalog.h",
+    "ubo_migration_state.cc",
+    "ubo_migration_state.h",
+    "ubo_package_verifier.cc",
+    "ubo_package_verifier.h",
+    "ubo_product_config.cc",
+    "ubo_product_config.h",
+  ]
+  public_deps = [
+    ":buildflags",
+    "//base",
+    "//components/prefs",
+    "//components/sync_preferences",
+    "//extensions/common",
+    "//url",
+  ]
+  deps = [
+    "//components/crx_file",
+    "//components/pref_registry",
+    "//crypto",
+    "//third_party/boringssl",
+  ]
+}
+
+source_set("runtime") {
+  sources = [
+    "ubo_install_coordinator.cc",
+    "ubo_install_coordinator.h",
+  ]
+  public_deps = [
+    ":policy",
+    "//base",
+  ]
+  deps = [
+    "//chrome/browser/extensions",
+    "//chrome/browser/profiles:profile",
+    "//components/crx_file",
+    "//content/public/browser",
+    "//extensions/browser",
+    "//extensions/browser:crx_installer",
+  ]
+}
+
+source_set("native_setup_inventory") {
+  sources = [
+    "native_extension_setup_inventory.cc",
+    "native_extension_setup_inventory.h",
+  ]
+  public_deps = [ "//ahoi/browser/sync:extension_setup_types" ]
+  deps = [
+    ":policy",
+    "//chrome/browser/profiles:profile",
+    "//components/prefs",
+    "//extensions/browser",
+    "//extensions/common",
+  ]
+}
+
+source_set("native_setup_operation") {
+  sources = [
+    "native_extension_setup_operation.cc",
+    "native_extension_setup_operation.h",
+  ]
+  public_deps = [
+    "//ahoi/browser/sync:extension_setup_types",
+    "//ui/gfx:native_ui_types",
+  ]
+  deps = [
+    ":native_setup_inventory",
+    "//base",
+    "//chrome/browser/extensions",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/extensions",
+    "//chrome/browser/ui/extensions:extension_enable_flow_delegate",
+    "//extensions/browser",
+    "//extensions/common",
+  ]
+}
+
+source_set("service") {
+  sources = [
+    "ubo_extension_inventory.cc",
+    "ubo_extension_inventory.h",
+    "ubo_network_client.h",
+    "ubo_service.cc",
+    "ubo_service.h",
+    "ubo_service_bundled.cc",
+    "ubo_service_inventory.cc",
+    "ubo_service_install.cc",
+    "ubo_service_factory.cc",
+    "ubo_service_factory.h",
+    "ubo_simple_url_loader_client.cc",
+    "ubo_simple_url_loader_client.h",
+  ]
+  public_deps = [
+    ":policy",
+    ":runtime",
+    "//base",
+    "//chrome/browser/profiles:profile",
+    "//components/keyed_service/core",
+    "//content/public/browser",
+    "//extensions/browser",
+    "//services/network/public/cpp",
+    "//url",
+  ]
+  deps = [
+    "//build:buildflag_header_h",
+    "//components/prefs",
+    "//content/public/common",
+    "//net",
+    "//services/network/public/mojom",
+  ]
+  if (is_mac && enable_ahoi_ubo_classic) {
+    # The pinned CRX the bundled preinstall reads (V2); fetched by
+    # scripts/fetch-ubo.sh, never committed.
+    deps += [ "//third_party/ahoi_ubo:ubo_package_bundle_data" ]
+  }
+}
+
+# Holds a profile's first web navigations until its bundled uBO copy is
+# installed (V2). Registered by the bundled-preinstall Chromium patch.
+source_set("bundled_navigation") {
+  sources = [
+    "ubo_bundled_navigation_throttle.cc",
+    "ubo_bundled_navigation_throttle.h",
+  ]
+  public_deps = [
+    ":service",
+    "//base",
+    "//content/public/browser",
+  ]
+  deps = [
+    "//chrome/browser/profiles:profile",
+    "//url",
+  ]
+}
+
+# Prompt-free Web Store install for the control surface (extension.install with
+# source "store"); the caller owns the admin, confirm and settings checks.
+source_set("webstore_silent_install") {
+  sources = [
+    "webstore_silent_installer.cc",
+    "webstore_silent_installer.h",
+  ]
+  public_deps = [ "//base" ]
+  deps = [
+    "//chrome/browser/profiles:profile",
+    "//components/crx_file",
+    "//components/version_info",
+    "//content/public/browser",
+    "//extensions/browser",
+    "//extensions/common",
+    "//net",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//url",
+  ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "ubo_authorization_unittest.cc",
+    "ubo_bundled_state_unittest.cc",
+    "ubo_catalog_unittest.cc",
+    "ubo_service_bundled_unittest.cc",
+    "ubo_service_catalog_unittest.cc",
+    "ubo_service_unittest.cc",
+    "ubo_service_unittest_support.cc",
+    "ubo_service_unittest_support.h",
+  ]
+  deps = [
+    ":policy",
+    ":service",
+    "//base/test:test_support",
+    "//chrome/test:test_support",
+    "//components/sync_preferences:test_support",
+    "//content/test:test_support",
+    "//crypto",
+    "//crypto:test_support",
+    "//extensions:test_support",
+    "//extensions/common",
+    "//testing/gtest",
+  ]
+}
+
+source_set("browser_tests") {
+  testonly = true
+  defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
+  sources = [ "ubo_service_browsertest.cc" ]
+  deps = [
+    ":service",
+    "//ahoi/browser/ui/extensions:ubo_install_presenter",
+    "//base",
+    "//base/test:test_support",
+    "//chrome/browser",
+    "//chrome/browser/extensions",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/test:test_support",
+    "//chrome/test:test_support_ui",
+    "//components/constrained_window",
+    "//content/public/browser",
+    "//content/test:test_support",
+    "//extensions/browser",
+    "//extensions/common",
+    "//testing/gtest",
+    "//ui/views",
+    "//ui/views:test_support",
+  ]
+}
+
+test("ahoi_extension_policy_unittests") {
+  if (is_mac) {
+    data_deps = [ "//third_party/sparkle:sparkle_framework_test_runtime" ]
+  }
+  deps = [
+    ":unit_tests",
+    "//chrome/test:test_support_unit",
+    "//testing/gtest",
+  ]
+}
+
+if (!is_android) {
+  test("ahoi_ubo_browsertests") {
+    deps = [
+      ":browser_tests",
+      "//chrome:packed_resources",
+      "//chrome/test/base:browser_tests_runner",
+      "//chrome/test:test_support",
+    ]
+  }
+}
+
+# Native tab groups are local Open Tabs presentation, not a Sync model.
+source_set("tab_group_sidebar_adapter") {
+  sources = [
+    "tab_group_sidebar_adapter.cc",
+    "tab_group_sidebar_adapter.h",
+  ]
+  public_deps = [
+    "//base",
+    "//chrome/browser/ui/tabs:tab_strip_model_observer",
+    "//components/tab_groups",
+    "//components/tabs:public",
+    "//content/public/browser",
+  ]
+  deps = [
+    "//ahoi/browser/session:session_bridge_api",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/sessions",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_group",
+    "//chrome/browser/ui/tabs:tab_strip",
+  ]
+}
+
+source_set("tab_group_sidebar_adapter_views") {
+  sources = [
+    "tab_group_sidebar_adapter_views.cc",
+    "tab_group_sidebar_adapter_views.h",
+  ]
+  public_deps = [
+    ":tab_group_sidebar_adapter",
+    "//ahoi/browser/ui/drag:sidebar_tab_drag_payload",
+    "//ui/views",
+  ]
+  deps = [
+    "//ahoi/browser/menus:menu_icons",
+    "//chrome/app:generated_resources",
+    "//chrome/app/vector_icons",
+    "//chrome/browser/ui/tabs:tab_group",
+    "//components/vector_icons",
+    "//ui/color",
+    "//ui/accessibility",
+    "//ui/base",
+    "//ui/compositor",
+    "//ui/events",
+    "//ui/gfx",
+    "//ui/menus",
+  ]
+}

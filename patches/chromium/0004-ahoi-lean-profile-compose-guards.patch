@@ -1,0 +1,279 @@
+diff --git a/chrome/browser/glic/BUILD.gn b/chrome/browser/glic/BUILD.gn
+index 85a2d62f4b8358d2a60b99b7963fa8e0ce402b2b..ecedb9c494a94a8b01b9b003edb98d30343d893c 100644
+--- a/chrome/browser/glic/BUILD.gn
++++ b/chrome/browser/glic/BUILD.gn
+@@ -5,6 +5,7 @@
+ import("//build/config/gclient_args.gni")
+ import("//build/config/ozone.gni")
+ import("//chrome/common/features.gni")
++import("//components/compose/features.gni")
+ import("//components/enterprise/buildflags/buildflags.gni")
+ import("//components/guest_view/buildflags/buildflags.gni")
+ import("//mojo/public/tools/bindings/mojom.gni")
+@@ -1534,7 +1535,6 @@ if (!is_android) {
+     defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
+     sources = [
+       "glic_selection_observer_interactive_uitest.cc",
+-      "glic_settings_util_interactive_uitest.cc",
+       "glic_user_status_interactive_uitest.cc",
+       "host/glic_actor_attempt_form_filling_interactive_ui_test.cc",
+       "host/glic_actor_autofill_interactive_uitest.cc",
+@@ -1577,7 +1577,6 @@ if (!is_android) {
+       "//chrome/browser/actor:tools_test_support",
+       "//chrome/browser/autofill",
+       "//chrome/browser/background/glic",
+-      "//chrome/browser/compose",
+       "//chrome/browser/contextual_tasks:ui",
+       "//chrome/browser/devtools:test_support",
+       "//chrome/browser/download:test_support",
+@@ -1610,6 +1609,10 @@ if (!is_android) {
+       "//content/test:test_support",
+       "//ui/display:test_support",
+     ]
++    if (enable_compose) {
++      sources += [ "glic_settings_util_interactive_uitest.cc" ]
++      deps += [ "//chrome/browser/compose" ]
++    }
+     if (enable_pdf) {
+       deps += [ "//chrome/browser/pdf:pdf_extension_test_utils" ]
+     }
+diff --git a/chrome/browser/renderer_context_menu/BUILD.gn b/chrome/browser/renderer_context_menu/BUILD.gn
+index 6ab89340486140bb14f5b04e40cdbf399e767729..f59a5a96fd8cb8b2e0317991dc16fc92fc8f018f 100644
+--- a/chrome/browser/renderer_context_menu/BUILD.gn
++++ b/chrome/browser/renderer_context_menu/BUILD.gn
+@@ -3,6 +3,7 @@
+ # found in the LICENSE file.
+ 
+ import("//components/spellcheck/spellcheck_build_features.gni")
++import("//components/compose/features.gni")
+ import("//extensions/buildflags/buildflags.gni")
+ import("//pdf/features.gni")
+ import("//printing/buildflags/buildflags.gni")
+@@ -121,7 +122,6 @@ source_set("impl") {
+       "//chrome/browser/apps/app_service",
+       "//chrome/browser/apps/platform_apps",
+       "//chrome/browser/autocomplete",
+-      "//chrome/browser/compose",
+       "//chrome/browser/context_hub",
+       "//chrome/browser/contextual_tasks",
+       "//chrome/browser/custom_handlers",
+@@ -201,6 +201,10 @@ source_set("impl") {
+       "//url",
+     ]
+ 
++    if (enable_compose) {
++      deps += [ "//chrome/browser/compose" ]
++    }
++
+     if (enable_printing) {
+       deps += [ "//chrome/browser/printing" ]
+     }
+@@ -287,10 +291,10 @@ static_library("test_support") {
+       "render_view_context_menu_test_util.cc",
+     ]
+     public_deps += [ "//extensions/buildflags" ]
+-    deps += [
+-      "//chrome/browser/compose",
+-      "//chrome/browser/indigo",
+-    ]
++    deps += [ "//chrome/browser/indigo" ]
++    if (enable_compose) {
++      deps += [ "//chrome/browser/compose" ]
++    }
+   }
+ 
+   if (is_chromeos) {
+@@ -410,7 +414,6 @@ if (!is_android) {
+       ":test_support",
+       "//base/test:test_support",
+       "//chrome/browser",
+-      "//chrome/browser/compose:test_support",
+       "//chrome/browser/context_hub",
+       "//chrome/browser/contextual_tasks",
+       "//chrome/browser/devtools",
+@@ -455,6 +458,10 @@ if (!is_android) {
+       "//url",
+     ]
+ 
++    if (enable_compose) {
++      deps += [ "//chrome/browser/compose:test_support" ]
++    }
++
+     if (is_linux || is_chromeos || is_win) {
+       sources += [
+         # This test is for the spelling options submenu that's only for
+diff --git a/chrome/browser/resources/pdf/pdf_viewer_wrapper.ts b/chrome/browser/resources/pdf/pdf_viewer_wrapper.ts
+index ccf3f99ed958f0627bc4f5a5328abcfb5c397ddc..0157df3a12ffb43a3c1f68d9ae4628b6eb7932c0 100644
+--- a/chrome/browser/resources/pdf/pdf_viewer_wrapper.ts
++++ b/chrome/browser/resources/pdf/pdf_viewer_wrapper.ts
+@@ -89,7 +89,7 @@ export type {NavigatorDelegate, PdfNavigator} from './navigator.js';
+ export {OpenPdfParamsParser, ViewMode} from './open_pdf_params_parser.js';
+ export {getFilenameFromURL, LOCAL_STORAGE_TWO_UP_VIEW_ENABLED_KEY, PdfViewerElement} from './pdf_viewer.js';
+ export {PdfViewerBaseElement} from './pdf_viewer_base.js';
+-// <if expr="enable_pdf_save_to_drive">
++// <if expr="enable_pdf_ink2 or enable_pdf_save_to_drive">
+ export {PdfViewerPrivateProxyImpl} from './pdf_viewer_private_proxy.js';
+ export type {PdfViewerPrivateProxy} from './pdf_viewer_private_proxy.js';
+ // </if>
+diff --git a/chrome/browser/ui/tabs/tab_features.cc b/chrome/browser/ui/tabs/tab_features.cc
+index 0087a27de0c2d747b7f3a133e98375d646195722..dee67ee1e4abe301f9adf130bbdcbcfe0fde2aba 100644
+--- a/chrome/browser/ui/tabs/tab_features.cc
++++ b/chrome/browser/ui/tabs/tab_features.cc
+@@ -351,10 +351,10 @@
+ #include "components/captive_portal/content/captive_portal_tab_helper.h"
+ #endif
+ 
++#include "components/autofill/content/browser/content_autofill_client.h"
+ #include "components/compose/buildflags.h"
+ #if BUILDFLAG(ENABLE_COMPOSE)
+ #include "chrome/browser/compose/chrome_compose_client.h"
+-#include "components/autofill/content/browser/content_autofill_client.h"
+ #endif
+ 
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+diff --git a/chrome/test/data/pdf/BUILD.gn b/chrome/test/data/pdf/BUILD.gn
+index 77058c56c956a73f41991e630d3fc62750729ad9..12380c9d469d6c3300b6316b450dd7406b737ce2 100644
+--- a/chrome/test/data/pdf/BUILD.gn
++++ b/chrome/test/data/pdf/BUILD.gn
+@@ -119,12 +119,14 @@ build_webui_tests("build") {
+       "save_to_drive_bubble_test.ts",
+       "save_to_drive_controls_test.ts",
+       "save_to_drive_test.ts",
+-      "test_pdf_viewer_private_proxy.ts",
+     ]
+   }
+ 
+   if (enable_pdf_ink2 || enable_pdf_save_to_drive) {
+-    files += [ "test_before_unload_proxy.ts" ]
++    files += [
++      "test_before_unload_proxy.ts",
++      "test_pdf_viewer_private_proxy.ts",
++    ]
+   }
+ 
+   if (is_chromeos) {
+diff --git a/chrome/test/data/pdf/ink2_save_test.ts b/chrome/test/data/pdf/ink2_save_test.ts
+index b4ec8e1c2f9da2587b3a318ff1674cee7e215424..a6a60dd16e2a74ba90fdb07dff96976b8bfaeeca 100644
+--- a/chrome/test/data/pdf/ink2_save_test.ts
++++ b/chrome/test/data/pdf/ink2_save_test.ts
+@@ -8,7 +8,9 @@ import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
+ import {eventToPromise, isVisible, microtasksFinished} from 'chrome://webui-test/test_util.js';
+ 
+ import {getNewTestBeforeUnloadProxy} from './test_before_unload_proxy.js';
++// <if expr="enable_pdf_save_to_drive">
+ import {setUpTestPdfViewerPrivateProxy} from './test_pdf_viewer_private_proxy.js';
++// </if>
+ import {createTextBox, getRequiredElement, getTextBox, setupMockMetricsPrivate, setupTestMockPluginForInk, startFinishModifiedInkStroke} from './test_util.js';
+ 
+ const viewer = document.body.querySelector('pdf-viewer')!;
+diff --git a/chrome/test/data/pdf/test_pdf_viewer_private_proxy.ts b/chrome/test/data/pdf/test_pdf_viewer_private_proxy.ts
+index e1e5a65cfdfad6202735fa9d8e47f75846b35658..47b3cd39076a1c27e3bda19ee71638366024ba82 100644
+--- a/chrome/test/data/pdf/test_pdf_viewer_private_proxy.ts
++++ b/chrome/test/data/pdf/test_pdf_viewer_private_proxy.ts
+@@ -4,31 +4,46 @@
+ 
+ import 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/pdf_viewer_wrapper.js';
+ 
+-import type {PdfViewerElement, PdfViewerPrivateProxy} from 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/pdf_viewer_wrapper.js';
++import type {PdfViewerPrivateProxy} from 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/pdf_viewer_wrapper.js';
++// <if expr="enable_pdf_save_to_drive">
+ import {PdfViewerPrivateProxyImpl} from 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/pdf_viewer_wrapper.js';
++import type {PdfViewerElement} from 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/pdf_viewer_wrapper.js';
+ import {FakeChromeEvent} from 'chrome://webui-test/fake_chrome_event.js';
++// </if>
+ import {TestBrowserProxy} from 'chrome://webui-test/test_browser_proxy.js';
+ 
++// <if expr="enable_pdf_save_to_drive">
+ const SaveToDriveStatus = chrome.pdfViewerPrivate.SaveToDriveStatus;
+ const SaveToDriveErrorType = chrome.pdfViewerPrivate.SaveToDriveErrorType;
++// </if>
+ 
+ export class TestPdfViewerPrivateProxy extends TestBrowserProxy implements
+     PdfViewerPrivateProxy {
++  // <if expr="enable_pdf_save_to_drive">
+   onSaveToDriveProgress: FakeChromeEvent;
+   private streamUrl_: string = '';
++  // </if>
++  // <if expr="enable_pdf_ink2">
+   private getTextInfoResult_: chrome.pdfViewerPrivate.GetTextInfoResult = {
+     typefaces: [],
+     mojoTextInfo: new ArrayBuffer(0),
+   };
++  // </if>
+ 
+   constructor() {
+     super([
++      // <if expr="enable_pdf_ink2">
+       'getTextInfo',
++      // </if>
++      // <if expr="enable_pdf_save_to_drive">
+       'saveToDrive',
++      // </if>
+       'setPdfDocumentTitle',
+     ]);
+ 
++    // <if expr="enable_pdf_save_to_drive">
+     this.onSaveToDriveProgress = new FakeChromeEvent();
++    // </if>
+   }
+ 
+ 
+@@ -48,6 +63,11 @@ export class TestPdfViewerPrivateProxy extends TestBrowserProxy implements
+     this.methodCalled('glicSummarize');
+   }
+ 
++  setPdfDocumentTitle(title: string): void {
++    this.methodCalled('setPdfDocumentTitle', title);
++  }
++
++  // <if expr="enable_pdf_save_to_drive">
+   sendSaveToDriveProgress(
+       progress: chrome.pdfViewerPrivate.SaveToDriveProgress): void {
+     this.onSaveToDriveProgress.callListeners(this.streamUrl_, progress);
+@@ -57,10 +77,6 @@ export class TestPdfViewerPrivateProxy extends TestBrowserProxy implements
+     this.methodCalled('saveToDrive', saveRequestType);
+   }
+ 
+-  setPdfDocumentTitle(title: string): void {
+-    this.methodCalled('setPdfDocumentTitle', title);
+-  }
+-
+   setStreamUrl(streamUrl: string): void {
+     this.streamUrl_ = streamUrl;
+   }
+@@ -108,8 +124,10 @@ export class TestPdfViewerPrivateProxy extends TestBrowserProxy implements
+       errorType: SaveToDriveErrorType.NO_ERROR,
+     });
+   }
++  // </if>
+ }
+ 
++// <if expr="enable_pdf_save_to_drive">
+ export function setUpTestPdfViewerPrivateProxy(viewer: PdfViewerElement):
+     TestPdfViewerPrivateProxy {
+   const privateProxy = new TestPdfViewerPrivateProxy();
+@@ -118,3 +136,4 @@ export function setUpTestPdfViewerPrivateProxy(viewer: PdfViewerElement):
+   viewer.setOnSaveToDriveProgressListenerForTesting();
+   return privateProxy;
+ }
++// </if>
+diff --git a/chrome/test/data/pdf/test_util.ts b/chrome/test/data/pdf/test_util.ts
+index 90a89d1f93e4f80105ee3d0ad3424f38d0f2a6a4..45443e5a65b890635ccd2ca88d25e2c5b5d2f1db 100644
+--- a/chrome/test/data/pdf/test_util.ts
++++ b/chrome/test/data/pdf/test_util.ts
+@@ -8,13 +8,13 @@
+ import './test_bookmarks.js';
+ 
+ import type {DocumentDimensions, LayoutOptions, PdfViewerElement, SaveMessage, ViewerToolbarElement, TextAnnotation} from 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/pdf_viewer_wrapper.js';
+-import {PostMessageDataType, resetForTesting as resetMetricsForTesting, UserAction, Viewport} from 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/pdf_viewer_wrapper.js';
++import {resetForTesting as resetMetricsForTesting, UserAction, Viewport} from 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/pdf_viewer_wrapper.js';
+ // <if expr="enable_pdf_ink2">
+ import type {AnnotationBrush, AnnotationBrushMessage, InkBrushSelectorElement, InkColorSelectorElement, InkSizeSelectorElement, SelectableIconButtonElement, ViewerBottomToolbarDropdownElement, InkTextBoxElement, InkTextAnnotationsElement} from 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/pdf_viewer_wrapper.js';
+ import {AnnotationBrushType, DEFAULT_TEXTBOX_WIDTH, MIN_TEXTBOX_SIZE_PX, hexToColor, Ink2Manager, TEXT_COLORS, TextAlignment, PluginController, PluginControllerEventType, TextTypeface} from 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/pdf_viewer_wrapper.js';
+ // </if>
+ // <if expr="enable_pdf_save_to_drive">
+-import {SaveToDriveBubbleAction, SaveToDriveBubbleState, SaveToDriveSaveType } from 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/pdf_viewer_wrapper.js';
++import {PostMessageDataType, SaveToDriveBubbleAction, SaveToDriveBubbleState, SaveToDriveSaveType } from 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/pdf_viewer_wrapper.js';
+ 
+ // </if>
+ import type {TestBookmarksElement} from './test_bookmarks.js';

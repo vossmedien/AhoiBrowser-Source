@@ -1,0 +1,567 @@
+diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
+index 99bc9c10f9efac5b464c6b2f2a0bef1c2c9c3e6a..4989b4d3535d03a21195d002367d65dc0b280da8 100644
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -20797,6 +20797,21 @@ Please help our engineers fix this problem. Tell us what happened right before y
+     <message name="IDS_SETTINGS_AHOI_ARC_IMPORT_UNSUPPORTED_DATA" desc="Fail-closed status shown when the detected Arc sidebar data has an unsupported or damaged schema." meaning="AhoiBrowser Arc import">
+       This Arc sidebar format is unsupported or damaged. Nothing was imported.
+     </message>
++    <message name="IDS_SETTINGS_AHOI_IMPORT_ACCESS_BLOCKED" desc="Status in the browser import dialog, followed by the names of installed browsers whose data macOS does not let AhoiBrowser read." meaning="AhoiBrowser browser import">
++      macOS doesn't allow AhoiBrowser to read the data of these browsers:
++    </message>
++    <message name="IDS_SETTINGS_AHOI_IMPORT_ACCESS_BLOCKED_HELP" desc="Explains how to unblock browser import sources that macOS protects." meaning="AhoiBrowser browser import">
++      Allow Full Disk Access for AhoiBrowser in System Settings, then quit and reopen AhoiBrowser. AhoiBrowser only reads the selected browser and never changes it.
++    </message>
++    <message name="IDS_SETTINGS_AHOI_IMPORT_OPEN_FULL_DISK_ACCESS" desc="Button that opens the Full Disk Access page of macOS System Settings." meaning="AhoiBrowser browser import">
++      Open Full Disk Access
++    </message>
++    <message name="IDS_SETTINGS_AHOI_IMPORT_ACCESS_BLOCKED_SUFFIX" desc="Suffix after a disabled browser in the import source list whose data macOS protects." meaning="AhoiBrowser browser import">
++      needs Full Disk Access
++    </message>
++    <message name="IDS_AHOI_BOOKMARK_GROUP_FROM_BROWSER" desc="Name of the bookmarks folder that holds bookmarks imported from another Chromium-based browser." meaning="AhoiBrowser browser import">
++      Imported from <ph name="BROWSER">$1<ex>Google Chrome</ex></ph>
++    </message>
+     <message name="IDS_SETTINGS_AHOI_ARC_IMPORT_NOT_INSTALLED" desc="Status shown when no authenticated Arc application is installed." meaning="AhoiBrowser Arc import">
+       Arc is not installed, so no Arc import source is shown.
+     </message>
+diff --git a/chrome/app/resources/generated_resources_de.xtb b/chrome/app/resources/generated_resources_de.xtb
+index 126d59e7e36731c2b9a6b411db5c456ed0cfe9e0..0bd9446ed397bf8e421b41a9787e0c1586ee46f9 100644
+--- a/chrome/app/resources/generated_resources_de.xtb
++++ b/chrome/app/resources/generated_resources_de.xtb
+@@ -11353,6 +11353,11 @@ Informationen dazu, welche Daten von Google erhoben werden und warum, findest du
+ <translation id="7752347700290384694">Arc-Arbeitsbereiche wurden erfolgreich importiert.</translation>
+ <translation id="8260558927380188067">Der Import wurde sicher beendet, ohne eine teilweise Seitenleistenänderung zu hinterlassen. Erstelle die Vorschau erneut.</translation>
+ <translation id="5717548253590808518">Dieses Arc-Seitenleistenformat wird nicht unterstützt oder ist beschädigt. Es wurde nichts importiert.</translation>
++<translation id="5377316906014144209">macOS erlaubt AhoiBrowser nicht, die Daten dieser Browser zu lesen:</translation>
++<translation id="5010620421208454997">Erlaube AhoiBrowser in den Systemeinstellungen den Festplattenvollzugriff und starte AhoiBrowser danach neu. AhoiBrowser liest den gewählten Browser nur und verändert ihn nie.</translation>
++<translation id="8185088261101725463">Festplattenvollzugriff öffnen</translation>
++<translation id="5926280056777702699">Festplattenvollzugriff nötig</translation>
++<translation id="2245077907224790053">Importiert aus <ph name="BROWSER"/></translation>
+ <translation id="1687393768196560476">Arc vollständig beenden</translation>
+ <translation id="9090513909176093975">Beende Arc und warte, bis auch alle Hilfsprozesse beendet sind. AhoiBrowser erstellt keinen Snapshot geöffneter Arc-Datenbanken.</translation>
+ <translation id="3021282495262762494">Importvorschau</translation>
+diff --git a/chrome/browser/importer/BUILD.gn b/chrome/browser/importer/BUILD.gn
+index 0ab1bae479fb5cd299b6b4a33c8c308de5ce820f..3167c88e938030c991342782700ccee482298e7d 100644
+--- a/chrome/browser/importer/BUILD.gn
++++ b/chrome/browser/importer/BUILD.gn
+@@ -68,6 +68,7 @@ source_set("impl") {
+   if (is_mac) {
+     deps += [
+       "//ahoi/browser/importer/arc:arc_import",
++      "//ahoi/browser/importer/chromium:browser_import_sources",
+       "//ahoi/browser/importer/zen:profile_discovery",
+     ]
+   }
+diff --git a/chrome/browser/importer/DEPS b/chrome/browser/importer/DEPS
+index 39af67f69a4830230eafd2a551bd7d04d1e44f68..0a2fcf21f7e1d6e7cd1984032c6d50531f1b9efd 100644
+--- a/chrome/browser/importer/DEPS
++++ b/chrome/browser/importer/DEPS
+@@ -1,5 +1,6 @@
+ include_rules = [
+   "+ahoi/browser/importer/arc",
++  "+ahoi/browser/importer/chromium",
+   "+ahoi/browser/importer/zen",
+   "+components/user_data_importer/mojom",
+ ]
+diff --git a/chrome/browser/importer/external_process_importer_client.cc b/chrome/browser/importer/external_process_importer_client.cc
+index cf319714e5c89d052477e42686a5ccdcdfdf9f5f..5daecee41f9a07b1d7aad1ba5807b2609f03d6a5 100644
+--- a/chrome/browser/importer/external_process_importer_client.cc
++++ b/chrome/browser/importer/external_process_importer_client.cc
+@@ -66,6 +66,9 @@ void ExternalProcessImporterClient::Start() {
+       l10n_util::GetStringUTF8(IDS_IMPORT_FROM_ICEWEASEL));
+   localized_strings.try_emplace(
+       IDS_IMPORT_FROM_SAFARI, l10n_util::GetStringUTF8(IDS_IMPORT_FROM_SAFARI));
++  localized_strings.try_emplace(
++      IDS_AHOI_BOOKMARK_GROUP_FROM_BROWSER,
++      l10n_util::GetStringUTF8(IDS_AHOI_BOOKMARK_GROUP_FROM_BROWSER));
+   localized_strings.try_emplace(
+       IDS_BOOKMARK_BAR_FOLDER_NAME,
+       l10n_util::GetStringUTF8(IDS_BOOKMARK_BAR_FOLDER_NAME));
+diff --git a/chrome/browser/importer/importer_list.cc b/chrome/browser/importer/importer_list.cc
+index 375c5ae6bdd3586a8a655ad21016ed30abd91cfa..a77b968fe68f01ce290c8a1f83c140c8e2509154 100644
+--- a/chrome/browser/importer/importer_list.cc
++++ b/chrome/browser/importer/importer_list.cc
+@@ -23,6 +23,7 @@
+ 
+ #if BUILDFLAG(IS_MAC)
+ #include "ahoi/browser/importer/arc/arc_import_discovery.h"
++#include "ahoi/browser/importer/chromium/browser_import_sources.h"
+ #include "ahoi/browser/importer/zen/zen_profile_discovery.h"
+ #include "base/apple/foundation_util.h"
+ #include "chrome/common/importer/safari_importer_utils.h"
+@@ -260,6 +261,27 @@ DetectedImporterSourceProfiles DetectSourceProfilesWorker(
+   detected_profiles.metadata.resize(profiles.size());
+   if (include_interactive_profiles) {
+ #if BUILDFLAG(IS_MAC)
++    // Chromium-family profiles, then every installed browser whose data
++    // macOS denies to AhoiBrowser: a disabled entry, never a silent gap.
++    ahoi::importer::chromium::BrowserImportSources sources =
++        ahoi::importer::chromium::DetectBrowserImportSources(
++            locale, profiles);
++    for (user_data_importer::SourceProfile& profile : sources.profiles) {
++      profiles.push_back(std::move(profile));
++    }
++    detected_profiles.metadata.resize(profiles.size());
++    for (std::u16string& blocked : sources.blocked_browser_names) {
++      user_data_importer::SourceProfile blocked_profile;
++      blocked_profile.importer_name = std::move(blocked);
++      blocked_profile.importer_type = user_data_importer::TYPE_UNKNOWN;
++      blocked_profile.services_supported = user_data_importer::NONE;
++      blocked_profile.locale = locale;
++      profiles.push_back(std::move(blocked_profile));
++      detected_profiles.metadata.resize(profiles.size());
++      detected_profiles.metadata.back().disabled_reason =
++          ImporterSourceProfileDisabledReason::kAccessBlocked;
++    }
++
+     const ahoi::importer::arc::ArcImportAvailability arc_availability =
+         ahoi::importer::arc::GetDefaultArcImportAvailability();
+     detected_profiles.arc_state = ToDiscoveryState(arc_availability);
+diff --git a/chrome/browser/importer/importer_list.h b/chrome/browser/importer/importer_list.h
+index f8e79a11ffee976778781e9dec971db66fcd6c2b..b2c757199fae0299c8c49baf0e9229f32fb02686 100644
+--- a/chrome/browser/importer/importer_list.h
++++ b/chrome/browser/importer/importer_list.h
+@@ -24,6 +24,8 @@ enum class ImporterSourceProfileKind {
+ enum class ImporterSourceProfileDisabledReason {
+   kNone,
+   kSourceRunning,
++  // Installed, but macOS privacy protection denies reading its data.
++  kAccessBlocked,
+ };
+ 
+ enum class ImporterSourceDiscoveryState {
+diff --git a/chrome/browser/importer/importer_uma.cc b/chrome/browser/importer/importer_uma.cc
+index d50675a79eb60f86b0278934884add02407a725a..287d3a6ad51b606ca230d77511d28ad058a74c3f 100644
+--- a/chrome/browser/importer/importer_uma.cc
++++ b/chrome/browser/importer/importer_uma.cc
+@@ -55,6 +55,9 @@ void LogImporterUseToMetrics(const std::string& metric_postfix,
+     case user_data_importer::TYPE_SAFARI:
+       metrics_type = IMPORTER_METRICS_SAFARI;
+       break;
++    case user_data_importer::TYPE_CHROMIUM:
++      // AhoiBrowser-only source without an upstream histogram bucket.
++      break;
+ #endif
+     case user_data_importer::TYPE_BOOKMARKS_FILE:
+       metrics_type = IMPORTER_METRICS_BOOKMARKS_FILE;
+diff --git a/chrome/browser/importer/in_process_importer_bridge.cc b/chrome/browser/importer/in_process_importer_bridge.cc
+index da614f0e7db5628e258f07fe0d7f2967dc1207f1..4a9c4594c3ac077215cabe1fb5b69d7f42de1787 100644
+--- a/chrome/browser/importer/in_process_importer_bridge.cc
++++ b/chrome/browser/importer/in_process_importer_bridge.cc
+@@ -53,6 +53,8 @@ history::VisitSource ConvertImporterVisitSourceToHistoryVisitSource(
+       return history::SOURCE_IE_IMPORTED;
+     case user_data_importer::VISIT_SOURCE_SAFARI_IMPORTED:
+       return history::SOURCE_SAFARI_IMPORTED;
++    case user_data_importer::VISIT_SOURCE_CHROMIUM_IMPORTED:
++      return history::SOURCE_CHROMIUM_IMPORTED;
+   }
+   NOTREACHED();
+ }
+diff --git a/chrome/browser/resources/settings/people_page/import_data_browser_proxy.ts b/chrome/browser/resources/settings/people_page/import_data_browser_proxy.ts
+index 81ce0a1ab94a5cd2c3eb96811f870c7fce204a2f..3f5da6219d71e667395f41c36cb3b4b1d8f8d848 100644
+--- a/chrome/browser/resources/settings/people_page/import_data_browser_proxy.ts
++++ b/chrome/browser/resources/settings/people_page/import_data_browser_proxy.ts
+@@ -10,7 +10,7 @@ import {sendWithPromise} from 'chrome://resources/js/cr.js';
+  * An object describing a source browser profile that may be imported.
+  * The structure of this data must be kept in sync with C++ ImportDataHandler.
+  */
+-export type ImportSourceDisabledReason = ''|'sourceRunning';
++export type ImportSourceDisabledReason = ''|'sourceRunning'|'accessBlocked';
+ export type ImportSourceDiscoveryState =
+     'notInstalled'|'noSafeProfiles'|'sourceRunning'|'available';
+ export type ImportSourceStructureCapability =
+@@ -71,6 +71,12 @@ export interface ImportDataBrowserProxy {
+    * Prompts the user to choose a bookmarks file to import bookmarks from.
+    */
+   importFromBookmarksFile(): void;
++
++  /**
++   * Opens the Full Disk Access page of macOS System Settings, which unblocks
++   * browsers whose data macOS protects.
++   */
++  openFullDiskAccessSettings(): void;
+ }
+ 
+ export class ImportDataBrowserProxyImpl implements ImportDataBrowserProxy {
+@@ -87,6 +93,10 @@ export class ImportDataBrowserProxyImpl implements ImportDataBrowserProxy {
+     chrome.send('importFromBookmarksFile');
+   }
+ 
++  openFullDiskAccessSettings() {
++    chrome.send('openFullDiskAccessSettings');
++  }
++
+   static getInstance(): ImportDataBrowserProxy {
+     return instance || (instance = new ImportDataBrowserProxyImpl());
+   }
+diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.css b/chrome/browser/resources/settings/people_page/import_data_dialog.css
+index 97a118c9c9899fc25399f016a797bf94543ab4be..72c9726adbb496db8437a12521d03efa4ea9195c 100644
+--- a/chrome/browser/resources/settings/people_page/import_data_dialog.css
++++ b/chrome/browser/resources/settings/people_page/import_data_dialog.css
+@@ -40,3 +40,32 @@
+ #zenStructureStatus {
+   color: var(--cr-secondary-text-color);
+ }
++
++#accessBlockedNotice {
++  background: var(--cr-hover-background-color);
++  border-radius: 12px;
++  display: flex;
++  gap: 12px;
++  margin-block: 16px 12px;
++  padding: 12px 16px;
++}
++
++#accessBlockedNotice cr-icon {
++  --iron-icon-fill-color: var(--cr-secondary-text-color);
++  flex-shrink: 0;
++}
++
++.access-blocked-text {
++  display: flex;
++  flex-direction: column;
++  gap: 6px;
++}
++
++.access-blocked-browsers {
++  font-weight: 500;
++}
++
++#openFullDiskAccess {
++  align-self: flex-start;
++  margin-top: 6px;
++}
+diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts b/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts
+index 9a76aa11d1e847b898cd6ed9bc3ed20bc879c0de..38abecce0f57a35ef924634bf0214ae5c51fb102 100644
+--- a/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts
++++ b/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts
+@@ -31,6 +31,23 @@ export function getHtml(this: SettingsImportDataDialogElement) {
+               ?hidden="${!this.hasSourceDiscoveryStatus_(this.sourceStates_)}">
+             ${this.getSourceDiscoveryStatus_(this.sourceStates_)}
+           </div>
++          <div id="accessBlockedNotice" role="status" aria-live="polite"
++              ?hidden="${!this.getAccessBlockedBrowsers_()}">
++            <cr-icon icon="cr:info"></cr-icon>
++            <div class="access-blocked-text">
++              <div>
++                $i18n{ahoiImportAccessBlocked}
++                <span class="access-blocked-browsers">
++                  ${this.getAccessBlockedBrowsers_()}
++                </span>
++              </div>
++              <div class="secondary">$i18n{ahoiImportAccessBlockedHelp}</div>
++              <cr-button id="openFullDiskAccess"
++                  @click="${this.onOpenFullDiskAccessClick_}">
++                $i18n{ahoiImportOpenFullDiskAccess}
++              </cr-button>
++            </div>
++          </div>
+           <select id="browserSelect" class="md-select"
+               aria-label="$i18n{importFromLabel}"
+               ?disabled="${this.arcImportBusy_}"
+diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.ts b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
+index 48a63bb4e2d080cbae7008ee4726fdf5ee755153..2a419955988c9790276d9fd194c2ab6820482e60 100644
+--- a/chrome/browser/resources/settings/people_page/import_data_dialog.ts
++++ b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
+@@ -124,7 +124,10 @@ export class SettingsImportDataDialogElement extends
+       }
+ 
+       this.browserProfiles_ = data;
+-      this.selected_ = this.browserProfiles_[0];
++      // A disabled source cannot be the initial choice.
++      this.selected_ =
++          this.browserProfiles_.find(profile => profile.available !== false) ||
++          this.browserProfiles_[0];
+       this.arcImportSelected_ = this.isArcImportSelected_();
+ 
+       // Show the dialog only after the browser profiles data is populated
+@@ -170,6 +173,9 @@ export class SettingsImportDataDialogElement extends
+ 
+   protected getSourceDisabledReason_(
+       kind?: 'arc'|'zen', disabledReason?: ImportSourceDisabledReason): string {
++    if (disabledReason === 'accessBlocked') {
++      return this.i18n('ahoiImportAccessBlockedSuffix');
++    }
+     if (disabledReason !== 'sourceRunning') {
+       return '';
+     }
+@@ -205,6 +211,17 @@ export class SettingsImportDataDialogElement extends
+         .join(' ');
+   }
+ 
++  protected getAccessBlockedBrowsers_(): string {
++    return this.browserProfiles_
++        .filter(profile => profile.disabledReason === 'accessBlocked')
++        .map(profile => profile.name)
++        .join(', ');
++  }
++
++  protected onOpenFullDiskAccessClick_() {
++    this.browserProxy_.openFullDiskAccessSettings();
++  }
++
+   protected hasSourceDiscoveryStatus_(states: ImportSourceStates): boolean {
+     return !!this.getSourceDiscoveryStatus_(states);
+   }
+diff --git a/chrome/browser/ui/webui/settings/import_data_handler.cc b/chrome/browser/ui/webui/settings/import_data_handler.cc
+index 4def7efa8e35f9b516a30d543d1a840855b4dada..8d2f1843e151af798ab26cf7491d4189674bdb22 100644
+--- a/chrome/browser/ui/webui/settings/import_data_handler.cc
++++ b/chrome/browser/ui/webui/settings/import_data_handler.cc
+@@ -23,6 +23,7 @@
+ #include "chrome/browser/importer/external_process_importer_host.h"
+ #include "chrome/browser/importer/importer_list.h"
+ #include "chrome/browser/importer/importer_uma.h"
++#include "chrome/browser/platform_util.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/browser_window.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+@@ -32,6 +33,7 @@
+ #include "content/public/browser/browser_thread.h"
+ #include "content/public/browser/web_ui.h"
+ #include "ui/shell_dialogs/selected_file_info.h"
++#include "url/gurl.h"
+ 
+ using content::BrowserThread;
+ 
+@@ -44,6 +46,23 @@ const char kImportStatusFailed[] = "failed";
+ const char kAhoiImportKindArc[] = "arc";
+ const char kAhoiImportKindZen[] = "zen";
+ const char kDisabledReasonSourceRunning[] = "sourceRunning";
++const char kDisabledReasonAccessBlocked[] = "accessBlocked";
++// Privacy & Security > Full Disk Access in macOS System Settings.
++const char kFullDiskAccessSettingsUrl[] =
++    "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
++    "?Privacy_AllFiles";
++
++const char* DisabledReasonName(ImporterSourceProfileDisabledReason reason) {
++  switch (reason) {
++    case ImporterSourceProfileDisabledReason::kNone:
++      return "";
++    case ImporterSourceProfileDisabledReason::kSourceRunning:
++      return kDisabledReasonSourceRunning;
++    case ImporterSourceProfileDisabledReason::kAccessBlocked:
++      return kDisabledReasonAccessBlocked;
++  }
++  return "";
++}
+ 
+ const char* DiscoveryStateName(ImporterSourceDiscoveryState state) {
+   switch (state) {
+@@ -120,6 +139,18 @@ void ImportDataHandler::RegisterMessages() {
+       "importFromBookmarksFile",
+       base::BindRepeating(&ImportDataHandler::HandleImportFromBookmarksFile,
+                           base::Unretained(this)));
++  web_ui()->RegisterMessageCallback(
++      "openFullDiskAccessSettings",
++      base::BindRepeating(
++          &ImportDataHandler::HandleOpenFullDiskAccessSettings,
++          base::Unretained(this)));
++}
++
++void ImportDataHandler::HandleOpenFullDiskAccessSettings(
++    const base::ListValue& args) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  // A fixed system URL; nothing from the renderer reaches it.
++  platform_util::OpenExternal(GURL(kFullDiskAccessSettingsUrl));
+ }
+ 
+ void ImportDataHandler::OnJavascriptDisallowed() {
+@@ -279,12 +310,8 @@ void ImportDataHandler::SendBrowserProfileData(const std::string& callback_id) {
+     browser_profile.Set("present", true);
+     browser_profile.Set("available",
+                         importer_list_->IsSourceProfileAvailable(i));
+-    browser_profile.Set(
+-        "disabledReason",
+-        source_metadata.disabled_reason ==
+-                ImporterSourceProfileDisabledReason::kSourceRunning
+-            ? kDisabledReasonSourceRunning
+-            : "");
++    browser_profile.Set("disabledReason",
++                        DisabledReasonName(source_metadata.disabled_reason));
+     if (source_metadata.kind != ImporterSourceProfileKind::kStandard) {
+       browser_profile.Set(
+           "ahoiImportKind",
+diff --git a/chrome/browser/ui/webui/settings/import_data_handler.h b/chrome/browser/ui/webui/settings/import_data_handler.h
+index 89cd5efda8587ca522e7d1b96c7b219654d20865..164660967034ab90ad874c104a224978c8d0fbc0 100644
+--- a/chrome/browser/ui/webui/settings/import_data_handler.h
++++ b/chrome/browser/ui/webui/settings/import_data_handler.h
+@@ -53,6 +53,9 @@ class ImportDataHandler : public SettingsPageUIHandler,
+   // dialog to choose the bookmarks HTML file.
+   void HandleImportFromBookmarksFile(const base::ListValue& args);
+ 
++  // Opens the Full Disk Access page of macOS System Settings.
++  void HandleOpenFullDiskAccessSettings(const base::ListValue& args);
++
+   void SendBrowserProfileData(const std::string& callback_id);
+ 
+   // importer::ImporterProgressObserver:
+diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+index 8e567a40b0d05a0c5658c34518f4233dd4449a4f..be354028de2043b613e88bf8ee9a48d5a4d007aa 100644
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -665,6 +665,13 @@ void AddAppearanceStrings(content::WebUIDataSource* html_source,
+       {"ahoiArcImportError", IDS_SETTINGS_AHOI_ARC_IMPORT_ERROR},
+       {"ahoiArcImportUnsupportedData",
+        IDS_SETTINGS_AHOI_ARC_IMPORT_UNSUPPORTED_DATA},
++      {"ahoiImportAccessBlocked", IDS_SETTINGS_AHOI_IMPORT_ACCESS_BLOCKED},
++      {"ahoiImportAccessBlockedHelp",
++       IDS_SETTINGS_AHOI_IMPORT_ACCESS_BLOCKED_HELP},
++      {"ahoiImportAccessBlockedSuffix",
++       IDS_SETTINGS_AHOI_IMPORT_ACCESS_BLOCKED_SUFFIX},
++      {"ahoiImportOpenFullDiskAccess",
++       IDS_SETTINGS_AHOI_IMPORT_OPEN_FULL_DISK_ACCESS},
+       {"ahoiArcImportNotFound", IDS_SETTINGS_AHOI_ARC_IMPORT_NOT_INSTALLED},
+       {"ahoiArcImportNotInstalled", IDS_SETTINGS_AHOI_ARC_IMPORT_NOT_INSTALLED},
+       {"ahoiArcImportNoSafeProfiles",
+diff --git a/chrome/common/importer/profile_import_process_param_traits_macros.h b/chrome/common/importer/profile_import_process_param_traits_macros.h
+index b19a5aa8cee272d0c37e227e163f2481ac33b5f6..3aa5c9f16299fbf60d899a2d399b7af7b555bfe7 100644
+--- a/chrome/common/importer/profile_import_process_param_traits_macros.h
++++ b/chrome/common/importer/profile_import_process_param_traits_macros.h
+@@ -24,6 +24,10 @@
+ IPC_ENUM_TRAITS_MIN_MAX_VALUE(user_data_importer::ImporterType,
+                               user_data_importer::TYPE_UNKNOWN,
+                               user_data_importer::TYPE_EDGE)
++#elif BUILDFLAG(IS_MAC)
++IPC_ENUM_TRAITS_MIN_MAX_VALUE(user_data_importer::ImporterType,
++                              user_data_importer::TYPE_UNKNOWN,
++                              user_data_importer::TYPE_CHROMIUM)
+ #else
+ IPC_ENUM_TRAITS_MIN_MAX_VALUE(user_data_importer::ImporterType,
+                               user_data_importer::TYPE_UNKNOWN,
+diff --git a/chrome/test/data/webui/settings/import_data_dialog_test.ts b/chrome/test/data/webui/settings/import_data_dialog_test.ts
+index 6af5bed9107375c70ead72c422c048e9101417ac..7fd4b4d69b87526731ea8f1a97d451fc45f420b2 100644
+--- a/chrome/test/data/webui/settings/import_data_dialog_test.ts
++++ b/chrome/test/data/webui/settings/import_data_dialog_test.ts
+@@ -26,6 +26,7 @@ class TestImportDataBrowserProxy extends TestBrowserProxy implements
+       'initializeImportDialog',
+       'importFromBookmarksFile',
+       'importData',
++      'openFullDiskAccessSettings',
+     ]);
+   }
+ 
+@@ -45,6 +46,10 @@ class TestImportDataBrowserProxy extends TestBrowserProxy implements
+   importData(browserProfileIndex: number, types: {[type: string]: boolean}) {
+     this.methodCalled('importData', [browserProfileIndex, types]);
+   }
++
++  openFullDiskAccessSettings() {
++    this.methodCalled('openFullDiskAccessSettings');
++  }
+ }
+ 
+ suite('ImportDataDialog', function() {
+diff --git a/chrome/utility/BUILD.gn b/chrome/utility/BUILD.gn
+index bff5562a2331d9520f726902bca5a1604b3211db..87d3b1fffedf26da94360774261e2589db3acdec 100644
+--- a/chrome/utility/BUILD.gn
++++ b/chrome/utility/BUILD.gn
+@@ -119,9 +119,12 @@ static_library("utility") {
+     }
+     if (is_mac) {
+       sources += [
++        "importer/ahoi_chromium_family_importer.cc",
++        "importer/ahoi_chromium_family_importer.h",
+         "importer/safari_importer.h",
+         "importer/safari_importer.mm",
+       ]
++      deps += [ "//ahoi/browser/importer/chromium:profile_reader" ]
+     }
+     if (!is_mac && !is_chromeos) {
+       # NSS decryptor is not needed on ChromeOS. Additionally, it depends on
+diff --git a/chrome/utility/importer/DEPS b/chrome/utility/importer/DEPS
+index 6daab6abc938eedd90b9ba4cce01ab6291a37dc1..56c9b18fb62780d1369accee5e635b8cf654bc68 100644
+--- a/chrome/utility/importer/DEPS
++++ b/chrome/utility/importer/DEPS
+@@ -1,4 +1,5 @@
+ include_rules = [
++  "+ahoi/browser/importer/chromium",
+   "+components/autofill/core/common",  # For PasswordForm.
+   "+components/compression", # For edge database reader unittests.
+   "+components/favicon_base",
+diff --git a/chrome/utility/importer/importer_creator.cc b/chrome/utility/importer/importer_creator.cc
+index 5f8f27c70bafe3eb6377350bcab26b51aae1cc7f..8a68740153be17cbd55404962d4c15df2b233921 100644
+--- a/chrome/utility/importer/importer_creator.cc
++++ b/chrome/utility/importer/importer_creator.cc
+@@ -17,6 +17,7 @@
+ 
+ #if BUILDFLAG(IS_MAC)
+ #include "base/apple/foundation_util.h"
++#include "chrome/utility/importer/ahoi_chromium_family_importer.h"
+ #include "chrome/utility/importer/safari_importer.h"
+ #endif
+ 
+@@ -43,6 +44,8 @@ scoped_refptr<Importer> CreateImporterByType(
+ #if BUILDFLAG(IS_MAC)
+     case user_data_importer::TYPE_SAFARI:
+       return new SafariImporter(base::apple::GetUserLibraryPath());
++    case user_data_importer::TYPE_CHROMIUM:
++      return new AhoiChromiumFamilyImporter();
+ #endif
+     default:
+       NOTREACHED();
+diff --git a/components/history/core/browser/history_types.h b/components/history/core/browser/history_types.h
+index 825afe8200022a0668e098a3eec62fef221b8fd3..9a2bb8a3c60b7c909b2065fb88be67d1ddf4e061 100644
+--- a/components/history/core/browser/history_types.h
++++ b/components/history/core/browser/history_types.h
+@@ -57,6 +57,8 @@ enum VisitSource {
+   SOURCE_ACTOR = 6,  // Added by the GLIC actor.
+   SOURCE_OS_MIGRATION_IMPORTED = 7,
+   SOURCE_ARC_IMPORTED = 8,  // Imported from a local Arc profile.
++  // Imported from a local Chromium-family browser profile.
++  SOURCE_CHROMIUM_IMPORTED = 9,
+ };
+ 
+ // Corresponds to the "id" column of the "visited_links" SQL table.
+diff --git a/components/history/core/browser/visit_database.cc b/components/history/core/browser/visit_database.cc
+index 6a3c05969bc431f25253e89ad45523ce45480fb5..1918b8c309710885b451ebd72dde5f1c1f931967 100644
+--- a/components/history/core/browser/visit_database.cc
++++ b/components/history/core/browser/visit_database.cc
+@@ -125,6 +125,7 @@ VisitSource VisitSourceFromInt(int value) {
+     case SOURCE_ACTOR:
+     case SOURCE_OS_MIGRATION_IMPORTED:
+     case SOURCE_ARC_IMPORTED:
++    case SOURCE_CHROMIUM_IMPORTED:
+       return converted;
+   }
+   // In cases of database corruption, SOURCE_BROWSED is a safe default value.
+diff --git a/components/user_data_importer/common/importer_data_types.h b/components/user_data_importer/common/importer_data_types.h
+index 3cac91f8d58380b688ad95177d0841cadeb5728c..b9d96694b71424141d1501ab0f010eb7241a7191 100644
+--- a/components/user_data_importer/common/importer_data_types.h
++++ b/components/user_data_importer/common/importer_data_types.h
+@@ -111,6 +111,7 @@ enum VisitSource {
+   VISIT_SOURCE_FIREFOX_IMPORTED = 1,
+   VISIT_SOURCE_IE_IMPORTED = 2,
+   VISIT_SOURCE_SAFARI_IMPORTED = 3,
++  VISIT_SOURCE_CHROMIUM_IMPORTED = 4,  // AhoiBrowser Chromium-family import.
+ };
+ 
+ }  // namespace user_data_importer
+diff --git a/components/user_data_importer/common/importer_type.h b/components/user_data_importer/common/importer_type.h
+index d4f7de8d9a49a5d84f3bfdfcc431b8873f02bf66..15800169919f3dc57ec5ecdbca3bd73194b8679e 100644
+--- a/components/user_data_importer/common/importer_type.h
++++ b/components/user_data_importer/common/importer_type.h
+@@ -28,6 +28,11 @@ enum ImporterType {
+ #if BUILDFLAG(IS_WIN)
+   TYPE_EDGE = 6,
+ #endif
++#if BUILDFLAG(IS_MAC)
++  // AhoiBrowser: one profile of a Chromium-family browser (Chrome, Brave,
++  // Vivaldi, Edge), read from its Bookmarks and History files.
++  TYPE_CHROMIUM = 7,
++#endif
+ };
+ 
+ }  // namespace user_data_importer
+diff --git a/tools/metrics/histograms/metadata/sql/histograms.xml b/tools/metrics/histograms/metadata/sql/histograms.xml
+index 697de268e7882a63f27874c9297e02601dba117d..a54b972bb8933dae646cd644e6529e9532d7edca 100644
+--- a/tools/metrics/histograms/metadata/sql/histograms.xml
++++ b/tools/metrics/histograms/metadata/sql/histograms.xml
+@@ -35,6 +35,8 @@ chromium-metrics-reviews@google.com.
+   <variant name="Activity" summary="Activity"/>
+   <variant name="Affiliation" summary="Affiliation"/>
+   <variant name="AhoiArcHistoryImport" summary="Ahoi Arc history import"/>
++  <variant name="AhoiChromiumImport"
++      summary="Ahoi Chromium-family history import copy"/>
+   <variant name="AhoiTabTree" summary="AhoiBrowser persistent tab tree"/>
+   <variant name="AnnotationStorage" summary="AnnotationStorage"/>
+   <variant name="ArcContentUrlDatabase" summary="ArcContentUrlDatabase"/>

@@ -1,0 +1,108 @@
+diff --git a/third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom b/third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom
+index 2a123dacf525a3ace484bd3feddde1eec5e5fe85..a5f776cfdf98df3622738df67b2b2e69b61cf50e 100644
+--- a/third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom
++++ b/third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom
+@@ -5515,6 +5515,9 @@ enum WebFeature {
+   kJSSelfProfilingInDedicatedWorker = 6164,
+   kHTMLAlignAttributeNonSpecListedElement = 6165,
+   kAudioVideoTracks = 6166,
++  kAhoiUnsupportedKeySystemRequest = 9000,
++  kAhoiMediaUnsupported = 9001,
++  kAhoiEncryptedMediaWithoutKeys = 9002,
+ 
+   // Add new features immediately above this line. Don't change the existing
+   // numbers of any item, and don't reuse removed slots. Also don't add extra
+diff --git a/third_party/blink/renderer/core/html/media/html_media_element.cc b/third_party/blink/renderer/core/html/media/html_media_element.cc
+index 504c6b84767b24f6d661e4ac72493a0fbc06211d..ae8962a8077cd3f676d175d79a800c5561b92b0d 100644
+--- a/third_party/blink/renderer/core/html/media/html_media_element.cc
++++ b/third_party/blink/renderer/core/html/media/html_media_element.cc
+@@ -1669,6 +1669,11 @@ void HTMLMediaElement::LoadResource(const WebMediaPlayerSource& source,
+       StartPlayerLoad();
+     }
+   } else {
++    // Ahoi: the resource's content type is unsupported (Safari handoff,
++    // ADR 0014).
++    if (attempt_load) {
++      UseCounter::Count(GetDocument(), WebFeature::kAhoiMediaUnsupported);
++    }
+     MediaLoadingFailed(
+         WebMediaPlayer::kNetworkStateFormatError,
+         BuildElementErrorMessage(attempt_load
+@@ -2343,6 +2348,12 @@ void HTMLMediaElement::SetNetworkState(WebMediaPlayer::NetworkState state) {
+   if (state == WebMediaPlayer::kNetworkStateFormatError ||
+       state == WebMediaPlayer::kNetworkStateNetworkError ||
+       state == WebMediaPlayer::kNetworkStateDecodeError) {
++    // Ahoi: the player found no supported stream (Safari handoff, ADR 0014).
++    // Opaque media becomes a network error and is never counted.
++    if (state == WebMediaPlayer::kNetworkStateFormatError &&
++        !MediaShouldBeOpaque()) {
++      UseCounter::Count(GetDocument(), WebFeature::kAhoiMediaUnsupported);
++    }
+     MediaLoadingFailed(state, web_media_player_->GetErrorMessage());
+     return;
+   }
+diff --git a/third_party/blink/renderer/modules/encryptedmedia/html_media_element_encrypted_media.cc b/third_party/blink/renderer/modules/encryptedmedia/html_media_element_encrypted_media.cc
+index ca7c4c3938bdb6b017ef34162c8f8799bf5d3379..26c1ddca6d999bc4a96e9a141755922b623fa7bc 100644
+--- a/third_party/blink/renderer/modules/encryptedmedia/html_media_element_encrypted_media.cc
++++ b/third_party/blink/renderer/modules/encryptedmedia/html_media_element_encrypted_media.cc
+@@ -8,6 +8,7 @@
+ #include "base/containers/span.h"
+ #include "base/task/single_thread_task_runner.h"
+ #include "media/base/eme_constants.h"
++#include "third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom-shared.h"
+ #include "third_party/blink/public/platform/task_type.h"
+ #include "third_party/blink/renderer/bindings/core/v8/script_promise.h"
+ #include "third_party/blink/renderer/bindings/core/v8/script_promise_resolver.h"
+@@ -25,6 +26,7 @@
+ #include "third_party/blink/renderer/platform/content_decryption_module_result.h"
+ #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
+ #include "third_party/blink/renderer/platform/heap/self_keep_alive.h"
++#include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
+ #include "third_party/blink/renderer/platform/wtf/functional.h"
+ #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
+ 
+@@ -424,6 +426,13 @@ void HTMLMediaElementEncryptedMedia::Encrypted(
+     base::span<const uint8_t> init_data) {
+   DVLOG(EME_LOG_LEVEL) << __func__;
+ 
++  // Ahoi: the page plays protected media and has no MediaKeys for it (Safari
++  // handoff, ADR 0014). This holds for every codec.
++  if (!media_keys_) {
++    UseCounter::Count(GetSupplementable()->GetExecutionContext(),
++                      WebFeature::kAhoiEncryptedMediaWithoutKeys);
++  }
++
+   Event* event;
+   if (GetSupplementable()->IsMediaDataCorsSameOrigin()) {
+     event = CreateEncryptedEvent(init_data_type, init_data);
+diff --git a/third_party/blink/renderer/modules/encryptedmedia/navigator_request_media_key_system_access.cc b/third_party/blink/renderer/modules/encryptedmedia/navigator_request_media_key_system_access.cc
+index 1e8d7ec85167d625a729cd8dd6729efee913f3b9..0de681209f2f3d9ef8ae4fda32112ffcbe0b0ca4 100644
+--- a/third_party/blink/renderer/modules/encryptedmedia/navigator_request_media_key_system_access.cc
++++ b/third_party/blink/renderer/modules/encryptedmedia/navigator_request_media_key_system_access.cc
+@@ -101,6 +101,13 @@ void MediaKeySystemAccessInitializer::RequestNotSupported(
+   if (!IsExecutionContextValid())
+     return;
+ 
++  // Ahoi: the page asked for a key system Ahoi lacks (Safari handoff, ADR
++  // 0014). Clear Key is built in, so its rejection is about the config.
++  if (String(KeySystem()) != "org.w3.clearkey") {
++    UseCounter::Count(GetExecutionContext(),
++                      WebFeature::kAhoiUnsupportedKeySystemRequest);
++  }
++
+   resolver_->Reject(MakeGarbageCollected<DOMException>(
+       DOMExceptionCode::kNotSupportedError, error_message));
+   resolver_.Clear();
+diff --git a/third_party/blink/renderer/modules/mediasource/media_source.cc b/third_party/blink/renderer/modules/mediasource/media_source.cc
+index d7a96e56aaf7b839b8a54bc8c90b5680a17b716c..25a568025c64ba3d843410481ab601f39c918d85 100644
+--- a/third_party/blink/renderer/modules/mediasource/media_source.cc
++++ b/third_party/blink/renderer/modules/mediasource/media_source.cc
+@@ -207,6 +207,8 @@ SourceBuffer* MediaSource::addSourceBuffer(const String& type,
+   if (!IsTypeSupportedInternal(
+           GetExecutionContext(), type,
+           false /* Allow underspecified codecs in |type| */)) {
++    // Ahoi: the page's media type is unsupported (Safari handoff, ADR 0014).
++    UseCounter::Count(GetExecutionContext(), WebFeature::kAhoiMediaUnsupported);
+     LogAndThrowDOMException(
+         exception_state, DOMExceptionCode::kNotSupportedError,
+         StrCat({"The type provided ('", type, "') is unsupported."}));

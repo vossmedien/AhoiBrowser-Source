@@ -1,0 +1,42 @@
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -1894,6 +1894,14 @@ void BrowserView::SetAhoiEmptyStateVisible(bool visible,
+   const bool was_visible =
+       multi_contents_view_->IsAhoiEmptyStateVisibleForTesting();
+   multi_contents_view_->SetAhoiEmptyStateVisible(visible);
++  // The empty window shows no page, so its domain badge shows none either:
++  // closing the last web tab must not leave the closed page's domain at the
++  // top (#126). Leaving the empty state shows the active page's again.
++  if (ahoi_navigation_surface_controller_) {
++    ahoi_navigation_surface_controller_->SetPageIdentity(
++        visible ? ahoi::NavigationPageIdentity()
++                : GetAhoiPageIdentity(browser_.get()));
++  }
+ 
+   // Empty workspaces change the rendered context without changing native tabs.
+   // Reuse native panel caching/reconciliation and avoid duplicate tab events.
+@@ -3017,7 +3025,10 @@ void BrowserView::UpdateToolbar(content::WebContents* contents) {
+   }
+   if (ahoi_navigation_surface_controller_) {
+     ahoi_navigation_surface_controller_->SetPageIdentity(
+-        GetAhoiPageIdentity(browser_.get()));
++        multi_contents_view_ &&
++                multi_contents_view_->IsAhoiEmptyStateVisibleForTesting()
++            ? ahoi::NavigationPageIdentity()
++            : GetAhoiPageIdentity(browser_.get()));
+   }
+   for (ContentsContainerView* contents_container :
+        multi_contents_view_->contents_container_views()) {
+@@ -3028,7 +3039,10 @@ void BrowserView::UpdateToolbar(content::WebContents* contents) {
+ bool BrowserView::UpdateToolbarSecurityState() {
+   if (ahoi_navigation_surface_controller_) {
+     ahoi_navigation_surface_controller_->SetPageIdentity(
+-        GetAhoiPageIdentity(browser_.get()));
++        multi_contents_view_ &&
++                multi_contents_view_->IsAhoiEmptyStateVisibleForTesting()
++            ? ahoi::NavigationPageIdentity()
++            : GetAhoiPageIdentity(browser_.get()));
+   }
+   // We may end up here during destruction.
+   if (toolbar_) {

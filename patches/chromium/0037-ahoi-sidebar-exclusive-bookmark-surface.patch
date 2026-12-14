@@ -1,0 +1,16 @@
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index d1ae27f992b3545e0ad2d4bdd45aa899d7088562..398741fb084c697762674177610b43e3ce00765d 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -6609,8 +6609,10 @@ BrowserViewLayout* BrowserView::GetBrowserViewLayout() const {
+ }
+ 
+ bool BrowserView::MaybeShowBookmarkBar(WebContents* contents) {
++  // Ahoi presents this same native bookmark model in its sidebar shelf. Do not
++  // attach a second horizontal bar behind the floating navigation surface.
+   const bool show_bookmark_bar =
+-      contents &&
++      !IsAhoiBrowserSurface() && contents &&
+       WindowFeatureController::From(browser_)->SupportsWindowFeature(
+           WindowFeatureController::WindowFeature::kFeatureBookmarkBar);
+   if (!show_bookmark_bar && !bookmark_bar_view_) {

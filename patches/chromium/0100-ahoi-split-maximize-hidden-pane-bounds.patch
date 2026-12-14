@@ -1,0 +1,103 @@
+diff --git a/chrome/browser/ui/views/frame/multi_contents_view.cc b/chrome/browser/ui/views/frame/multi_contents_view.cc
+index f7eafa2a71bb895a69b9a711c7cff82890da24ee..180e2da2670125e9ee2cd9aa00db4be25eb98ef5 100644
+--- a/chrome/browser/ui/views/frame/multi_contents_view.cc
++++ b/chrome/browser/ui/views/frame/multi_contents_view.cc
+@@ -380,7 +380,13 @@ bool MultiContentsView::ToggleActivePaneMaximized() {
+   } else {
+     maximized_pane_count_ = GetVisiblePaneCount();
+     for (auto& container : contents_container_views_) {
+-      container->SetVisible(IsContainerActive(container));
++      const bool active = IsContainerActive(container);
++      container->SetVisible(active);
++      // Layout skips hidden children with empty bounds, so a hidden sibling
++      // would keep its split rect. Restoring lays it out again.
++      if (!active) {
++        container->SetBoundsRect(gfx::Rect());
++      }
+     }
+     for (auto& divider : resize_areas_) {
+       divider->SetVisible(false);
+diff --git a/chrome/browser/ui/views/frame/multi_contents_view_browsertest.cc b/chrome/browser/ui/views/frame/multi_contents_view_browsertest.cc
+index a52010cefdf8ec360f382340b083b66c24a1e232..340af82968c3e02cfa9f0ef7d827539df5d065e2 100644
+--- a/chrome/browser/ui/views/frame/multi_contents_view_browsertest.cc
++++ b/chrome/browser/ui/views/frame/multi_contents_view_browsertest.cc
+@@ -1143,7 +1143,29 @@ IN_PROC_BROWSER_TEST_F(MultiContentsViewBrowserTest,
+ // pane exercises non-zero active indices in each supported split size.
+ class AhoiSplitMaximizeBrowserTest
+     : public MultiContentsViewBrowserTest,
+-      public testing::WithParamInterface<size_t> {};
++      public testing::WithParamInterface<size_t> {
++ protected:
++  // Names the focused view's pane for a failed focus expectation.
++  static std::string DescribeFocus(MultiContentsView* view) {
++    const views::View* const focused =
++        view->GetFocusManager()->GetFocusedView();
++    int focused_pane = -1;
++    int active_pane = -1;
++    const auto& hosts = view->contents_container_views();
++    for (size_t index = 0; index < hosts.size(); ++index) {
++      if (focused && hosts[index]->Contains(focused)) {
++        focused_pane = static_cast<int>(index);
++      }
++      if (hosts[index] == view->GetActiveContentsContainerView()) {
++        active_pane = static_cast<int>(index);
++      }
++    }
++    return base::StringPrintf(
++        "focused=%s focused_pane=%d active_pane=%d widget_active=%d",
++        focused ? std::string(focused->GetClassName()).c_str() : "none",
++        focused_pane, active_pane, view->GetWidget()->IsActive());
++  }
++};
+ 
+ IN_PROC_BROWSER_TEST_P(AhoiSplitMaximizeBrowserTest,
+                        PreservesPagesAndRestoresBeforeMembershipChanges) {
+@@ -1155,11 +1177,15 @@ IN_PROC_BROWSER_TEST_P(AhoiSplitMaximizeBrowserTest,
+   namespace shortcuts = ahoi::shortcuts;
+   TabStripModel* const model = browser()->tab_strip_model();
+   const size_t count = GetParam();
+-  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), GURL(url::kAboutBlankURL)));
++  // Committed pages: a tab that has only shown its initial about:blank
++  // focuses the location bar by default (WebContents::
++  // FocusLocationBarByDefault()), so a pane without stored focus would hand
++  // focus to the omnibox. A data: page needs no test server or data files.
++  const GURL page_url("data:text/html,<title>pane</title>");
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), page_url));
+   std::vector<int> indices = {0};
+   for (size_t index = 1; index < count; ++index) {
+-    ASSERT_TRUE(AddTabAtIndex(index, GURL(url::kAboutBlankURL),
+-                              ui::PAGE_TRANSITION_TYPED));
++    ASSERT_TRUE(AddTabAtIndex(index, page_url, ui::PAGE_TRANSITION_TYPED));
+     indices.push_back(static_cast<int>(index));
+   }
+   model->ActivateTabAt(0);
+@@ -1213,7 +1239,8 @@ IN_PROC_BROWSER_TEST_P(AhoiSplitMaximizeBrowserTest,
+       EXPECT_FALSE(view->resize_area_for_testing(index)->GetVisible());
+     }
+   }
+-  EXPECT_TRUE(view->GetActiveContentsView()->HasFocus());
++  EXPECT_TRUE(view->GetActiveContentsView()->HasFocus())
++      << DescribeFocus(view);
+   ASSERT_TRUE(browser_view->HandleAhoiShortcutCommand(
+       shortcuts::kSplitToggleMaximize));
+   RunScheduledLayouts();
+@@ -1235,7 +1262,8 @@ IN_PROC_BROWSER_TEST_P(AhoiSplitMaximizeBrowserTest,
+   RunScheduledLayouts();
+   EXPECT_FALSE(view->IsActivePaneMaximized());
+   EXPECT_EQ(contents[0], view->GetActiveContentsView()->web_contents());
+-  EXPECT_TRUE(view->GetActiveContentsView()->HasFocus());
++  EXPECT_TRUE(view->GetActiveContentsView()->HasFocus())
++      << DescribeFocus(view);
+ 
+   // A direct reorder/Swap must also restore before inspecting visible hosts.
+   ASSERT_TRUE(view->ToggleActivePaneMaximized());
+@@ -1249,7 +1277,8 @@ IN_PROC_BROWSER_TEST_P(AhoiSplitMaximizeBrowserTest,
+   EXPECT_EQ(count - 1u, view->GetVisiblePaneCount());
+   EXPECT_EQ(model->GetActiveWebContents(),
+             view->GetActiveContentsView()->web_contents());
+-  EXPECT_TRUE(view->GetActiveContentsView()->HasFocus());
++  EXPECT_TRUE(view->GetActiveContentsView()->HasFocus())
++      << DescribeFocus(view);
+   for (size_t index = 1; index < count; ++index) {
+     EXPECT_EQ("NAV-kept", content::EvalJs(contents[index],
+         "document.querySelector('#draft').value"));

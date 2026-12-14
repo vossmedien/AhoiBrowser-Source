@@ -1,0 +1,18 @@
+{
+  "constants": {
+    "logEventTypes": {
+      "URL_REQUEST_START_JOB": 1,
+      "URL_REQUEST_REDIRECTED": 2,
+      "HTTP_TRANSACTION_READ_RESPONSE_HEADERS": 3,
+      "REQUEST_ALIVE": 4
+    }
+  },
+  "events": [
+    {"source": {"id": 7}, "type": 1, "params": {"url": "https://clients2.google.com/service/update2/crx?x=id%3Dabc%26installedby%3Dexternal"}},
+    {"source": {"id": 7}, "type": 3, "params": {"headers": ["HTTP/1.1 302", "location: https://clients2.googleusercontent.com/crx/blobs/AbC/extension.crx"]}},
+    {"source": {"id": 7}, "type": 2, "params": {"location": "https://clients2.googleusercontent.com/crx/blobs/AbC/extension.crx"}},
+    {"source": {"id": 7}, "type": 3, "params": {"headers": ["HTTP/1.1 200", "content-type: application/x-chrome-extension"]}},
+    {"source": {"id": 9}, "type": 1, "params": {"url": "https://update.googleapis.com/service/update2/json"}},
+    {"source": {"id": 9}, "type": 3, "params": {"headers": ["HTTP/1.1 200"]}}
+  ]
+}

@@ -1,0 +1,929 @@
+diff --git a/chrome/browser/ui/views/bookmarks/bookmark_bar_view.cc b/chrome/browser/ui/views/bookmarks/bookmark_bar_view.cc
+index 515e31ba90eb3a69d7eb6416c2116475c0c183a2..e43bc1e0b77769196afaa32c91fb978c9bf20252 100644
+--- a/chrome/browser/ui/views/bookmarks/bookmark_bar_view.cc
++++ b/chrome/browser/ui/views/bookmarks/bookmark_bar_view.cc
+@@ -1139,6 +1139,13 @@ void BookmarkBarView::ChildPreferredSizeChanged(views::View* child) {
+ }
+ 
+ void BookmarkBarView::AddedToWidget() {
++  // BrowserView installs Ahoi's sidebar after BookmarkBarView::Init(). Recheck
++  // here, once the complete hierarchy exists, so Chromium's saved-group grid
++  // and separator cannot survive the initialization-order boundary. An Ahoi
++  // surface always hides them; other surfaces keep the pushed visibility.
++  if (browser_view_ && browser_view_->IsAhoiBrowserSurface()) {
++    SetSavedTabGroupsVisibility(false);
++  }
+   MaybeShowSavedTabGroupsIntroPromo();
+ }
+ 
+@@ -1577,13 +1584,17 @@ void BookmarkBarView::Init() {
+     saved_tab_group_bar_ =
+         AddChildView(std::make_unique<tab_groups::SavedTabGroupBar>(
+             browser_, animations_enabled));
+-    saved_tab_group_bar_->SetVisible(
+-        chrome::ShouldShowTabGroupsInBookmarkBar(browser_->GetProfile()));
++    const bool show_saved_tab_group_bar =
++        (!browser_view_ || !browser_view_->IsAhoiBrowserSurface()) &&
++        chrome::ShouldShowTabGroupsInBookmarkBar(browser_->GetProfile());
++    saved_tab_group_bar_->SetVisible(show_saved_tab_group_bar);
+     saved_tab_group_bar_->SetAreaKeyboardNavigationEnabled(
+         IsAreaKeyboardNavigationEnabled());
+     saved_tab_groups_separator_view_ =
+         AddChildView(std::make_unique<ButtonSeparatorView>());
+-    saved_tab_groups_separator_view_->SetVisible(true);
++    // Keep the initial frame atomic: an Ahoi surface must not flash the
++    // upstream separator while its duplicate saved-tab-group bar is hidden.
++    saved_tab_groups_separator_view_->SetVisible(show_saved_tab_group_bar);
+   }
+ 
+   overflow_button_ = AddChildView(CreateOverflowButton());
+@@ -2215,10 +2226,18 @@ void BookmarkBarView::SetSavedTabGroupsVisibility(bool visible) {
+   }
+ 
+   // Only perform layout if required.
+-  if (saved_tab_group_bar_->GetVisible() == visible) {
++  // Ahoi owns saved-tab-group discovery and organization in its persistent
++  // sidebar. Keep Chromium's model and service alive for compatibility and
++  // sync, but never expose the duplicate bookmark-bar launcher in an Ahoi
++  // surface. Tests and non-Ahoi surfaces retain upstream preference behavior.
++  visible =
++      visible && (!browser_view_ || !browser_view_->IsAhoiBrowserSurface());
++  if (saved_tab_group_bar_->GetVisible() == visible &&
++      saved_tab_groups_separator_view_->GetVisible() == visible) {
+     return;
+   }
+   saved_tab_group_bar_->SetVisible(visible);
++  saved_tab_groups_separator_view_->SetVisible(visible);
+   LayoutAndPaint();
+ }
+ 
+diff --git a/chrome/browser/ui/views/tabs/common/BUILD.gn b/chrome/browser/ui/views/tabs/common/BUILD.gn
+index 6a7c53b7850fd50bc8b69d560c3dc8b7c85a5f90..b925f51f3cae1d830d247995e27a368302cb95b5 100644
+--- a/chrome/browser/ui/views/tabs/common/BUILD.gn
++++ b/chrome/browser/ui/views/tabs/common/BUILD.gn
+@@ -102,6 +102,7 @@ source_set("impl") {
+   ]
+ 
+   deps = [
++    "//ahoi/browser/ui:visual_style",
+     "//base:i18n",
+     "//cc/paint",
+     "//chrome/app/theme:theme_resources",
+diff --git a/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc b/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc
+index 647040470b210d5d8dbcc4458146dd99252eb383..a0e2b88740b32cbb9d3790a9418228828aac662a 100644
+--- a/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc
++++ b/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc
+@@ -14,6 +14,7 @@
+ #include "base/time/time.h"
+ #include "base/types/to_address.h"
+ #include "chrome/browser/ui/layout_constants.h"
++#include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/tabs/tab_style.h"
+ #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_collection_node.h"
+@@ -23,8 +24,12 @@
+ #include "chrome/browser/ui/views/tabs/common/tab_strip_view.h"
+ #include "chrome/browser/ui/views/tabs/dragging/drag_session_data.h"
+ #include "chrome/browser/ui/views/tabs/dragging/tab_drag_target.h"
++#include "components/tabs/public/split_tab_collection.h"
++#include "components/tabs/public/tab_collection.h"
++#include "components/tabs/public/tab_interface.h"
+ #include "content/public/browser/navigation_controller.h"
+ #include "ui/compositor/layer.h"
++#include "ui/gfx/geometry/insets.h"
+ #include "ui/gfx/geometry/point.h"
+ #include "ui/gfx/geometry/vector2d.h"
+ #include "ui/views/controls/scroll_view.h"
+@@ -111,8 +116,9 @@ DraggedTabsContainer::
+   on_will_destroy_callback_list_.Notify();
+ }
+ 
+-DraggedTabsContainer& DraggedTabsContainer::GetTabDragTarget(
++TabDragTarget& DraggedTabsContainer::GetTabDragTarget(
+     const gfx::Point& point_in_screen) {
++  UpdateSplitDropTarget(point_in_screen);
+   return *this;
+ }
+ 
+@@ -126,6 +132,19 @@ TabDragContext* DraggedTabsContainer::OnTabDragUpdated(
+     return GetDragHandler().GetDragContext();
+   }
+ 
++  if (GetSplitDropTarget()) {
++    if (dragging_views_.empty()) {
++      // A center-drop may target a tab in a different group than the source.
++      // Reparent the dragged tab into this container before creating the split
++      // so all split children have the same direct parent collection.
++      HandleTabDragEnteredContainer();
++      InitializeDragState(drag_controller);
++    }
++    UpdateDraggingViewTransforms(views::View::ConvertPointFromScreen(
++        base::to_address(host_view_), point_in_screen));
++    return GetDragHandler().GetDragContext();
++  }
++
+   // Used to determine whether the layout should snap into position without
+   // animating at the end of this drag cycle.
+   if (dragging_views_.empty()) {
+@@ -167,6 +186,7 @@ void DraggedTabsContainer::ApplyUpdatesForDragPositionChange() {
+ }
+ 
+ void DraggedTabsContainer::OnTabDragExited(const gfx::Point& point_in_screen) {
++  SetSplitDropTarget(nullptr);
+   ResetDragState();
+   auto* scroll_view = GetScrollViewForContainer();
+   CHECK(scroll_view);
+@@ -174,6 +194,7 @@ void DraggedTabsContainer::OnTabDragExited(const gfx::Point& point_in_screen) {
+ }
+ 
+ void DraggedTabsContainer::OnTabDragEnded() {
++  SetSplitDropTarget(nullptr);
+   // By the time `OnTabDragEnded()` is invoked, `TabDragHandler::IsDragging()`
+   // is already false, so explicitly allow layout animations for the dragged
+   // views to animate into their final slots.
+@@ -189,6 +210,118 @@ bool DraggedTabsContainer::CanDropTab() {
+   return true;
+ }
+ 
++void DraggedTabsContainer::HandleTabDrop(
++    TabDragTarget::DragController& controller) {
++  const TabCollectionNode* split_drop_target = GetSplitDropTarget();
++  if (!split_drop_target) {
++    return;
++  }
++
++  const DragSessionData& session = controller.GetSessionData();
++  if (session.num_dragging_tabs() != 1 || !session.dragging_groups.empty()) {
++    return;
++  }
++
++  TabStripModel* model = GetDragHandler().GetTabStripModel();
++  const int source_index =
++      model->GetIndexOfWebContents(session.source_dragged_contents());
++  if (source_index == TabStripModel::kNoTab) {
++    return;
++  }
++
++  const tabs::ConstChildPtr target_data = split_drop_target->GetNodeData();
++  const tabs::TabInterface* target_tab = nullptr;
++  if (std::holds_alternative<tabs::ConstDanglingUntriagedTabInterface>(
++          target_data)) {
++    target_tab =
++        std::get<tabs::ConstDanglingUntriagedTabInterface>(target_data).get();
++  } else {
++    const tabs::TabCollection* collection =
++        std::get<tabs::ConstDanglingUntriagedTabCollection>(target_data).get();
++    if (collection->type() != tabs::TabCollection::Type::SPLIT ||
++        collection->TabCountRecursive() >= tabs::SplitTabCollection::kMaxTabs) {
++      return;
++    }
++    target_tab = collection->GetTabAtIndexRecursive(0);
++  }
++
++  const int target_index = model->GetIndexOfTab(target_tab);
++  if (target_index == TabStripModel::kNoTab || target_index == source_index) {
++    return;
++  }
++  model->CreateOrAddToSplitFromDrop(source_index, target_index,
++                                    split_drop_arrangement_);
++}
++
++bool DraggedTabsContainer::UpdateSplitDropTarget(
++    const gfx::Point& point_in_screen) {
++  SetSplitDropTarget(nullptr);
++  if (!collection_node_ || GetDragHandler().IsDraggingGroups()) {
++    return false;
++  }
++
++  const gfx::Point point_in_container = views::View::ConvertPointFromScreen(
++      base::to_address(host_view_), point_in_screen);
++  for (const views::ChildLayout& layout : GetLayoutForDrag().child_layouts) {
++    if (!layout.visible ||
++        GetDragHandler().IsViewDragging(*layout.child_view)) {
++      continue;
++    }
++    const TabCollectionNode* node =
++        GetCollectionNodeFromView(*layout.child_view);
++    if (!node || (node->type() != TabCollectionNode::Type::TAB &&
++                  node->type() != TabCollectionNode::Type::SPLIT)) {
++      continue;
++    }
++    if (node->type() == TabCollectionNode::Type::SPLIT) {
++      const tabs::TabCollection* collection =
++          std::get<tabs::ConstDanglingUntriagedTabCollection>(
++              node->GetNodeData())
++              .get();
++      if (collection->TabCountRecursive() >=
++          tabs::SplitTabCollection::kMaxTabs) {
++        continue;
++      }
++    }
++
++    gfx::Rect target_bounds = layout.bounds;
++    target_bounds.Inset(
++        gfx::Insets::VH(std::max(2, target_bounds.height() / 5),
++                        std::max(2, target_bounds.width() / 8)));
++    if (!target_bounds.Contains(point_in_container)) {
++      continue;
++    }
++
++    double horizontal_fraction =
++        static_cast<double>(point_in_container.x() - target_bounds.x()) /
++        std::max(1, target_bounds.width());
++    if (base::i18n::IsRTL()) {
++      horizontal_fraction = 1.0 - horizontal_fraction;
++    }
++    split_drop_arrangement_ =
++        horizontal_fraction < 1.0 / 3.0
++            ? split_tabs::SplitTabArrangement::kMainStart
++            : (horizontal_fraction > 2.0 / 3.0
++                   ? split_tabs::SplitTabArrangement::kMainEnd
++                   : split_tabs::SplitTabArrangement::kLinear);
++    SetSplitDropTarget(node);
++    return true;
++  }
++  return false;
++}
++
++void DraggedTabsContainer::SetSplitDropTarget(const TabCollectionNode* target) {
++  split_drop_target_handle_ =
++      target ? std::make_optional(target->GetHandle()) : std::nullopt;
++}
++
++const TabCollectionNode* DraggedTabsContainer::GetSplitDropTarget() const {
++  if (!collection_node_ || !split_drop_target_handle_) {
++    return nullptr;
++  }
++  return collection_node_->GetNodeForHandle(*split_drop_target_handle_);
++}
++
+ void DraggedTabsContainer::HandleTabDragEnteredContainer() {
+   last_move_drag_x_ = std::nullopt;
+   CHECK(collection_node_);
+@@ -740,6 +873,7 @@ DraggedTabsContainer::GetTabStripCollapseState() const {
+ }
+ 
+ void DraggedTabsContainer::ResetCollectionNode() {
++  SetSplitDropTarget(nullptr);
+   collection_node_ = nullptr;
+ }
+ 
+diff --git a/chrome/browser/ui/views/tabs/common/dragged_tabs_container.h b/chrome/browser/ui/views/tabs/common/dragged_tabs_container.h
+index 8a216b662357ff888ef682bd3562e8fe7777e293..b12e063580cd563a8d16e3610bb1f11e4c7db9c5 100644
+--- a/chrome/browser/ui/views/tabs/common/dragged_tabs_container.h
++++ b/chrome/browser/ui/views/tabs/common/dragged_tabs_container.h
+@@ -5,6 +5,8 @@
+ #ifndef CHROME_BROWSER_UI_VIEWS_TABS_COMMON_DRAGGED_TABS_CONTAINER_H_
+ #define CHROME_BROWSER_UI_VIEWS_TABS_COMMON_DRAGGED_TABS_CONTAINER_H_
+ 
++#include <optional>
++
+ #include "base/callback_list.h"
+ #include "base/containers/flat_map.h"
+ #include "base/memory/raw_ref.h"
+@@ -12,6 +14,8 @@
+ #include "base/scoped_observation.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_drag_scroll_handler.h"
+ #include "chrome/browser/ui/views/tabs/dragging/tab_drag_target.h"
++#include "components/split_tabs/split_tab_visual_data.h"
++#include "components/tabs/public/tab_collection.h"
+ #include "ui/gfx/animation/animation_delegate.h"
+ #include "ui/gfx/animation/slide_animation.h"
+ #include "ui/gfx/geometry/rect.h"
+@@ -56,8 +60,7 @@ class DraggedTabsContainer : public TabDragTarget,
+ 
+   // Recursively searches through the view hierarchy to find the collection
+   // that should should be handling the tab drag at the given point.
+-  virtual DraggedTabsContainer& GetTabDragTarget(
+-      const gfx::Point& point_in_screen);
++  virtual TabDragTarget& GetTabDragTarget(const gfx::Point& point_in_screen);
+ 
+   // TabDragTarget
+   TabDragContext* OnTabDragUpdated(TabDragTarget::DragController& controller,
+@@ -66,7 +69,7 @@ class DraggedTabsContainer : public TabDragTarget,
+   void OnTabDragExited(const gfx::Point& point_in_screen) final;
+   void OnTabDragEnded() final;
+   bool CanDropTab() final;
+-  void HandleTabDrop(TabDragTarget::DragController& controller) final {}
++  void HandleTabDrop(TabDragTarget::DragController& controller) final;
+   base::CallbackListSubscription RegisterWillDestroyCallback(
+       base::OnceClosure callback) final;
+ 
+@@ -214,6 +217,10 @@ class DraggedTabsContainer : public TabDragTarget,
+ 
+   void ResetCollectionNode();
+ 
++  const TabCollectionNode* GetSplitDropTarget() const;
++  void SetSplitDropTarget(const TabCollectionNode* target);
++  bool UpdateSplitDropTarget(const gfx::Point& point_in_screen);
++
+   // Handles updates, both visually and in the model, for whenever the dragged
+   // tabs' position changes.
+   void ApplyUpdatesForDragPositionChange();
+@@ -243,6 +250,9 @@ class DraggedTabsContainer : public TabDragTarget,
+ 
+   const raw_ref<views::View> host_view_;
+   raw_ptr<TabCollectionNode> collection_node_;
++  std::optional<tabs::TabCollectionNodeHandle> split_drop_target_handle_;
++  split_tabs::SplitTabArrangement split_drop_arrangement_ =
++      split_tabs::SplitTabArrangement::kLinear;
+ 
+   base::CallbackListSubscription node_destroyed_subscription_;
+ 
+diff --git a/chrome/browser/ui/views/tabs/common/split_tab_view.cc b/chrome/browser/ui/views/tabs/common/split_tab_view.cc
+index 33407152fa37b71c37f9b13ffdc57520077fdbd8..64016b554b461101c7af10f957c269961d574901 100644
+--- a/chrome/browser/ui/views/tabs/common/split_tab_view.cc
++++ b/chrome/browser/ui/views/tabs/common/split_tab_view.cc
+@@ -5,6 +5,8 @@
+ #include "chrome/browser/ui/views/tabs/common/split_tab_view.h"
+ 
+ #include <algorithm>
++#include <cmath>
++#include <limits>
+ #include <vector>
+ 
+ #include "base/types/pass_key.h"
+@@ -20,6 +22,7 @@
+ #include "chrome/browser/ui/views/tabs/common/tab_view.h"
+ #include "chrome/browser/ui/views/tabs/hovercard/tab_hover_card_controller.h"
+ #include "chrome/browser/ui/views/tabs/tab/glow_hover_controller.h"
++#include "components/tabs/public/split_tab_collection.h"
+ #include "components/tabs/public/tab_collection.h"
+ #include "components/tabs/public/tab_collection_types.h"
+ #include "components/tabs/public/tab_interface.h"
+@@ -157,27 +160,26 @@ std::optional<BrowserRootView::DropIndex> SplitTabView::GetLinkDropIndex(
+     return std::nullopt;
+   }
+ 
+-  CHECK_EQ(collection_node_->children().size(), 2ul);
+-
+-  const auto& start_node = collection_node_->children()[0];
+-  gfx::Point start_loc = views::View::ConvertPointToTarget(
+-      start_node->view(), this,
+-      start_node->view()->GetLocalBounds().CenterPoint());
+-  const auto& end_node = collection_node_->children()[1];
+-  gfx::Point end_loc = views::View::ConvertPointToTarget(
+-      end_node->view(), this, end_node->view()->GetLocalBounds().CenterPoint());
++  CHECK_GE(collection_node_->children().size(), 2ul);
+ 
+   TabDragHandler& drag_handler =
+       collection_node_->GetController()->GetDragHandler();
+ 
+-  // Links can't be dropped between tabs in a split view so just determine the
+-  // closest tab to the drop point.
+-  if ((start_loc - loc_in_view).LengthSquared() <
+-      (end_loc - loc_in_view).LengthSquared()) {
+-    return drag_handler.GetLinkDropIndexForNode(*start_node, std::nullopt);
+-  } else {
+-    return drag_handler.GetLinkDropIndexForNode(*end_node, std::nullopt);
++  // Links can't be dropped between tabs in a split view, so determine the
++  // closest pane for any supported split size.
++  const TabCollectionNode* closest_node = nullptr;
++  int closest_distance = std::numeric_limits<int>::max();
++  for (const auto& node : collection_node_->children()) {
++    const gfx::Point center = views::View::ConvertPointToTarget(
++        node->view(), this, node->view()->GetLocalBounds().CenterPoint());
++    const int distance = (center - loc_in_view).LengthSquared();
++    if (distance < closest_distance) {
++      closest_distance = distance;
++      closest_node = node.get();
++    }
+   }
++  CHECK(closest_node);
++  return drag_handler.GetLinkDropIndexForNode(*closest_node, std::nullopt);
+ }
+ 
+ void SplitTabView::ShowHover(TabStyle::ShowHoverStyle style) {
+@@ -298,7 +300,8 @@ views::ProposedLayout SplitTabView::CalculateHorizontalLayout(
+   views::ProposedLayout layouts;
+   const auto children = collection_node_ ? collection_node_->GetDirectChildren()
+                                          : TabCollectionNode::ChildViews();
+-  if (children.empty()) {
++  if (children.empty() ||
++      children.size() > tabs::SplitTabCollection::kMaxTabs) {
+     layouts.host_size = gfx::Size(0, 0);
+     return layouts;
+   }
+@@ -308,7 +311,7 @@ views::ProposedLayout SplitTabView::CalculateHorizontalLayout(
+ 
+   // Layout children horizontally side-by-side in order.
+   int x = 0;
+-  int first_child_width = 0;
++  int allocated_width = 0;
+   for (size_t i = 0; i < children.size(); ++i) {
+     views::View* child = children[i];
+     gfx::Rect bounds = gfx::Rect(child->GetPreferredSize());
+@@ -321,11 +324,12 @@ views::ProposedLayout SplitTabView::CalculateHorizontalLayout(
+         bounds.set_width(size_bounds.width().value());
+       } else {
+         const int available_width = size_bounds.width().value() + tab_overlap;
+-        bounds.set_width(i == 0 ? std::floor(available_width / 2)
+-                                : available_width - first_child_width);
++        const int next_edge = std::round(static_cast<double>(available_width) *
++                                         (i + 1) / children.size());
++        bounds.set_width(next_edge - allocated_width);
++        allocated_width = next_edge;
+       }
+     }
+-    first_child_width = bounds.width();
+     if (i < children.size() - 1) {
+       x += bounds.width() - tab_overlap;
+     } else {
+@@ -346,7 +350,8 @@ views::ProposedLayout SplitTabView::CalculateVerticalLayout(
+ 
+   const auto children = collection_node_ ? collection_node_->GetDirectChildren()
+                                          : TabCollectionNode::ChildViews();
+-  if (children.size() != 2) {
++  if (children.size() < 2 ||
++      children.size() > tabs::SplitTabCollection::kMaxTabs) {
+     layouts.host_size = gfx::Size(0, 0);
+     return layouts;
+   }
+@@ -366,37 +371,47 @@ views::ProposedLayout SplitTabView::CalculateVerticalLayout(
+                GetLayoutConstant(LayoutConstant::kVerticalTabMinWidth) *
+                children.size()))) {
+     int x = 0;
+-    for (auto* child : children) {
+-      bool is_first_child = x == 0;
++    const int gap_count = static_cast<int>(children.size()) - 1;
++    const int available_child_width =
++        size_bounds.width().is_bounded()
++            ? size_bounds.width().value() + 2 * border_thickness * gap_count -
++                  kSplitViewGap * gap_count
++            : 0;
++    int allocated_child_width = 0;
++    for (size_t index = 0; index < children.size(); ++index) {
++      auto* child = children[index];
+       gfx::Rect bounds = gfx::Rect(child->GetPreferredSize());
+       bounds.set_x(x);
+       // Fill available width if bounded.
+       if (size_bounds.width().is_bounded()) {
+-        // Split available space between the two children. Once this calculation
+-        // is done for the first child, the second fills the remaining space.
+-        bounds.set_width(
+-            is_first_child ? (std::floor(size_bounds.width().value() +
+-                                         2 * border_thickness - kSplitViewGap) /
+-                              2)
+-                           : size_bounds.width().value() - x);
++        const int next_edge =
++            std::round(static_cast<double>(available_child_width) *
++                       (index + 1) / children.size());
++        bounds.set_width(next_edge - allocated_child_width);
++        allocated_child_width = next_edge;
+       }
+       // Advance x position by child width, accounting for any border and gap.
+-      x += bounds.width() - 2 * border_thickness +
+-           (is_first_child ? kSplitViewGap : 0);
++      x += bounds.width() - 2 * border_thickness;
++      if (index + 1 < children.size()) {
++        x += kSplitViewGap;
++      }
+       height = std::max(height, bounds.height());
+       layouts.child_layouts.emplace_back(child, child->GetVisible(), bounds);
+     }
+     width = x;
+   } else {
+     int y = 0;
+-    for (auto* child : children) {
++    for (size_t index = 0; index < children.size(); ++index) {
++      auto* child = children[index];
+       gfx::Rect bounds = gfx::Rect(child->GetPreferredSize());
+       bounds.set_y(y);
+       bounds.set_width(size_bounds.width().value());
+       bounds.set_height(bounds.height());
+       // Advance y position by child height, accounting for any border and gap.
+-      y +=
+-          bounds.height() - 2 * border_thickness + (y == 0 ? kSplitViewGap : 0);
++      y += bounds.height() - 2 * border_thickness;
++      if (index + 1 < children.size()) {
++        y += kSplitViewGap;
++      }
+       layouts.child_layouts.emplace_back(child, child->GetVisible(), bounds);
+     }
+     width = size_bounds.width().value();
+@@ -430,13 +445,14 @@ std::unique_ptr<views::View> SplitTabView::RemoveChildViewForReparenting(
+               TabCollectionAnimatingLayoutManager::AnimationAxis::kHorizontal,
+           // Note: Tabs are removed from the split view collection from the
+           // front first and the node is removed from `collection_node_` before
+-          // detaching the view, so 1 remaining child indicates the first tab
+-          // is being removed.
+-          .animation_direction = children.size() == 1
+-                                     ? TabCollectionAnimatingLayoutManager::
+-                                           AnimationDirection::kEndToStart
+-                                     : TabCollectionAnimatingLayoutManager::
+-                                           AnimationDirection::kStartToEnd,
++          // detaching the view. Ahoi splits can hold more than two tabs, so
++          // compare with the first remaining tab instead of counting children.
++          .animation_direction =
++              (!children.empty() && child_view->x() < children[0]->x())
++                  ? TabCollectionAnimatingLayoutManager::AnimationDirection::
++                        kEndToStart
++                  : TabCollectionAnimatingLayoutManager::AnimationDirection::
++                        kStartToEnd,
+       });
+ 
+   // Ensure we remove the child view before setting source layout info to
+diff --git a/chrome/browser/ui/views/tabs/common/tab_drag_handler.h b/chrome/browser/ui/views/tabs/common/tab_drag_handler.h
+index 6d3d6c6ded79b12b7b16d731288d0d2be30e5f6f..1b096fc34cb12d4881b517e509e532faf1276049 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_drag_handler.h
++++ b/chrome/browser/ui/views/tabs/common/tab_drag_handler.h
+@@ -80,6 +80,9 @@ class TabDragHandler : public TabDragContext,
+   // Returns the drag context for this handler.
+   TabDragContext* GetDragContext();
+ 
++  // Returns the model currently receiving the drag.
++  virtual TabStripModel* GetTabStripModel() = 0;
++
+   // Whether this is is handling a drag.
+   bool IsDragging() const;
+ 
+diff --git a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
+index c7ce1bb79b8f1eabdde3fc1691f80960a63663d2..1d5dd7fd31721fab5f4cee6e57a4e68fbef6d1c6 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
+@@ -4,9 +4,13 @@
+ 
+ #include "chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.h"
+ 
++#include "ahoi/browser/ui/visual_style.h"
+ #include "chrome/browser/glic/browser_ui/tab_underline_view.h"
++#include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/layout_constants.h"
+ #include "chrome/browser/ui/tabs/vertical_tab_strip_state.h"
++#include "chrome/browser/ui/views/frame/browser_frame_view.h"
++#include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_view.h"
+ #include "chrome/browser/ui/views/tabs/shared/tab_strip_types.h"
+ #include "chrome/browser/ui/views/tabs/tab/alert_indicator_button.h"
+@@ -65,6 +69,12 @@ views::ProposedLayout TabViewVerticalLayout::CalculateProposedLayout(
+     const views::SizeBounds& size_bounds) const {
+   views::ProposedLayout layouts;
+   layouts.host_size = GetPreferredSize(host_view(), size_bounds);
++  auto* frame = TabView().tab_styling()->delegate()->GetBrowserFrameView();
++  auto* browser_view = frame ? frame->GetBrowserView() : nullptr;
++  if (browser_view && browser_view->IsAhoiBrowserSurface() &&
++      browser_view->browser()->GetProfile()->IsOffTheRecord()) {
++    layouts.host_size.set_height(ahoi::visual_style::kSidebarTabRowHeight);
++  }
+   const int width = layouts.host_size.width();
+   const int height = layouts.host_size.height();
+ 
+diff --git a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.cc b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.cc
+index a690db41498dcf3403231e1796cb28f9c3a238c2..1005d641624d1570d36a85190c4c2ad0f6f7641f 100644
+--- a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.cc
++++ b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.cc
+@@ -575,7 +575,7 @@ const views::ProposedLayout& UnpinnedTabContainerView::GetLayoutForDrag()
+   return layout_manager_->target_layout();
+ }
+ 
+-DraggedTabsContainer& UnpinnedTabContainerView::GetTabDragTarget(
++TabDragTarget& UnpinnedTabContainerView::GetTabDragTarget(
+     const gfx::Point& point_in_screen) {
+   if (GetDragHandler().IsDraggingGroups()) {
+     // Don't consider other tab group views as a drag target if we're dragging
+@@ -609,7 +609,7 @@ DraggedTabsContainer& UnpinnedTabContainerView::GetTabDragTarget(
+     const gfx::Rect group_bounds = GetMirroredRect(layout.bounds);
+     if (group_view->IsHandlingDrag()) {
+       if (ShouldDragRemainInGroup(*group_view, group_bounds, point_in_screen)) {
+-        return *group_view;
++        return group_view->GetTabDragTarget(point_in_screen);
+       } else {
+         return *this;
+       }
+@@ -643,10 +643,10 @@ DraggedTabsContainer& UnpinnedTabContainerView::GetTabDragTarget(
+       // If neither the group or this container are handling a drag and the drag
+       // point falls in the group (e.g. when starting the drag), then use the
+       // group.
+-      return *group_view;
++      return group_view->GetTabDragTarget(point_in_screen);
+     }
+   }
+-  return *this;
++  return DraggedTabsContainer::GetTabDragTarget(point_in_screen);
+ }
+ 
+ bool UnpinnedTabContainerView::ShouldDragRemainInGroup(
+diff --git a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h
+index aca93c4f4a1c5ee7da967130d489528854d97356..d4fee78a7dd508e4c2cb2d0ce468fa3cf88fed4e 100644
+--- a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h
++++ b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h
+@@ -79,8 +79,7 @@ class UnpinnedTabContainerView
+       const views::View& child_view) const override;
+ 
+   // DraggedTabsContainer:
+-  DraggedTabsContainer& GetTabDragTarget(
+-      const gfx::Point& point_in_screen) override;
++  TabDragTarget& GetTabDragTarget(const gfx::Point& point_in_screen) override;
+ 
+   std::optional<BrowserRootView::DropIndex> GetLinkDropIndex(
+       const gfx::Point& point_in_local_coords);
+diff --git a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.cc b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.cc
+index 959e8b76e724cf0ed50f7c465a5de77422c74eef..4f1aebdd48ed41a093cde84a0acc0660b0665a96 100644
+--- a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.cc
+@@ -8,7 +8,9 @@
+ #include <optional>
+ 
+ #include "base/numerics/safe_conversions.h"
++#include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/layout_constants.h"
++#include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_collection_node.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_group_view.h"
+ #include "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h"
+@@ -19,6 +21,7 @@
+ #include "ui/views/layout/proposed_layout.h"
+ #include "ui/views/view.h"
+ #include "ui/views/view_utils.h"
++#include "ui/views/widget/widget.h"
+ 
+ namespace {
+ constexpr int kTabVerticalPadding = 2;
+@@ -78,8 +81,20 @@ UnpinnedTabContainerViewVerticalLayout::CalculateProposedLayout(
+   int dragged_view_bottom = 0;
+   auto collapse_state = UnpinnedTabContainerView().GetTabStripCollapseState();
+ 
++  const auto* widget = UnpinnedTabContainerView().GetWidget();
++  auto* browser_view =
++      widget
++          ? BrowserView::GetBrowserViewForNativeWindow(widget->GetNativeWindow())
++          : nullptr;
++  const bool private_ahoi =
++      browser_view && browser_view->IsAhoiBrowserSurface() &&
++      browser_view->browser()->GetProfile()->IsOffTheRecord();
++  // The private Ahoi host already supplies the shared sidebar gutter and rows.
+   const int horizontal_padding =
+-      GetLayoutConstant(LayoutConstant::kVerticalTabStripHorizontalPadding);
++      private_ahoi
++          ? 0
++          : GetLayoutConstant(LayoutConstant::kVerticalTabStripHorizontalPadding);
++  const int vertical_padding = private_ahoi ? 0 : kTabVerticalPadding;
+ 
+   for (auto* child : children) {
+     int x =
+@@ -125,12 +140,12 @@ UnpinnedTabContainerViewVerticalLayout::CalculateProposedLayout(
+ 
+     bounds.set_y(drag_data ? drag_data->offset.y() : height);
+     layouts.child_layouts.emplace_back(child, true, bounds);
+-    height += bounds.height() + kTabVerticalPadding;
++    height += bounds.height() + vertical_padding;
+     width = std::max(width, bounds.width() + bounds.x());
+   }
+ 
+   if (height > 0) {
+-    height -= kTabVerticalPadding;
++    height -= vertical_padding;
+   }
+ 
+   if (UnpinnedTabContainerView().IsHandlingDrag()) {
+diff --git a/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc b/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
+index c758b780023b9ec9201a221006bda3cb0ffe3d68..c8e2748847b12e2ef42ebe096b8ca94eb56cce7f 100644
+--- a/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
++++ b/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
+@@ -7,9 +7,12 @@
+ #include <optional>
+ #include <string>
+ 
++#include "ahoi/browser/ui/visual_style.h"
++#include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/themes/theme_properties.h"
+ #include "chrome/browser/ui/layout_constants.h"
+ #include "chrome/browser/ui/views/frame/browser_frame_view.h"
++#include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_collection_node.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_strip_collection_controller.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_view.h"
+@@ -17,12 +20,25 @@
+ #include "third_party/skia/include/core/SkPath.h"
+ #include "third_party/skia/include/core/SkRRect.h"
+ #include "ui/base/theme_provider.h"
++#include "ui/color/color_provider.h"
+ #include "ui/gfx/canvas.h"
++#include "ui/gfx/geometry/insets_f.h"
+ #include "ui/gfx/geometry/skia_conversions.h"
+ #include "ui/gfx/scoped_canvas.h"
+ #include "ui/views/view_utils.h"
+ #include "ui/views/widget/widget.h"
+ 
++namespace {
++
++bool IsPrivateAhoiSidebar(const TabStyleViewDelegate* delegate) {
++  auto* frame = delegate->GetBrowserFrameView();
++  auto* browser_view = frame ? frame->GetBrowserView() : nullptr;
++  return browser_view && browser_view->IsAhoiBrowserSurface() &&
++         browser_view->browser()->GetProfile()->IsOffTheRecord();
++}
++
++}  // namespace
++
+ VerticalTabStyleViews::VerticalTabStyleViews(
+     std::unique_ptr<TabStyleViewDelegate> delegate)
+     : delegate_(std::move(delegate)) {
+@@ -74,6 +90,11 @@ std::optional<SkPath> VerticalTabStyleViews::GetChildClipPath(
+ }
+ 
+ void VerticalTabStyleViews::PaintTab(gfx::Canvas* canvas) const {
++  if (IsPrivateAhoiSidebar(delegate())) {
++    PaintTabBackgroundFill(canvas, GetSelectionState(),
++                           delegate_->IsHoverAnimationActive(), std::nullopt);
++    return;
++  }
+   std::optional<int> active_tab_fill_id;
+   const ui::ThemeProvider* const theme_provider =
+       delegate_->GetView()->GetThemeProvider();
+@@ -140,8 +161,23 @@ void VerticalTabStyleViews::PaintTabBackgroundFill(
+     TabStyle::TabSelectionState selection_state,
+     bool hovered,
+     std::optional<int> fill_id) const {
+-  const SkPath fill_path =
+-      GetPath(TabStyle::PathType::kHighlight, canvas->image_scale(), {});
++  SkPath fill_path;
++  if (IsPrivateAhoiSidebar(delegate())) {
++    // Paint padding does not narrow the native View's shared highlight/hit
++    // mask.
++    gfx::RectF bounds(delegate_->GetView()->GetLocalBounds());
++    bounds.Inset(
++        gfx::InsetsF::VH(ahoi::visual_style::kSidebarTabRowVerticalInset,
++                         ahoi::visual_style::kSidebarTabRowHorizontalInset));
++    bounds.Scale(canvas->image_scale());
++    const float radius =
++        ahoi::visual_style::kRowCornerRadius * canvas->image_scale();
++    fill_path = SkPath::RRect(
++        SkRRect::MakeRectXY(gfx::RectFToSkRect(bounds), radius, radius));
++  } else {
++    fill_path =
++        GetPath(TabStyle::PathType::kHighlight, canvas->image_scale(), {});
++  }
+ 
+   gfx::ScopedCanvas scoped_canvas(canvas);
+   const float scale = canvas->UndoDeviceScaleFactor();
+@@ -194,6 +230,19 @@ bool VerticalTabStyleViews::ShouldPaintTabBackgroundColor(
+ 
+ SkColor VerticalTabStyleViews::GetCurrentTabBackgroundColor(
+     TabStyle::TabSelectionState selection_state) const {
++  if (IsPrivateAhoiSidebar(delegate())) {
++    const auto* provider = delegate_->GetView()->GetColorProvider();
++    if (selection_state == TabStyle::TabSelectionState::kActive) {
++      return provider->GetColor(ahoi::visual_style::kSelectedSurface);
++    }
++    if (selection_state == TabStyle::TabSelectionState::kSelected) {
++      return provider->GetColor(ahoi::visual_style::kDropTargetSurface);
++    }
++    const SkColor hover = provider->GetColor(ahoi::visual_style::kHoverSurface);
++    return SkColorSetA(hover,
++                       base::ClampRound<uint8_t>(SkColorGetA(hover) *
++                                                 GetHoverAnimationValue()));
++  }
+   const bool frame_glass = delegate_->IsGlassFrame();
+   return tab_style()->GetCurrentTabBackgroundColor(
+       selection_state, delegate_->IsHoverAnimationActive(),
+@@ -223,6 +272,12 @@ SkScalar VerticalTabStyleViews::GetCornerRadius() const {
+ }
+ 
+ gfx::Insets VerticalTabStyleViews::GetContentsInsets() const {
++  if (IsPrivateAhoiSidebar(delegate())) {
++    return gfx::Insets::VH(
++        ahoi::visual_style::kSidebarTabRowVerticalInset,
++        ahoi::visual_style::kSidebarTabRowHorizontalInset +
++            GetLayoutConstant(LayoutConstant::kTabHorizontalPadding));
++  }
+   return gfx::Insets::VH(
+       GetLayoutConstant(LayoutConstant::kTabVerticalPadding),
+       GetLayoutConstant(LayoutConstant::kTabHorizontalPadding));
+@@ -248,10 +303,20 @@ bool VerticalTabStyleViews::IsApparentlyActive() const {
+ }
+ 
+ TabStyle::TabColors VerticalTabStyleViews::CalculateTargetColors() const {
+-  return tab_style()->CalculateTargetColors(
++  auto colors = tab_style()->CalculateTargetColors(
+       GetSelectionState(), IsApparentlyActive(), delegate_->IsHovering(),
+       delegate_->GetView()->GetWidget()
+           ? delegate_->GetView()->GetWidget()->ShouldPaintAsActive()
+           : true,
+       delegate_->GetView()->GetColorProvider());
++  if (IsPrivateAhoiSidebar(delegate())) {
++    colors.foreground_color =
++        delegate_->GetView()->GetColorProvider()->GetColor(
++            IsApparentlyActive() ? ahoi::visual_style::kText
++                                 : ahoi::visual_style::kMutedText);
++    colors.background_color = GetCurrentTabBackgroundColor(GetSelectionState());
++    colors.focus_ring_color = ahoi::visual_style::kFocusRing;
++    colors.close_button_focus_ring_color = ahoi::visual_style::kFocusRing;
++  }
++  return colors;
+ }
+diff --git a/chrome/browser/ui/views/tabs/tab.cc b/chrome/browser/ui/views/tabs/tab.cc
+index 85352d10bf7034a2dcce5fa5b1a596ae9a800a0c..58798d57e033f1497e91bd349cf6cec97273cfb2 100644
+--- a/chrome/browser/ui/views/tabs/tab.cc
++++ b/chrome/browser/ui/views/tabs/tab.cc
+@@ -1541,10 +1541,14 @@ void Tab::CloseButtonPressed(const ui::Event& event) {
+ 
+   const std::vector<Tab*>& tabs_in_split = controller()->GetTabsInSplit(this);
+   if (tabs_in_split.size() > 0) {
+-    CHECK(tabs_in_split.size() == 2);
+-    base::RecordAction(UserMetricsAction(this == tabs_in_split[0]
+-                                             ? "CloseTab_StartTabInSplit"
+-                                             : "CloseTab_EndTabInSplit"));
++    const auto it = std::ranges::find(tabs_in_split, this);
++    CHECK(it != tabs_in_split.end());
++    const size_t index = std::distance(tabs_in_split.begin(), it);
++    base::RecordAction(
++        UserMetricsAction(index == 0 ? "CloseTab_StartTabInSplit"
++                                     : (index + 1 == tabs_in_split.size()
++                                            ? "CloseTab_EndTabInSplit"
++                                            : "CloseTab_MiddleTabInSplit")));
+   }
+ 
+   const bool from_mouse = event.type() == ui::EventType::kMouseReleased &&
+diff --git a/chrome/browser/ui/views/tabs/tab/tab_accessibility.cc b/chrome/browser/ui/views/tabs/tab/tab_accessibility.cc
+index 05f5ffe42f51891eca9e8c01718453fefb9e5fb8..01e567bad8cd30d2922eb86672b1af551aba3577 100644
+--- a/chrome/browser/ui/views/tabs/tab/tab_accessibility.cc
++++ b/chrome/browser/ui/views/tabs/tab/tab_accessibility.cc
+@@ -4,6 +4,9 @@
+ 
+ #include "chrome/browser/ui/views/tabs/tab/tab_accessibility.h"
+ 
++#include <cstdint>
++
++#include "base/i18n/number_formatting.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/location_bar/location_bar.h"
+ #include "chrome/browser/ui/performance_controls/tab_resource_usage_tab_helper.h"
+@@ -118,10 +121,17 @@ std::u16string GetAccessibleTabLabel(const TabInterface* tab,
+     int tab_index_in_split = std::distance(
+         tabs_in_split.begin(),
+         std::find(tabs_in_split.begin(), tabs_in_split.end(), tab));
+-    title = l10n_util::GetStringFUTF16(
+-        GetAccessibleTabLabelFormatStringForSplit(
+-            split_data->visual_data()->split_layout(), tab_index_in_split),
+-        title);
++    if (tabs_in_split.size() == 2u) {
++      title = l10n_util::GetStringFUTF16(
++          GetAccessibleTabLabelFormatStringForSplit(
++              split_data->visual_data()->split_layout(), tab_index_in_split),
++          title);
++    } else {
++      title = l10n_util::GetStringFUTF16(
++          IDS_TAB_AX_LABEL_SPLIT_TAB_PANE_FORMAT, title,
++          base::FormatNumber(static_cast<int64_t>(tab_index_in_split + 1)),
++          base::FormatNumber(static_cast<int64_t>(tabs_in_split.size())));
++    }
+   }
+ 
+   if (const std::optional<tab_groups::TabGroupId> group = tab->GetGroup()) {
+diff --git a/chrome/browser/ui/views/tabs/tab_strip.cc b/chrome/browser/ui/views/tabs/tab_strip.cc
+index 5b5a47cf5fccb9d721d72f4d8d9f09e06dd3dd62..1a90f935933645edaa9faa27bda8a44dc988dfcc 100644
+--- a/chrome/browser/ui/views/tabs/tab_strip.cc
++++ b/chrome/browser/ui/views/tabs/tab_strip.cc
+@@ -1066,9 +1066,10 @@ class TabStrip::TabDragContextImpl : public TabDragContext,
+     }
+ 
+     TabSlotView* const left_tab = GetTabAt(candidate_index - 1);
+-    TabSlotView* const right_tab = tab_strip_->IsValidModelIndex(candidate_index)
+-                               ? GetTabAt(candidate_index)
+-                               : nullptr;
++    TabSlotView* const right_tab =
++        tab_strip_->IsValidModelIndex(candidate_index)
++            ? GetTabAt(candidate_index)
++            : nullptr;
+ 
+     // This might be in the middle of a group, which may or may not be fine.
+     std::optional<tab_groups::TabGroupId> left_group = left_tab->group();
+@@ -2122,20 +2123,26 @@ std::vector<Tab*> TabStrip::GetTabsInSplit(const Tab* tab) {
+     return {};
+   }
+ 
+-  Tab* current_tab = tab->controller()->GetAdjacentTab(tab, 0);
+-  // Note that this only supports having two tabs in a split.
+-  Tab* start_tab = tab->controller()->GetAdjacentTab(tab, -1);
+-  if (start_tab && start_tab->split().has_value() &&
+-      start_tab->split().value() == current_tab->split().value()) {
+-    return {start_tab, current_tab};
++  const split_tabs::SplitTabId split_id = tab->split().value();
++  int first_offset = 0;
++  while (Tab* previous =
++             tab->controller()->GetAdjacentTab(tab, first_offset - 1)) {
++    if (previous->split() != split_id) {
++      break;
++    }
++    --first_offset;
+   }
+-  Tab* const end_tab = tab->controller()->GetAdjacentTab(tab, 1);
+-  if (end_tab && end_tab->split().has_value() &&
+-      end_tab->split().value() == current_tab->split().value()) {
+-    return {current_tab, end_tab};
++
++  std::vector<Tab*> tabs_in_split;
++  for (int offset = first_offset;; ++offset) {
++    Tab* candidate = tab->controller()->GetAdjacentTab(tab, offset);
++    if (!candidate || candidate->split() != split_id) {
++      break;
++    }
++    tabs_in_split.push_back(candidate);
+   }
+ 
+-  return {};
++  return tabs_in_split.size() >= 2 ? tabs_in_split : std::vector<Tab*>();
+ }
+ 
+ void TabStrip::OnMouseEventInTab(views::View* source,

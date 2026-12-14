@@ -1,0 +1,77 @@
+diff --git a/third_party/blink/renderer/core/html/media/html_media_element_controls_list.cc b/third_party/blink/renderer/core/html/media/html_media_element_controls_list.cc
+index 74f79c226be114310d61627282492dfd925696dc..3ef8539f2c4a5d67b638dc1d5bbfb7ee76219146 100644
+--- a/third_party/blink/renderer/core/html/media/html_media_element_controls_list.cc
++++ b/third_party/blink/renderer/core/html/media/html_media_element_controls_list.cc
+@@ -9,6 +9,15 @@
+ 
+ namespace blink {
+ 
++namespace {
++
++const AtomicString& NoPictureInPictureToken() {
++  DEFINE_STATIC_LOCAL(const AtomicString, token, ("nopictureinpicture"));
++  return token;
++}
++
++}  // namespace
++
+ HTMLMediaElementControlsList::HTMLMediaElementControlsList(
+     HTMLMediaElement* element)
+     : DOMTokenList(*element, html_names::kControlslistAttr) {}
+@@ -18,6 +27,7 @@ bool HTMLMediaElementControlsList::ValidateTokenValue(
+     ExceptionState&) const {
+   return token_value == keywords::kNodownload ||
+          token_value == keywords::kNofullscreen ||
++         token_value == NoPictureInPictureToken() ||
+          token_value == keywords::kNoplaybackrate ||
+          token_value == keywords::kNoremoteplayback;
+ }
+@@ -30,6 +40,10 @@ bool HTMLMediaElementControlsList::ShouldHideFullscreen() const {
+   return contains(keywords::kNofullscreen);
+ }
+ 
++bool HTMLMediaElementControlsList::ShouldHidePictureInPicture() const {
++  return contains(NoPictureInPictureToken());
++}
++
+ bool HTMLMediaElementControlsList::ShouldHidePlaybackRate() const {
+   return contains(keywords::kNoplaybackrate);
+ }
+diff --git a/third_party/blink/renderer/core/html/media/html_media_element_controls_list.h b/third_party/blink/renderer/core/html/media/html_media_element_controls_list.h
+index cc1bb253fc93db6108f4e551e8b305c79338ee01..9f52c621e3667ae565da623ff0f91e9501874ef1 100644
+--- a/third_party/blink/renderer/core/html/media/html_media_element_controls_list.h
++++ b/third_party/blink/renderer/core/html/media/html_media_element_controls_list.h
+@@ -19,6 +19,7 @@ class CORE_EXPORT HTMLMediaElementControlsList final : public DOMTokenList {
+   // Whether the list dictates to hide a certain control.
+   bool ShouldHideDownload() const;
+   bool ShouldHideFullscreen() const;
++  bool ShouldHidePictureInPicture() const;
+   bool ShouldHidePlaybackRate() const;
+   bool ShouldHideRemotePlayback() const;
+ 
+diff --git a/third_party/blink/renderer/core/html/media/html_video_element.cc b/third_party/blink/renderer/core/html/media/html_video_element.cc
+index 857e9f838584fa032adce4688f0ddd1ab7abff60..4cd05c628eda81a6fd5203576f0bcdd85de8bdb6 100644
+--- a/third_party/blink/renderer/core/html/media/html_video_element.cc
++++ b/third_party/blink/renderer/core/html/media/html_video_element.cc
+@@ -60,6 +60,7 @@
+ #include "third_party/blink/renderer/core/frame/picture_in_picture_controller.h"
+ #include "third_party/blink/renderer/core/frame/settings.h"
+ #include "third_party/blink/renderer/core/fullscreen/fullscreen.h"
++#include "third_party/blink/renderer/core/html/media/html_media_element_controls_list.h"
+ #include "third_party/blink/renderer/core/html/media/media_custom_controls_fullscreen_detector.h"
+ #include "third_party/blink/renderer/core/html/media/media_remoting_interstitial.h"
+ #include "third_party/blink/renderer/core/html/media/media_video_visibility_tracker.h"
+@@ -746,6 +747,13 @@ void HTMLVideoElement::LogPictureInPictureSizeMetrics(
+ 
+ void HTMLVideoElement::RequestEnterPictureInPicture(
+     const std::optional<gfx::Size>& min_size) {
++  // AhoiBrowser: pages may opt a video out of automatic Picture-in-Picture
++  // without changing an explicit requestPictureInPicture() call.
++  if (ControlsListInternal() &&
++      ControlsListInternal()->ShouldHidePictureInPicture()) {
++    return;
++  }
++
+   bool meets_constraint =
+       MeetsRequestEnterPictureInPictureSizeConstraint(min_size);
+ 

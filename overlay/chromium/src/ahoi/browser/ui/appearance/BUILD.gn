@@ -1,0 +1,219 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+source_set("appearance_preferences") {
+  sources = [
+    "appearance_prefs.cc",
+    "appearance_prefs.h",
+    "sidebar_density.cc",
+    "sidebar_density.h",
+    "sidebar_position.cc",
+    "sidebar_position.h",
+  ]
+
+  public_deps = [
+    "//ahoi/browser/ui:visual_style",
+    "//base",
+  ]
+
+  deps = [
+    ":ambient_motion",
+    "//components/bookmarks/common",
+    "//components/prefs",
+    "//components/sync_preferences",
+  ]
+}
+
+# The spec palette values. Kept dependency-free so the Chrome colour pipeline
+# can consume them without pulling in the views-based appearance code.
+source_set("opaque_palette") {
+  sources = [
+    "opaque_palette.cc",
+    "opaque_palette.h",
+  ]
+
+  public_deps = [ "//skia" ]
+}
+
+# Linked into //chrome/browser/ui/color:mixers (patch 0082). It must not depend
+# on //chrome/browser/ui/color:mixers or anything that links it.
+source_set("ahoi_color_mixer") {
+  sources = [
+    "ahoi_color_mixer.cc",
+    "ahoi_color_mixer.h",
+  ]
+
+  deps = [
+    ":opaque_palette",
+    "//chrome/browser/ui/color:color_headers",
+    "//skia",
+    "//ui/color",
+  ]
+}
+
+# Decorative-motion gate. Kept free of views so empty-state and other ambient
+# surfaces can share it without the appearance runtime.
+source_set("ambient_motion") {
+  sources = [
+    "ambient_motion_policy.cc",
+    "ambient_motion_policy.h",
+  ]
+
+  public_deps = [ "//base" ]
+
+  if (is_mac) {
+    sources += [ "ambient_motion_power_mac.mm" ]
+    frameworks = [ "Foundation.framework" ]
+  }
+}
+
+source_set("appearance") {
+  sources = [
+    "appearance_policy.cc",
+    "appearance_policy.h",
+    "appearance_runtime_signals.cc",
+    "appearance_runtime_signals.h",
+    "appearance_views.cc",
+    "appearance_views.h",
+    "glass_material.cc",
+    "glass_material.h",
+    "native_panel_material.cc",
+    "native_panel_material.h",
+    "sidebar_density_views.cc",
+    "sidebar_density_views.h",
+    "sidebar_page_tint.cc",
+    "sidebar_page_tint.h",
+    "sidebar_tint_transition.cc",
+    "sidebar_tint_transition.h",
+    "space_theme_background.cc",
+    "space_theme_background.h",
+    "space_theme_draft.cc",
+    "space_theme_draft.h",
+    "space_theme_transition.cc",
+    "space_theme_transition.h",
+    "surface_edge.cc",
+    "surface_edge.h",
+  ]
+
+  public_deps = [
+    ":appearance_preferences",
+    ":opaque_palette",
+    "//ahoi/browser/themes",
+    "//base",
+    "//skia",
+    "//ui/color",
+    "//ui/gfx",
+    "//ui/gfx/animation",
+    "//ui/native_theme",
+    "//ui/views",
+  ]
+
+  deps = [
+    "//ahoi/browser/ui:visual_style",
+    "//cc/paint",
+    "//components/prefs",
+    "//ui/base",
+    "//ui/compositor",
+    "//ui/decoration",
+  ]
+
+  if (is_mac) {
+    sources += [
+      "native_glass_bridge.cc",
+      "native_glass_bridge.h",
+      "native_glass_bridge_mac.mm",
+    ]
+    frameworks = [
+      "AppKit.framework",
+      "QuartzCore.framework",
+    ]
+  }
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "ahoi_color_mixer_unittest.cc",
+    "ambient_motion_policy_unittest.cc",
+    "appearance_policy_unittest.cc",
+    "appearance_prefs_unittest.cc",
+    "appearance_runtime_signals_unittest.cc",
+    "glass_material_unittest.cc",
+    "opaque_palette_unittest.cc",
+    "sidebar_page_tint_unittest.cc",
+    "space_theme_background_unittest.cc",
+    "space_theme_draft_unittest.cc",
+    "space_theme_transition_unittest.cc",
+  ]
+  if (is_mac) {
+    sources += [
+      "ambient_motion_power_mac_unittest.mm",
+      "native_glass_bridge_mac_unittest.mm",
+      "native_glass_bridge_unittest.cc",
+    ]
+    frameworks = [ "AppKit.framework" ]
+  }
+  deps = [
+    ":ahoi_color_mixer",
+    ":ambient_motion",
+    ":appearance",
+    ":opaque_palette",
+    "//ahoi/browser/themes:unit_tests",
+    "//ahoi/browser/ui:visual_style",
+    "//base/test:test_support",
+    "//chrome/browser/ui/color:color_headers",
+    "//components/sync_preferences:test_support",
+    "//skia",
+    "//testing/gtest",
+    "//ui/color",
+    "//ui/gfx",
+    "//ui/gfx:test_support",
+  ]
+}
+
+if (!is_android && !is_chromeos) {
+  source_set("settings_browser_tests") {
+    testonly = true
+    defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
+    sources = [ "appearance_settings_browsertest.cc" ]
+    deps = [
+      ":appearance_preferences",
+      "//ahoi/browser/session",
+      "//ahoi/browser/ui/sidebar:browser_sidebar",
+      "//base/test:test_support",
+      "//chrome/browser",
+      "//chrome/browser/glic",
+      "//chrome/browser/glic/test_support",
+      "//chrome/browser/ui/tabs:tab_strip",
+      "//chrome/browser/ui/views/frame",
+      "//chrome/browser/ui/webui/settings",
+      "//chrome/common",
+      "//chrome/test:test_support",
+      "//content/test:test_support",
+      "//testing/gtest",
+    ]
+  }
+}
+
+test("ahoi_appearance_unittests") {
+  sources = [ "run_all_unittests.cc" ]
+  deps = [
+    ":unit_tests",
+    "//base/test:test_support",
+    "//testing/gtest",
+  ]
+}
+
+if (!is_android && !is_chromeos) {
+  test("ahoi_appearance_settings_browsertests") {
+    deps = [
+      ":settings_browser_tests",
+      "//chrome:packed_resources",
+      "//chrome/test:test_support",
+      "//chrome/test/base:browser_tests_runner",
+    ]
+    data_deps = [ "//chrome:browser_tests_pak" ]
+  }
+}

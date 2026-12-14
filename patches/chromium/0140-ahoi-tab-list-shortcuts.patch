@@ -1,0 +1,14 @@
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 02a9906351f61e56eefed229690eb40b7d96b718..b68be732f83e07e791768c6ce57e3cb7bdf4aa22 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -6513,7 +6513,8 @@ bool BrowserView::HandleAhoiShortcutCommand(std::string_view command_id) {
+   if (command_id == shortcuts::kToggleSidebarVisibility) {
+     return ahoi::sidebar::ToggleBrowserSidebarVisibility(tree);
+   }
+-  return false;
++  // #78 Z2: the everyday tab-list commands live in the sidebar host.
++  return ahoi::sidebar::RunBrowserSidebarTabListCommand(tree, command_id);
+ #endif
+ }
+ 

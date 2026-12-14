@@ -1,0 +1,6 @@
+"NSCameraUsageDescription" = "AhoiBrowser asks only when a website you are using requests the camera.";
+"NSFaceIDUsageDescription" = "AhoiBrowser uses Face ID only when you choose to unlock private browsing.";
+"NSMicrophoneUsageDescription" = "AhoiBrowser asks only when a website you are using requests the microphone.";
+"NSMotionUsageDescription" = "AhoiBrowser asks only when a website you are using requests motion sensors.";
+"NSLocationWhenInUseUsageDescription" = "AhoiBrowser asks only when a website you are using requests your location.";
+"NSLocalNetworkUsageDescription" = "AhoiBrowser connects to devices on your local network, such as a router or NAS, only when you open their address.";

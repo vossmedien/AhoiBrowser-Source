@@ -1,0 +1,294 @@
+diff --git a/chrome/browser/importer/BUILD.gn b/chrome/browser/importer/BUILD.gn
+index 441d4cfe923dcb82645e79bd1154d921db8ac5d3..fc3ad1f3ab51573646f4edae339032c2334d1943 100644
+--- a/chrome/browser/importer/BUILD.gn
++++ b/chrome/browser/importer/BUILD.gn
+@@ -63,6 +63,13 @@ source_set("impl") {
+     "//components/password_manager/core/browser/password_store:password_store_interface",
+   ]
+ 
++  if (is_mac) {
++    deps += [
++      "//ahoi/browser/importer/arc:arc_import",
++      "//ahoi/browser/importer/zen:profile_discovery",
++    ]
++  }
++
+   if (is_win) {
+     sources += [ "firefox_profile_lock_win.cc" ]
+   } else {
+diff --git a/chrome/browser/importer/DEPS b/chrome/browser/importer/DEPS
+index 6f0957d48299e596d4e4e79054f76aec52f77124..39af67f69a4830230eafd2a551bd7d04d1e44f68 100644
+--- a/chrome/browser/importer/DEPS
++++ b/chrome/browser/importer/DEPS
+@@ -1,3 +1,5 @@
+ include_rules = [
++  "+ahoi/browser/importer/arc",
++  "+ahoi/browser/importer/zen",
+   "+components/user_data_importer/mojom",
+ ]
+diff --git a/chrome/browser/importer/importer_list.cc b/chrome/browser/importer/importer_list.cc
+index 1d7c9bca117843a2a869bac43de3b4e53ceedf65..df381934ea2c12aea3b286b53466b4436d2d87f1 100644
+--- a/chrome/browser/importer/importer_list.cc
++++ b/chrome/browser/importer/importer_list.cc
+@@ -19,6 +19,7 @@
+ #include "ui/base/l10n/l10n_util.h"
+ 
+ #if BUILDFLAG(IS_MAC)
++#include "ahoi/browser/importer/zen/zen_profile_discovery.h"
+ #include "base/apple/foundation_util.h"
+ #include "chrome/common/importer/safari_importer_utils.h"
+ #endif
+@@ -187,6 +188,9 @@ std::vector<user_data_importer::SourceProfile> DetectSourceProfilesWorker(
+   DetectFirefoxProfiles(locale, &profiles);
+ #endif
+   if (include_interactive_profiles) {
++#if BUILDFLAG(IS_MAC)
++    ahoi::importer::zen::AppendZenSourceProfiles(locale, &profiles);
++#endif
+     user_data_importer::SourceProfile bookmarks_profile;
+     bookmarks_profile.importer_name =
+         l10n_util::GetStringUTF16(IDS_IMPORT_FROM_BOOKMARKS_HTML_FILE);
+diff --git a/chrome/utility/BUILD.gn b/chrome/utility/BUILD.gn
+index 966776feafaf0185609e3956028c0d5705ed4528..494f5956f15cff500782ceea81691574b8d93723 100644
+--- a/chrome/utility/BUILD.gn
++++ b/chrome/utility/BUILD.gn
+@@ -61,6 +61,7 @@ static_library("utility") {
+     "//content/public/child",
+     "//content/public/common",
+     "//content/public/utility",
++    "//crypto",
+     "//extensions/buildflags",
+     "//ipc",
+     "//media",
+diff --git a/chrome/utility/importer/firefox_importer.cc b/chrome/utility/importer/firefox_importer.cc
+index 988ddbca2edf35599da0d5c6b76bdce728e81fe9..dc18a461837f35d755d22f37550aa28819e71117 100644
+--- a/chrome/utility/importer/firefox_importer.cc
++++ b/chrome/utility/importer/firefox_importer.cc
+@@ -6,6 +6,7 @@
+ 
+ #include <stdint.h>
+ 
++#include <array>
+ #include <memory>
+ #include <set>
+ #include <string_view>
+@@ -35,6 +36,16 @@
+ #include "sql/statement.h"
+ #include "url/gurl.h"
+ 
++#if BUILDFLAG(IS_POSIX)
++#include <fcntl.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++#include "base/files/scoped_file.h"
++#include "base/posix/eintr_wrapper.h"
++#include "crypto/hash.h"
++#endif  // BUILDFLAG(IS_POSIX)
++
+ #if !BUILDFLAG(IS_MAC)
+ #include "chrome/utility/importer/nss_decryptor.h"
+ #endif  // !BUILDFLAG(IS_MAC)
+@@ -43,6 +54,34 @@ namespace {
+ 
+ inline constexpr sql::Database::Tag kDatabaseTag{"FirefoxImporter"};
+ 
++#if BUILDFLAG(IS_POSIX)
++base::File OpenSafeRegularFileForCopy(const base::FilePath& path) {
++  base::ScopedFD fd(HANDLE_EINTR(open(path.value().c_str(),
++                                     O_RDONLY | O_CLOEXEC | O_NOFOLLOW |
++                                         O_NONBLOCK)));
++  struct stat file_stat;
++  if (!fd.is_valid() || HANDLE_EINTR(fstat(fd.get(), &file_stat)) != 0 ||
++      !S_ISREG(file_stat.st_mode)) {
++    return base::File();
++  }
++  return base::File(std::move(fd));
++}
++
++bool IsSameFileGeneration(const base::File::Info& before,
++                          const base::File::Info& after) {
++  return before.size == after.size &&
++         before.last_modified == after.last_modified &&
++         before.creation_time == after.creation_time;
++}
++
++using Sha256Digest = std::array<uint8_t, crypto::hash::kSha256Size>;
++
++bool HashFileFromStart(base::File* file, Sha256Digest* digest) {
++  return file && digest && file->Seek(base::File::FROM_BEGIN, 0) == 0 &&
++         crypto::hash::HashFile(crypto::hash::HashKind::kSha256, file, *digest);
++}
++#endif  // BUILDFLAG(IS_POSIX)
++
+ // Original definition is in:
+ //   toolkit/components/places/nsINavBookmarksService.idl
+ enum BookmarkItemType {
+@@ -700,14 +739,67 @@ void FirefoxImporter::LoadFavicons(
+ 
+ base::FilePath FirefoxImporter::GetCopiedSourcePath(
+     std::string_view base_file_name) {
+-  const base::FilePath file = source_path_.AppendASCII(base_file_name);
+-  if (!base::PathExists(file))
+-    return {};
++  const base::FilePath source = source_path_.AppendASCII(base_file_name);
+   // Temporary directory must be initialized.
+   DCHECK(source_path_copy_.IsValid());
+   const base::FilePath destination =
+       source_path_copy_.GetPath().AppendASCII(base_file_name);
+-  if (!base::CopyFile(file, destination))
++
++#if !BUILDFLAG(IS_POSIX)
++  if (!base::PathExists(source) || !base::CopyFile(source, destination)) {
+     return {};
++  }
++#else
++  base::File source_file = OpenSafeRegularFileForCopy(source);
++  base::File::Info source_before;
++  if (!source_file.IsValid() || !source_file.GetInfo(&source_before) ||
++      source_before.is_directory || source_before.is_symbolic_link ||
++      source_before.size < 0) {
++    base::DeleteFile(destination);
++    return {};
++  }
++
++  Sha256Digest source_hash_before;
++  if (!HashFileFromStart(&source_file, &source_hash_before) ||
++      source_file.Seek(base::File::FROM_BEGIN, 0) != 0) {
++    source_file.Close();
++    base::DeleteFile(destination);
++    return {};
++  }
++
++  base::File destination_file(
++      destination, base::File::FLAG_CREATE_ALWAYS | base::File::FLAG_READ |
++                       base::File::FLAG_WRITE | base::File::FLAG_NO_FOLLOW);
++  if (!destination_file.IsValid()) {
++    source_file.Close();
++    base::DeleteFile(destination);
++    return {};
++  }
++
++  const bool copied = base::CopyFileContents(source_file, destination_file);
++  Sha256Digest source_hash_after;
++  Sha256Digest destination_hash;
++  base::File::Info source_after;
++  base::File::Info destination_info;
++  const bool stable_copy =
++      copied && HashFileFromStart(&source_file, &source_hash_after) &&
++      source_file.GetInfo(&source_after) &&
++      !source_after.is_directory && !source_after.is_symbolic_link &&
++      source_after.size >= 0 &&
++      IsSameFileGeneration(source_before, source_after) &&
++      HashFileFromStart(&destination_file, &destination_hash) &&
++      destination_file.GetInfo(&destination_info) &&
++      !destination_info.is_directory && !destination_info.is_symbolic_link &&
++      destination_info.size == source_before.size &&
++      source_hash_before == source_hash_after &&
++      source_hash_before == destination_hash;
++  destination_file.Close();
++  source_file.Close();
++  if (!stable_copy) {
++    base::DeleteFile(destination);
++    return {};
++  }
++#endif
++
+   return destination;
+ }
+diff --git a/chrome/utility/importer/firefox_importer.h b/chrome/utility/importer/firefox_importer.h
+index e40742d5bbad8351513c63508956995923808054..e73b1d32e1bd00e8b1b95494d1a4ad5af31c3ba6 100644
+--- a/chrome/utility/importer/firefox_importer.h
++++ b/chrome/utility/importer/firefox_importer.h
+@@ -65,6 +65,12 @@ class FirefoxImporter : public Importer {
+   ~FirefoxImporter() override;
+ 
+   FRIEND_TEST_ALL_PREFIXES(FirefoxImporterTest, ImportBookmarksV25);
++  FRIEND_TEST_ALL_PREFIXES(FirefoxImporterTest,
++                           CopiesAndRecopiesRegularSourceFile);
++#if BUILDFLAG(IS_POSIX)
++  FRIEND_TEST_ALL_PREFIXES(FirefoxImporterTest, RejectsFifoSourceFile);
++  FRIEND_TEST_ALL_PREFIXES(FirefoxImporterTest, RejectsSymlinkedSourceFile);
++#endif  // BUILDFLAG(IS_POSIX)
+ 
+   void ImportBookmarks();
+   void ImportRemainingItems();
+diff --git a/chrome/utility/importer/firefox_importer_unittest.cc b/chrome/utility/importer/firefox_importer_unittest.cc
+index 564b3eaa8fcffaf0b993b3b33d1795af8e45ad2b..e52c1e2d1f2668724d4811b2c8993fa61209e07c 100644
+--- a/chrome/utility/importer/firefox_importer_unittest.cc
++++ b/chrome/utility/importer/firefox_importer_unittest.cc
+@@ -39,6 +39,10 @@
+ #include "ui/gfx/codec/png_codec.h"
+ #include "ui/gfx/favicon_size.h"
+ 
++#if BUILDFLAG(IS_POSIX)
++#include <sys/stat.h>
++#endif  // BUILDFLAG(IS_POSIX)
++
+ using ::testing::_;
+ 
+ class FirefoxImporterTest : public testing::Test {
+@@ -92,6 +96,63 @@ class FirefoxImporterTest : public testing::Test {
+       &fake_parser_};
+ };
+ 
++TEST_F(FirefoxImporterTest, CopiesAndRecopiesRegularSourceFile) {
++  base::ScopedTempDir source_dir;
++  ASSERT_TRUE(source_dir.CreateUniqueTempDir());
++  const base::FilePath source =
++      source_dir.GetPath().AppendASCII("places.sqlite");
++  ASSERT_TRUE(base::WriteFile(source, "first payload"));
++
++  importer_->source_path_ = source_dir.GetPath();
++  ASSERT_TRUE(importer_->source_path_copy_.CreateUniqueTempDir());
++  const base::FilePath first_copy =
++      importer_->GetCopiedSourcePath("places.sqlite");
++  ASSERT_FALSE(first_copy.empty());
++  std::string copied_contents;
++  ASSERT_TRUE(base::ReadFileToString(first_copy, &copied_contents));
++  EXPECT_EQ(copied_contents, "first payload");
++
++  ASSERT_TRUE(base::WriteFile(source, "x"));
++  const base::FilePath second_copy =
++      importer_->GetCopiedSourcePath("places.sqlite");
++  EXPECT_EQ(second_copy, first_copy);
++  ASSERT_TRUE(base::ReadFileToString(second_copy, &copied_contents));
++  EXPECT_EQ(copied_contents, "x");
++}
++
++#if BUILDFLAG(IS_POSIX)
++TEST_F(FirefoxImporterTest, RejectsSymlinkedSourceFile) {
++  base::ScopedTempDir source_dir;
++  ASSERT_TRUE(source_dir.CreateUniqueTempDir());
++  const base::FilePath target = source_dir.GetPath().AppendASCII("target");
++  ASSERT_TRUE(base::WriteFile(target, "database"));
++  ASSERT_TRUE(base::CreateSymbolicLink(
++      target, source_dir.GetPath().AppendASCII("places.sqlite")));
++
++  importer_->source_path_ = source_dir.GetPath();
++  ASSERT_TRUE(importer_->source_path_copy_.CreateUniqueTempDir());
++  const base::FilePath stale_destination =
++      importer_->source_path_copy_.GetPath().AppendASCII("places.sqlite");
++  ASSERT_TRUE(base::WriteFile(stale_destination, "stale"));
++  EXPECT_TRUE(importer_->GetCopiedSourcePath("places.sqlite").empty());
++  EXPECT_FALSE(base::PathExists(stale_destination));
++}
++
++TEST_F(FirefoxImporterTest, RejectsFifoSourceFile) {
++  base::ScopedTempDir source_dir;
++  ASSERT_TRUE(source_dir.CreateUniqueTempDir());
++  const base::FilePath fifo =
++      source_dir.GetPath().AppendASCII("places.sqlite");
++  ASSERT_EQ(mkfifo(fifo.value().c_str(), 0600), 0);
++
++  importer_->source_path_ = source_dir.GetPath();
++  ASSERT_TRUE(importer_->source_path_copy_.CreateUniqueTempDir());
++  EXPECT_TRUE(importer_->GetCopiedSourcePath("places.sqlite").empty());
++  EXPECT_FALSE(base::PathExists(
++      importer_->source_path_copy_.GetPath().AppendASCII("places.sqlite")));
++}
++#endif  // BUILDFLAG(IS_POSIX)
++
+ TEST_F(FirefoxImporterTest, ImportBookmarks_Firefox48) {
+   std::vector<user_data_importer::ImportedBookmarkEntry> bookmarks;
+   favicon_base::FaviconUsageDataList favicons;

@@ -1,0 +1,52 @@
+diff --git a/components/autofill/core/browser/metrics/autofill_metrics_test_base.cc b/components/autofill/core/browser/metrics/autofill_metrics_test_base.cc
+index 37f6b82de2da9d3daffce9bdb74b1e7426227ba4..82c4fb38f0de498aecb49cd059d22136a7831e57 100644
+--- a/components/autofill/core/browser/metrics/autofill_metrics_test_base.cc
++++ b/components/autofill/core/browser/metrics/autofill_metrics_test_base.cc
+@@ -141,7 +141,7 @@ void AutofillMetricsBaseTest::InitAutofillClient() {
+ void AutofillMetricsBaseTest::SetUpHelper() {
+   // Advance the mock clock to a fixed, arbitrary, somewhat recent date.
+   base::Time year2020;
+-  ASSERT_TRUE(base::Time::FromUTCString("01/01/20", &year2020));
++  ASSERT_TRUE(base::Time::FromUTCString("2020-01-01T00:00:00Z", &year2020));
+   task_environment_.FastForwardBy(year2020 - base::Time::Now());
+ 
+   std::unique_ptr<ValuablesTable> valuables_table =
+diff --git a/components/input/web_input_event_builders_mac_unittest.mm b/components/input/web_input_event_builders_mac_unittest.mm
+index 51bf4035c23739703cd715effcd50d79d9d6682a..3e7baab8c5baaa70f78c389755f2b8b5f5be7a6c 100644
+--- a/components/input/web_input_event_builders_mac_unittest.mm
++++ b/components/input/web_input_event_builders_mac_unittest.mm
+@@ -26,6 +26,7 @@
+ #include "ui/events/keycodes/dom/dom_key.h"
+ #include "ui/events/keycodes/keyboard_codes.h"
+ #import "ui/events/test/cocoa_test_event_utils.h"
++#include "ui/events/test/keyboard_layout.h"
+ 
+ using blink::WebInputEvent;
+ using blink::WebKeyboardEvent;
+@@ -165,6 +166,8 @@ TEST(WebInputEventBuilderMacTest, ArrowKeyNumPad) {
+ 
+ // Test that control sequence generate the correct vkey code.
+ TEST(WebInputEventBuilderMacTest, ControlSequence) {
++  ui::ScopedKeyboardLayout keyboard_layout(ui::KEYBOARD_LAYOUT_ENGLISH_US);
++
+   // Ctrl-[ generates escape.
+   NSEvent* mac_event =
+       BuildFakeKeyEvent(kVK_ANSI_LeftBracket, 0x1b, NSEventModifierFlagControl,
+@@ -484,6 +487,8 @@ TEST(WebInputEventBuilderMacTest, USDvorakQWERTYCommand) {
+ // http://crbug.com/587589
+ // This test case only works for U.S. layout.
+ TEST(WebInputEventBuilderMacTest, DomKeyCtrlShift) {
++  ui::ScopedKeyboardLayout keyboard_layout(ui::KEYBOARD_LAYOUT_ENGLISH_US);
++
+   struct DomKeyTestCase {
+     int mac_key_code;
+     unichar character;
+@@ -522,6 +527,8 @@ TEST(WebInputEventBuilderMacTest, DomKeyCtrlShift) {
+ 
+ // This test case only works for U.S. layout.
+ TEST(WebInputEventBuilderMacTest, DomKeyCtrlAlt) {
++  ui::ScopedKeyboardLayout keyboard_layout(ui::KEYBOARD_LAYOUT_ENGLISH_US);
++
+   struct DomKeyTestCase {
+     int mac_key_code;
+     unichar alt_character;

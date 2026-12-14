@@ -1,0 +1,38 @@
+diff --git a/chrome/browser/ui/views/toolbar/BUILD.gn b/chrome/browser/ui/views/toolbar/BUILD.gn
+index 40f020e82881bfb61c9bd8b03503d730d44fa70e..1f4e2d86f21bf0b3f26a2bfe1b442054a43d1f5e 100644
+--- a/chrome/browser/ui/views/toolbar/BUILD.gn
++++ b/chrome/browser/ui/views/toolbar/BUILD.gn
+@@ -231,6 +231,7 @@ source_set("impl") {
+   deps = [
+     ":toolbar",
+     "//ahoi/browser/ui/shell:navigation_pin_button",
++    "//ahoi/browser/ui/translate:translate_toolbar_button",
+     "//base:i18n",
+     "//build:branding_buildflags",
+     "//cc/paint",
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+index 01044455db756128d23fff20fcd73d34635eda6c..45a9b7a0c541a2e76262936259a2c6e0c03fadbc 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+@@ -9,6 +9,7 @@
+ #include <utility>
+ 
+ #include "ahoi/browser/ui/shell/navigation_pin_button.h"
++#include "ahoi/browser/ui/translate/translate_toolbar_button.h"
+ #include "base/command_line.h"
+ #include "base/containers/fixed_flat_map.h"
+ #include "base/feature_list.h"
+@@ -489,6 +490,13 @@ void ToolbarView::Init() {
+     glic_secondary_button_ = toolbar_webview_->GetGlicActorTaskIconControl();
+   }
+ 
++  // AhoiBrowser: translate the page on the Mac itself (macOS 26 and later).
++  if (browser_view_->IsAhoiBrowserSurface()) {
++    if (auto translate_button = ahoi::CreateTranslateToolbarButton(browser_)) {
++      AddChildView(std::move(translate_button));
++    }
++  }
++
+   bool is_glic_left_of_profile =
+       features::kGlicToolbarButtonLocationParam.Get() ==
+           features::GlicToolbarButtonLocation::kLeftOfProfileChip ||

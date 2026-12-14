@@ -1,0 +1,172 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+# Pure pane drop-zone geometry shared by content drops (SplitDropController)
+# and tab-strip drops in the sidebar. It deliberately has no dependency on
+# Views or on //ahoi/browser/ui/sidebar so both surfaces can use one model.
+source_set("pane_drop_zone") {
+  sources = [
+    "pane_drop_zone.cc",
+    "pane_drop_zone.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//components/split_tabs",
+    "//ui/gfx",
+  ]
+}
+
+source_set("split_drop") {
+  sources = [
+    "split_drop_controller.cc",
+    "split_drop_controller.h",
+    "split_drop_controller_presentation.cc",
+    "split_drop_intent.cc",
+    "split_drop_intent.h",
+    "split_drop_overlay_view.cc",
+    "split_drop_overlay_view.h",
+    "split_keyboard_actions.cc",
+    "split_keyboard_actions.h",
+    "split_pane_binding_lifecycle.h",
+  ]
+
+  public_deps = [
+    ":pane_drop_zone",
+    "//ahoi/browser/ui/drag:sidebar_tab_drag_payload",
+    "//base",
+    "//components/split_tabs",
+    "//content/public/browser",
+    "//ui/base",
+    "//ui/gfx",
+    "//ui/views",
+  ]
+
+  deps = [
+    "//ahoi/browser/ui:visual_style",
+    "//ahoi/browser/ui/sidebar:browser_sidebar",
+    "//cc/paint",
+    "//ahoi/browser/chromium_deps",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//components/tabs:public",
+    "//skia",
+    "//ui/color",
+    "//ui/compositor",
+  ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "external_tab_drop_data_unittest.cc",
+    "pane_drop_zone_unittest.cc",
+    "sidebar_tab_drag_payload_unittest.cc",
+    "split_drop_intent_unittest.cc",
+    "split_drop_overlay_view_unittest.cc",
+    "split_keyboard_actions_unittest.cc",
+    "split_pane_binding_lifecycle_unittest.cc",
+  ]
+  deps = [
+    ":split_drop",
+    "//ahoi/browser/ui/drag:external_tab_drop_data",
+    "//base/test:test_support",
+    "//components/bookmarks/browser",
+    "//testing/gtest",
+    "//ui/base",
+    "//url",
+  ]
+}
+
+test("ahoi_split_drop_unittests") {
+  sources = [ "run_all_unittests.cc" ]
+  deps = [
+    ":unit_tests",
+    "//mojo/core/embedder",
+    "//testing/gtest",
+    "//ui/resources:ui_test_pak",
+    "//ui/views:test_support",
+  ]
+  data_deps = [ "//ui/resources:ui_test_pak_data" ]
+}
+
+source_set("browser_tests") {
+  testonly = true
+  defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
+  sources = [
+    "split_layout_menu_browser_test_base.h",
+    "split_layout_menu_browsertest.cc",
+    "split_layout_menu_pane_browsertest.cc",
+  ]
+  deps = [
+    ":split_drop",
+    "//ahoi/browser/ui/drag:sidebar_tab_drag_payload",
+    "//ahoi/browser/ui/sidebar:browser_sidebar",
+    "//chrome/browser",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/test:test_support",
+    "//chrome/test:test_support_ui",
+    "//components/split_tabs",
+    "//components/tabs:public",
+    "//content/public/browser",
+    "//content/test:test_support",
+    "//testing/gtest",
+    "//ui/base",
+    "//ui/gfx",
+  ]
+}
+
+if (!is_android) {
+  test("ahoi_split_layout_browsertests") {
+    deps = [
+      ":browser_tests",
+      "//chrome:packed_resources",
+      "//chrome/test/base:browser_tests_runner",
+      "//chrome/test:test_support",
+    ]
+  }
+}
+
+if (is_mac) {
+  test("ahoi_split_pane_interactive_uitests") {
+    sources = [
+      "../../../../chrome/test/base/interactive_ui_tests_main.cc",
+      "split_pane_interactive_uitest.cc",
+    ]
+
+    configs += [ "//build/config:precompiled_headers" ]
+    defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
+
+    deps = [
+      ":split_drop",
+      "//base",
+      "//base/test:test_support",
+      "//chrome:browser_tests_pak",
+      "//chrome:packed_resources",
+      "//chrome:resources",
+      "//chrome:strings",
+      "//chrome/browser",
+      "//chrome/browser/ui/tabs:tab_strip",
+      "//chrome/test:test_support",
+      "//chrome/test:test_support_ui",
+      "//chrome/test/base:chrome_test_launcher",
+      "//components/split_tabs",
+      "//components/tabs:public",
+      "//content/public/browser",
+      "//content/test:test_support",
+      "//testing/gtest",
+      "//ui/base",
+      "//ui/base:test_support",
+      "//ui/gfx",
+      "//ui/resources:ui_test_pak",
+      "//ui/views",
+      "//url",
+    ]
+    data_deps = [
+      "//chrome:browser_tests_pak",
+      "//chrome:packed_resources",
+      "//ui/resources:ui_test_pak_data",
+    ]
+  }
+}

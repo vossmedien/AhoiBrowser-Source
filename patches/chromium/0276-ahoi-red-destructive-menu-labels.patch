@@ -1,0 +1,37 @@
+diff --git a/ui/menus/cocoa/menu_controller.mm b/ui/menus/cocoa/menu_controller.mm
+--- a/ui/menus/cocoa/menu_controller.mm
++++ b/ui/menus/cocoa/menu_controller.mm
+@@ -25,6 +25,7 @@
+ #include "ui/base/models/image_model.h"
+ #include "ui/base/models/menu_model.h"
+ #include "ui/base/themed_vector_icon.h"
++#include "ui/color/color_id.h"
+ #import "ui/events/event_utils.h"
+ #include "ui/gfx/font_list.h"
+ #include "ui/gfx/image/image.h"
+@@ -451,10 +452,21 @@ void CreateSharedIndentsForMenu(NSMenu* menu) {
+   }
+ 
+   const gfx::FontList* font_list = model->GetLabelFontListAt(modelIndex);
+-  if (font_list) {
+-    CTFontRef font = font_list->GetPrimaryFont().GetCTFont();
+-    NSDictionary* attributes =
+-        @{NSFontAttributeName : base::apple::CFToNSPtrCast(font)};
++  // Ahoi: an enabled destructive row (foreground kColorSysError) reads in the
++  // system red, as in the Views menus (#110, board 20 Nov). A disabled one
++  // keeps AppKit's grey.
++  const bool destructive =
++      model->IsEnabledAt(modelIndex) &&
++      model->GetForegroundColorId(modelIndex) == ui::kColorSysError;
++  if (font_list || destructive) {
++    NSMutableDictionary* attributes = [NSMutableDictionary dictionary];
++    if (font_list) {
++      CTFontRef font = font_list->GetPrimaryFont().GetCTFont();
++      attributes[NSFontAttributeName] = base::apple::CFToNSPtrCast(font);
++    }
++    if (destructive) {
++      attributes[NSForegroundColorAttributeName] = NSColor.systemRedColor;
++    }
+     NSAttributedString* title =
+         [[NSAttributedString alloc] initWithString:menuItem.title
+                                         attributes:attributes];

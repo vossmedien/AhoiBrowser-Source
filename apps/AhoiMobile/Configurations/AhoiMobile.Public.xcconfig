@@ -1,0 +1,26 @@
+// Public, non-secret Apple identifiers shared by every entitled Ahoi Mobile mode.
+// Apple capabilities and matching profiles still have to exist before signing.
+AHOI_APPLE_TEAM_ID = ABCDE12345
+AHOI_APP_IDENTIFIER_PREFIX = ABCDE12345
+AHOI_MOBILE_BUNDLE_ID = example.ahoibrowser.AhoiBrowser
+AHOI_MOBILE_CORE_BUNDLE_ID = example.ahoibrowser.AhoiBrowser.core
+AHOI_MOBILE_TEST_BUNDLE_ID = example.ahoibrowser.AhoiBrowser.tests
+AHOI_MOBILE_UI_TEST_BUNDLE_ID = example.ahoibrowser.AhoiBrowser.uitests
+AHOI_CLOUDKIT_CONTAINER_ID = iCloud.example.ahoibrowser.AhoiBrowser
+// #69/#76: share extension, widgets and their App Group (no Keychain group).
+AHOI_SHARE_EXTENSION_BUNDLE_ID = example.ahoibrowser.AhoiBrowser.share
+AHOI_WIDGETS_BUNDLE_ID = example.ahoibrowser.AhoiBrowser.widgets
+AHOI_APP_GROUP_ID = group.example.ahoibrowser.AhoiBrowser
+AHOI_CLOUDKIT_ZONE_NAME = AhoiBrowserSyncV3
+AHOI_CLOUDKIT_SUBSCRIPTION_ID = AhoiBrowserSyncSubscription
+// Optional candidate-only isolation; accepted only by CloudKitDevelopment preflight.
+AHOI_SYNC_ACCEPTANCE_SCOPE_ID =
+AHOI_SYNC_KEYCHAIN_ACCESS_GROUP = ABCDE12345.example.ahoibrowser.sync
+AHOI_SYNC_KEYCHAIN_SERVICE = example.ahoibrowser.sync.payload-key
+AHOI_SYNC_KEYCHAIN_ACCOUNT = payload-key
+AHOI_SYNC_KEY_VERSION = 1
+AHOI_COMMAND_KEYCHAIN_ACCESS_GROUP = ABCDE12345.example.ahoibrowser.commands
+AHOI_COMMAND_KEYCHAIN_SERVICE = example.ahoibrowser.remote-command.signing-key
+AHOI_COMMAND_KEYCHAIN_ACCOUNT = device-signing-key
+AHOI_PROVISIONING_PROFILE_SPECIFIER =
+AHOI_MANUAL_SIGNING_FALLBACK = NO

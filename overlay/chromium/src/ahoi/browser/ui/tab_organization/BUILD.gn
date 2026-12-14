@@ -1,0 +1,57 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+source_set("tab_organization_proposal") {
+  public = [ "tab_organization_proposal.h" ]
+  sources = [
+    "tab_organization_proposal.cc",
+    "tab_organization_proposal.h",
+  ]
+  public_deps = [
+    "//ahoi/browser/tab_tree",
+    "//base",
+  ]
+  deps = [ "//net" ]
+}
+
+source_set("tab_organization_dialog") {
+  public = [ "tab_organization_dialog.h" ]
+  sources = [
+    "tab_organization_dialog.cc",
+    "tab_organization_dialog.h",
+  ]
+  public_deps = [
+    ":tab_organization_proposal",
+    "//base",
+    "//ui/views",
+  ]
+  deps = [
+    "//ahoi/browser/ui:dialog_style",
+    "//ahoi/browser/ui:visual_style",
+    "//chrome/app:generated_resources",
+    "//ui/base",
+    "//ui/base:types",
+    "//ui/gfx",
+  ]
+}
+
+test("ahoi_tab_organization_unittests") {
+  sources = [
+    "tab_organization_proposal_unittest.cc",
+    "tab_organization_store_unittest.cc",
+    "../../tab_tree/tab_tree_store_unittest_support.cc",
+  ]
+  deps = [
+    ":tab_organization_proposal",
+    "//base/test:run_all_unittests",
+    "//base/test:test_support",
+    "//testing/gtest",
+  ]
+}
+
+# The shared Sidebar/Command/UI wiring stays with its current owner.
+# After the visible baseline and contract handbacks it can depend on
+# //ahoi/browser/ui/tab_organization:tab_organization_proposal.
+# This target alone does not enable the product command or any store writes.

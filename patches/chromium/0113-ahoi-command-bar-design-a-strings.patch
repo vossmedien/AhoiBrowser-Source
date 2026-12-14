@@ -1,0 +1,112 @@
+diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
+index 448587d..5821886 100644
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -20733,7 +20733,7 @@ Please help our engineers fix this problem. Tell us what happened right before y
+       Web suggestions in the command bar
+     </message>
+     <message name="IDS_SETTINGS_AHOI_COMMAND_BAR_WEB_SUGGESTIONS_SUBLABEL" desc="Explains that the command bar's web suggestions send the typed text to the default search engine." meaning="AhoiBrowser feature settings">
+-      Shows search and website suggestions from your default search engine above your tabs and history. To get them, the text you type is sent to that search engine. Never in private windows; typed web addresses are not sent.
++      Shows search and website suggestions from your default search engine above your tabs and history. To get them, the text you type is sent to that search engine, and a website name guessed from it is looked up in DNS. Never in private windows; typed web addresses are not sent.
+     </message>
+     <message name="IDS_SETTINGS_AHOI_SIDEBAR_PAGE_TINT_ENABLED" desc="Label for tinting AhoiBrowser's sidebar from the active page's declared theme color." meaning="AhoiBrowser appearance settings">
+       Tint sidebar from active page
+@@ -21659,6 +21659,48 @@ Please help our engineers fix this problem. Tell us what happened right before y
+     <message name="IDS_AHOI_COMMAND_BAR_WEB_SUGGESTION" desc="Accessible description of a command bar row that comes from the default search engine's suggestions rather than from local tabs, saved pages or history." meaning="AhoiBrowser command bar">
+       Web suggestion
+     </message>
++    <message name="IDS_AHOI_COMMAND_BAR_HINT_SITE_SEARCH" desc="Key hint in the footer of AhoiBrowser&#x27;s command bar, shown after the Tab keycap: it starts a search on the selected website." meaning="AhoiBrowser command bar">
++      Website search
++    </message>
++    <message name="IDS_AHOI_COMMAND_BAR_SEARCH_WITH" desc="Trailing label of the command bar row that searches the default search engine for exactly the typed text. ENGINE is the engine&#x27;s name." meaning="AhoiBrowser command bar">
++      Search with <ph name="ENGINE">$1<ex>Google</ex></ph>
++    </message>
++    <message name="IDS_AHOI_COMMAND_BAR_GROUP_WEB" desc="Header, shown in small capitals, above the command bar rows that come from the web (website suggestions and the default search engine&#x27;s search suggestions)." meaning="AhoiBrowser command bar">
++      Web
++    </message>
++    <message name="IDS_AHOI_COMMAND_BAR_GROUP_WEB_SOURCE" desc="Right-hand part of the command bar&#x27;s web group header naming where the suggestions come from. ENGINE is the default search engine&#x27;s name." meaning="AhoiBrowser command bar">
++      Suggestions from <ph name="ENGINE">$1<ex>Google</ex></ph>
++    </message>
++    <message name="IDS_AHOI_COMMAND_BAR_GROUP_LOCAL" desc="Header, shown in small capitals, above the command bar rows from the user&#x27;s open tabs, saved pages and history." meaning="AhoiBrowser command bar">
++      Tabs · Bookmarks · History
++    </message>
++    <message name="IDS_AHOI_COMMAND_BAR_WEBSITE" desc="Second line of the command bar row for a website guessed from the typed words (for example schnaeppchenfuchs.de for &quot;Schnäppchen Fuchs&quot;)." meaning="AhoiBrowser command bar">
++      Website
++    </message>
++    <message name="IDS_AHOI_COMMAND_BAR_WEBSITE_HINT" desc="Quiet hint at the right edge of the command bar row for a guessed website: hovering or selecting the row shows a preview card." meaning="AhoiBrowser command bar">
++      Preview
++    </message>
++    <message name="IDS_AHOI_COMMAND_BAR_KIND_OPEN_TAB" desc="Label at the right edge of a command bar row for one of the user&#x27;s open tabs." meaning="AhoiBrowser command bar">
++      Open tab
++    </message>
++    <message name="IDS_AHOI_COMMAND_BAR_KIND_SAVED_PAGE" desc="Label at the right edge of a command bar row for a page the user saved in the sidebar." meaning="AhoiBrowser command bar">
++      Saved
++    </message>
++    <message name="IDS_AHOI_COMMAND_BAR_KIND_HISTORY" desc="Label at the right edge of a command bar row for a page from the user&#x27;s history." meaning="AhoiBrowser command bar">
++      History
++    </message>
++    <message name="IDS_AHOI_COMMAND_BAR_PREVIEW_NO_THUMBNAIL" desc="Shown under the large site icon in the command bar&#x27;s preview card when the page has no thumbnail because it is not open." meaning="AhoiBrowser command bar">
++      Not opened yet – no preview image
++    </message>
++    <message name="IDS_AHOI_COMMAND_BAR_PREVIEW_NEVER_VISITED" desc="Line in the command bar&#x27;s preview card when the local history has no visit to the page." meaning="AhoiBrowser command bar">
++      Never visited
++    </message>
++    <message name="IDS_AHOI_COMMAND_BAR_PREVIEW_LAST_VISIT" desc="Line in the command bar&#x27;s preview card with the last local visit. TIME is a relative time such as &quot;3 days ago&quot;." meaning="AhoiBrowser command bar">
++      Last visited <ph name="TIME">$1<ex>3 days ago</ex></ph>
++    </message>
++    <message name="IDS_AHOI_COMMAND_BAR_PREVIEW_WEBSITE_SUGGESTION" desc="Line in the command bar&#x27;s preview card for a website that was suggested or guessed rather than taken from the user&#x27;s tabs or history." meaning="AhoiBrowser command bar">
++      Website suggestion
++    </message>
+     <message name="IDS_AHOI_DEVELOPER_ASSET_SCOPE_ORIGIN" desc="Developer asset scope limited to the current exact origin." meaning="AhoiBrowser developer toolkit">
+       Exact origin
+     </message>
+diff --git a/chrome/app/resources/generated_resources_de.xtb b/chrome/app/resources/generated_resources_de.xtb
+index 3551a4a..ca53c75 100644
+--- a/chrome/app/resources/generated_resources_de.xtb
++++ b/chrome/app/resources/generated_resources_de.xtb
+@@ -11472,5 +11472,19 @@ Informationen dazu, welche Daten von Google erhoben werden und warum, findest du
+ <translation id="703631339492033132">Web-Vorschlag</translation>
+ <translation id="6471313691746069226">Befehlsleiste</translation>
+ <translation id="7872727350688257771">Web-Vorschläge in der Befehlsleiste</translation>
+-<translation id="148328192211269528">Zeigt Such- und Website-Vorschläge deiner Standardsuchmaschine über deinen Tabs und dem Verlauf. Dafür wird der eingegebene Text an diese Suchmaschine gesendet. Nie in privaten Fenstern; eingetippte Webadressen werden nicht gesendet.</translation>
++<translation id="3895133080657029472">Zeigt Such- und Website-Vorschläge deiner Standardsuchmaschine über deinen Tabs und dem Verlauf. Dafür wird der eingegebene Text an diese Suchmaschine gesendet und ein daraus erratener Website-Name per DNS nachgeschlagen. Nie in privaten Fenstern; eingetippte Webadressen werden nicht gesendet.</translation>
++<translation id="1517811268428950520">Website-Suche</translation>
++<translation id="5064401994984204027">Mit <ph name="ENGINE"/> suchen</translation>
++<translation id="6603480878154222208">Web</translation>
++<translation id="7812130758002384201">Vorschläge von <ph name="ENGINE"/></translation>
++<translation id="8238570727327091148">Tabs · Lesezeichen · Verlauf</translation>
++<translation id="8743907020577820425">Website</translation>
++<translation id="3593015823704407113">Vorschau</translation>
++<translation id="4680401353140064378">Offener Tab</translation>
++<translation id="1650447880764078319">Gespeichert</translation>
++<translation id="8900956227454347543">Verlauf</translation>
++<translation id="9041747348141837858">Noch nicht geöffnet – kein Vorschaubild</translation>
++<translation id="4791348699400567381">Nie besucht</translation>
++<translation id="7335393326943864181">Zuletzt besucht <ph name="TIME"/></translation>
++<translation id="71789541973111455">Website-Vorschlag</translation>
+ </translationbundle>
+diff --git a/chrome/app/resources/generated_resources_en-GB.xtb b/chrome/app/resources/generated_resources_en-GB.xtb
+index 383a4e6..d440c92 100644
+--- a/chrome/app/resources/generated_resources_en-GB.xtb
++++ b/chrome/app/resources/generated_resources_en-GB.xtb
+@@ -11206,5 +11206,19 @@ This can include information about installed software, files, your browser, the
+ <translation id="703631339492033132">Web suggestion</translation>
+ <translation id="6471313691746069226">Command bar</translation>
+ <translation id="7872727350688257771">Web suggestions in the command bar</translation>
+-<translation id="148328192211269528">Shows search and website suggestions from your default search engine above your tabs and history. To get them, the text you type is sent to that search engine. Never in private windows; typed web addresses are not sent.</translation>
++<translation id="3895133080657029472">Shows search and website suggestions from your default search engine above your tabs and history. To get them, the text you type is sent to that search engine, and a website name guessed from it is looked up in DNS. Never in private windows; typed web addresses are not sent.</translation>
++<translation id="1517811268428950520">Website search</translation>
++<translation id="5064401994984204027">Search with <ph name="ENGINE"/></translation>
++<translation id="6603480878154222208">Web</translation>
++<translation id="7812130758002384201">Suggestions from <ph name="ENGINE"/></translation>
++<translation id="8238570727327091148">Tabs · Bookmarks · History</translation>
++<translation id="8743907020577820425">Website</translation>
++<translation id="3593015823704407113">Preview</translation>
++<translation id="4680401353140064378">Open tab</translation>
++<translation id="1650447880764078319">Saved</translation>
++<translation id="8900956227454347543">History</translation>
++<translation id="9041747348141837858">Not opened yet – no preview image</translation>
++<translation id="4791348699400567381">Never visited</translation>
++<translation id="7335393326943864181">Last visited <ph name="TIME"/></translation>
++<translation id="71789541973111455">Website suggestion</translation>
+ </translationbundle>

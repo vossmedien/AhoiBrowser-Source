@@ -1,0 +1,171 @@
+diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
+index 8554e12650fe1e29ff2cb5ed24527d1462add354..405a096ac26e722f956c8922705bd26ef6d42056 100644
+--- a/chrome/app/chrome_command_ids.h
++++ b/chrome/app/chrome_command_ids.h
+@@ -288,6 +288,10 @@
+ #define IDC_OPEN_OTHER_DEVICE_TAB 40307
+ // AhoiBrowser: explicit verified uBlock Origin Classic management surface.
+ #define IDC_AHOI_UBO_CLASSIC 40380
++// AhoiBrowser: Window menu "Immer im Vordergrund" and "Alle Fenster
++// zusammenführen" (#81).
++#define IDC_AHOI_WINDOW_ALWAYS_ON_TOP 40381
++#define IDC_AHOI_MERGE_ALL_WINDOWS 40382
+ 
+ // Spell-check
+ #define IDC_SPELLCHECK_SUGGESTION_0     41000
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index efc83be14e313aa6f09d09f7c855102783fedc45..34344107288de29bd0186bce336d37b7df462d18 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -4295,6 +4295,8 @@ source_set("browser") {
+       "//ahoi/browser/ui/popup:popup_overlay",
+       "//ahoi/browser/ui/privacy:privacy_mode_ui",
+       "//ahoi/browser/ui/shell:navigation_surface_controller",
++      "//ahoi/browser/ui/shell:window_commands",
++      "//ahoi/browser/ui/shell:window_level",
+       "//ahoi/browser/ui/sidebar:browser_sidebar",
+       "//ahoi/browser/ui/split_drop",
+       "//ahoi/browser/ui/tab_switcher",
+diff --git a/chrome/browser/ui/actions/chrome_action_id.h b/chrome/browser/ui/actions/chrome_action_id.h
+index 6d5e949838a8cf1e1883620b28e9fe4a51ca0f99..1869522cb5868ca47fbc64289ddc4d91abe8947c 100644
+--- a/chrome/browser/ui/actions/chrome_action_id.h
++++ b/chrome/browser/ui/actions/chrome_action_id.h
+@@ -218,6 +218,8 @@
+   E(kActionManageSkills, IDC_MANAGE_SKILLS) \
+   E(kActionBrowseSkills, IDC_BROWSE_SKILLS) \
+   E(kActionAhoiUboClassic, IDC_AHOI_UBO_CLASSIC) \
++  E(kActionAhoiWindowAlwaysOnTop, IDC_AHOI_WINDOW_ALWAYS_ON_TOP) \
++  E(kActionAhoiMergeAllWindows, IDC_AHOI_MERGE_ALL_WINDOWS) \
+   E(kActionReadingListMenuAddTab, IDC_READING_LIST_MENU_ADD_TAB) \
+   E(kActionRecentTabsSeeDeviceTabs, \
+     IDC_RECENT_TABS_SEE_DEVICE_TABS) \
+diff --git a/chrome/browser/ui/browser_actions.cc b/chrome/browser/ui/browser_actions.cc
+index 6467a9010ea5c6ffbb704e6b3cc897be3332615e..05a09ba5c21da74e4e605d65b6eb09c7264f9bbe 100644
+--- a/chrome/browser/ui/browser_actions.cc
++++ b/chrome/browser/ui/browser_actions.cc
+@@ -12,6 +12,8 @@
+ 
+ #include "ahoi/browser/hooks/ahoi_hooks.h"
+ #include "ahoi/browser/ui/extensions/ubo_install_dialog.h"
++#include "ahoi/browser/ui/shell/window_commands.h"
++#include "ahoi/browser/ui/shell/window_level.h"
+ #include "base/check_deref.h"
+ #include "base/check_op.h"
+ #include "base/feature_list.h"
+@@ -3154,6 +3156,31 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+           .Build());
+ #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
+ 
++  // AhoiBrowser (#81): browser commands resolve through actions here, so the
++  // Window menu items need their own action items to be enabled and to run.
++  root_action_item_->AddChild(
++      actions::ActionItem::Builder(
++          base::BindRepeating(
++              [](BrowserWindowInterface* bwi, actions::ActionItem* item,
++                 actions::ActionInvocationContext context) {
++                ahoi::window_level::ToggleAlwaysOnTop(
++                    bwi->GetWindow()->GetNativeWindow());
++              },
++              bwi))
++          .SetActionId(kActionAhoiWindowAlwaysOnTop)
++          .Build());
++
++  root_action_item_->AddChild(
++      actions::ActionItem::Builder(
++          base::BindRepeating(
++              [](BrowserWindowInterface* bwi, actions::ActionItem* item,
++                 actions::ActionInvocationContext context) {
++                ahoi::window_commands::MergeAllWindows(bwi);
++              },
++              bwi))
++          .SetActionId(kActionAhoiMergeAllWindows)
++          .Build());
++
+ #if BUILDFLAG(IS_WIN)
+   root_action_item_->AddChild(
+       actions::ActionItem::Builder(
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+index 5421e9ca95b58311e7e3b7b243766a81181bd150..c92aa4b10590eaea39f58a7f1c228509f3ae6a57 100644
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -566,6 +566,8 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
+       case IDC_SHOW_DOWNLOADS:
+       case IDC_SHOW_BOOKMARK_MANAGER:
+       case IDC_MANAGE_EXTENSIONS:
++      case IDC_AHOI_WINDOW_ALWAYS_ON_TOP:
++      case IDC_AHOI_MERGE_ALL_WINDOWS:
+         break;
+       default:
+         return true;
+@@ -747,6 +749,13 @@ void BrowserCommandController::InitCommandState() {
+   UpdateTabRestoreCommandState();
+   command_updater_->UpdateCommandEnabled(IDC_EXIT, true);
+   command_updater_->UpdateCommandEnabled(IDC_NAME_WINDOW, true);
++  // Normal windows only: they carry the visible "Im Vordergrund" badge.
++  const bool ahoi_normal_window =
++      browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL;
++  command_updater_->UpdateCommandEnabled(IDC_AHOI_WINDOW_ALWAYS_ON_TOP,
++                                         ahoi_normal_window);
++  command_updater_->UpdateCommandEnabled(IDC_AHOI_MERGE_ALL_WINDOWS,
++                                         ahoi_normal_window);
+   command_updater_->UpdateCommandEnabled(IDC_TOGGLE_VERTICAL_TABS, true);
+   command_updater_->UpdateCommandEnabled(IDC_VERTICAL_TABS_SEND_FEEDBACK, true);
+   command_updater_->UpdateCommandEnabled(
+diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
+index 5d81d5d10692e507d5bbb71fdf68eb6c4927a434..9b373c576e71298c9f237c4f46c3785c4cf64618 100644
+--- a/chrome/browser/ui/cocoa/main_menu_builder.mm
++++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
+@@ -7,6 +7,7 @@
+ #include <AvailabilityVersions.h>
+ 
+ #include "ahoi/browser/navigation/keyboard_shortcuts.h"
++#include "ahoi/browser/ui/shell/window_menu_mac.h"
+ #include "base/feature_list.h"
+ #include "base/i18n/rtl.h"
+ #include "base/mac/mac_util.h"
+@@ -497,6 +498,11 @@ NSMenuItem* BuildWindowMenu(NSApplication* nsapp,
+           })
+           .Build();
+   // clang-format on
++  if (!is_pwa) {
++    ahoi::window_level::AddWindowMenuItems(item.submenu, IDC_MAXIMIZE_WINDOW,
++                                           IDC_AHOI_WINDOW_ALWAYS_ON_TOP,
++                                           IDC_AHOI_MERGE_ALL_WINDOWS);
++  }
+   nsapp.windowsMenu = item.submenu;
+   return item;
+ }
+diff --git a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
+index 390f175a4395d1f3ba74616dfc63994f76a9a148..fd51d57c55eca15f81d9fbfee6bdcd7e9e9ed3e4 100644
+--- a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
++++ b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
+@@ -10,6 +10,8 @@
+ #include "ahoi/browser/ui/appearance/appearance_runtime_signals.h"
+ #include "ahoi/browser/ui/appearance/glass_material.h"
+ #include "ahoi/browser/ui/appearance/native_glass_bridge.h"
++#include "ahoi/browser/ui/shell/window_commands.h"
++#include "ahoi/browser/ui/shell/window_level.h"
+ #import "base/apple/foundation_util.h"
+ #include "base/check_op.h"
+ #include "base/functional/bind.h"
+@@ -500,6 +502,10 @@ void BrowserNativeWidgetMac::ValidateUserInterfaceItem(
+       result->enable &= ![AppController.sharedController keyWindowIsModal];
+       break;
+     }
++    case IDC_AHOI_MERGE_ALL_WINDOWS:
++      // Only offered while another window of this Profile could move in.
++      result->enable &= ahoi::window_commands::CanMergeAllWindows(browser);
++      break;
+     default:
+       break;
+   }
+@@ -514,6 +520,9 @@ void BrowserNativeWidgetMac::ValidateUserInterfaceItem(
+     default:
+       result->set_toggle_state = false;
+       break;
++    case IDC_AHOI_WINDOW_ALWAYS_ON_TOP:
++      result->new_toggle_state = ahoi::window_level::IsAlwaysOnTop(GetWidget());
++      break;
+     case IDC_SHOW_BOOKMARK_BAR: {
+       PrefService* prefs = browser->GetProfile()->GetPrefs();
+       result->new_toggle_state =

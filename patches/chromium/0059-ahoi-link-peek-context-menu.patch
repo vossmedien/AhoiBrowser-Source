@@ -1,0 +1,86 @@
+diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
+index f4631384f3466bed55abb32cc05f170fa1d9ad5c..7a064bda1753cb0d039620ab720f86c96db845c7 100644
+--- a/chrome/app/chrome_command_ids.h
++++ b/chrome/app/chrome_command_ids.h
+@@ -324,6 +324,7 @@
+ #define IDC_CONTENT_CONTEXT_OPENLINKSPLITVIEW 50111
+ #define IDC_CONTENT_CONTEXT_ADD_LINK_TO_READING_LIST 50112
+ #define IDC_CONTENT_CONTEXT_OPENLINK_ISOLATED 50113
++#define IDC_CONTENT_CONTEXT_AHOI_PEEK_LINK 50119
+ // Image items.
+ #define IDC_CONTENT_CONTEXT_SAVEIMAGEAS 50120
+ #define IDC_CONTENT_CONTEXT_COPYIMAGELOCATION 50121
+diff --git a/chrome/browser/renderer_context_menu/BUILD.gn b/chrome/browser/renderer_context_menu/BUILD.gn
+index 559232c81e0d04bf1c0a7cb4eddcc4ee3810924c..4c37ade3ac90409fdc13b08a6eec3323e1181c24 100644
+--- a/chrome/browser/renderer_context_menu/BUILD.gn
++++ b/chrome/browser/renderer_context_menu/BUILD.gn
+@@ -114,6 +114,7 @@ source_set("impl") {
+     ]
+ 
+     deps += [
++      "//ahoi/browser/popup:link_peek",
+       "//chrome/app:command_ids",
+       "//chrome/app:generated_resources",
+       "//chrome/browser:browser_features",
+diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
+index 381d236026e51b5239125a512d41186aebccdeb7..4f8fb802915cee96c20a55f9ef0e7e4def5c3bfe 100644
+--- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
++++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
+@@ -15,6 +15,7 @@
+ #include <string_view>
+ #include <utility>
+ 
++#include "ahoi/browser/popup/link_peek.h"
+ #include "base/check.h"
+ #include "base/command_line.h"
+ #include "base/containers/fixed_flat_map.h"
+@@ -1721,6 +1722,11 @@ std::u16string RenderViewContextMenu::GetImageSearchProviderName(
+ }
+ 
+ void RenderViewContextMenu::RecordUsedItem(int id) {
++  // Ahoi Link-Peek has no UMA bucket, and Ahoi records no metrics; without
++  // this the NOTREACHED below ends the browser when the item is chosen.
++  if (id == IDC_CONTENT_CONTEXT_AHOI_PEEK_LINK) {
++    return;
++  }
+   // Log general ID.
+ 
+   int enum_id =
+@@ -2066,6 +2072,14 @@ void RenderViewContextMenu::AppendLinkItems() {
+                                   : kOpenInNewOldIcon);
+     }
+ 
++    // Ahoi Link-Peek: preview the link over this page in the window's popup
++    // overlay; offered only where that overlay can show it.
++    if (show_open_in_new_tab &&
++        ahoi::popup::CanPeekLink(source_web_contents_, params_.link_url)) {
++      menu_model_.AddItem(IDC_CONTENT_CONTEXT_AHOI_PEEK_LINK,
++                          ahoi::popup::PeekLinkMenuLabel());
++    }
++
+ #if !BUILDFLAG(IS_ANDROID)
+     if (show_open_in_new_tab) {
+       // Opening a link in split view should also go through the same
+@@ -3669,6 +3683,11 @@ bool RenderViewContextMenu::IsCommandIdEnabled(int id) const {
+              params_.link_url.IsStandard() &&
+              IsOpenLinkAllowedByDlp(params_.link_url);
+ 
++    case IDC_CONTENT_CONTEXT_AHOI_PEEK_LINK:
++      return navigation_allowed && IsOpenLinkAllowedByDlp(params_.link_url) &&
++             ahoi::popup::CanPeekLink(source_web_contents_,
++                                      params_.link_url);
++
+     case IDC_CONTENT_CONTEXT_COPYLINKLOCATION:
+       return params_.unfiltered_link_url.is_valid();
+ 
+@@ -3997,6 +4016,10 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
+   }
+ 
+   switch (id) {
++    case IDC_CONTENT_CONTEXT_AHOI_PEEK_LINK:
++      ahoi::popup::PeekLink(source_web_contents_, params_.link_url);
++      break;
++
+     case IDC_CONTENT_CONTEXT_OPENLINKNEWTAB: {
+       ui::mojom::WindowOpenDisposition new_tab_disposition =
+           ui::mojom::WindowOpenDisposition::kNewBackgroundTab;

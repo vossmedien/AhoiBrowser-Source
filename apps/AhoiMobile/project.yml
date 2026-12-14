@@ -1,0 +1,449 @@
+name: AhoiMobile
+options:
+  createIntermediateGroups: true
+  defaultConfig: DebugLocal
+  deploymentTarget:
+    iOS: "26.0"
+configs:
+  DebugLocal: debug
+  PerformanceDevelopment: debug
+  CloudKitDevelopment: debug
+  TestFlightBootstrap: release
+  DefaultBrowserDevelopment: debug
+  ReleasePostGrant: release
+configFiles:
+  DebugLocal: Configurations/DebugLocal.xcconfig
+  PerformanceDevelopment: Configurations/PerformanceDevelopment.xcconfig
+  CloudKitDevelopment: Configurations/CloudKitDevelopment.xcconfig
+  TestFlightBootstrap: Configurations/TestFlightBootstrap.xcconfig
+  DefaultBrowserDevelopment: Configurations/DefaultBrowserDevelopment.xcconfig
+  ReleasePostGrant: Configurations/ReleasePostGrant.xcconfig
+packages:
+  AhoiCloudKitSpike:
+    path: ../../spikes/cloudkit
+targets:
+  AhoiMobileCore:
+    type: framework
+    platform: iOS
+    sources:
+      - path: Sources/AhoiMobileCore
+        excludes:
+          - WebExtensionSpike
+    # MOB-EXT-01 (ADR 0012 §4) is a DEBUG-only diagnostic: its unpacked test
+    # extension reaches the framework bundle only in debug configurations, so a
+    # release bundle never carries it. See scripts/copy-extension-spike.sh.
+    postBuildScripts:
+      - name: Ahoi Content Blocker (local and performance only)
+        script: |
+          "$SRCROOT/scripts/prepare-content-blocker.sh"
+        basedOnDependencyAnalysis: false
+      - name: Mobile extension spike (debug only)
+        script: |
+          "$SRCROOT/scripts/copy-extension-spike.sh"
+        basedOnDependencyAnalysis: false
+    dependencies:
+      - package: AhoiCloudKitSpike
+        product: AhoiCloudKitSpike
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(AHOI_MOBILE_CORE_BUNDLE_ID)"
+        MARKETING_VERSION: "$(AHOI_MOBILE_MARKETING_VERSION)"
+        CURRENT_PROJECT_VERSION: "$(AHOI_MOBILE_BUILD_NUMBER)"
+        VERSIONING_SYSTEM: apple-generic
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+        GENERATE_INFOPLIST_FILE: YES
+      configs:
+        PerformanceDevelopment:
+          SWIFT_OPTIMIZATION_LEVEL: "-O"
+  AhoiMobile:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/AhoiMobileApp
+    dependencies:
+      - target: AhoiMobileCore
+      - package: AhoiCloudKitSpike
+        product: AhoiCloudKitSpike
+      # #76 share sheet and #69 widgets, embedded as app extensions.
+      - target: AhoiShareExtension
+      - target: AhoiWidgets
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: AhoiBrowser
+        CFBundleShortVersionString: "$(AHOI_MOBILE_MARKETING_VERSION)"
+        CFBundleVersion: "$(AHOI_MOBILE_BUILD_NUMBER)"
+        AhoiSourceCommit: "$(AHOI_SOURCE_COMMIT)"
+        AhoiBuildMode: "$(AHOI_BUILD_MODE)"
+        AhoiOptimizationLevel: "$(SWIFT_OPTIMIZATION_LEVEL)"
+        AhoiCloudKitE2ERealMutationOptIn: "$(AHOI_CLOUDKIT_E2E_REAL_MUTATION_OPT_IN)"
+        AhoiCloudKitE2ERunToken: "$(AHOI_CLOUDKIT_E2E_RUN_TOKEN)"
+        AHOI_CLOUDKIT_CONTAINER_ID: "$(AHOI_CLOUDKIT_CONTAINER_ID)"
+        AHOI_CLOUDKIT_ZONE_NAME: "$(AHOI_CLOUDKIT_ZONE_NAME)"
+        AHOI_CLOUDKIT_SUBSCRIPTION_ID: "$(AHOI_CLOUDKIT_SUBSCRIPTION_ID)"
+        AHOI_COMMAND_KEYCHAIN_ACCESS_GROUP: "$(AHOI_COMMAND_KEYCHAIN_ACCESS_GROUP)"
+        AHOI_COMMAND_KEYCHAIN_ACCOUNT: "$(AHOI_COMMAND_KEYCHAIN_ACCOUNT)"
+        AHOI_COMMAND_KEYCHAIN_SERVICE: "$(AHOI_COMMAND_KEYCHAIN_SERVICE)"
+        AHOI_SYNC_KEYCHAIN_ACCESS_GROUP: "$(AHOI_SYNC_KEYCHAIN_ACCESS_GROUP)"
+        AHOI_SYNC_KEYCHAIN_ACCOUNT: "$(AHOI_SYNC_KEYCHAIN_ACCOUNT)"
+        AHOI_SYNC_KEYCHAIN_SERVICE: "$(AHOI_SYNC_KEYCHAIN_SERVICE)"
+        AHOI_SYNC_KEY_VERSION: "$(AHOI_SYNC_KEY_VERSION)"
+        AhoiAppGroupIdentifier: "$(AHOI_APP_GROUP_ID)"
+        # #69 K4: Handoff of the active normal tab (MobileSystemHandoff).
+        NSUserActivityTypes:
+          - example.ahoibrowser.handoff.tab
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UIApplicationSupportsIndirectInputEvents: true
+        NSCameraUsageDescription: AhoiBrowser asks only when a website you are using requests the camera.
+        NSFaceIDUsageDescription: AhoiBrowser uses Face ID only when you choose to unlock private browsing.
+        NSMicrophoneUsageDescription: AhoiBrowser asks only when a website you are using requests the microphone.
+        NSMotionUsageDescription: AhoiBrowser asks only when a website you are using requests motion sensors.
+        NSLocationWhenInUseUsageDescription: AhoiBrowser asks only when a website you are using requests your location.
+        NSLocalNetworkUsageDescription: AhoiBrowser connects to devices on your local network, such as a router or NAS, only when you open their address.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoadsInWebContent: true
+        UILaunchScreen: {}
+        UIFileSharingEnabled: true
+        UIBackgroundModes:
+          - remote-notification
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleURLTypes:
+          - CFBundleURLName: AhoiBrowser Web Links
+            CFBundleURLSchemes:
+              - http
+              - https
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(AHOI_MOBILE_BUNDLE_ID)"
+        MARKETING_VERSION: "$(AHOI_MOBILE_MARKETING_VERSION)"
+        CURRENT_PROJECT_VERSION: "$(AHOI_MOBILE_BUILD_NUMBER)"
+        VERSIONING_SYSTEM: apple-generic
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: "$(AHOI_APP_USES_NON_EXEMPT_ENCRYPTION)"
+        AHOI_CLOUDKIT_E2E_REAL_MUTATION_OPT_IN: NO
+        AHOI_CLOUDKIT_E2E_RUN_TOKEN: ""
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: "$(AHOI_APPLE_TEAM_ID)"
+        PROVISIONING_PROFILE_SPECIFIER: "$(AHOI_PROVISIONING_PROFILE_SPECIFIER)"
+      configs:
+        DebugLocal:
+          SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+          CODE_SIGN_ENTITLEMENTS: AhoiMobile.Local.entitlements.template
+        PerformanceDevelopment:
+          SWIFT_OPTIMIZATION_LEVEL: "-O"
+          CODE_SIGN_ENTITLEMENTS: ""
+        CloudKitDevelopment:
+          SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+          CODE_SIGN_ENTITLEMENTS: AhoiMobile.entitlements.template
+        TestFlightBootstrap:
+          SWIFT_OPTIMIZATION_LEVEL: "-O"
+          CODE_SIGN_ENTITLEMENTS: AhoiMobile.entitlements.template
+        DefaultBrowserDevelopment:
+          SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+          CODE_SIGN_ENTITLEMENTS: AhoiMobile.DefaultBrowser.entitlements.template
+        ReleasePostGrant:
+          SWIFT_OPTIMIZATION_LEVEL: "-O"
+          CODE_SIGN_ENTITLEMENTS: AhoiMobile.DefaultBrowser.entitlements.template
+    preBuildScripts:
+      - name: Mobile signing mode preflight
+        script: |
+          "$SRCROOT/scripts/release-preflight.sh" --build-settings
+        basedOnDependencyAnalysis: false
+  # #76: "Ahoi" in the share sheet. Writes only the App Group's share inbox;
+  # no Keychain group, no CloudKit, no sync code (see release-preflight.sh).
+  AhoiShareExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/AhoiShareExtension
+      - path: Sources/AhoiMobileCore/SystemShared
+    info:
+      path: Extensions/AhoiShareExtension-Info.plist
+      properties:
+        CFBundleDisplayName: Ahoi
+        CFBundleShortVersionString: "$(AHOI_MOBILE_MARKETING_VERSION)"
+        CFBundleVersion: "$(AHOI_MOBILE_BUILD_NUMBER)"
+        AhoiAppGroupIdentifier: "$(AHOI_APP_GROUP_ID)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ShareViewController"
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(AHOI_SHARE_EXTENSION_BUNDLE_ID)"
+        MARKETING_VERSION: "$(AHOI_MOBILE_MARKETING_VERSION)"
+        CURRENT_PROJECT_VERSION: "$(AHOI_MOBILE_BUILD_NUMBER)"
+        VERSIONING_SYSTEM: apple-generic
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: "$(AHOI_APPLE_TEAM_ID)"
+        CODE_SIGN_ENTITLEMENTS: AhoiMobileExtension.entitlements.template
+      configs:
+        PerformanceDevelopment:
+          CODE_SIGN_ENTITLEMENTS: ""
+    preBuildScripts:
+      - name: Extension signing preflight
+        script: |
+          "$SRCROOT/scripts/release-preflight.sh" --extension-build-settings share
+        basedOnDependencyAnalysis: false
+  # #69 K1: favorites widget. Reads only the app's local excerpt in the
+  # App Group; no Keychain group, no CloudKit, no sync code.
+  AhoiWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/AhoiWidgets
+      - path: Sources/AhoiMobileCore/SystemShared
+    info:
+      path: Extensions/AhoiWidgets-Info.plist
+      properties:
+        CFBundleDisplayName: Ahoi
+        CFBundleShortVersionString: "$(AHOI_MOBILE_MARKETING_VERSION)"
+        CFBundleVersion: "$(AHOI_MOBILE_BUILD_NUMBER)"
+        AhoiAppGroupIdentifier: "$(AHOI_APP_GROUP_ID)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(AHOI_WIDGETS_BUNDLE_ID)"
+        MARKETING_VERSION: "$(AHOI_MOBILE_MARKETING_VERSION)"
+        CURRENT_PROJECT_VERSION: "$(AHOI_MOBILE_BUILD_NUMBER)"
+        VERSIONING_SYSTEM: apple-generic
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: "$(AHOI_APPLE_TEAM_ID)"
+        CODE_SIGN_ENTITLEMENTS: AhoiMobileExtension.entitlements.template
+      configs:
+        PerformanceDevelopment:
+          CODE_SIGN_ENTITLEMENTS: ""
+    preBuildScripts:
+      - name: Extension signing preflight
+        script: |
+          "$SRCROOT/scripts/release-preflight.sh" --extension-build-settings widgets
+        basedOnDependencyAnalysis: false
+  AhoiMobileCoreTests:
+    type: bundle.unit-test
+    platform: iOS
+    hostApplication: AhoiMobile
+    sources:
+      - path: Tests/AhoiMobileCoreTests
+      - path: ../../overlay/chromium/src/ahoi/browser/sync/testdata/bookmark_wire_v2.json
+        buildPhase: resources
+      - path: ../../overlay/chromium/src/ahoi/browser/sync/testdata/shared_tab_wire_v3_contract.json
+        buildPhase: resources
+      - path: ../../overlay/chromium/src/ahoi/browser/sync/testdata/sync_wire_v3.json
+        buildPhase: resources
+    dependencies:
+      - target: AhoiMobile
+      - target: AhoiMobileCore
+      - package: AhoiCloudKitSpike
+        product: AhoiCloudKitSpike
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(AHOI_MOBILE_TEST_BUNDLE_ID)"
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+        GENERATE_INFOPLIST_FILE: YES
+  AhoiMobileCloudKitE2ETests:
+    type: bundle.unit-test
+    platform: iOS
+    hostApplication: AhoiMobile
+    sources:
+      - path: Tests/AhoiMobileCloudKitE2ETests
+    dependencies:
+      - target: AhoiMobile
+      - target: AhoiMobileCore
+      - package: AhoiCloudKitSpike
+        product: AhoiCloudKitSpike
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(AHOI_MOBILE_TEST_BUNDLE_ID).cloudkit-e2e"
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: "$(AHOI_APPLE_TEAM_ID)"
+  AhoiMobileUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: Tests/AhoiMobileUITests
+    dependencies:
+      - target: AhoiMobile
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(AHOI_MOBILE_UI_TEST_BUNDLE_ID)"
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  AhoiMobile:
+    build:
+      targets:
+        AhoiMobile: all
+        AhoiMobileCore: all
+        AhoiMobileCoreTests: [test]
+        AhoiMobileUITests: [test]
+    run:
+      config: DebugLocal
+    test:
+      config: DebugLocal
+      targets:
+        - AhoiMobileCoreTests
+        - AhoiMobileUITests
+    analyze:
+      config: DebugLocal
+    profile:
+      config: TestFlightBootstrap
+    archive:
+      config: TestFlightBootstrap
+  AhoiMobile-CloudKitDevelopment:
+    build:
+      targets:
+        AhoiMobile: all
+        AhoiMobileCore: all
+        AhoiMobileCoreTests: [test]
+        AhoiMobileUITests: [test]
+    run:
+      config: CloudKitDevelopment
+    test:
+      config: CloudKitDevelopment
+      targets:
+        - AhoiMobileCoreTests
+        - AhoiMobileUITests
+    analyze:
+      config: CloudKitDevelopment
+    profile:
+      config: CloudKitDevelopment
+    archive:
+      config: CloudKitDevelopment
+  AhoiMobile-PerformanceDevelopment:
+    build:
+      targets:
+        AhoiMobile: all
+        AhoiMobileCore: all
+        AhoiMobileCoreTests: [test]
+        AhoiMobileUITests: [test]
+    run:
+      config: PerformanceDevelopment
+    test:
+      config: PerformanceDevelopment
+      targets:
+        - AhoiMobileCoreTests
+        - AhoiMobileUITests
+    analyze:
+      config: PerformanceDevelopment
+    profile:
+      config: PerformanceDevelopment
+    archive:
+      config: PerformanceDevelopment
+  AhoiMobile-CloudKitE2E:
+    build:
+      targets:
+        AhoiMobile: all
+        AhoiMobileCore: all
+        AhoiMobileCloudKitE2ETests: [test]
+    test:
+      config: CloudKitDevelopment
+      environmentVariables:
+        AHOI_CLOUDKIT_E2E_HOST_MODE: "1"
+      targets:
+        - AhoiMobileCloudKitE2ETests
+    run:
+      config: CloudKitDevelopment
+    analyze:
+      config: CloudKitDevelopment
+    profile:
+      config: CloudKitDevelopment
+    archive:
+      config: CloudKitDevelopment
+  AhoiMobile-TestFlightBootstrap:
+    build:
+      targets:
+        AhoiMobile: all
+        AhoiMobileCore: all
+        AhoiMobileCoreTests: [test]
+        AhoiMobileUITests: [test]
+    run:
+      config: TestFlightBootstrap
+    test:
+      config: TestFlightBootstrap
+      targets:
+        - AhoiMobileCoreTests
+        - AhoiMobileUITests
+    analyze:
+      config: TestFlightBootstrap
+    profile:
+      config: TestFlightBootstrap
+    archive:
+      config: TestFlightBootstrap
+  AhoiMobile-DefaultBrowserDevelopment:
+    build:
+      targets:
+        AhoiMobile: all
+        AhoiMobileCore: all
+        AhoiMobileCoreTests: [test]
+        AhoiMobileUITests: [test]
+    run:
+      config: DefaultBrowserDevelopment
+    test:
+      config: DefaultBrowserDevelopment
+      targets:
+        - AhoiMobileCoreTests
+        - AhoiMobileUITests
+    analyze:
+      config: DefaultBrowserDevelopment
+    profile:
+      config: DefaultBrowserDevelopment
+    archive:
+      config: DefaultBrowserDevelopment
+  AhoiMobile-ReleasePostGrant:
+    build:
+      targets:
+        AhoiMobile: all
+        AhoiMobileCore: all
+        AhoiMobileCoreTests: [test]
+        AhoiMobileUITests: [test]
+    run:
+      config: ReleasePostGrant
+    test:
+      config: ReleasePostGrant
+      targets:
+        - AhoiMobileCoreTests
+        - AhoiMobileUITests
+    analyze:
+      config: ReleasePostGrant
+    profile:
+      config: ReleasePostGrant
+    archive:
+      config: ReleasePostGrant

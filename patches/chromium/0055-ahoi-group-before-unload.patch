@@ -1,0 +1,37 @@
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn b/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn
+index 7dbf9fb2fdb74c29b8f149ab7c7bbc098d95a371..22f698e3e11d0f87ca79890ecacbf90a3c7dd49b 100644
+--- a/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn
++++ b/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn
+@@ -12,6 +12,7 @@ if (!is_android) {
+       "browser_web_contents_delegate.h",
+     ]
+     deps = [
++      "//ahoi/browser/session:group_page_close",
+       "//base",
+       "//chrome/browser:file_select_helper",
+       "//chrome/browser:repost_form_warning_controller",
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+index 067e65be28a83433681cc52a02494db805bb1326..d9f29c20eeac7e1fad8f33e826f64bc19a9909ae 100644
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h"
+ 
++#include "ahoi/browser/session/group_page_close.h"
+ #include "ahoi/browser/ui/popup/popup_overlay_controller.h"
+ #include "base/check_deref.h"
+ #include "base/feature_list.h"
+@@ -981,6 +982,12 @@ void BrowserWebContentsDelegate::BeforeUnloadFired(
+     content::WebContents* web_contents,
+     bool proceed,
+     bool* proceed_to_fire_unload) {
++  // Ahoi group closes ask every page before committing and closing any of
++  // them; an agreeing page must not close early.
++  if (ahoi::session::GroupPageClose::HandleBeforeUnloadFired(
++          web_contents, proceed, proceed_to_fire_unload)) {
++    return;
++  }
+   if (auto* view = BrowserView::GetBrowserViewForBrowser(&*browser_)) {
+     if (auto* popup = view->ahoi_popup_overlay_controller();
+         popup && popup->HandleBeforeUnloadFired(web_contents, proceed,

@@ -1,0 +1,270 @@
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 37da1d34aab4bc878eb506e0a94eb57fa66531c2..d8b1a2b2338e1c31a90beb165e46bdbff628549a 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -17,6 +17,7 @@
+ #include "ahoi/browser/developer_toolkit/developer_toolkit_target.h"
+ #include "ahoi/browser/developer_toolkit/developer_toolkit_types.h"
+ #if BUILDFLAG(IS_MAC)
++#include "ahoi/browser/navigation/keyboard_shortcut_platform_mac.h"
+ #include "ahoi/browser/navigation/keyboard_shortcut_registration.h"
+ #include "ahoi/browser/navigation/keyboard_shortcuts.h"
+ #include "ahoi/browser/navigation/navigation_input_prefs.h"
+@@ -768,15 +769,14 @@ class AhoiQuickWindowGlobalShortcut
+   }
+ 
+   void EnsureRegistered() {
+-    if (regular_browser_count_ == 0u || registered_) {
++    if (regular_browser_count_ == 0u || registered_ || !accelerator_) {
+       return;
+     }
+     auto* listener = ui::GlobalAcceleratorListener::GetInstance();
+     if (!listener) {
+       return;
+     }
+-    registered_ = listener->RegisterAccelerator(
+-        ui::Accelerator(ui::VKEY_SPACE, ui::EF_ALT_DOWN), this);
++    registered_ = listener->RegisterAccelerator(*accelerator_, this);
+   }
+ 
+   void Unregister() {
+@@ -784,14 +784,26 @@ class AhoiQuickWindowGlobalShortcut
+       return;
+     }
+     auto* listener = ui::GlobalAcceleratorListener::GetInstance();
+-    if (listener) {
+-      listener->UnregisterAccelerator(
+-          ui::Accelerator(ui::VKEY_SPACE, ui::EF_ALT_DOWN), this);
++    if (listener && accelerator_) {
++      listener->UnregisterAccelerator(*accelerator_, this);
+     }
+     registered_ = false;
+   }
+ 
+-  bool registered() const { return registered_; }
++  // Follows the Quick Window binding of the shortcut catalog (the profile of
++  // the most recently activated regular window); nullopt when it is unbound.
++  void SetAccelerator(std::optional<ui::Accelerator> accelerator) {
++    if (accelerator) {
++      accelerator = ui::Accelerator(accelerator->key_code(),
++                                    accelerator->modifiers());
++    }
++    if (accelerator == accelerator_) {
++      return;
++    }
++    Unregister();
++    accelerator_ = std::move(accelerator);
++    EnsureRegistered();
++  }
+ 
+   bool Activate() {
+     const base::TimeTicks now = base::TimeTicks::Now();
+@@ -807,7 +819,9 @@ class AhoiQuickWindowGlobalShortcut
+ 
+   // ui::GlobalAcceleratorListener::Observer:
+   void OnKeyPressed(const ui::Accelerator& accelerator) override {
+-    if (!ahoi::quick_window::IsQuickWindowAccelerator(accelerator)) {
++    if (!accelerator_ ||
++        accelerator.key_code() != accelerator_->key_code() ||
++        accelerator.modifiers() != accelerator_->modifiers()) {
+       return;
+     }
+ 
+@@ -825,6 +839,9 @@ class AhoiQuickWindowGlobalShortcut
+ 
+   size_t regular_browser_count_ = 0u;
+   bool registered_ = false;
++  // The catalog default until a window applies the user's binding.
++  std::optional<ui::Accelerator> accelerator_ =
++      ui::Accelerator(ui::VKEY_SPACE, ui::EF_ALT_DOWN);
+   base::TimeTicks last_activation_;
+ };
+ 
+@@ -4854,6 +4871,13 @@ void BrowserView::OnWidgetDestroying(views::Widget* widget) {
+ 
+ void BrowserView::OnWidgetActivationChanged(views::Widget* widget,
+                                             bool active) {
++#if BUILDFLAG(IS_MAC)
++  // The main menu and the Quick Window hotkey are shared by all windows;
++  // they follow the bindings of the window the user works in.
++  if (active) {
++    ApplyAhoiAppWideShortcuts();
++  }
++#endif
+   if (browser_->GetWindow()) {
+     if (active) {
+       if (restore_focus_on_activation_.has_value() &&
+@@ -6331,22 +6355,6 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
+       }
+     }
+   }
+-  if (browser_->GetProfile() && browser_->GetProfile()->IsRegularProfile() &&
+-      !browser_->GetProfile()->IsOffTheRecord() &&
+-      ahoi::quick_window::IsQuickWindowAccelerator(accelerator) &&
+-      !AhoiQuickWindowGlobalShortcut::GetInstance()->registered() &&
+-      AhoiQuickWindowGlobalShortcut::GetInstance()->Activate()) {
+-    return true;
+-  }
+-  const bool is_ahoi_sidebar_undo =
+-      accelerator.IsCmdDown() && !accelerator.IsCtrlDown() &&
+-      !accelerator.IsAltDown() && !accelerator.IsShiftDown() &&
+-      accelerator.key_code() == ui::VKEY_Z;
+-  if (is_ahoi_sidebar_undo && vertical_tab_strip_region_view_ &&
+-      ahoi::sidebar::UndoBrowserSidebarMutation(
+-          vertical_tab_strip_region_view_->ahoi_sidebar_tree_view())) {
+-    return true;
+-  }
+ #endif
+ 
+   int command_id;
+@@ -6490,12 +6498,47 @@ bool BrowserView::HandleAhoiShortcutCommand(std::string_view command_id) {
+         ahoi::SessionBridgeFactory::GetForProfile(browser_->GetProfile());
+     return bridge && bridge->ActivateLastUsedTab(browser_.get());
+   }
++  // The command bar and Save keep Chromium's command when they do not apply
++  // (for example in an incognito or app window); the key then reaches the
++  // main menu item that carries the same binding.
++  if (command_id == shortcuts::kCommandBar) {
++    return ShowAhoiCommandBar(IDC_FOCUS_LOCATION);
++  }
++  if (command_id == shortcuts::kCommandBarNewTab) {
++    return ShowAhoiCommandBar(IDC_NEW_TAB);
++  }
++  if (command_id == shortcuts::kFocusAddressBar) {
++    // Omnibox focus reveals the floating navigation (its keyboard lease) and
++    // selects the address, so typing replaces it. Without a location bar
++    // (app or popup window) the key falls through.
++    if (!IsLocationBarVisible()) {
++      return false;
++    }
++    SetFocusToLocationBar(/*is_user_initiated=*/true);
++    return true;
++  }
++  if (command_id == shortcuts::kSaveTab) {
++    return SaveCurrentTabToAhoiTree();
++  }
++  if (command_id == shortcuts::kQuickWindow) {
++    // Normally the system-wide hotkey takes the key before any window sees
++    // it; this path serves the command bar and a hotkey macOS refused.
++    Profile* const profile = browser_->GetProfile();
++    return profile && profile->IsRegularProfile() &&
++           !profile->IsOffTheRecord() &&
++           AhoiQuickWindowGlobalShortcut::GetInstance()->Activate();
++  }
+   auto* tree = vertical_tab_strip_region_view_
+                    ? vertical_tab_strip_region_view_->ahoi_sidebar_tree_view()
+                    : nullptr;
+   if (!tree) {
+     return false;
+   }
++  if (command_id == shortcuts::kSidebarUndo) {
++    // False when the sidebar has nothing to undo, so the focused editor's
++    // own Undo keeps the key.
++    return ahoi::sidebar::UndoBrowserSidebarMutation(tree);
++  }
+   if (command_id == shortcuts::kSidebarDiscovery) {
+     return ahoi::sidebar::ToggleBrowserSidebarDiscovery(tree);
+   }
+@@ -6739,6 +6782,33 @@ views::View* BrowserView::GetAhoiSidebarHost() const {
+              : nullptr;
+ }
+ 
++#if BUILDFLAG(IS_MAC)
++void BrowserView::ApplyAhoiAppWideShortcuts() {
++  if (!ahoi_shortcuts_) {
++    return;
++  }
++  namespace shortcuts = ahoi::shortcuts;
++  const shortcuts::Overrides& overrides = ahoi_shortcuts_->overrides();
++  // Chromium finds a key's command in the main menu, so moving an item's key
++  // equivalent moves the key and its menu display together. Mouse clicks on
++  // these items keep Chromium's commands.
++  static constexpr shortcuts::MainMenuBinding kMenuBindings[] = {
++      {IDC_FOCUS_LOCATION, shortcuts::kCommandBar},
++      {IDC_NEW_TAB, shortcuts::kCommandBarNewTab},
++      {IDC_BOOKMARK_THIS_TAB, shortcuts::kSaveTab},
++  };
++  shortcuts::ApplyMainMenuKeyEquivalents(overrides, kMenuBindings);
++  Profile* const profile = browser_->GetProfile();
++  if (profile && profile->IsRegularProfile() && !profile->IsOffTheRecord()) {
++    const std::vector<ui::Accelerator> keys =
++        shortcuts::EffectiveAccelerators(overrides, shortcuts::kQuickWindow);
++    AhoiQuickWindowGlobalShortcut::GetInstance()->SetAccelerator(
++        keys.empty() ? std::nullopt
++                     : std::optional<ui::Accelerator>(keys.front()));
++  }
++}
++#endif
++
+ bool BrowserView::SaveCurrentTabToAhoiTree() {
+   if (!browser_ ||
+       browser_->GetType() != BrowserWindowInterface::Type::TYPE_NORMAL ||
+@@ -7184,33 +7254,14 @@ void BrowserView::LoadAccelerators() {
+ 
+ #if BUILDFLAG(IS_MAC)
+   // Extension commands intentionally register as the only high-priority
+-  // handler for their accelerator. Keep Ahoi's browser-local shortcuts as
+-  // fallthrough handlers so an extension can override a matching shortcut
+-  // while enabled without colliding during registration.
+-  constexpr auto kAhoiFallthroughPriority =
+-      ui::AcceleratorManager::kNormalPriority;
+-  // Cmd+Z is normally left to the focused native editor on macOS and is not
+-  // part of Chromium's browser accelerator table. Register it as a fallthrough
+-  // accelerator so Ahoi can undo sidebar mutations while the pointer/focus is
+-  // in the sidebar; AcceleratorPressed() returns false everywhere else.
+-  focus_manager->RegisterAccelerator(
+-      ui::Accelerator(ui::VKEY_Z, ui::EF_COMMAND_DOWN),
+-      kAhoiFallthroughPriority, this);
+-  const bool is_regular_ahoi_browser =
+-      browser_->GetProfile() && browser_->GetProfile()->IsRegularProfile() &&
+-      !browser_->GetProfile()->IsOffTheRecord();
+-  if (is_regular_ahoi_browser) {
+-    AhoiQuickWindowGlobalShortcut::GetInstance()->EnsureRegistered();
+-  }
+-  if (is_regular_ahoi_browser &&
+-      !AhoiQuickWindowGlobalShortcut::GetInstance()->registered()) {
+-    focus_manager->RegisterAccelerator(
+-        ui::Accelerator(ui::VKEY_SPACE, ui::EF_ALT_DOWN),
+-        kAhoiFallthroughPriority, this);
+-  }
+-  // Every rebindable Ahoi command comes from the shared catalog and follows
+-  // the user's bindings. A key Chromium's own table already registers for
+-  // this view is not registered a second time.
++  // handler for their accelerator. Ahoi's browser-local shortcuts register
++  // at normal priority as fallthrough handlers so an extension can override
++  // a matching shortcut while enabled without colliding during registration.
++  // Every Ahoi command comes from the shared catalog and follows the user's
++  // bindings, including sidebar Undo (a fallthrough: AcceleratorPressed()
++  // returns false when the sidebar has nothing to undo) and Quick Window
++  // (in-window fallback of the system-wide hotkey). A key Chromium's own
++  // table already registers for this view is not registered a second time.
+   ahoi_shortcuts_ = std::make_unique<ahoi::shortcuts::ShortcutRegistration>(
+       browser_->GetProfile()->GetPrefs(),
+       base::BindRepeating(
+@@ -7228,6 +7279,9 @@ void BrowserView::LoadAccelerators() {
+             }
+           },
+           base::Unretained(this)));
++  ahoi_shortcuts_->SetChangedCallback(base::BindRepeating(
++      &BrowserView::ApplyAhoiAppWideShortcuts, base::Unretained(this)));
++  ApplyAhoiAppWideShortcuts();
+ #endif
+ 
+ #if BUILDFLAG(IS_MAC)
+diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
+index a1ce07f5872b1e12aa6cd7ed8d0d3e1b528815da..ce643db4d7079d978722e599dca1d45e4d7a3a10 100644
+--- a/chrome/browser/ui/views/frame/browser_view.h
++++ b/chrome/browser/ui/views/frame/browser_view.h
+@@ -1100,6 +1100,12 @@ class BrowserView : public BrowserWindow,
+   // split so Chromium and the page retain their normal shortcuts.
+   bool HandleAhoiSplitCommand(std::string_view command_id);
+ 
++#if BUILDFLAG(IS_MAC)
++  // Points the app-wide main-menu key equivalents and the Quick Window
++  // hotkey at this window's shortcut bindings.
++  void ApplyAhoiAppWideShortcuts();
++#endif
++
+   void RefreshAhoiNavigationInputSettings();
+   bool CanUseAhoiCmdScrollTabSwitch(int delta) const;
+   bool ActivateAhoiRelativeRuntimeTab(int delta);

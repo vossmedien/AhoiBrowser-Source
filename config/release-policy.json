@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "bundle": {
+    "name": "AhoiBrowser",
+    "identifier": "example.ahoibrowser.AhoiBrowser",
+    "architecture": "arm64",
+    "buildProfile": "release"
+  },
+  "signing": {
+    "identityPrefix": "Developer ID Application: ",
+    "hardenedRuntimeRequired": true,
+    "trustedTimestampRequired": true,
+    "entitlementPolicy": "config/macos-entitlements.json"
+  },
+  "notarization": {
+    "tool": "xcrun notarytool",
+    "credentialSource": "keychain-profile",
+    "acceptedStatus": "Accepted",
+    "stapleApp": true,
+    "stapleDmg": true
+  },
+  "packaging": {
+    "formats": ["zip", "dmg"],
+    "dmgVolumeName": "AhoiBrowser"
+  },
+  "installation": {
+    "target": "/Applications/AhoiBrowser.app",
+    "atomicReplacement": true,
+    "automaticRollbackOnVerificationFailure": true
+  },
+  "reviews": {
+    "policy": "config/release-review-policy.json",
+    "externalGate": "trademark-and-distribution-policy"
+  },
+  "manifestSigning": {
+    "algorithm": "Ed25519",
+    "trustedKeyIds": [],
+    "externalGate": "release-manifest-and-update-keys"
+  },
+  "updates": {
+    "implementation": "Sparkle",
+    "frameworkVersion": "2.9.6",
+    "frameworkCommit": "ac2def288cbff5cfc7df3ffef6abdf45b72bcb0a",
+    "archiveSha256": "52bf9e88cdd972fc0c81501377a880e90d47031bd8ca5462488f843e2609e192",
+    "algorithm": "Ed25519",
+    "httpsOnly": true,
+    "signedFeedRequired": true,
+    "verifyBeforeExtraction": true,
+    "systemProfileSubmission": false,
+    "downgradePrevention": "signed-appcast-version-policy",
+    "channels": {
+      "nightly": {
+        "feedUrl": "",
+        "artifactBaseUrl": "",
+        "publicEdKey": ""
+      },
+      "beta": {
+        "feedUrl": "",
+        "artifactBaseUrl": "",
+        "publicEdKey": ""
+      },
+      "stable": {
+        "feedUrl": "",
+        "artifactBaseUrl": "",
+        "publicEdKey": ""
+      }
+    },
+    "externalGate": "sparkle-feed-hosting"
+  },
+  "requiredMaterials": [
+    "SPDX-2.3 SBOM",
+    "Third-Party Notices",
+    "corresponding source offer",
+    "component license evidence",
+    "separate debug-symbol archive",
+    "SHA256SUMS"
+  ]
+}

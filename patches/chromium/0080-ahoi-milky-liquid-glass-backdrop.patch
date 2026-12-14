@@ -1,0 +1,351 @@
+diff --git a/chrome/browser/ui/views/frame/DEPS b/chrome/browser/ui/views/frame/DEPS
+index 71509c5f87bc762b97bf8e2b0af36e5eee02c312..741e53e5507e3288263f5dca10744c19c9601254 100644
+--- a/chrome/browser/ui/views/frame/DEPS
++++ b/chrome/browser/ui/views/frame/DEPS
+@@ -37,6 +37,9 @@ specific_include_rules = {
+   "browser_native_widget_mac\\.mm": [
+     "+ahoi/browser/ui/appearance",
+   ],
++  "browser_frame_view_mac\\.mm": [
++    "+ahoi/browser/ui/appearance",
++  ],
+   "contents_container_outline\\.(cc|h)": [
+     "+ahoi/browser/ui/visual_style.h",
+   ],
+diff --git a/chrome/browser/ui/views/frame/browser_frame_view_mac.h b/chrome/browser/ui/views/frame/browser_frame_view_mac.h
+index 8965be9dc2f7c9a3e7871d4ca176c5aecfeca86f..860ec74a9a9fc46a5d16546c6915281a8a1b185e 100644
+--- a/chrome/browser/ui/views/frame/browser_frame_view_mac.h
++++ b/chrome/browser/ui/views/frame/browser_frame_view_mac.h
+@@ -18,6 +18,10 @@
+ #include "components/prefs/pref_member.h"
+ #include "ui/gfx/geometry/rect_f.h"
+ 
++namespace ahoi::appearance {
++class AppearanceRuntimeSignalSource;
++}  // namespace ahoi::appearance
++
+ namespace base {
+ class OneShotTimer;
+ }
+@@ -110,6 +114,13 @@ class BrowserFrameViewMac : public BrowserFrameView,
+ 
+   void OnGlassFrameEligibilityChanged(bool is_eligible);
+ 
++  // Chromium's GlassFrameService decides which window may use glass; Ahoi's
++  // appearance policy (Glass setting, Reduce Transparency, Increase
++  // Contrast, power) decides whether it does. The frame paints transparent
++  // only when both agree, matching BrowserNativeWidgetMac's NSWindow.
++  bool IsAhoiGlassActive() const;
++  void OnAhoiGlassStateChanged();
++
+   // Used to keep track of the update of kShowFullscreenToolbar preference.
+   BooleanPrefMember show_fullscreen_toolbar_;
+   base::ScopedObservation<web_app::WebAppRegistrar,
+@@ -138,6 +149,9 @@ class BrowserFrameViewMac : public BrowserFrameView,
+   bool is_glass_frame_eligible_ = false;
+ 
+   base::CallbackListSubscription glass_frame_service_subscription_;
++
++  std::unique_ptr<ahoi::appearance::AppearanceRuntimeSignalSource>
++      ahoi_appearance_signals_;
+ };
+ 
+ #endif  // CHROME_BROWSER_UI_VIEWS_FRAME_BROWSER_FRAME_VIEW_MAC_H_
+diff --git a/chrome/browser/ui/views/frame/browser_frame_view_mac.mm b/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
+index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..48340c4a87bbc8d09aee3f89e8958cc09713f3de 100644
+--- a/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
++++ b/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
+@@ -7,9 +7,14 @@
+ #include <algorithm>
+ #include <vector>
+ 
++#include "ahoi/browser/ui/appearance/appearance_policy.h"
++#include "ahoi/browser/ui/appearance/appearance_runtime_signals.h"
++#include "ahoi/browser/ui/appearance/native_glass_bridge.h"
++
+ #include "base/command_line.h"
+ #include "base/containers/fixed_flat_map.h"
+ #include "base/functional/bind.h"
++#include "base/functional/callback_helpers.h"
+ #include "base/i18n/rtl.h"
+ #include "base/metrics/histogram_macros.h"
+ #include "base/numerics/safe_conversions.h"
+@@ -99,6 +104,14 @@ FullscreenToolbarStyle GetUserPreferredToolbarStyle(bool always_show) {
+             base::BindRepeating(
+                 &BrowserFrameViewMac::OnGlassFrameEligibilityChanged,
+                 base::Unretained(this)));
++    ahoi_appearance_signals_ =
++        std::make_unique<ahoi::appearance::AppearanceRuntimeSignalSource>(
++            browser_view->GetProfile()->GetPrefs(),
++            base::IgnoreArgs<const ahoi::appearance::GlassPolicy&>(
++                base::BindRepeating(
++                    &BrowserFrameViewMac::OnAhoiGlassStateChanged,
++                    base::Unretained(this))));
++    layer()->SetFillsBoundsOpaquely(!IsAhoiGlassActive());
+   }
+ 
+   if (web_app::AppBrowserController::IsWebApp(browser_view->browser())) {
+@@ -509,15 +522,26 @@ FullscreenToolbarStyle GetUserPreferredToolbarStyle(bool always_show) {
+     return;
+   }
+ 
+-  if (is_glass_frame_eligible_) {
++  if (IsAhoiGlassActive()) {
+     // In glass mode, painting to frame color happens in the opaque background
+-    // view instead.
++    // view instead. BrowserNativeWidgetMac paints it with the same semantic
++    // chrome surface as the opaque path below.
+     return;
+   }
+ 
+-  const SkColor frame_color =
+-      GetFrameColor(BrowserFrameActiveState::kUseCurrent);
+-  canvas->DrawColor(frame_color);
++  // Opaque Ahoi frame: the same semantic chrome surface the native widget
++  // uses for its opaque NSWindow, so Glass OFF, accessibility fallbacks
++  // and background windows share one calm colour instead of the saturated
++  // frame colour.
++  SkColor frame_color = GetFrameColor(BrowserFrameActiveState::kUseCurrent);
++  if (const auto* provider = GetColorProvider()) {
++    frame_color = provider->GetColor(
++        ahoi::appearance::AppearanceResolver::Resolve(
++            ahoi::appearance::SurfaceRole::kBrowserChrome,
++            ahoi::appearance::GlassPolicy{.enabled = false})
++            .background_color);
++  }
++  canvas->DrawColor(SkColorSetA(frame_color, SK_AlphaOPAQUE));
+ 
+   auto* theme_service = ThemeServiceFactory::GetForProfile(
+       GetBrowserView()->browser()->GetProfile());
+@@ -593,7 +617,7 @@ FullscreenToolbarStyle GetUserPreferredToolbarStyle(bool always_show) {
+   if (caption_button_placeholder_container_) {
+     caption_button_placeholder_container_->SetBackground(
+         views::CreateSolidBackground(
+-            is_glass_frame_eligible_
++            IsAhoiGlassActive()
+                 ? SK_ColorTRANSPARENT
+                 : GetFrameColor(BrowserFrameActiveState::kUseCurrent)));
+   }
+@@ -617,6 +641,19 @@ FullscreenToolbarStyle GetUserPreferredToolbarStyle(bool always_show) {
+     return;
+   }
+   is_glass_frame_eligible_ = is_eligible;
+-  layer()->SetFillsBoundsOpaquely(!is_glass_frame_eligible_);
++  OnAhoiGlassStateChanged();
++}
++
++bool BrowserFrameViewMac::IsAhoiGlassActive() const {
++  return is_glass_frame_eligible_ && ahoi_appearance_signals_ &&
++         ahoi_appearance_signals_->policy().AllowsGlass() &&
++         ahoi::appearance::IsNativeMacGlassAvailable();
++}
++
++void BrowserFrameViewMac::OnAhoiGlassStateChanged() {
++  if (layer()) {
++    layer()->SetFillsBoundsOpaquely(!IsAhoiGlassActive());
++  }
++  UpdateCaptionButtonPlaceholderContainerBackground();
+   SchedulePaint();
+ }
+diff --git a/chrome/browser/ui/views/frame/browser_native_widget_mac.h b/chrome/browser/ui/views/frame/browser_native_widget_mac.h
+index e2687d954321618c693943916291638790fda668..de4947c7d0e1d7165ff1a5ee20d950d0507e8dbd 100644
+--- a/chrome/browser/ui/views/frame/browser_native_widget_mac.h
++++ b/chrome/browser/ui/views/frame/browser_native_widget_mac.h
+@@ -23,6 +23,7 @@
+ 
+ namespace ahoi::appearance {
+ class AppearanceRuntimeSignalSource;
++struct NativeBackdropSpec;
+ }  // namespace ahoi::appearance
+ 
+ class BrowserWidget;
+@@ -116,6 +117,9 @@ class BrowserNativeWidgetMac : public views::NativeWidgetMac,
+   void UpdateGlassEligibility(bool is_glass_eligible);
+   void UpdateBackgroundGeometry();
+   void UpdateBackgroundColor();
++  // Ahoi's milky window backdrop for the current appearance policy.
++  ahoi::appearance::NativeBackdropSpec ResolveAhoiBackdrop(
++      SkColor surface_color) const;
+   std::optional<int> GetGlassFrameHeight() const;
+   std::optional<int> GetGlassFrameWidth() const;
+   void OnVerticalTabStripModeChanged(
+diff --git a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
+index 4e55f1f433dc55900d3c423e52c89339c45513a2..de36202330042237524ae096548509969a515bc2 100644
+--- a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
++++ b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
+@@ -5,10 +5,10 @@
+ #import "chrome/browser/ui/views/frame/browser_native_widget_mac.h"
+ 
+ #include <algorithm>
+-#include <array>
+ 
+ #include "ahoi/browser/ui/appearance/appearance_policy.h"
+ #include "ahoi/browser/ui/appearance/appearance_runtime_signals.h"
++#include "ahoi/browser/ui/appearance/glass_material.h"
+ #include "ahoi/browser/ui/appearance/native_glass_bridge.h"
+ #import "base/apple/foundation_util.h"
+ #include "base/check_op.h"
+@@ -70,6 +70,7 @@
+ #include "components/web_distiller/content/browser/distillable_page_utils.h"
+ #include "components/web_distiller/core/url_utils.h"
+ #include "components/web_modal/web_contents_modal_dialog_host.h"
++#import "skia/ext/skia_utils_mac.h"
+ #include "ui/accessibility/platform/ax_platform_node.h"
+ #include "ui/actions/actions.h"
+ #include "ui/base/accelerators/global_accelerator_listener/global_accelerator_listener.h"
+@@ -116,24 +117,6 @@ bool ShouldHandleKeyboardEvent(const input::NativeWebKeyboardEvent& event) {
+   return event.os_event && event.os_event.Get().type == NSEventTypeKeyDown;
+ }
+ 
+-double GetGlassFrameTintOpacity(bool is_dark_mode,
+-                                bool is_vertical_tabs,
+-                                bool are_multiple_profiles_open) {
+-  // Default opacities mapped by [is_vertical_tabs][is_dark_mode]:
+-  // Values updated after discussion with UX.
+-  static constexpr std::array<std::array<double, 2>, 2> kDefaultOpacities = {{
+-      {0.55, 0.80},  // Horizontal: light, dark
+-      {0.65, 0.80},  // Vertical: light, dark
+-  }};
+-
+-  double opacity = kDefaultOpacities[is_vertical_tabs][is_dark_mode];
+-  if (are_multiple_profiles_open) {
+-    const double multiple_open_profiles_opacity_increase = 0.05;
+-    opacity += multiple_open_profiles_opacity_increase;
+-  }
+-  return std::clamp(opacity, 0.0, 1.0);
+-}
+-
+ bool IsCommandTriggeredFromMacMenu(NSInteger parent_menu_tag, int command_id) {
+   NSEvent* current_event = [NSApp currentEvent];
+   const bool is_mouse_click =
+@@ -1172,17 +1155,15 @@ - (NSTouchBar*)makeTouchBar {
+     GetNSWindowHost()->SetLayerAndCompositorOpaque(false);
+     [ns_window setOpaque:NO];
+ 
+-    // The native material sits behind Chromium's Views. A nearly clear
+-    // NSWindow exposes the desktop through WebUI/chrome gaps instead of
+-    // producing frosted glass. Keep a neutral translucent foundation beneath
+-    // the full-window material while leaving WebContents itself untouched.
+-    const SkColor foundation = material.fallback_color;
+-    [ns_window
+-        setBackgroundColor:[NSColor
+-                               colorWithSRGBRed:SkColorGetR(foundation) / 255.0
+-                                          green:SkColorGetG(foundation) / 255.0
+-                                           blue:SkColorGetB(foundation) / 255.0
+-                                          alpha:0.55]];
++    // Ahoi's milky Liquid Glass backdrop. One NSGlassEffectView covers the
++    // whole window below Chromium's Views; WebContents stays an opaque
++    // sibling above it. The milk is AppKit's own glass tint, and the thin
++    // NSWindow foundation only prevents a sharp desktop from flashing
++    // through while AppKit re-renders the glass (resize, Space switch).
++    const ahoi::appearance::NativeBackdropSpec backdrop = ResolveAhoiBackdrop(
++        color_provider->GetColor(appearance.background_color));
++    [ns_window setBackgroundColor:skia::SkColorToSRGBNSColor(
++                                      backdrop.window_foundation)];
+ 
+     if (!glass_background_view_) {
+       NSView* const content_view = [ns_window contentView];
+@@ -1193,15 +1174,19 @@ - (NSTouchBar*)makeTouchBar {
+       glass_view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+       glass_view.style = NSGlassEffectViewStyleRegular;
+       glass_view.cornerRadius = material.corner_radius;
++      glass_view.tintColor = skia::SkColorToSRGBNSColor(backdrop.glass_tint);
+ 
+-      glass_view.tintColor = [NSColor clearColor];
+-
++      // AppKit only guarantees the z-order of `contentView` relative to the
++      // glass; an arbitrary subview may render below the material. The tint
++      // view stays clear and exists so UpdateBackgroundColor() has a stable
++      // owner; the milk itself is the glass tint above.
+       NSView* tint_view = [[NSView alloc] initWithFrame:glass_view.bounds];
+       tint_view.wantsLayer = YES;
+       tint_view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
++      tint_view.layer.backgroundColor = NSColor.clearColor.CGColor;
+ 
+       tint_view_ = tint_view;
+-      [glass_view addSubview:tint_view_];
++      glass_view.contentView = tint_view_;
+ 
+       glass_background_view_ = glass_view;
+       [content_view addSubview:glass_background_view_
+@@ -1334,15 +1319,6 @@ - (NSTouchBar*)makeTouchBar {
+   const bool is_active = GetWidget()->ShouldPaintAsActive();
+   const SkColor theme_color = browser_view_->GetColorProvider()->GetColor(
+       is_active ? ui::kColorFrameActive : ui::kColorFrameInactive);
+-  const auto appearance = ahoi::appearance::AppearanceResolver::Resolve(
+-      ahoi::appearance::SurfaceRole::kBrowserChrome,
+-      appearance_signals_->policy());
+-  const auto material =
+-      ahoi::appearance::ResolveNativeChromeMaterialConfiguration(
+-          appearance, theme_color,
+-          browser_view_->GetColorProvider()->GetColor(
+-              appearance.background_color));
+-
+   const bool is_vertical_tabs = browser_view_->ShouldDrawVerticalTabStrip();
+ 
+   auto* const glass_frame_service = GlassFrameService::GetInstance();
+@@ -1361,21 +1337,51 @@ - (NSTouchBar*)makeTouchBar {
+   last_is_vertical_tabs_ = is_vertical_tabs;
+   has_multiple_profiles_open_ = are_multiple_profiles_open;
+ 
+-  const double tint_opacity =
+-      GetGlassFrameTintOpacity(color_utils::IsDark(theme_color),
+-                               is_vertical_tabs, has_multiple_profiles_open_);
+-
+-  const CGFloat r = SkColorGetR(material.tint_color) / 255.0;
+-  const CGFloat g = SkColorGetG(material.tint_color) / 255.0;
+-  const CGFloat b = SkColorGetB(material.tint_color) / 255.0;
+-  const CGFloat a =
+-      std::min(SkColorGetA(material.tint_color) / 255.0, tint_opacity);
+-
+-  tint_view_.layer.backgroundColor =
+-      [NSColor colorWithSRGBRed:r green:g blue:b alpha:a].CGColor;
++  // Light/dark appearance and the global main colour arrive here through the
++  // ColorProvider. Re-resolve the milk from the semantic chrome surface rather
++  // than tinting the whole window with the saturated frame colour.
++  const auto appearance = ahoi::appearance::AppearanceResolver::Resolve(
++      ahoi::appearance::SurfaceRole::kBrowserChrome,
++      appearance_signals_->policy());
++  const SkColor surface_color =
++      browser_view_->GetColorProvider()->GetColor(appearance.background_color);
+ 
++  // M154 covers the window area outside the glass frame with an opaque
++  // background view (BrowserFrameViewMac no longer paints there in glass
++  // mode). Give it the same calm semantic chrome surface as Ahoi's opaque
++  // frame instead of the saturated frame colour.
+   if (opaque_background_view_) {
+     opaque_background_view_.layer.backgroundColor =
+-        [NSColor colorWithSRGBRed:r green:g blue:b alpha:1.0].CGColor;
++        skia::SkColorToSRGBNSColor(SkColorSetA(surface_color, SK_AlphaOPAQUE))
++            .CGColor;
++  }
++
++  const ahoi::appearance::NativeBackdropSpec backdrop =
++      ResolveAhoiBackdrop(surface_color);
++  if (!backdrop.use_native_glass) {
++    return;
++  }
++  if (@available(macOS 26.0, *)) {
++    if (auto* glass_view = base::apple::ObjCCast<NSGlassEffectView>(
++            glass_background_view_)) {
++      glass_view.tintColor = skia::SkColorToSRGBNSColor(backdrop.glass_tint);
++    }
++  }
++  tint_view_.layer.backgroundColor = NSColor.clearColor.CGColor;
++  NSWindow* const ns_window =
++      GetNSWindowHost() ? GetNSWindowHost()->GetInProcessNSWindow() : nil;
++  if (ns_window) {
++    [ns_window setBackgroundColor:skia::SkColorToSRGBNSColor(
++                                      backdrop.window_foundation)];
+   }
+ }
++
++ahoi::appearance::NativeBackdropSpec
++BrowserNativeWidgetMac::ResolveAhoiBackdrop(SkColor surface_color) const {
++  // Workspace accents are owned by the Sidebar; the backdrop stays neutral
++  // until a window-level accent signal exists.
++  return ahoi::appearance::ResolveNativeBackdrop(
++      ahoi::appearance::SurfaceHost::kWindowBackdrop,
++      appearance_signals_->policy(),
++      ahoi::appearance::IsNativeMacGlassAvailable(), surface_color);
++}

@@ -1,0 +1,41 @@
+diff --git a/chrome/browser/sessions/session_restore.cc b/chrome/browser/sessions/session_restore.cc
+index 04a6116302e1914c95423d86d54fb034656e976a..97352cfe7de854c9f8ed7b3291d119374391e90e 100644
+--- a/chrome/browser/sessions/session_restore.cc
++++ b/chrome/browser/sessions/session_restore.cc
+@@ -1132,7 +1132,8 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+     if (!tab.session_storage_persistent_id.empty()) {
+ #if !BUILDFLAG(IS_ANDROID)
+       const std::optional<ahoi::session::WebsiteSessionBinding> binding =
+-          ahoi::session::ReadRestoredWebsiteSessionBinding(tab.extra_data);
++          ahoi::session::ReadRestoredWebsiteSessionBinding(profile_,
++                                                           tab.extra_data);
+       if (binding) {
+         content::StoragePartition* partition = profile_->GetStoragePartition(
+             ahoi::session::StoragePartitionConfigForWebsiteSession(profile_,
+diff --git a/chrome/browser/ui/browser_tabrestore.cc b/chrome/browser/ui/browser_tabrestore.cc
+index a66ff58c3b710fd215fe9b9d46c90b89d6f88870..d730579159bc843db66b823993b68c5d5d083354 100644
+--- a/chrome/browser/ui/browser_tabrestore.cc
++++ b/chrome/browser/ui/browser_tabrestore.cc
+@@ -70,14 +70,19 @@ std::unique_ptr<WebContents> CreateRestoredTab(
+     bool from_session_restore) {
+   GURL restore_url = navigations[selected_navigation].virtual_url();
+   std::optional<ahoi::session::WebsiteSessionBinding> website_binding =
+-      ahoi::session::ReadRestoredWebsiteSessionBinding(extra_data);
++      ahoi::session::ReadRestoredWebsiteSessionBinding(browser->GetProfile(),
++                                                       extra_data);
+   if (!website_binding) {
+     // A corrupt local binding never authorizes a request using the shared
+     // default cookie jar. Preserve the serialized session for recovery and
+     // open this tab in a fresh, separate native partition instead.
+     LOG(ERROR) << "Ahoi restored tab has invalid website-session binding";
+-    website_binding = ahoi::session::WebsiteSessionBinding{
+-        .context_id = base::Uuid::GenerateRandomV4()};
++    website_binding = ahoi::session::GetWebsiteSessionRecoveryBinding(
++        browser->GetProfile()->GetPrefs());
++    if (!website_binding) {
++      website_binding = ahoi::session::WebsiteSessionBinding{
++          .context_id = base::Uuid::GenerateRandomV4()};
++    }
+     session_storage_namespace = nullptr;
+   }
+   // TODO(ajwong): Remove the temporary session_storage_namespace_map when

@@ -1,0 +1,73 @@
+diff --git a/chrome/browser/ui/views/BUILD.gn b/chrome/browser/ui/views/BUILD.gn
+index 3125abc0c367ef575694473a5d098adc1b1c64f0..bf8194019e5940f9ea62fb28e74b294c857dfb34 100644
+--- a/chrome/browser/ui/views/BUILD.gn
++++ b/chrome/browser/ui/views/BUILD.gn
+@@ -596,6 +596,7 @@ source_set("login_view") {
+   ]
+   deps = [
+     ":layout_provider",
++    "//ahoi/browser/http_auth:saved_account_menu",
+     "//components/strings:components_strings",
+     "//ui/base",
+   ]
+diff --git a/chrome/browser/ui/views/login_view.cc b/chrome/browser/ui/views/login_view.cc
+index b7f25334763bb04e79de2486ef7a7857a1ccfe46..2c514ae65e989d5c873a08588c08c42d4e5a9ac9 100644
+--- a/chrome/browser/ui/views/login_view.cc
++++ b/chrome/browser/ui/views/login_view.cc
+@@ -10,6 +10,7 @@
+ #include <string_view>
+ #include <utility>
+ 
++#include "ahoi/browser/http_auth/http_auth_saved_account_menu.h"
+ #include "base/functional/bind.h"
+ #include "chrome/browser/favicon/favicon_service_factory.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -216,9 +217,11 @@ LoginView::LoginView(const std::u16string& authority,
+   auto saved_accounts_model = std::make_unique<ui::SimpleComboboxModel>(
+       std::vector<ui::SimpleComboboxModel::Item>());
+   saved_account_model_ = saved_accounts_model.get();
++  // RefreshSavedAccountModel() filters the menu itself: the combobox's own
++  // prefix filter would hide every other account behind a prefilled one.
+   username_field_ =
+       fields_container->AddChildView(std::make_unique<views::EditableCombobox>(
+-          std::move(saved_accounts_model), /*filter_on_edit=*/true,
++          std::move(saved_accounts_model), /*filter_on_edit=*/false,
+           /*show_on_empty=*/true));
+   username_field_->GetViewAccessibility().SetName(*username_label);
+   username_field_->SetCallback(base::BindRepeating(
+@@ -329,6 +332,9 @@ void LoginView::OnSavedCredentials(
+ }
+ 
+ void LoginView::OnUsernameChanged() {
++  // The combobox updates its menu after this callback, so the menu follows
++  // the new text.
++  RefreshSavedAccountModel();
+   const LoginHandler::SavedCredential* credential =
+       FindSavedCredential(username_field_->GetText());
+   if (!credential) {
+@@ -430,11 +436,22 @@ void LoginView::RefreshSavedAccountModel() {
+   if (!saved_account_model_) {
+     return;
+   }
+-  saved_account_items_.clear();
+-  saved_account_items_.reserve(saved_credentials_.size());
++  std::vector<std::u16string_view> usernames;
++  usernames.reserve(saved_credentials_.size());
+   for (const auto& credential : saved_credentials_) {
++    usernames.push_back(credential.username);
++  }
++  // Every account stays listed while the field is empty or names a saved
++  // account (the prefilled preferred one, a menu choice, or the name kept
++  // after a failed attempt); other text narrows the list by prefix.
++  const std::vector<size_t> entries = ahoi::SelectSavedAccountMenuEntries(
++      usernames,
++      username_field_ ? username_field_->GetText() : std::u16string_view());
++  saved_account_items_.clear();
++  saved_account_items_.reserve(entries.size());
++  for (size_t index : entries) {
+     saved_account_items_.emplace_back(
+-        credential.username,
++        saved_credentials_[index].username,
+         l10n_util::GetStringFUTF16(IDS_LOGIN_DIALOG_REALM, realm_for_display_),
+         favicon_icon_.value_or(ui::ImageModel()));
+   }

@@ -1,0 +1,125 @@
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index f03a19182df0ebd04fb65c48a43ea474adc6f9cd..74839c50e67ca0c205cd50eb3abba76c396c227c 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -4685,6 +4685,7 @@ source_set("browser") {
+       "//ahoi/browser/ui/shell:navigation_surface_controller",
+       "//ahoi/browser/ui/sidebar:browser_sidebar",
+       "//ahoi/browser/ui/split_drop",
++      "//ahoi/browser/ui/tab_switcher",
+     ]
+ 
+     deps += [
+diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
+index 047674248727a122fb3aee712981eefd0a4c3049..cecc10384b7ec133ed5a19ce744bd097d04a6fca 100644
+--- a/chrome/browser/ui/cocoa/main_menu_builder.mm
++++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
+@@ -6,6 +6,7 @@
+ 
+ #include <AvailabilityVersions.h>
+ 
++#include "ahoi/browser/navigation/keyboard_shortcuts.h"
+ #include "base/feature_list.h"
+ #include "base/i18n/rtl.h"
+ #include "base/mac/mac_util.h"
+@@ -570,6 +571,9 @@
+           })
+           .Build();
+   // clang-format on
++  // Insert before TabMenuBridge establishes the dynamic tab-list indices.
++  ahoi::shortcuts::InitializeTabNavigationMenu(item.submenu,
++                                             IDC_CYCLE_TO_PREV_TAB);
+   return item;
+ }
+ 
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 26cbdc71d2c865893e6fe6ef762f682f55f83c26..22f9f9174e10f62e1b03f9b7bbadf3668a1f3641 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -37,6 +37,7 @@
+ #include "ahoi/browser/ui/split_drop/split_drop_overlay_view.h"
+ #include "ahoi/browser/ui/split_drop/split_keyboard_actions.h"
+ #include "ahoi/browser/ui/split_drop/split_pane_binding_lifecycle.h"
++#include "ahoi/browser/ui/tab_switcher/tab_switcher_controller.h"
+ #include "ahoi/browser/ui/toast/ahoi_toast.h"
+ #include "ahoi/browser/ui/visual_style.h"
+ #include "base/auto_reset.h"
+@@ -1516,6 +1517,7 @@ BrowserView::~BrowserView() {
+ #endif
+   ahoi_split_drop_controller_.reset();
+   ahoi_command_bar_controller_.reset();
++  ahoi_tab_switcher_controller_.reset();
+   ahoi_developer_toolkit_controller_.reset();
+   ahoi_privacy_mode_controller_.reset();
+ 
+@@ -6421,6 +6423,17 @@ bool BrowserView::HandleAhoiShortcutCommand(std::string_view command_id) {
+            !profile->IsOffTheRecord() &&
+            AhoiQuickWindowGlobalShortcut::GetInstance()->Activate();
+   }
++  if (command_id == shortcuts::kTabSwitcher) {
++    if (!contents_container()) {
++      return false;
++    }
++    if (!ahoi_tab_switcher_controller_) {
++      ahoi_tab_switcher_controller_ =
++          std::make_unique<ahoi::tab_switcher::TabSwitcherController>(
++              browser_.get(), ahoi_modal_overlay_controller_.get());
++    }
++    return ahoi_tab_switcher_controller_->Toggle();
++  }
+   auto* tree = vertical_tab_strip_region_view_
+                    ? vertical_tab_strip_region_view_->ahoi_sidebar_tree_view()
+                    : nullptr;
+@@ -6691,6 +6704,27 @@ void BrowserView::ApplyAhoiAppWideShortcuts() {
+       {IDC_BOOKMARK_THIS_TAB, shortcuts::kSaveTab},
+   };
+   shortcuts::ApplyMainMenuKeyEquivalents(overrides, kMenuBindings);
++  if (IsActive()) {
++    // Native menu clicks and key equivalents use the same live-window route
++    // as the palette. Weak callbacks cannot retain or address a closed window.
++    shortcuts::UpdateTabNavigationMenu(
++        overrides, IDC_CYCLE_TO_PREV_TAB,
++        base::BindRepeating(
++            [](base::WeakPtr<BrowserView> view, std::string_view command_id) {
++              return view && view->IsActive() &&
++                     view->HandleAhoiShortcutCommand(command_id);
++            },
++            GetAsWeakPtr()),
++        base::BindRepeating(
++            [](base::WeakPtr<BrowserView> view, std::string_view command_id) {
++              return view && view->IsActive() && view->browser_ &&
++                     view->browser_->GetTabStripModel()->GetActiveTab() &&
++                     view->CanExecuteAhoiShortcutCommand(command_id) &&
++                     (!view->ahoi_modal_overlay_controller_ ||
++                      !view->ahoi_modal_overlay_controller_->IsShowingAnyPanel());
++            },
++            GetAsWeakPtr()));
++  }
+   Profile* const profile = browser_->GetProfile();
+   if (profile && profile->IsRegularProfile() && !profile->IsOffTheRecord()) {
+     const std::vector<ui::Accelerator> keys =
+diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
+index a22e27122fbf462251a397e0143fbbc352d43800..4cf136a58d6ca751d8cee9010b00f082b0111fce 100644
+--- a/chrome/browser/ui/views/frame/browser_view.h
++++ b/chrome/browser/ui/views/frame/browser_view.h
+@@ -118,6 +118,9 @@ enum class DeveloperToolbarSurface;
+ class ModalOverlayController;
+ class NavigationSurfaceController;
+ class PrivacyModeController;
++namespace tab_switcher {
++class TabSwitcherController;
++}  // namespace tab_switcher
+ class WorkspaceSwipeEventHandler;
+ namespace drag {
+ struct SidebarTabDragPayload;
+@@ -1411,6 +1414,10 @@ class BrowserView : public BrowserWindow,
+   // one BrowserView makes bubble and profile lifetimes explicit.
+   std::unique_ptr<ahoi::CommandBarController> ahoi_command_bar_controller_;
+ 
++  // Lazily created on the first ⌃T, like the command bar.
++  std::unique_ptr<ahoi::tab_switcher::TabSwitcherController>
++      ahoi_tab_switcher_controller_;
++
+   // Registers the rebindable catalog shortcuts with the focus manager and
+   // follows the user's bindings.
+   std::unique_ptr<ahoi::shortcuts::ShortcutRegistration> ahoi_shortcuts_;

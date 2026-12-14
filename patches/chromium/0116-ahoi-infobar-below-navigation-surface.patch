@@ -1,0 +1,61 @@
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+index 9a146aa9911ff318ec24809ec8f8730a8041a2e3..914dca1c4474d1a2462178a720837e6268c0238f 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -986,6 +986,10 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+                     bottom_corner_visible);
+   }
+ 
++  // Ahoi's navigation surface floats over the content card instead of
++  // pushing it down. Its bottom edge still bounds where an infobar may start.
++  int ahoi_navigation_bottom = 0;
++
+   // When the tabstrip isn't at the top or in constrained widths, the top
+   // container is laid out before all side panels.
+   if (horizontal_layout.force_top_container_to_top &&
+@@ -1003,6 +1007,8 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+         GetTopContainerBoundsInParent(top_container_local_bounds, params);
+     if (!IsAhoiShell(views())) {
+       params.SetTop(top_container_layout.bounds.bottom());
++    } else {
++      ahoi_navigation_bottom = top_container_layout.bounds.bottom();
+     }
+ 
+     // Possibly bump the leading margin of the top container out to cover the
+@@ -1137,6 +1143,8 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+         GetTopContainerBoundsInParent(top_container_local_bounds, params);
+     if (!IsAhoiShell(views())) {
+       params.SetTop(top_container_layout.bounds.bottom());
++    } else {
++      ahoi_navigation_bottom = top_container_layout.bounds.bottom();
+     }
+   }
+ 
+@@ -1154,15 +1162,25 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+                                         : delegate().GetExtraInfobarOffset();
+       const int infobar_height =
+           views().infobar_container->GetPreferredSize().height();
++      // In the Ahoi shell the top container does not move the client area,
++      // so an infobar would start under the floating navigation surface and
++      // hide its buttons behind it. Start it below that surface instead.
++      int infobar_top = params.visual_client_area.y();
++      // ahoi_navigation_bottom stays 0 while immersive fullscreen hosts the
++      // top container in its overlay widget; the infobar then follows
++      // upstream (client top + reveal offset).
++      if (IsAhoiShell(views()) && delegate().IsToolbarVisible()) {
++        infobar_top = std::max(infobar_top, ahoi_navigation_bottom);
++      }
+       // The content starts below the infobar, but is not affected by the
+       // extra offset from the toolbar reveal animation. The infobar slides
+       // down to stay visible below the revealed toolbar, while the content
+       // stays in place. See https://crbug.com/40278831.
+       infobar_bounds =
+           gfx::Rect(params.visual_client_area.x(),
+-                    params.visual_client_area.y() + additional_offset,
++                    infobar_top + additional_offset,
+                     params.visual_client_area.width(), infobar_height);
+-      params.SetTop(params.visual_client_area.y() + infobar_height);
++      params.SetTop(infobar_top + infobar_height);
+     }
+     layout.AddChild(views().infobar_container, infobar_bounds, infobar_visible);
+   }

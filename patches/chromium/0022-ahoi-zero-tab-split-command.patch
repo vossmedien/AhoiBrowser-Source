@@ -1,0 +1,74 @@
+diff --git a/chrome/browser/ui/browser_actions.cc b/chrome/browser/ui/browser_actions.cc
+index 0ed6ba35dbce1a22467ba8a068a23b918da39f72..6467a9010ea5c6ffbb704e6b3cc897be3332615e 100644
+--- a/chrome/browser/ui/browser_actions.cc
++++ b/chrome/browser/ui/browser_actions.cc
+@@ -2815,7 +2815,9 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+           base::BindRepeating(
+               [](BrowserWindowInterface* bwi, actions::ActionItem* item,
+                  actions::ActionInvocationContext context) {
+-                if (!bwi->GetTabStripModel()->GetActiveTab()->IsSplit()) {
++                tabs::TabInterface* const active_tab =
++                    bwi->GetTabStripModel()->GetActiveTab();
++                if (!active_tab || !active_tab->IsSplit()) {
+                   chrome::NewSplitTab(
+                       bwi, split_tabs::SplitTabLayout::kSideBySide,
+                       split_tabs::SplitTabCreatedSource::kKeyboardShortcut);
+diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
+index ca3037612a931a60ef468f088a0252a090ad140b..4e938f1a75ea6a19427444807f04eb71fdc604b6 100644
+--- a/chrome/browser/ui/browser_commands.cc
++++ b/chrome/browser/ui/browser_commands.cc
+@@ -1863,7 +1863,19 @@ void NewSplitTab(BrowserWindowInterface* browser,
+                  split_tabs::SplitTabLayout layout,
+                  split_tabs::SplitTabCreatedSource source) {
+   TabStripModel* const tab_strip_model = browser->GetTabStripModel();
+-  const int active_index = tab_strip_model->active_index();
++  int active_index = tab_strip_model->active_index();
++  if (active_index == TabStripModel::kNoTab) {
++    // Ahoi workspaces may intentionally contain no tabs. Seed that empty
++    // workspace with a regular new tab before creating the second pane so the
++    // standard split-tab path never queries group or pinned state at index -1.
++    tab_strip_model->delegate()->AddTabAt(
++        chrome::ChromeUINewTabURLAsGURL(), /*index=*/0, /*foreground=*/true,
++        /*group=*/std::nullopt, /*pinned=*/false);
++    active_index = tab_strip_model->active_index();
++    if (active_index == TabStripModel::kNoTab) {
++      return;
++    }
++  }
+   // In Incognito or Enterprise Isolated modes, we can't show the regular Split
+   // View NTP so default to the regular NTP which renders special content.
+   const GURL new_tab_url =
+diff --git a/chrome/browser/ui/browser_tab_strip_model_delegate_browsertest.cc b/chrome/browser/ui/browser_tab_strip_model_delegate_browsertest.cc
+index 3ee46839a5adced011f0b170f0368de8bc12c39f..25f8a8243832c0a68068fb081a4d2c0c41322e4d 100644
+--- a/chrome/browser/ui/browser_tab_strip_model_delegate_browsertest.cc
++++ b/chrome/browser/ui/browser_tab_strip_model_delegate_browsertest.cc
+@@ -390,6 +390,29 @@ IN_PROC_BROWSER_TEST_F(BrowserTabStripModelDelegateTest,
+   ASSERT_TRUE(browser()->GetTabStripModel()->IsTabPinned(1));
+ }
+ 
++IN_PROC_BROWSER_TEST_F(BrowserTabStripModelDelegateTest,
++                       NewSplitTabFromEmptyTabList) {
++  std::unique_ptr<TabStripModelDelegate> delegate =
++      std::make_unique<BrowserTabStripModelDelegate>(browser());
++
++  ASSERT_EQ(browser()->tab_strip_model()->count(), 1);
++  browser()->tab_strip_model()->DetachAndDeleteWebContentsAt(0);
++  ASSERT_EQ(browser()->tab_strip_model()->count(), 0);
++  ASSERT_EQ(browser()->tab_strip_model()->active_index(),
++            TabStripModel::kNoTab);
++
++  delegate->NewSplitTab({}, split_tabs::SplitTabLayout::kSideBySide,
++                        split_tabs::SplitTabCreatedSource::kToolbarButton);
++
++  ASSERT_EQ(browser()->tab_strip_model()->count(), 2);
++  ASSERT_NE(browser()->tab_strip_model()->active_index(),
++            TabStripModel::kNoTab);
++  const std::optional<split_tabs::SplitTabId> split_id =
++      browser()->tab_strip_model()->GetSplitForTab(0);
++  ASSERT_TRUE(split_id.has_value());
++  EXPECT_EQ(browser()->tab_strip_model()->GetSplitForTab(1), split_id);
++}
++
+ IN_PROC_BROWSER_TEST_F(BrowserTabStripModelDelegateTest,
+                        NewSplitTabWithActiveTabGroupped) {
+   std::unique_ptr<TabStripModelDelegate> delegate =

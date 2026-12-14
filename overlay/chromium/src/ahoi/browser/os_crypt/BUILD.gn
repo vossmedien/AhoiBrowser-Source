@@ -1,0 +1,61 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+assert(is_mac, "The Safe Storage guard protects the macOS Keychain item")
+
+# What the guard decides and says, without AppKit or the Keychain.
+source_set("safe_storage_state") {
+  sources = [
+    "safe_storage_data_dir.cc",
+    "safe_storage_data_dir.h",
+    "safe_storage_key_check.cc",
+    "safe_storage_key_check.h",
+    "safe_storage_messages.cc",
+    "safe_storage_messages.h",
+  ]
+  deps = [
+    "//base",
+    "//crypto",
+  ]
+  frameworks = [ "Security.framework" ]
+}
+
+# Installed by patch 0117 from BrowserProcessImpl::PreMainMessageLoopRun().
+source_set("safe_storage_guard") {
+  public = [ "safe_storage_guard_mac.h" ]
+  sources = [ "safe_storage_guard_mac.mm" ]
+  deps = [
+    ":safe_storage_state",
+    "//base",
+    "//base:i18n",
+    "//components/os_crypt/async/browser:keychain_key_provider",
+    "//components/os_crypt/common:keychain_password_mac",
+    "//components/os_crypt/common:switches",
+  ]
+  frameworks = [ "AppKit.framework" ]
+}
+
+test("ahoi_os_crypt_unittests") {
+  sources = [
+    "safe_storage_data_dir_unittest.cc",
+    "safe_storage_key_check_unittest.cc",
+    "safe_storage_key_guard_unittest.mm",
+    "safe_storage_messages_unittest.cc",
+  ]
+  deps = [
+    ":safe_storage_state",
+    "//base",
+    "//base/test:run_all_unittests",
+    "//base/test:test_support",
+    "//components/os_crypt/async/browser:key_provider_interface",
+    "//components/os_crypt/async/browser:keychain_key_provider",
+    "//components/os_crypt/async/common",
+    "//components/os_crypt/common:keychain_password_mac",
+    "//crypto",
+    "//crypto:mock_apple_keychain",
+    "//testing/gtest",
+  ]
+  frameworks = [ "Security.framework" ]
+}

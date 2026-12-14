@@ -1,0 +1,452 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+# `--ahoi-background-test-mode`: the pure switch evaluation and window-level
+# mapping. No UI dependency, so the rule is unit-testable.
+source_set("background_test_mode") {
+  sources = [
+    "background_test_mode.cc",
+    "background_test_mode.h",
+  ]
+
+  deps = [ "//base" ]
+}
+
+# The AppKit half, called from -[AppController mainMenuCreated]
+# (patches/chromium/0118-ahoi-background-test-mode.patch).
+if (is_mac) {
+  source_set("background_test_mode_mac") {
+    sources = [
+      "background_test_mode_mac.h",
+      "background_test_mode_mac.mm",
+    ]
+
+    deps = [
+      ":background_test_mode",
+      "//base",
+      "//chrome/common:constants",
+      "//content/public/common",
+    ]
+    frameworks = [ "AppKit.framework" ]
+  }
+}
+
+source_set("navigation_surface_state") {
+  sources = [
+    "command_tap_detector.cc",
+    "command_tap_detector.h",
+    "navigation_surface_state.cc",
+    "navigation_surface_state.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+source_set("navigation_pin_button") {
+  sources = [
+    "navigation_pin_button.cc",
+    "navigation_pin_button.h",
+  ]
+  public_deps = [ "//ui/views" ]
+  deps = [
+    "//ahoi/browser/ui/appearance:appearance_preferences",
+    "//base",
+    "//chrome/app:generated_resources",
+    "//chrome/app/vector_icons",
+    "//chrome/browser/ui/views/toolbar",
+    "//components/prefs",
+    "//ui/accessibility",
+    "//ui/base",
+  ]
+}
+
+# "Immer im Vordergrund" (#81, P223): the window level and its visible badge.
+# Views (plus the macOS Window menu items), so the navigation surface and
+# Chromium's command and menu code can use it.
+source_set("window_level") {
+  sources = [
+    "window_level.cc",
+    "window_level.h",
+    "window_level_badge.cc",
+    "window_level_badge.h",
+  ]
+  public_deps = [
+    "//base",
+    "//ui/gfx",
+  ]
+  deps = [
+    "//base:i18n",
+    "//ui/base",
+    "//ui/color",
+    "//ui/views",
+  ]
+  if (is_mac) {
+    sources += [
+      "window_menu_mac.h",
+      "window_menu_mac.mm",
+    ]
+    frameworks = [ "AppKit.framework" ]
+  }
+}
+
+# Pure rules of #81: which windows "Alle Fenster zusammenführen" merges and the
+# R27 reopen state. No UI dependency, so both are unit-testable.
+source_set("window_rules") {
+  sources = [
+    "last_window_reopen.cc",
+    "last_window_reopen.h",
+    "window_merge_plan.cc",
+    "window_merge_plan.h",
+  ]
+  public_deps = [ "//base" ]
+}
+
+# A Workspace in a window of its own (#81: R11 ⌘-click in the Workspace menu,
+# P335 Dock menu) and the R27 reopen tracking. Depended on by the sidebar;
+# like //ahoi/browser/navigation:link_routing_dispatch it must not depend on
+# //chrome/browser/ui or //chrome/browser:browser.
+source_set("workspace_window") {
+  sources = [
+    "last_window_reopen_tracking.cc",
+    "last_window_reopen_tracking.h",
+    "workspace_window.cc",
+    "workspace_window.h",
+  ]
+  public_deps = [ "//base" ]
+  deps = [
+    ":window_rules",
+    "//ahoi/browser/navigation",
+    "//ahoi/browser/session:isolated_profiles",
+    "//ahoi/browser/session:session_bridge_api",
+    "//ahoi/browser/session:session_preferences",
+    "//base:i18n",
+    "//chrome/browser/lifetime",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/browser_window:create_browser_window",
+    "//ui/base",
+  ]
+}
+
+# The macOS app controller's view of #81 (patch 0151): the Dock menu on top of
+# :workspace_window. Kept apart because its Objective-C target class is never
+# dead-stripped, which would make every unit test binary that links the
+# sidebar resolve the Profile and window creation code it calls.
+source_set("app_window") {
+  public_deps = [ ":workspace_window" ]
+  if (is_mac) {
+    sources = [
+      "dock_menu_mac.h",
+      "dock_menu_mac.mm",
+    ]
+    deps = [
+      "//ahoi/browser/navigation",
+      "//ahoi/browser/session:isolated_profiles",
+      "//ahoi/browser/session:session_bridge_api",
+      "//base",
+      "//chrome/browser:browser_process",
+      "//chrome/browser/profiles:profile",
+      "//components/prefs",
+    ]
+    frameworks = [ "AppKit.framework" ]
+  }
+}
+
+# Handoff from Ahoi Mobile (#69 K5): the pure contract rules, unit-tested.
+source_set("handoff_activity") {
+  sources = [
+    "handoff_activity.cc",
+    "handoff_activity.h",
+  ]
+  public_deps = [
+    "//base",
+    "//url",
+  ]
+  deps = [ "//ahoi/browser/navigation:link_routing" ]
+}
+
+# The app controller's AppKit half of Handoff (patch 0281): reads the
+# NSUserActivity and opens the tab through link_routing_dispatch.
+if (is_mac) {
+  source_set("handoff_activity_mac") {
+    sources = [
+      "handoff_activity_mac.h",
+      "handoff_activity_mac.mm",
+    ]
+    public_deps = [ "//ahoi/browser/navigation:link_routing_dispatch" ]
+    deps = [
+      ":handoff_activity",
+      "//base",
+      "//url",
+    ]
+    frameworks = [ "Foundation.framework" ]
+  }
+}
+
+# "Alle Fenster zusammenführen" (#81, P221). Uses Chromium's window move from
+# //chrome/browser/ui, so it is compiled into the browser through
+# //chrome/browser:browser (patch 0150) like the other such Ahoi UI targets.
+source_set("window_commands") {
+  sources = [
+    "window_commands.cc",
+    "window_commands.h",
+  ]
+  deps = [
+    ":window_rules",
+    "//ahoi/browser/navigation",
+    "//ahoi/browser/session:session_bridge_api",
+    "//base",
+    "//ahoi/browser/chromium_deps",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//components/tabs:public",
+    "//ui/base",
+  ]
+}
+
+# What the domain pill shows: registrable domain and connection security of
+# the active page (#106); no Views.
+source_set("navigation_page_identity") {
+  sources = [
+    "navigation_page_identity.cc",
+    "navigation_page_identity.h",
+  ]
+  public_deps = [
+    "//base",
+    "//components/security_state/core",
+  ]
+  deps = [
+    "//components/url_formatter",
+    "//net",
+    "//url",
+  ]
+}
+
+source_set("navigation_surface_controller") {
+  sources = [
+    "navigation_domain_pill_view.cc",
+    "navigation_domain_pill_view.h",
+    "navigation_surface_controller.cc",
+    "navigation_surface_controller.h",
+    "navigation_surface_reveal.cc",
+    "navigation_surface_diagnostics.cc",
+    "navigation_surface_diagnostics.h",
+  ]
+
+  public_deps = [
+    ":navigation_page_identity",
+    ":navigation_surface_state",
+    ":window_level",
+    "//ahoi/browser/ui/appearance",
+    "//base",
+    "//components/prefs",
+    "//ui/gfx",
+    "//ui/gfx/animation",
+    "//ui/views",
+  ]
+  deps = [
+    "//ahoi/browser/ui/motion:motion_trace",
+    "//ahoi/browser/ui:visual_style",
+    "//ahoi/browser/ui/empty_state:scene_cover",
+    "//ahoi/browser/ui/sidebar:sidebar_edge_hint_style",
+    "//base:i18n",
+    "//cc/paint",
+    "//components/vector_icons",
+    "//skia",
+    "//ui/base",
+    "//ui/color",
+    "//ui/compositor",
+    "//ui/display",
+    "//ui/events",
+  ]
+
+  if (is_mac) {
+    sources += [
+      "command_key_reveal_monitor.h",
+      "command_key_reveal_monitor.mm",
+    ]
+    frameworks = [ "AppKit.framework" ]
+  }
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "background_test_mode_unittest.cc",
+    "command_tap_detector_unittest.cc",
+    "handoff_activity_unittest.cc",
+    "last_window_reopen_unittest.cc",
+    "navigation_page_identity_unittest.cc",
+    "navigation_surface_controller_unittest.cc",
+    "navigation_surface_controller_layout_unittest.cc",
+    "navigation_surface_focus_reveal_unittest.cc",
+    "navigation_surface_state_unittest.cc",
+    "window_level_unittest.cc",
+    "window_merge_plan_unittest.cc",
+  ]
+  deps = [
+    ":background_test_mode",
+    ":handoff_activity",
+    ":navigation_page_identity",
+    ":navigation_surface_controller",
+    ":navigation_surface_state",
+    ":window_level",
+    ":window_rules",
+    "//ahoi/browser/ui:visual_style",
+    "//base",
+    "//base/test:test_support",
+    "//cc",
+    "//components/security_state/core",
+    "//skia",
+    "//testing/gtest",
+    "//ui/compositor",
+    "//ui/compositor:test_support",
+    "//ui/events",
+    "//ui/views",
+    "//ui/views:test_support",
+    "//url",
+  ]
+}
+
+# "Alle Fenster zusammenführen" through the real command, Chromium's window
+# move and the session bridge (#81 criteria 2 and 4). Needs the
+# BrowserWithTestWindowTest graph, so it runs in ahoi_sidebar_tree_unittests
+# (//ahoi/browser/ui/sidebar), which already links it, and not in the views-only
+# ahoi_navigation_surface_state_unittests. The session bridge fixture is
+# compiled from its source because //ahoi/browser/session:unit_tests would
+# bring every session test into that binary.
+source_set("window_commands_unit_tests") {
+  testonly = true
+  sources = [
+    "//ahoi/browser/session/session_bridge_unittest_support.cc",
+    "//ahoi/browser/session/session_bridge_unittest_support.h",
+    "window_commands_unittest.cc",
+  ]
+  deps = [
+    ":window_commands",
+    "//ahoi/browser/navigation",
+    "//ahoi/browser/session",
+    "//ahoi/browser/tab_tree",
+    "//base",
+    "//base/test:test_support",
+    "//chrome/browser",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/browser_window:create_browser_window",
+    "//chrome/browser/ui/navigator",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/test:test_support",
+    "//chrome/test/base:browser_with_test_window_test",
+    "//chrome/test/base:test_browser_window",
+    "//chrome/test/base:testing_profile",
+    "//components/split_tabs",
+    "//components/tabs:public",
+    "//content/public/browser",
+    "//content/test:test_support",
+    "//testing/gtest",
+    "//ui/base",
+    "//url",
+  ]
+}
+
+source_set("floating_browser_view_browser_tests") {
+  testonly = true
+  defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
+  sources = [
+    "//chrome/browser/ui/views/frame/multi_contents_view_browsertest.cc",
+    "extension_workspace_scope_browsertest.cc",
+    "floating_browser_view_browsertest.cc",
+    "floating_browser_view_empty_window_browsertest.cc",
+    "floating_browser_view_browsertest_support.cc",
+    "floating_browser_view_browsertest_support.h",
+    "infobar_fullscreen_reveal_browsertest.cc",
+    "location_bar_view_browsertest.cc",
+    "navigation_domain_pill_browsertest.cc",
+    "sidebar_edge_hint_browsertest.cc",
+    "sidebar_edge_reveal_menu_browsertest.cc",
+    "sidebar_edge_reveal_switcher_browsertest.cc",
+    "sidebar_layout_invalidation_browsertest.cc",
+    "sidebar_trailing_edge_browsertest.cc",
+    "sidebar_window_controls_browsertest.cc",
+  ]
+  if (is_mac) {
+    sources += [ "command_tap_browsertest_mac.mm" ]
+  }
+  deps = [
+    ":navigation_surface_controller",
+    "//ahoi/browser/ui:visual_style",
+    "//ahoi/browser/ui/appearance:appearance_preferences",
+    "//ahoi/browser/ui/sidebar:browser_sidebar",
+    "//base",
+    "//chrome/app:generated_resources",
+    "//chrome/browser",
+    "//chrome/browser/bookmarks",
+    "//chrome/browser/infobars",
+    "//chrome/browser/ui/side_panel:side_panel_views_dependent",
+    "//chrome/browser/ui/views/extensions:extensions_toolbar_desktop",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/browser/ui/views/location_bar",
+    "//chrome/browser/ui/views/tabs/vertical",
+    "//chrome/test:test_support",
+    "//chrome/test:test_support_ui",
+    "//components/bookmarks/browser",
+    "//components/bookmarks/test",
+    "//components/infobars/content",
+    "//components/infobars/core",
+    "//components/prefs",
+    "//content/test:test_support",
+    "//net:test_support",
+    "//testing/gtest",
+    "//ui/accessibility",
+    "//ui/base",
+    "//ui/compositor",
+    "//ui/display",
+    "//ui/events",
+    "//ui/gfx",
+    "//ui/gfx:test_support",
+    "//ui/menus",
+    "//ui/views",
+    "//ui/views:test_support",
+    "//url",
+  ]
+}
+
+test("ahoi_navigation_surface_state_unittests") {
+  sources = [ "run_all_unittests.cc" ]
+  deps = [
+    ":unit_tests",
+    "//base/test:test_support",
+    "//mojo/core/embedder",
+    "//testing/gtest",
+    "//ui/resources:ui_test_pak",
+    "//ui/views:test_support",
+  ]
+  data_deps = [ "//ui/resources:ui_test_pak_data" ]
+}
+
+if (!is_android) {
+  # Interactive runner: some cases send real key events through ui_controls,
+  # which only an interactive UI test suite enables.
+  test("ahoi_floating_browser_view_browsertests") {
+    sources = [ "//chrome/test/base/interactive_ui_tests_main.cc" ]
+    defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
+    deps = [
+      ":floating_browser_view_browser_tests",
+      "//base",
+      "//base/test:test_support",
+      "//chrome:packed_resources",
+      "//chrome/browser",
+      "//chrome/test/base:chrome_test_launcher",
+      "//chrome/test/base:chrome_test_suite",
+      "//chrome/test:test_support",
+      "//chrome/test:test_support_ui",
+      "//content/public/common",
+      "//gpu/ipc/service",
+      "//ui/base:test_support",
+      "//ui/compositor",
+    ]
+  }
+}

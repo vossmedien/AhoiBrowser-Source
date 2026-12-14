@@ -1,0 +1,117 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+source_set("startup_choice_ui") {
+  public = [ "startup_choice_dialog.h" ]
+
+  sources = [
+    "startup_choice_dialog.cc",
+    "startup_choice_dialog.h",
+  ]
+
+  public_deps = [ "//base" ]
+
+  deps = [
+    "//chrome/app:generated_resources",
+    "//chrome/browser/ui/browser_window",
+    "//components/constrained_window",
+    "//ui/accessibility",
+    "//ui/base",
+    "//ui/base:types",
+    "//ui/gfx",
+    "//ui/views",
+  ]
+}
+
+# First-run setup (FIRST_RUN_CONCEPT.md). The rules: who sees the setup, the
+# order of its steps, and what each previous browser maps to. Standard library
+# only.
+source_set("first_run_flow") {
+  sources = [
+    "first_run_flow.cc",
+    "first_run_flow.h",
+  ]
+}
+
+source_set("first_run_presets") {
+  sources = [
+    "first_run_presets.cc",
+    "first_run_presets.h",
+  ]
+
+  public_deps = [ ":first_run_flow" ]
+
+  deps = [
+    "//ahoi/browser/popup:link_peek",
+    "//ahoi/browser/session:session_preferences",
+    "//ahoi/browser/ui/appearance:appearance_preferences",
+    "//components/prefs",
+  ]
+}
+
+# The three window-modal steps. Chromium's startup path calls them through
+# patch 0120 (StartupBrowserCreatorImpl::DetermineURLsAndLaunch).
+source_set("first_run") {
+  public = [ "first_run_dialog.h" ]
+
+  sources = [
+    "first_run_dialog.cc",
+    "first_run_dialog.h",
+  ]
+
+  deps = [
+    ":first_run_flow",
+    ":first_run_presets",
+    "//base",
+    "//base:i18n",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/common:constants",
+    "//components/constrained_window",
+    "//components/prefs",
+    "//ui/base",
+    "//ui/base:types",
+    "//ui/gfx",
+    "//ui/views",
+    "//url",
+  ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+
+  sources = [
+    "first_run_flow_unittest.cc",
+    "first_run_presets_unittest.cc",
+  ]
+
+  deps = [
+    ":first_run_flow",
+    ":first_run_presets",
+    "//ahoi/browser/navigation:navigation_preferences",
+    "//ahoi/browser/popup:link_peek",
+    "//ahoi/browser/session:session_preferences",
+    "//ahoi/browser/ui/appearance:appearance_preferences",
+    "//base",
+    "//components/bookmarks/common",
+    "//components/prefs",
+    "//components/sync_preferences:test_support",
+    "//testing/gtest",
+  ]
+
+  # importer/chromium is macOS only.
+  if (is_mac) {
+    sources += [ "first_run_sources_unittest.cc" ]
+    deps += [ "//ahoi/browser/importer/chromium:browser_import_sources" ]
+  }
+}
+
+test("ahoi_first_run_unittests") {
+  deps = [
+    ":unit_tests",
+    "//base/test:run_all_unittests",
+    "//testing/gtest",
+  ]
+}

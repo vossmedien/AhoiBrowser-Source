@@ -1,0 +1,316 @@
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+index a36501abf4f247233998aabe414e8d975578cf95..9bf1562cab49b3d0539df58bcf1e3a1872eeddb7 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -57,6 +57,7 @@
+ #include "ui/gfx/geometry/rounded_corners_f.h"
+ #include "ui/gfx/geometry/size.h"
+ #include "ui/gfx/geometry/size_conversions.h"
++#include "ui/gfx/geometry/transform.h"
+ #include "ui/views/controls/separator.h"
+ #include "ui/views/view.h"
+ #include "ui/views/view_class_properties.h"
+@@ -987,19 +988,16 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+       const int inset_amount = horizontal_layout.vertical_tab_strip_width -
+                                GetVerticalTabStripContentOverlap();
+       const bool is_ahoi_shell = IsAhoiShell(views());
+-      const bool reserve_sidebar_space =
+-          !is_ahoi_shell ||
+-          ahoi::sidebar::GetLayoutPolicy(views()
+-                                             .vertical_tab_strip_region_view
+-                                             ->ahoi_sidebar_presentation_mode())
+-              .reserve_viewport ||
+-          (views().vertical_tab_strip_region_view->IsAhoiSidebarHidden() &&
+-           views()
+-               .vertical_tab_strip_region_view
+-               ->ShouldKeepAhoiSidebarMountedForLayout() &&
+-           !views().vertical_tab_strip_region_view->IsAhoiSidebarFloating());
++      const int sidebar_viewport_reservation =
++          is_ahoi_shell ? views()
++                              .vertical_tab_strip_region_view
++                              ->GetAhoiSidebarViewportReservationForLayout(
++                                  horizontal_layout.vertical_tab_strip_width)
++                        : inset_amount;
++      const bool reserve_sidebar_space = sidebar_viewport_reservation > 0;
+       if (reserve_sidebar_space) {
+-        params.InsetHorizontal(inset_amount, /*leading=*/true);
++        params.InsetHorizontal(sidebar_viewport_reservation,
++                               /*leading=*/true);
+       }
+ 
+       // Let the vertical tab strip animate out over the content.
+@@ -1309,7 +1307,10 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+        !base::i18n::IsRTL());
+   views().multi_contents_view->SetIsAnimatingContent(
+       side_panel_is_animating ||
+-          vertical_tab_strip_animation.is_expanding_or_collapsing(),
++          vertical_tab_strip_animation.is_expanding_or_collapsing() ||
++          (IsAhoiShell(views()) && views()
++                                       .vertical_tab_strip_region_view
++                                       ->IsAhoiSidebarPresentationAnimating()),
+       is_origin_changing);
+ 
+   // Lay out contents container. The contents container contains the multi-
+@@ -1344,7 +1345,12 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+   // hit testing in sync with the pixels the user actually sees.
+   if (uses_ahoi_content_card) {
+     contents_layout.bounds.Inset(
+-        gfx::Insets(ahoi::visual_style::kContentCardInset));
++        gfx::Insets::TLBR(ahoi::visual_style::kContentCardInset,
++                          views()
++                              .vertical_tab_strip_region_view
++                              ->GetAhoiContentCardLeadingInsetForLayout(),
++                          ahoi::visual_style::kContentCardInset,
++                          ahoi::visual_style::kContentCardInset));
+   }
+ 
+   // Maybe expand and clip the web contents to avoid issues during animation.
+@@ -1497,15 +1503,16 @@ gfx::Rect BrowserViewTabbedLayoutImpl::CalculateTopContainerLayout(
+     ProposedLayout& layout,
+     BrowserLayoutParams params,
+     bool needs_exclusion) const {
+-  if (IsAhoiShell(views()) && !is_fullscreen(layout_data_->window_state)) {
++  if (IsAhoiShell(views()) && !is_fullscreen(layout_data_->window_state) &&
++      views().vertical_tab_strip_region_view->IsAhoiSidebarFloating()) {
+     // Floating and edge-revealed sidebars remain overlays for WebContents, but
+-    // they are hard obstructions for browser chrome. Move the complete top
+-    // container past the mounted card, including its outgoing animation; the
+-    // normal toolbar inset below then supplies the visual gap.
++    // are hard obstructions for browser chrome. The visible extent follows the
++    // card on every animation tick, so the navigation surface never overlaps
++    // it and never retains a stale full-width gap after unmount.
+     params.InsetHorizontal(
+         views()
+             .vertical_tab_strip_region_view
+-            ->GetAhoiSidebarLeadingObstructionForLayout(
++            ->GetAhoiSidebarVisibleExtentForLayout(
+                 layout_data_->horizontal_layout.vertical_tab_strip_width),
+         /*leading=*/true);
+   }
+@@ -1792,12 +1799,18 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+     // overlay boundary remains legible over arbitrary page content. The
+     // region's existing shadow view is reused; this avoids introducing a
+     // second host or a second composited WebContents surface.
+-    if (IsAhoiShell(views()) &&
+-        views().vertical_tab_strip_region_view->IsAhoiSidebarFloating()) {
+-      shadow_frame->SetShadowCornerRadius(
+-          ahoi::visual_style::kFloatingSidebarCornerRadius);
+-      shadow_frame->SetShadowOpacity(1.0);
+-      shadow_frame->SetShadowVisible(true);
++    if (IsAhoiShell(views())) {
++      if (views().vertical_tab_strip_region_view->IsAhoiSidebarFloating()) {
++        shadow_frame->SetShadowCornerRadius(
++            ahoi::visual_style::kFloatingSidebarCornerRadius);
++        shadow_frame->SetShadowOpacity(
++            views()
++                .vertical_tab_strip_region_view
++                ->GetAhoiSidebarVisibilityFractionForLayout());
++        shadow_frame->SetShadowVisible(true);
++      } else {
++        shadow_frame->SetShadowVisible(false);
++      }
+     } else if (vertical_tabs_bottom_corner_amount > 0.0) {
+       shadow_frame->SetShadowCornerRadius(vertical_tabs_bottom_corner_size);
+       shadow_frame->SetShadowOpacity(vertical_tabs_bottom_corner_amount);
+@@ -1805,6 +1818,18 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+     } else {
+       shadow_frame->SetShadowVisible(false);
+     }
++    if (shadow_frame->layer()) {
++      gfx::Transform transform;
++      if (IsAhoiShell(views())) {
++        transform.Translate(
++            -views()
++                 .vertical_tab_strip_region_view
++                 ->GetAhoiSidebarHorizontalOffsetForLayout(
++                     layout_data_->horizontal_layout.vertical_tab_strip_width),
++            0);
++      }
++      shadow_frame->layer()->SetTransform(transform);
++    }
+ 
+     CustomCornersBackground::Outline vertical_tabs_outline;
+     if (!IsAhoiShell(views())) {
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index 87361e2f873b53c22f589da4e505bde9990d9cd8..f4af9a82e4683c764e5ae28b6c8e7923cd98671d 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -494,27 +494,42 @@ void VerticalTabStripRegionView::ApplyAhoiSidebarAnimationState() {
+     return;
+   }
+ 
+-  const auto visual_state = ahoi_sidebar_presentation_animator_.visual_state();
+   const bool keep_mounted =
+       ahoi_sidebar_presentation_animator_.ShouldKeepSurfaceMounted();
++  const int region_width = width() > 0 ? width() : GetPreferredSize().width();
++  const int horizontal_travel =
++      ahoi_sidebar_visual_floating_
++          ? std::max(0, region_width -
++                            ahoi::visual_style::kFloatingSidebarTrailingInset)
++          : region_width;
++  const auto visual_state =
++      ahoi_sidebar_presentation_animator_.visual_state(horizontal_travel);
+   ahoi_sidebar_tree_view_->SetVisible(keep_mounted);
+-  resize_area_->SetVisible(keep_mounted);
++  resize_area_->SetVisible(
++      keep_mounted && ahoi_sidebar_presentation_animator_.target_visible());
+   // An outgoing surface stays paintable until its fade completes, but it must
+   // stop intercepting page input immediately. This also keeps a second rapid
+   // toggle from dispatching through a button that is being hidden.
+   SetCanProcessEventsWithinSubtree(
+       ahoi_sidebar_presentation_animator_.target_visible());
+ 
+-  layer()->SetOpacity(visual_state.opacity);
++  // The native region owns window-edge/background geometry and must remain
++  // stable. Only the actual Ahoi card travels; moving the region itself leaves
++  // its resize strip and native corners behind as dark rails.
++  layer()->SetOpacity(1.0f);
++  layer()->SetTransform(gfx::Transform());
++  ahoi_sidebar_tree_view_->layer()->SetOpacity(visual_state.opacity);
+   gfx::Transform transform;
+   transform.Translate(-visual_state.horizontal_offset, 0);
+-  layer()->SetTransform(transform);
++  ahoi_sidebar_tree_view_->layer()->SetTransform(transform);
+ 
+   if (auto* background = this->background()->AsA<CustomCornersBackground>()) {
+-    // In floating mode the Ahoi host paints the only sidebar surface. Hiding
+-    // the stock region background exposes the page around the inset card and
+-    // avoids a full-height opaque strip behind it.
+-    background->SetVisible(!ahoi_sidebar_visual_floating_ && keep_mounted);
++    // The tree owns every moving pixel. Keep the stock region background only
++    // in the stable docked end state so it cannot flash at the window edge.
++    background->SetVisible(
++        !ahoi_sidebar_visual_floating_ && keep_mounted &&
++        ahoi_sidebar_presentation_animator_.target_visible() &&
++        !ahoi_sidebar_presentation_animator_.is_animating());
+   }
+   SetAhoiSidebarRoundedClip(ahoi_sidebar_visual_floating_ && keep_mounted);
+   SchedulePaint();
+@@ -547,6 +562,10 @@ void VerticalTabStripRegionView::ResetAhoiSidebarAnimationForStockChrome() {
+   SetCanProcessEventsWithinSubtree(true);
+   layer()->SetOpacity(1.0f);
+   layer()->SetTransform(gfx::Transform());
++  if (ahoi_sidebar_tree_view_->layer()) {
++    ahoi_sidebar_tree_view_->layer()->SetOpacity(1.0f);
++    ahoi_sidebar_tree_view_->layer()->SetTransform(gfx::Transform());
++  }
+   if (auto* background = this->background()->AsA<CustomCornersBackground>()) {
+     background->SetVisible(true);
+   }
+@@ -554,6 +573,10 @@ void VerticalTabStripRegionView::ResetAhoiSidebarAnimationForStockChrome() {
+ 
+ void VerticalTabStripRegionView::OnSidebarPresentationAnimationUpdated() {
+   ApplyAhoiSidebarAnimationState();
++  // Top chrome, viewport reservation and the content-card leading gutter all
++  // consume this animation fraction. Recompute BrowserView on every tick so
++  // they track the card's physical trailing edge instead of jumping at unmount.
++  browser_view()->InvalidateLayout();
+   if (!ahoi_sidebar_presentation_animator_.is_animating()) {
+     PreferredSizeChanged();
+     InvalidateLayout();
+@@ -577,13 +600,61 @@ bool VerticalTabStripRegionView::ShouldKeepAhoiSidebarMountedForLayout() const {
+          ahoi_sidebar_presentation_animator_.ShouldKeepSurfaceMounted();
+ }
+ 
+-int VerticalTabStripRegionView::GetAhoiSidebarLeadingObstructionForLayout(
++int VerticalTabStripRegionView::GetAhoiSidebarVisibleExtentForLayout(
+     int region_width) const {
+-  if (!IsAhoiSidebarFloating()) {
++  if (!ahoi_sidebar_tree_view_ ||
++      !ahoi_sidebar_presentation_animator_.ShouldKeepSurfaceMounted()) {
++    return 0;
++  }
++  const int full_extent =
++      ahoi_sidebar_visual_floating_
++          ? std::max(0, region_width -
++                            ahoi::visual_style::kFloatingSidebarTrailingInset)
++          : std::max(0, region_width);
++  return base::ClampRound(full_extent *
++                          GetAhoiSidebarVisibilityFractionForLayout());
++}
++
++int VerticalTabStripRegionView::GetAhoiSidebarViewportReservationForLayout(
++    int region_width) const {
++  return ahoi_sidebar_visual_floating_
++             ? 0
++             : GetAhoiSidebarVisibleExtentForLayout(region_width);
++}
++
++int VerticalTabStripRegionView::GetAhoiContentCardLeadingInsetForLayout()
++    const {
++  if (!ahoi_sidebar_tree_view_) {
++    return ahoi::visual_style::kContentCardInset;
++  }
++  if (ahoi_sidebar_visual_floating_) {
+     return 0;
+   }
+-  return std::max(0, region_width -
+-                         ahoi::visual_style::kFloatingSidebarTrailingInset);
++  return base::ClampRound(ahoi::visual_style::kContentCardInset *
++                          GetAhoiSidebarVisibilityFractionForLayout());
++}
++
++int VerticalTabStripRegionView::GetAhoiSidebarHorizontalOffsetForLayout(
++    int region_width) const {
++  const int full_extent =
++      ahoi_sidebar_visual_floating_
++          ? std::max(0, region_width -
++                            ahoi::visual_style::kFloatingSidebarTrailingInset)
++          : std::max(0, region_width);
++  return std::max(
++      0, full_extent - GetAhoiSidebarVisibleExtentForLayout(region_width));
++}
++
++double VerticalTabStripRegionView::GetAhoiSidebarVisibilityFractionForLayout()
++    const {
++  return ahoi_sidebar_tree_view_
++             ? ahoi_sidebar_presentation_animator_.visibility_fraction()
++             : 0.0;
++}
++
++bool VerticalTabStripRegionView::IsAhoiSidebarPresentationAnimating() const {
++  return ahoi_sidebar_tree_view_ &&
++         ahoi_sidebar_presentation_animator_.is_animating();
+ }
+ 
+ bool VerticalTabStripRegionView::IsAnimatingSize() const {
+@@ -913,6 +984,10 @@ void VerticalTabStripRegionView::Layout(PassKey) {
+                                    sidebar_bounds.y(), resize_area_width_,
+                                    sidebar_bounds.height());
+   }
++  if (ahoi_sidebar_tree_view_) {
++    resize_area_bounds.Offset(-GetAhoiSidebarHorizontalOffsetForLayout(width()),
++                              0);
++  }
+   resize_area_->SetBoundsRect(resize_area_bounds);
+   resize_area_->SetVisible(ShouldShowResizeArea());
+   if (IsAhoiSidebarFloating() && ahoi_sidebar_tree_view_) {
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
+index ef58965576b28ebc2b2430107cfcd8322cd18cb5..920e73d08ec0244edd7b4efdf203fda33a0dd78c 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
+@@ -111,10 +111,20 @@ class VerticalTabStripRegionView final
+   // layout. This deliberately remains true through the outgoing compositor
+   // animation so adjacent browser chrome cannot move across the fading card.
+   bool ShouldKeepAhoiSidebarMountedForLayout() const;
+-  // Returns the physical leading-edge obstruction contributed by a mounted
+-  // floating or edge-revealed sidebar. Docked presentation already reserves
+-  // viewport space and therefore returns zero here.
+-  int GetAhoiSidebarLeadingObstructionForLayout(int region_width) const;
++  // Returns the sidebar's physical visible extent from the window's leading
++  // edge. The same value drives the surface travel and adjacent top chrome so
++  // neither can jump across or overlap the other during presentation motion.
++  int GetAhoiSidebarVisibleExtentForLayout(int region_width) const;
++  // Returns how much of that extent participates in the WebContents viewport.
++  // Floating and edge-revealed sidebars remain overlays and therefore reserve
++  // no viewport width.
++  int GetAhoiSidebarViewportReservationForLayout(int region_width) const;
++  // Returns the content card's leading gutter. The gutter closes with a
++  // docked sidebar and is absent behind floating or hidden presentations.
++  int GetAhoiContentCardLeadingInsetForLayout() const;
++  int GetAhoiSidebarHorizontalOffsetForLayout(int region_width) const;
++  double GetAhoiSidebarVisibilityFractionForLayout() const;
++  bool IsAhoiSidebarPresentationAnimating() const;
+   // Temporarily reveals a persisted hidden sidebar as an overlay. This state
+   // is window-local and must never mutate the profile presentation pref.
+   void SetAhoiSidebarEdgeRevealed(bool revealed);

@@ -1,0 +1,39 @@
+diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
+index 09d03ae491abe5e48b9edd5a72fa49ad906bbb60..9596d7107e3b7c90004bc0f3864fd7c0c9efe8c7 100644
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -20794,6 +20794,9 @@ Please help our engineers fix this problem. Tell us what happened right before y
+     <message name="IDS_SETTINGS_AHOI_ARC_IMPORT_ERROR" desc="Generic fail-closed Arc import error." meaning="AhoiBrowser Arc import">
+       The import stopped safely without leaving a partial sidebar change. Try discovery again.
+     </message>
++    <message name="IDS_SETTINGS_AHOI_ARC_IMPORT_UNSUPPORTED_DATA" desc="Fail-closed status shown when the detected Arc sidebar data has an unsupported or damaged schema." meaning="AhoiBrowser Arc import">
++      This Arc sidebar format is unsupported or damaged. Nothing was imported.
++    </message>
+     <message name="IDS_SETTINGS_AHOI_ARC_IMPORT_NOT_INSTALLED" desc="Status shown when no authenticated Arc application is installed." meaning="AhoiBrowser Arc import">
+       Arc is not installed, so no Arc import source is shown.
+     </message>
+diff --git a/chrome/app/resources/generated_resources_de.xtb b/chrome/app/resources/generated_resources_de.xtb
+index 8152532e4b559aa27fb55ff88821196748d7fa6d..9fd857e5a194755031a0c8dcdb74093f44183ed3 100644
+--- a/chrome/app/resources/generated_resources_de.xtb
++++ b/chrome/app/resources/generated_resources_de.xtb
+@@ -11349,6 +11349,7 @@ Informationen dazu, welche Daten von Google erhoben werden und warum, findest du
+ <translation id="899392523010245914">Dieser Arc-Snapshot wurde bereits importiert. Es wurde nichts geändert.</translation>
+ <translation id="7752347700290384694">Arc-Arbeitsbereiche wurden erfolgreich importiert.</translation>
+ <translation id="8260558927380188067">Der Import wurde sicher beendet, ohne eine teilweise Seitenleistenänderung zu hinterlassen. Erstelle die Vorschau erneut.</translation>
++<translation id="5717548253590808518">Dieses Arc-Seitenleistenformat wird nicht unterstützt oder ist beschädigt. Es wurde nichts importiert.</translation>
+ <translation id="1687393768196560476">Arc vollständig beenden</translation>
+ <translation id="9090513909176093975">Beende Arc und warte, bis auch alle Hilfsprozesse beendet sind. AhoiBrowser erstellt keinen Snapshot geöffneter Arc-Datenbanken.</translation>
+ <translation id="3021282495262762494">Importvorschau</translation>
+diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+index d267013a4e2e5dfff5a786e706fc8ae90baa2ad2..1e4d9d6d4d3c53e6708eea923c0c8c8e8f21d160 100644
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -663,6 +663,8 @@ void AddAppearanceStrings(content::WebUIDataSource* html_source,
+       {"ahoiArcImportNoChanges", IDS_SETTINGS_AHOI_ARC_IMPORT_NO_CHANGES},
+       {"ahoiArcImportSuccess", IDS_SETTINGS_AHOI_ARC_IMPORT_SUCCESS},
+       {"ahoiArcImportError", IDS_SETTINGS_AHOI_ARC_IMPORT_ERROR},
++      {"ahoiArcImportUnsupportedData",
++       IDS_SETTINGS_AHOI_ARC_IMPORT_UNSUPPORTED_DATA},
+       {"ahoiArcImportNotFound", IDS_SETTINGS_AHOI_ARC_IMPORT_NOT_INSTALLED},
+       {"ahoiArcImportNotInstalled", IDS_SETTINGS_AHOI_ARC_IMPORT_NOT_INSTALLED},
+       {"ahoiArcImportNoSafeProfiles",

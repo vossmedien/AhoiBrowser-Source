@@ -1,0 +1,98 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+# Views that float over the content card announce themselves to the sail
+# scene, which lies above all Views drawing (scene_cover.h).
+source_set("scene_cover") {
+  sources = [
+    "scene_cover.cc",
+    "scene_cover.h",
+  ]
+  public_deps = [
+    "//base",
+    "//ui/gfx/geometry",
+  ]
+  deps = [ "//ui/views" ]
+}
+
+source_set("empty_state") {
+  public = [ "empty_state_view.h" ]
+
+  sources = [
+    "empty_state_view.cc",
+    "empty_state_view.h",
+    "sail_lit_lines.cc",
+    "sail_lit_lines.h",
+    "sail_scene_body.cc",
+    "sail_scene_body.h",
+  ]
+
+  public_deps = [
+    ":sail_scene_geometry",
+    ":scene_cover",
+    "//ahoi/browser/ui:visual_style",
+    "//ui/views",
+  ]
+
+  deps = [
+    "//ahoi/browser/ui/appearance:ambient_motion",
+    "//base",
+    "//cc/paint",
+    "//chrome/app:generated_resources",
+    "//chrome/app/theme:chrome_unscaled_resources",
+    "//components/prefs",
+    "//skia",
+    "//ui/accessibility",
+    "//ui/base",
+    "//ui/color",
+    "//ui/compositor",
+    "//ui/gfx",
+    "//ui/gfx/animation",
+    "//ui/gfx/geometry",
+    "//ui/native_theme",
+  ]
+
+  if (is_mac) {
+    # The moving scene: a Core Animation layer tree in the window's content
+    # view, animated by the render server.
+    sources += [
+      "sail_scene_build_mac.h",
+      "sail_scene_build_mac.mm",
+      "sail_scene_builder_mac.h",
+      "sail_scene_host.h",
+      "sail_scene_host_mac.mm",
+      "sail_scene_layers_mac.h",
+      "sail_scene_layers_mac.mm",
+      "sail_scene_motion_mac.h",
+      "sail_scene_motion_mac.mm",
+      "sail_scene_raster_mac.h",
+      "sail_scene_raster_mac.mm",
+      "sail_scene_sky_mac.mm",
+    ]
+    frameworks = [
+      "AppKit.framework",
+      "QuartzCore.framework",
+    ]
+  }
+}
+
+# The scene's geometry alone, free of any dependency but //base, for its
+# unit tests (#94).
+source_set("sail_scene_geometry") {
+  sources = [
+    "sail_scene_geometry.h",
+    "sail_scene_sky_geometry.h",
+  ]
+  public_deps = [ "//base" ]
+}
+
+test("ahoi_sail_scene_unittests") {
+  sources = [ "sail_scene_geometry_unittest.cc" ]
+  deps = [
+    ":sail_scene_geometry",
+    "//base/test:run_all_unittests",
+    "//testing/gtest",
+  ]
+}

@@ -1,0 +1,80 @@
+diff --git a/crypto/BUILD.gn b/crypto/BUILD.gn
+index 17478e8134c2c272d4b47d60bd32a7d22e0baa39..028ad21c56302e87adc0451ae3bff570e25d2cad 100644
+--- a/crypto/BUILD.gn
++++ b/crypto/BUILD.gn
+@@ -129,6 +129,8 @@ component("crypto") {
+ 
+     if (is_mac) {
+       sources += [
++        "apple/ahoi_keychain_scope_mac.h",
++        "apple/ahoi_keychain_scope_mac.mm",
+         "apple/scoped_lacontext.h",
+         "apple/scoped_lacontext.mm",
+         "apple/security_framework_lock.cc",
+diff --git a/crypto/apple/keychain_v2.mm b/crypto/apple/keychain_v2.mm
+index ab98692fea614cec6b8ad891e59420ca8958a66a..28293ea7de7b439e33b08761e152fa4f9b520dc4 100644
+--- a/crypto/apple/keychain_v2.mm
++++ b/crypto/apple/keychain_v2.mm
+@@ -14,6 +14,9 @@
+ #include "base/no_destructor.h"
+ #include "base/strings/sys_string_conversions.h"
+ #include "crypto/apple/keychain_util.h"
++#if BUILDFLAG(IS_MAC)
++#include "crypto/apple/ahoi_keychain_scope_mac.h"
++#endif
+ 
+ using base::apple::CFToNSPtrCast;
+ using base::apple::NSToCFOwnershipCast;
+@@ -106,7 +109,8 @@
+ // Creates a dictionary that can be used to query the keystore.
+ base::apple::ScopedCFTypeRef<CFDictionaryRef> MakeGenericPasswordQuery(
+     std::string_view serviceName,
+-    std::string_view accountName) {
++    std::string_view accountName,
++    bool writing = false) {
+   NSDictionary* query = @{
+     // Type of element is generic password.
+     CFToNSPtrCast(kSecClass) : CFToNSPtrCast(kSecClassGenericPassword),
+@@ -122,6 +126,15 @@
+     CFToNSPtrCast(kSecReturnData) : @YES,
+     CFToNSPtrCast(kSecReturnAttributes) : @YES,
+   };
++#if BUILDFLAG(IS_MAC)
++  if (auto fallback = SelectAhoiSafeStorageFallback(serviceName, accountName,
++                                                    writing)) {
++    NSMutableDictionary* scoped = [query mutableCopy];
++    scoped[CFToNSPtrCast(kSecMatchSearchList)] = @[(__bridge id)fallback.get()];
++    return base::apple::ScopedCFTypeRef<CFDictionaryRef>(
++        NSToCFOwnershipCast(scoped));
++  }
++#endif
+   return base::apple::ScopedCFTypeRef<CFDictionaryRef>(
+       NSToCFOwnershipCast(query));
+ }
+@@ -165,6 +178,17 @@
+     };
+   }
+ 
++#if BUILDFLAG(IS_MAC)
++  if (action == kKeychainActionCreate) {
++    if (auto fallback = SelectAhoiSafeStorageFallback(serviceName, accountName,
++                                                      /*writing=*/true)) {
++      NSMutableDictionary* scoped = [keychain_data mutableCopy];
++      scoped[CFToNSPtrCast(kSecUseKeychain)] = (__bridge id)fallback.get();
++      return base::apple::ScopedCFTypeRef<CFDictionaryRef>(
++          NSToCFOwnershipCast(scoped));
++    }
++  }
++#endif
+   return base::apple::ScopedCFTypeRef<CFDictionaryRef>(
+       NSToCFOwnershipCast(keychain_data));
+ }
+@@ -190,7 +214,7 @@
+                                         std::string_view account_name,
+                                         base::span<const uint8_t> password) {
+   base::apple::ScopedCFTypeRef<CFDictionaryRef> query =
+-      MakeGenericPasswordQuery(service_name, account_name);
++      MakeGenericPasswordQuery(service_name, account_name, /*writing=*/true);
+   // Check that there is not already a password.
+   OSStatus status = ItemCopyMatching(query.get(), /*result=*/nullptr);
+   if (status == errSecItemNotFound) {

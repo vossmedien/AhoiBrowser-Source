@@ -1,0 +1,6 @@
+"NSCameraUsageDescription" = "AhoiBrowser fragt nur, wenn eine von dir verwendete Website die Kamera anfordert.";
+"NSFaceIDUsageDescription" = "AhoiBrowser verwendet Face ID nur, wenn du den privaten Browserbereich entsperrst.";
+"NSMicrophoneUsageDescription" = "AhoiBrowser fragt nur, wenn eine von dir verwendete Website das Mikrofon anfordert.";
+"NSMotionUsageDescription" = "AhoiBrowser fragt nur, wenn eine von dir verwendete Website Bewegungssensoren anfordert.";
+"NSLocationWhenInUseUsageDescription" = "AhoiBrowser fragt nur, wenn eine von dir verwendete Website deinen Standort anfordert.";
+"NSLocalNetworkUsageDescription" = "AhoiBrowser verbindet sich nur mit Geräten in deinem lokalen Netzwerk, etwa Router oder NAS, wenn du ihre Adresse öffnest.";

@@ -1,0 +1,62 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+assert(is_mac, "Browser import source detection is currently macOS only")
+
+# Reads one Chromium-family profile (Bookmarks, History). Runs in the
+# sandbox-free profile import utility process.
+source_set("profile_reader") {
+  sources = [
+    "chromium_profile_reader.cc",
+    "chromium_profile_reader.h",
+  ]
+  public_deps = [
+    "//base",
+    "//components/user_data_importer/common",
+  ]
+  deps = [
+    "//sql",
+    "//url",
+  ]
+}
+
+# Lists Chromium-family profiles and installed browsers whose data macOS
+# denies to AhoiBrowser, for Chromium's standard import dialog.
+source_set("browser_import_sources") {
+  sources = [
+    "browser_import_sources.cc",
+    "browser_import_sources.h",
+    "browser_import_sources_mac.mm",
+  ]
+  public_deps = [
+    "//base",
+    "//components/user_data_importer/common",
+  ]
+  frameworks = [ "AppKit.framework" ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "browser_import_sources_unittest.cc",
+    "chromium_profile_reader_unittest.cc",
+  ]
+  deps = [
+    ":browser_import_sources",
+    ":profile_reader",
+    "//base/test:test_support",
+    "//sql",
+    "//testing/gtest",
+    "//url",
+  ]
+}
+
+test("ahoi_chromium_import_unittests") {
+  deps = [
+    ":unit_tests",
+    "//base/test:run_all_unittests",
+    "//testing/gtest",
+  ]
+}

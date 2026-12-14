@@ -1,0 +1,66 @@
+/* Copyright 2026 The AhoiBrowser Authors
+ * SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #css_wrapper_metadata_end */
+
+:host {
+  display: block;
+  margin-block: 16px;
+}
+
+summary,
+.name {
+  font-weight: 500;
+}
+
+summary {
+  cursor: pointer;
+}
+
+.secondary {
+  color: var(--cr-secondary-text-color);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.entries {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.entry {
+  padding-block: 8px;
+}
+
+cr-checkbox {
+  display: block;
+}
+
+.identity {
+  color: var(--cr-secondary-text-color);
+  font-size: 11px;
+  margin-inline-start: 28px;
+}
+
+code {
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 12px;
+}
+
+.status {
+  margin-block: 12px;
+}
+
+.classic {
+  border-top: 1px solid var(--cr-separator-color);
+  padding-block-start: 12px;
+}

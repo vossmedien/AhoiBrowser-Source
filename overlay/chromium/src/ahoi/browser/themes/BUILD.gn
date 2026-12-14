@@ -1,0 +1,48 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Space themes (V8): the per-Workspace colour model, its OKLab blending,
+# legibility resolver, stored/synced codec and the Arc theme reader. Free of
+# views so the sidebar, sync and the Arc importer can all depend on it.
+source_set("themes") {
+  sources = [
+    "arc_window_theme.cc",
+    "arc_window_theme.h",
+    "oklab.cc",
+    "oklab.h",
+    "space_theme.cc",
+    "space_theme.h",
+    "space_theme_codec.cc",
+    "space_theme_codec.h",
+    "space_theme_resolver.cc",
+    "space_theme_resolver.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//skia",
+  ]
+
+  deps = [ "//ui/gfx:color_utils" ]
+}
+
+# Linked into ahoi_appearance_unittests (ui/appearance/BUILD.gn), which is on
+# the standard integration test list.
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "arc_window_theme_unittest.cc",
+    "oklab_unittest.cc",
+    "space_theme_codec_unittest.cc",
+    "space_theme_resolver_unittest.cc",
+    "space_theme_unittest.cc",
+  ]
+  deps = [
+    ":themes",
+    "//base",
+    "//base/test:test_support",
+    "//skia",
+    "//testing/gtest",
+    "//ui/gfx:color_utils",
+  ]
+}

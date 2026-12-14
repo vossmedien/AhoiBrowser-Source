@@ -1,0 +1,24 @@
+diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
+index 3162721b67d5b744c2c1d7021656a862eea2c2c5..3d0ae20c43a331f25d2072573353cb121b91a600 100644
+--- a/content/browser/BUILD.gn
++++ b/content/browser/BUILD.gn
+@@ -1650,6 +1650,7 @@ source_set("browser") {
+     "renderer_host/display_feature.h",
+     "renderer_host/document_associated_data.cc",
+     "renderer_host/document_associated_data.h",
++    "renderer_host/document_loader_factory_refresh.cc",
+     "renderer_host/embedded_frame_sink_impl.cc",
+     "renderer_host/embedded_frame_sink_impl.h",
+     "renderer_host/embedded_frame_sink_provider_impl.cc",
+diff --git a/content/public/browser/BUILD.gn b/content/public/browser/BUILD.gn
+index 790d6657077abd23c475e8570668b24c5ca7729b..43717da73f69a3702ee2117109aab070c4dfe4ba 100644
+--- a/content/public/browser/BUILD.gn
++++ b/content/public/browser/BUILD.gn
+@@ -158,6 +158,7 @@ source_set("browser_sources") {
+     "digital_identity_provider.cc",
+     "digital_identity_provider.h",
+     "disallow_activation_reason.h",
++    "document_loader_factory_refresh.h",
+     "document_picture_in_picture_window_controller.h",
+     "document_ref.cc",
+     "document_ref.h",

@@ -1,0 +1,66 @@
+diff --git a/chrome/browser/ui/thumbnails/thumbnail_tab_helper.cc b/chrome/browser/ui/thumbnails/thumbnail_tab_helper.cc
+index 900a6ed22ee9249a1424f25ada2bd102ecfd314f..e1df2db9999b1b218618a8d8ae4423a71b49f7b5 100644
+--- a/chrome/browser/ui/thumbnails/thumbnail_tab_helper.cc
++++ b/chrome/browser/ui/thumbnails/thumbnail_tab_helper.cc
+@@ -331,6 +331,15 @@ void ThumbnailTabHelper::StopVideoCapture() {
+   start_video_capture_time_ = base::TimeTicks();
+ }
+ 
++// static
++ThumbnailCaptureInfo ThumbnailTabHelper::GetInitialCaptureInfoForTesting(
++    const gfx::Size& source_size,
++    float scale_factor,
++    bool include_scrollbars_in_capture) {
++  return GetInitialCaptureInfo(source_size, scale_factor,
++                               include_scrollbars_in_capture);
++}
++
+ // static
+ ThumbnailCaptureInfo ThumbnailTabHelper::GetInitialCaptureInfo(
+     const gfx::Size& source_size,
+@@ -351,14 +360,20 @@ ThumbnailCaptureInfo ThumbnailTabHelper::GetInitialCaptureInfo(
+   // thumbnails - but only if that wouldn't make the thumbnail too small. We
+   // can't just use gfx::scrollbar_size() because that reports default system
+   // scrollbar width which is different from the width used in web rendering.
+-  const int scrollbar_size_dip =
+-      ui::NativeTheme::GetInstanceForWeb()
+-          ->GetPartSize(ui::NativeTheme::Part::kScrollbarVerticalTrack,
+-                        ui::NativeTheme::State::kNormal,
+-                        ui::NativeTheme::ExtraParams(
+-                            std::in_place_type<
+-                                ui::NativeTheme::ScrollbarTrackExtraParams>))
+-          .width();
++  // Ahoi: overlay scrollbars float over page content and fade out when idle,
++  // so their track holds the real viewport edges. Keep those pixels.
++  const ui::NativeTheme* const web_theme = ui::NativeTheme::GetInstanceForWeb();
++  int scrollbar_size_dip = 0;
++  if (!web_theme->use_overlay_scrollbar()) {
++    scrollbar_size_dip =
++        web_theme
++            ->GetPartSize(ui::NativeTheme::Part::kScrollbarVerticalTrack,
++                          ui::NativeTheme::State::kNormal,
++                          ui::NativeTheme::ExtraParams(
++                              std::in_place_type<
++                                  ui::NativeTheme::ScrollbarTrackExtraParams>))
++            .width();
++  }
+   // Round up to make sure any scrollbar pixls are eliminated. It's better to
+   // lose a single pixel of content than having a single pixel of scrollbar.
+   const int scrollbar_size = std::ceil(scale_factor * scrollbar_size_dip);
+diff --git a/chrome/browser/ui/thumbnails/thumbnail_tab_helper.h b/chrome/browser/ui/thumbnails/thumbnail_tab_helper.h
+index dfac27573e889c726ba168e1645a1c8f8e04f791..c104fed63bac6ef5fd01cc85a812066fb4dd8d3d 100644
+--- a/chrome/browser/ui/thumbnails/thumbnail_tab_helper.h
++++ b/chrome/browser/ui/thumbnails/thumbnail_tab_helper.h
+@@ -53,6 +53,12 @@ class ThumbnailTabHelper : public content::WebContentsObserver,
+   // active tab.
+   void CaptureThumbnailOnTabBackgrounded();
+ 
++  // Ahoi: exposes the capture geometry, including its scrollbar handling.
++  static ThumbnailCaptureInfo GetInitialCaptureInfoForTesting(
++      const gfx::Size& source_size,
++      float scale_factor,
++      bool include_scrollbars_in_capture);
++
+  private:
+   using CaptureReadiness = ThumbnailImage::CaptureReadiness;
+ 

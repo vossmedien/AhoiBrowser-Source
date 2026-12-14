@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "root": "overlay/chromium/src/ahoi",
+  "rule": "A translation unit may include its own layer or a lower rank. An include of a higher rank is a violation unless an exception names the reason or the exact pair is a frozen baseline entry.",
+  "layers": [
+    {
+      "rank": 0,
+      "name": "foundation",
+      "areas": [
+        "app",
+        "browser/tab_tree",
+        "browser/sync",
+        "browser/privacy",
+        "browser/memory",
+        "browser/media",
+        "browser/media_handoff",
+        "browser/updater",
+        "browser/resource_policy",
+        "browser/developer_toolkit",
+        "browser/http_auth",
+        "browser/os_crypt",
+        "browser/translate",
+        "browser/themes",
+        "browser/menus"
+      ]
+    },
+    {
+      "rank": 1,
+      "name": "session",
+      "areas": [
+        "browser/session",
+        "browser/navigation",
+        "browser/extensions",
+        "browser/importer",
+        "browser/hooks"
+      ]
+    },
+    {
+      "rank": 2,
+      "name": "adapter",
+      "areas": [
+        "browser/control"
+      ]
+    },
+    {
+      "rank": 3,
+      "name": "presentation",
+      "areas": [
+        "browser/ui",
+        "browser/popup",
+        "browser/command_bar"
+      ]
+    }
+  ],
+  "exceptions": [],
+  "baseline": [
+    {
+      "file": "browser/control/handlers/settings_actions.cc",
+      "include": "ahoi/browser/ui/appearance/appearance_prefs.h",
+      "reason": "the control surface reads the same appearance prefs the settings page writes"
+    },
+    {
+      "file": "browser/control/handlers/settings_actions.cc",
+      "include": "ahoi/browser/ui/appearance/sidebar_density.h",
+      "reason": "the control surface reads the same appearance prefs the settings page writes"
+    },
+    {
+      "file": "browser/control/handlers/tab_actions.cc",
+      "include": "ahoi/browser/ui/sidebar/sidebar_tree_controller.h",
+      "reason": "tab commands drive the one sidebar tree controller instead of duplicating tree state"
+    },
+    {
+      "file": "browser/extensions/tab_group_sidebar_adapter_views.cc",
+      "include": "ahoi/browser/ui/sidebar/sidebar_menu_presence.h",
+      "reason": "the extension tab-group adapter reports sidebar menu presence to Chromium"
+    },
+    {
+      "file": "browser/extensions/tab_group_sidebar_adapter_views.h",
+      "include": "ahoi/browser/ui/drag/sidebar_tab_drag_payload.h",
+      "reason": "the adapter hands Chromium drag payloads to the sidebar drop target"
+    },
+    {
+      "file": "browser/extensions/ubo_service_browsertest.cc",
+      "include": "ahoi/browser/ui/extensions/ubo_install_dialog.h",
+      "reason": "the browser test exercises the real install dialog, not a stub"
+    },
+    {
+      "file": "browser/extensions/ubo_service_browsertest.cc",
+      "include": "ahoi/browser/ui/extensions/ubo_install_presenter.h",
+      "reason": "the browser test exercises the real install presenter, not a stub"
+    },
+    {
+      "file": "browser/http_auth/http_auth_management_dialog.cc",
+      "include": "ahoi/browser/ui/dialog_style.h",
+      "reason": "the credential dialog uses the shared dialog surface tokens"
+    },
+    {
+      "file": "browser/http_auth/http_auth_management_dialog_lifecycle.cc",
+      "include": "ahoi/browser/ui/dialog_style.h",
+      "reason": "the credential dialog uses the shared dialog surface tokens"
+    },
+    {
+      "file": "browser/navigation/link_routing_dispatch.cc",
+      "include": "ahoi/browser/command_bar/quick_window.h",
+      "reason": "link routing hands one command to the command bar's quick window"
+    },
+    {
+      "file": "browser/navigation/navigation_input_prefs.cc",
+      "include": "ahoi/browser/popup/link_peek.h",
+      "reason": "navigation input prefs gate the link-peek overlay feature"
+    },
+    {
+      "file": "browser/sync/profile_sync_service_factory.cc",
+      "include": "ahoi/browser/session/isolated_profile_registry.h",
+      "reason": "the sync factory asks the session layer for the isolated-profile registry"
+    },
+    {
+      "file": "browser/sync/profile_sync_service_unittest.cc",
+      "include": "ahoi/browser/ui/appearance/appearance_prefs.h",
+      "reason": "the sync unit test asserts the appearance prefs it must not carry across profiles"
+    },
+    {
+      "file": "browser/sync/sync_namespace_unittest.cc",
+      "include": "ahoi/browser/session/isolated_profile_registry.h",
+      "reason": "the namespace test binds namespaces to the session layer's registry"
+    },
+    {
+      "file": "browser/sync/sync_product_settings_unittest.cc",
+      "include": "ahoi/browser/ui/appearance/appearance_prefs.h",
+      "reason": "the settings test asserts the appearance prefs it must not carry across profiles"
+    },
+    {
+      "file": "browser/sync/workspace_zone_retirement.cc",
+      "include": "ahoi/browser/session/isolated_profile_registry.h",
+      "reason": "zone retirement asks the session layer which isolated profiles still exist"
+    },
+    {
+      "file": "browser/sync/workspace_zone_retirement_unittest.cc",
+      "include": "ahoi/browser/session/isolated_profile_registry.h",
+      "reason": "the retirement test binds zones to the session layer's registry"
+    }
+  ]
+}

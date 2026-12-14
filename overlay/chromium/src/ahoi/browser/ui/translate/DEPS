@@ -1,0 +1,7 @@
+include_rules = [
+  "+chrome/app/vector_icons/vector_icons.h",
+  "+ui/accessibility",
+  "+ui/base",
+  "+ui/gfx",
+  "+ui/views",
+]

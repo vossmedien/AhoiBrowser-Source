@@ -1,0 +1,228 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+source_set("navigation_preferences") {
+  sources = [
+    "navigation_input_prefs.cc",
+    "navigation_input_prefs.h",
+  ]
+  public_deps = [
+    ":keyboard_shortcuts",
+    ":navigation",
+    "//components/prefs",
+    "//components/sync_preferences",
+  ]
+  deps = [
+    ":link_routing",
+    "//ahoi/browser/popup:link_peek",
+  ]
+}
+
+# One catalog of Ahoi keyboard commands, their user bindings and the
+# conflict check. Pure model: no views, no //chrome. On macOS it also moves
+# main-menu key equivalents and reads the user's system shortcuts.
+source_set("keyboard_shortcuts") {
+  sources = [
+    "keyboard_shortcut_registration.cc",
+    "keyboard_shortcut_registration.h",
+    "keyboard_shortcuts.cc",
+    "keyboard_shortcuts.h",
+    "keyboard_shortcuts_catalog.cc",
+    "keyboard_shortcuts_catalog.h",
+    "page_first_shortcut_gate.cc",
+    "page_first_shortcut_gate.h",
+  ]
+  public_deps = [
+    "//base",
+    "//components/prefs",
+    "//ui/base",
+  ]
+  deps = [
+    "//base:i18n",
+    "//components/pref_registry",
+    "//ui/events",
+  ]
+  if (is_mac) {
+    sources += [
+      "keyboard_shortcut_platform_mac.h",
+      "keyboard_shortcut_platform_mac.mm",
+    ]
+    frameworks = [
+      "AppKit.framework",
+      "Foundation.framework",
+    ]
+  }
+}
+
+# Pure external-link routing model, matcher and pref codec.
+source_set("link_routing") {
+  sources = [
+    "link_routing.cc",
+    "link_routing.h",
+    "link_routing_editor.cc",
+    "link_routing_editor.h",
+  ]
+  public_deps = [
+    "//base",
+    "//url",
+  ]
+  deps = [ "//components/prefs" ]
+}
+
+# ADR 0015 F2 (#67): pure rules of "Link in anderem Workspace öffnen".
+source_set("open_link_in_workspace") {
+  sources = [
+    "open_link_in_workspace.cc",
+    "open_link_in_workspace.h",
+  ]
+  public_deps = [ "//base" ]
+  deps = [ "//ahoi/browser/session:linked_profile" ]
+}
+
+# Opens routed external links in their target Workspace, and links from the
+# context menu in another Workspace's Quick Window. Depended on by the macOS
+# app controller seam (patch 0057) and the link context menu (patch 0200);
+# it must not depend on //chrome/browser/ui or //chrome/browser:browser.
+source_set("link_routing_dispatch") {
+  sources = [
+    "link_routing_dispatch.cc",
+    "link_routing_dispatch.h",
+    "link_routing_dispatch_profile.cc",
+    "link_routing_dispatch_window.h",
+    "open_link_in_workspace_menu.cc",
+    "open_link_in_workspace_menu.h",
+  ]
+  public_deps = [
+    ":link_routing",
+    ":open_link_in_workspace",
+    "//base",
+    "//ui/menus",
+    "//url",
+  ]
+  deps = [
+    ":link_routing_target_chooser",
+    ":navigation",
+    "//ahoi/browser/command_bar:quick_window_policy",
+    "//ahoi/browser/menus:menu_icons",
+    "//ahoi/browser/session:isolated_profiles",
+    "//ahoi/browser/session:session_bridge_api",
+    "//ahoi/browser/session:session_preferences",
+    "//base:i18n",
+    "//chrome/app:generated_resources",
+    "//chrome/browser:browser_process",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/profiles:profile_manager",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/browser_window:create_browser_window",
+    "//chrome/browser/ui/navigator",
+    "//chrome/common:non_code_constants",
+    "//components/prefs",
+    "//components/tabs:public",
+    "//content/public/browser",
+    "//ui/base",
+    "//ui/display",
+    "//ui/gfx/geometry",
+  ]
+}
+
+# Window-modal "Für diese Website merken" chooser for a routed link whose
+# explicit target Workspace is gone. Views and constrained_window only, never
+# //chrome/browser/ui.
+source_set("link_routing_target_chooser") {
+  sources = [
+    "link_routing_target_chooser.cc",
+    "link_routing_target_chooser.h",
+  ]
+  public_deps = [
+    "//base",
+    "//ui/gfx",
+    "//url",
+  ]
+  deps = [
+    "//base:i18n",
+    "//components/constrained_window",
+    "//ui/base",
+    "//ui/views",
+  ]
+}
+
+source_set("navigation") {
+  sources = [
+    "cmd_scroll_tab_switcher.cc",
+    "cmd_scroll_tab_switcher.h",
+    "command_service.cc",
+    "command_service.h",
+    "tab_mru.cc",
+    "tab_mru.h",
+    "workspace_service.cc",
+    "workspace_service.h",
+    "workspace_swipe_event_handler.cc",
+    "workspace_swipe_event_handler.h",
+    "workspace_swipe_tracker.cc",
+    "workspace_swipe_tracker.h",
+  ]
+
+  if (is_mac) {
+    sources += [ "workspace_swipe_event_handler_mac.mm" ]
+  }
+
+  public_deps = [
+    "//ahoi/browser/tab_tree",
+    "//base",
+    "//components/keyed_service/core",
+    "//url",
+  ]
+
+  deps = [
+    "//base:i18n",
+    "//components/omnibox/browser:location_bar",
+    "//ui/events",
+    "//ui/views",
+  ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "cmd_scroll_tab_switcher_unittest.cc",
+    "command_service_unittest.cc",
+    "keyboard_shortcut_registration_unittest.cc",
+    "keyboard_shortcuts_unittest.cc",
+    "link_routing_editor_unittest.cc",
+    "link_routing_unittest.cc",
+    "navigation_input_prefs_unittest.cc",
+    "open_link_in_workspace_unittest.cc",
+    "page_first_shortcut_gate_unittest.cc",
+    "tab_mru_unittest.cc",
+    "workspace_service_unittest.cc",
+    "workspace_swipe_event_handler_unittest.cc",
+    "workspace_swipe_tracker_unittest.cc",
+  ]
+  if (is_mac) {
+    sources += [ "keyboard_shortcut_platform_mac_unittest.mm" ]
+    frameworks = [ "AppKit.framework" ]
+  }
+  deps = [
+    ":keyboard_shortcuts",
+    ":link_routing",
+    ":navigation",
+    ":navigation_preferences",
+    ":open_link_in_workspace",
+    "//base/test:test_support",
+    "//components/omnibox/browser:location_bar",
+    "//components/prefs:test_support",
+    "//components/sync_preferences:test_support",
+    "//testing/gtest",
+    "//ui/events",
+  ]
+}
+
+test("ahoi_navigation_unittests") {
+  deps = [
+    ":unit_tests",
+    "//base/test:run_all_unittests",
+    "//testing/gtest",
+  ]
+}

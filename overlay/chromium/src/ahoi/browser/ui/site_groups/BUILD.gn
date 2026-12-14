@@ -1,0 +1,89 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+# SITEGROUPS rule model and planner core; standard library only, so
+# tools/site_groups/planner_smoke builds it without Chromium.
+source_set("site_group_core") {
+  sources = [
+    "site_group_core.cc",
+    "site_group_core.h",
+  ]
+}
+
+# Rule JSON (schemas/site-groups.schema.json), input normalization and the
+# Chromium planner entry point (GURL hosts, Public Suffix List).
+source_set("site_groups") {
+  sources = [
+    "site_group_planner.cc",
+    "site_group_planner.h",
+    "site_group_rules.cc",
+    "site_group_rules.h",
+  ]
+  public_deps = [
+    ":site_group_core",
+    "//base",
+    "//url",
+  ]
+  deps = [ "//net" ]
+}
+
+# T3 desktop wiring: the per-window tab input, the SG-T3 hysteresis and the
+# planner call. No chrome/ includes, so :site_groups' public deps suffice and
+# the window owner adds the adapter side.
+source_set("site_group_controller") {
+  sources = [
+    "site_group_controller.cc",
+    "site_group_controller.h",
+  ]
+  public_deps = [ ":site_groups" ]
+}
+
+# ahoi.site_groups.settings (schemas/site-groups.schema.json) as one
+# dictionary; device-local, so not in the settings-sync allowlist.
+source_set("site_group_prefs") {
+  sources = [
+    "site_group_prefs.cc",
+    "site_group_prefs.h",
+  ]
+  public_deps = [ ":site_groups" ]
+  deps = [
+    # pref_registry_syncable.h is its own GN target, listed in deps like
+    # //ahoi/browser/navigation:keyboard_shortcuts does.
+    "//components/pref_registry",
+    "//components/prefs",
+  ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "site_group_controller_unittest.cc",
+    "site_group_planner_unittest.cc",
+    "site_group_prefs_unittest.cc",
+  ]
+  data = [
+    "testdata/base-set.json",
+    "testdata/matching-cases.json",
+  ]
+  deps = [
+    ":site_group_controller",
+    ":site_group_core",
+    ":site_group_prefs",
+    ":site_groups",
+    "//base",
+    "//base/test:test_support",
+    "//components/sync_preferences:test_support",
+    "//testing/gtest",
+    "//url",
+  ]
+}
+
+test("ahoi_site_groups_unittests") {
+  deps = [
+    ":unit_tests",
+    "//base/test:run_all_unittests",
+    "//testing/gtest",
+  ]
+}

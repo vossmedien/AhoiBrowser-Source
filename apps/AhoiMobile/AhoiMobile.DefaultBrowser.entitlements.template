@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Use only for DefaultBrowserDevelopment and ReleasePostGrant after Apple
+	     grants the managed entitlement and a fresh matching profile exists. -->
+	<key>com.apple.developer.web-browser</key>
+	<true/>
+	<key>com.apple.developer.icloud-container-identifiers</key>
+	<array>
+		<string>$(AHOI_CLOUDKIT_CONTAINER_ID)</string>
+	</array>
+	<key>com.apple.developer.icloud-services</key>
+	<array>
+		<string>CloudKit</string>
+	</array>
+	<key>com.apple.developer.icloud-container-environment</key>
+	<string>$(AHOI_CLOUDKIT_CONTAINER_ENVIRONMENT)</string>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AHOI_SYNC_KEYCHAIN_ACCESS_GROUP)</string>
+		<string>$(AHOI_COMMAND_KEYCHAIN_ACCESS_GROUP)</string>
+	</array>
+	<!-- #69/#76: the App Group shared with the share extension and the
+	     widgets. Its container holds only the share inbox and the local
+	     system excerpt; the extensions carry no Keychain group. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(AHOI_APP_GROUP_ID)</string>
+	</array>
+	<key>aps-environment</key>
+	<string>$(AHOI_APS_ENVIRONMENT)</string>
+</dict>
+</plist>

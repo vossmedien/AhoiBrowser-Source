@@ -1,0 +1,33 @@
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+index 956f80d16e942eb9ed63bd3697cc3beac43ff638..240f5de88be08694eddd5940718f073d7fa5c971 100644
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -17,6 +17,7 @@
+ 
+ #include "ahoi/browser/developer_toolkit/developer_profile_url_loader_throttle.h"
+ #include "ahoi/browser/navigation/navigation_input_prefs.h"
++#include "ahoi/browser/privacy/privacy_mode_url_loader_factory_proxy.h"
+ #include "ahoi/browser/privacy/privacy_mode_url_loader_throttle.h"
+ #include "base/base_switches.h"
+ #include "base/byte_size.h"
+@@ -6824,6 +6825,20 @@ void ChromeContentBrowserClient::WillCreateURLLoaderFactory(
+     network::mojom::URLLoaderFactoryOverridePtr* factory_override,
+     scoped_refptr<base::SequencedTaskRunner> navigation_response_task_runner,
+     bool is_for_network_service) {
++#if !BUILDFLAG(IS_ANDROID)
++  // AhoiBrowser (handoff 066): strict privacy mode for renderer and worker
++  // subresources. Appended first, so extension webRequest (uBO Classic) and
++  // every later interceptor see and can block the request with its
++  // strict-mode headers. The default mode appends nothing.
++  if (Profile* ahoi_profile = Profile::FromBrowserContext(browser_context)) {
++    ahoi::privacy::MaybeProxyPrivacyModeURLLoaderFactory(
++        ahoi_profile->GetPrefs(), ahoi_profile->IsOffTheRecord(),
++        type == URLLoaderFactoryType::kDocumentSubResource ||
++            type == URLLoaderFactoryType::kWorkerSubResource ||
++            type == URLLoaderFactoryType::kServiceWorkerSubResource,
++        isolation_info, request_initiator, factory_builder);
++  }
++#endif
+ #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+   auto* web_request_api =
+       extensions::BrowserContextKeyedAPIFactory<extensions::WebRequestAPI>::Get(

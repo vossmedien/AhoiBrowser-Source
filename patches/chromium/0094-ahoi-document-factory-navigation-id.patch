@@ -1,0 +1,144 @@
+diff --git a/content/browser/renderer_host/render_frame_host_impl.cc b/content/browser/renderer_host/render_frame_host_impl.cc
+index c88b43e50fe7d23bd356ae46855787be50db2bb9..c81fbdc6e92909a3382fe590e96e58440302ee5e 100644
+--- a/content/browser/renderer_host/render_frame_host_impl.cc
++++ b/content/browser/renderer_host/render_frame_host_impl.cc
+@@ -2049,6 +2049,7 @@ class RenderFrameHostImpl::SubresourceLoaderFactoriesConfig {
+       RenderFrameHostImpl& frame) {
+     SubresourceLoaderFactoriesConfig result;
+     result.origin_ = frame.GetLastCommittedOrigin();
++    result.navigation_id_ = frame.GetNavigationId();
+     result.isolation_info_ = frame.GetIsolationInfoForSubresources();
+     result.client_security_state_ = frame.BuildClientSecurityState();
+     if (frame.coep_reporter_) {
+@@ -2105,6 +2106,7 @@ class RenderFrameHostImpl::SubresourceLoaderFactoriesConfig {
+     SubresourceLoaderFactoriesConfig result;
+     result.committing_navigation_request_ = &navigation_request;
+     result.origin_ = navigation_request.GetOriginToCommit().value();
++    result.navigation_id_ = navigation_request.GetNavigationId();
+     result.client_security_state_ =
+         navigation_request.BuildClientSecurityStateForCommittedDocument();
+     result.ukm_source_id_ = ukm::SourceIdObj::FromInt64(
+@@ -2265,6 +2267,8 @@ class RenderFrameHostImpl::SubresourceLoaderFactoriesConfig {
+ 
+   const ukm::SourceIdObj& ukm_source_id() const { return ukm_source_id_; }
+ 
++  int64_t navigation_id() const { return navigation_id_; }
++
+   const net::CookieSettingOverrides& cookie_setting_overrides() const {
+     return cookie_setting_overrides_;
+   }
+@@ -2295,6 +2299,7 @@ class RenderFrameHostImpl::SubresourceLoaderFactoriesConfig {
+   network::mojom::TrustTokenOperationPolicyVerdict
+       trust_token_redemption_policy_;
+   ukm::SourceIdObj ukm_source_id_;
++  int64_t navigation_id_ = 0;
+   net::CookieSettingOverrides cookie_setting_overrides_;
+   base::UnguessableToken network_restrictions_id_;
+   bool renderer_accessible_http_cache_write_enabled_ = false;
+@@ -3826,7 +3831,8 @@ bool RenderFrameHostImpl::CreateNetworkServiceDefaultFactory(
+           "RFHI::CreateNetworkServiceDefaultFactory"),
+       subresource_loader_factories_config.ukm_source_id(),
+       std::move(default_factory_receiver),
+-      subresource_loader_factories_config.committing_navigation_request());
++      subresource_loader_factories_config.committing_navigation_request(),
++      subresource_loader_factories_config.navigation_id());
+ }
+ 
+ std::unique_ptr<blink::PendingURLLoaderFactoryBundle>
+@@ -8794,7 +8800,8 @@ void RenderFrameHostImpl::UpdateSubresourceLoaderFactories() {
+             "RFHI::UpdateSubresourceLoaderFactories"),
+         subresource_loader_factories_config.ukm_source_id(),
+         default_factory_remote.InitWithNewPipeAndPassReceiver(),
+-        subresource_loader_factories_config.committing_navigation_request());
++        subresource_loader_factories_config.committing_navigation_request(),
++        subresource_loader_factories_config.navigation_id());
+   }
+ 
+   std::unique_ptr<blink::PendingURLLoaderFactoryBundle>
+@@ -10905,7 +10912,8 @@ RenderFrameHostImpl::CreateCrossOriginPrefetchLoaderFactoryBundle() {
+       std::move(factory_params),
+       subresource_loader_factories_config.ukm_source_id(),
+       pending_default_factory.InitWithNewPipeAndPassReceiver(),
+-      subresource_loader_factories_config.committing_navigation_request());
++      subresource_loader_factories_config.committing_navigation_request(),
++      subresource_loader_factories_config.navigation_id());
+ 
+   return std::make_unique<blink::PendingURLLoaderFactoryBundle>(
+       std::move(pending_default_factory),
+@@ -13410,7 +13418,8 @@ void RenderFrameHostImpl::CommitNavigation(
+               subresource_loader_factories_config.ukm_source_id(),
+               pending_default_factory.InitWithNewPipeAndPassReceiver(),
+               subresource_loader_factories_config
+-                  .committing_navigation_request());
++                  .committing_navigation_request(),
++              subresource_loader_factories_config.navigation_id());
+       subresource_loader_factories->set_bypass_redirect_checks(
+           bypass_redirect_checks);
+     }
+@@ -13767,7 +13776,8 @@ void RenderFrameHostImpl::FailedNavigation(
+           subresource_loader_factories_config, "RFHI::FailedNavigation"),
+       ukm::kInvalidSourceIdObj,
+       default_factory_remote.InitWithNewPipeAndPassReceiver(),
+-      subresource_loader_factories_config.committing_navigation_request());
++      subresource_loader_factories_config.committing_navigation_request(),
++      navigation_request->GetNavigationId());
+   subresource_loader_factories =
+       std::make_unique<blink::PendingURLLoaderFactoryBundle>(
+           std::move(default_factory_remote),
+@@ -14836,10 +14846,11 @@ bool RenderFrameHostImpl::CreateNetworkServiceDefaultFactoryAndObserve(
+     ukm::SourceIdObj ukm_source_id,
+     mojo::PendingReceiver<network::mojom::URLLoaderFactory>
+         default_factory_receiver,
+-    NavigationRequest* committing_navigation_request) {
++    NavigationRequest* committing_navigation_request,
++    std::optional<int64_t> navigation_id) {
+   bool bypass_redirect_checks = CreateNetworkServiceDefaultFactoryInternal(
+       std::move(params), ukm_source_id, std::move(default_factory_receiver),
+-      committing_navigation_request);
++      committing_navigation_request, navigation_id);
+ 
+   // Add a disconnect handler when Network Service is running
+   // out-of-process.
+@@ -14878,7 +14889,8 @@ bool RenderFrameHostImpl::CreateNetworkServiceDefaultFactoryInternal(
+     ukm::SourceIdObj ukm_source_id,
+     mojo::PendingReceiver<network::mojom::URLLoaderFactory>
+         default_factory_receiver,
+-    NavigationRequest* committing_navigation_request) {
++    NavigationRequest* committing_navigation_request,
++    std::optional<int64_t> navigation_id) {
+   CHECK(params->request_initiator_origin_lock.has_value());
+   const url::Origin request_initiator =
+       params->request_initiator_origin_lock.value();
+@@ -14941,7 +14953,7 @@ bool RenderFrameHostImpl::CreateNetworkServiceDefaultFactoryInternal(
+       url_loader_factory::ContentClientParams(
+           GetBrowserContext(), this, GetProcess()->GetDeprecatedID(),
+           request_initiator, isolation_info, ukm_source_id,
+-          &bypass_redirect_checks, /*navigation_id=*/std::nullopt,
++          &bypass_redirect_checks, navigation_id,
+           std::move(proxy_task_runner)),
+       devtools_instrumentation::WillCreateURLLoaderFactoryParams::ForFrame(
+           this));
+diff --git a/content/browser/renderer_host/render_frame_host_impl.h b/content/browser/renderer_host/render_frame_host_impl.h
+index 1246bda005aa59a9f3f56b667832c26910192358..5b009689761d8d109b1bc5a75152e59331a5afc5 100644
+--- a/content/browser/renderer_host/render_frame_host_impl.h
++++ b/content/browser/renderer_host/render_frame_host_impl.h
+@@ -3670,7 +3670,8 @@ class CONTENT_EXPORT RenderFrameHostImpl
+       ukm::SourceIdObj ukm_source_id,
+       mojo::PendingReceiver<network::mojom::URLLoaderFactory>
+           default_factory_receiver,
+-      NavigationRequest* committing_navigation_request = nullptr);
++      NavigationRequest* committing_navigation_request = nullptr,
++      std::optional<int64_t> navigation_id = std::nullopt);
+ 
+   // Asks an appropriate `NetworkService` to create a new URLLoaderFactory with
+   // the given `params` and binds the factory to the `default_factory_receiver`.
+@@ -3689,7 +3690,8 @@ class CONTENT_EXPORT RenderFrameHostImpl
+       ukm::SourceIdObj ukm_source_id,
+       mojo::PendingReceiver<network::mojom::URLLoaderFactory>
+           default_factory_receiver,
+-      NavigationRequest* committing_navigation_request = nullptr);
++      NavigationRequest* committing_navigation_request = nullptr,
++      std::optional<int64_t> navigation_id = std::nullopt);
+ 
+   // Returns true if the ExecuteJavaScript() API can be used on this host.
+   // The checks do not apply to ExecuteJavaScriptInIsolatedWorld, nor to

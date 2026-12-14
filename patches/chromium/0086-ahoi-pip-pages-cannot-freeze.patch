@@ -1,0 +1,132 @@
+diff --git a/components/performance_manager/freezing/cannot_freeze_reason.cc b/components/performance_manager/freezing/cannot_freeze_reason.cc
+index e3306c548a9f2b832b7bd8789d71fc4541cfc775..d749232969c09620923fddaff25619f9e01275fd 100644
+--- a/components/performance_manager/freezing/cannot_freeze_reason.cc
++++ b/components/performance_manager/freezing/cannot_freeze_reason.cc
+@@ -56,6 +56,8 @@ const char* CannotFreezeReasonToString(CannotFreezeReason reason) {
+       return "most recently used";
+     case CannotFreezeReason::kWebUI:
+       return "WebUI";
++    case CannotFreezeReason::kPictureInPicture:
++      return "has Picture-in-Picture";
+   }
+   NOTREACHED();
+ }
+diff --git a/components/performance_manager/freezing/freezing_policy.cc b/components/performance_manager/freezing/freezing_policy.cc
+index 407ceb2c97d59c1db2287fc076e6361ab33355a3..101d5c546c1de89b498a08905f0d2e6cd4644279 100644
+--- a/components/performance_manager/freezing/freezing_policy.cc
++++ b/components/performance_manager/freezing/freezing_policy.cc
+@@ -617,6 +617,11 @@ void FreezingPolicy::OnPageNodeAdded(const PageNode* page_node) {
+     page_freezing_state.cannot_freeze_reasons.Put(CannotFreezeReason::kAudible);
+   }
+ 
++  if (page_node->HasPictureInPicture()) {
++    page_freezing_state.cannot_freeze_reasons.Put(
++        CannotFreezeReason::kPictureInPicture);
++  }
++
+   if (opt_out_checker_ &&
+       opt_out_checker_->IsPageOptedOutOfFreezing(
+           page_node->GetBrowserContextID(), page_node->GetMainFrameUrl())) {
+@@ -791,6 +796,12 @@ void FreezingPolicy::OnPageUsesWebRTCChanged(const PageNode* page_node) {
+                              CannotFreezeReason::kWebRTC);
+ }
+ 
++void FreezingPolicy::OnHasPictureInPictureChanged(const PageNode* page_node) {
++  OnCannotFreezeReasonChange(page_node,
++                             /*add=*/page_node->HasPictureInPicture(),
++                             CannotFreezeReason::kPictureInPicture);
++}
++
+ void FreezingPolicy::OnPageNotificationPermissionStatusChange(
+     const PageNode* page_node,
+     std::optional<blink::mojom::PermissionStatus> previous_status) {
+diff --git a/components/performance_manager/freezing/freezing_policy.h b/components/performance_manager/freezing/freezing_policy.h
+index ea9c96f58e792043f45ce9c70bebb25eeaf9326f..e3b925f52b88d57d56e4170a9fd88ace4a0c7a00 100644
+--- a/components/performance_manager/freezing/freezing_policy.h
++++ b/components/performance_manager/freezing/freezing_policy.h
+@@ -192,6 +192,7 @@ class FreezingPolicy : public PageNodeObserver,
+                      PageType previous_type) override;
+   void OnIsVisibleChanged(const PageNode* page_node) override;
+   void OnIsAudibleChanged(const PageNode* page_node) override;
++  void OnHasPictureInPictureChanged(const PageNode* page_node) override;
+   void OnPageLifecycleStateChanged(const PageNode* page_node) override;
+   void OnPageHasFreezingOriginTrialOptOutChanged(
+       const PageNode* page_node) override;
+diff --git a/components/performance_manager/freezing/freezing_policy_unittest.cc b/components/performance_manager/freezing/freezing_policy_unittest.cc
+index 63f142606e626da2127216e32db9cf76c3082aa4..a78221104cb461a26c64340998f8c43b0bf51f24 100644
+--- a/components/performance_manager/freezing/freezing_policy_unittest.cc
++++ b/components/performance_manager/freezing/freezing_policy_unittest.cc
+@@ -1032,6 +1032,57 @@ TEST_F(FreezingPolicyTest, StartsUsingWebRTCWhenFrozen) {
+   VerifyFreezerExpectations();
+ }
+ 
++// Ahoi: a page showing a Picture-in-Picture window is not frozen.
++TEST_F(FreezingPolicyTest, FreezeVoteWhenPictureInPicture) {
++  page_node()->SetHasPictureInPicture(true);
++
++  // Don't expect freezing.
++  policy()->AddFreezeVote(page_node());
++  VerifyFreezerExpectations();
++  ExpectCannotFreezeReasons(page_node(), FreezingType::kVoting,
++                            ElementsAre(CannotFreezeReason::kPictureInPicture));
++
++  // Expect freezing after leaving Picture-in-Picture.
++  EXPECT_CALL(*freezer(), MaybeFreezePageNode(page_node()));
++  page_node()->SetHasPictureInPicture(false);
++  VerifyFreezerExpectations();
++}
++
++TEST_F(FreezingPolicyTest, EntersPictureInPictureWhenFrozen) {
++  EXPECT_CALL(*freezer(), MaybeFreezePageNode(page_node()));
++  policy()->AddFreezeVote(page_node());
++  VerifyFreezerExpectations();
++
++  EXPECT_CALL(*freezer(), UnfreezePageNode(page_node()));
++  page_node()->SetHasPictureInPicture(true);
++  VerifyFreezerExpectations();
++}
++
++// Ahoi: a page created while it already shows a Picture-in-Picture window
++// starts with the matching `CannotFreezeReason`.
++TEST_F(FreezingPolicyTest, InitiallyPictureInPicture) {
++  auto pip_page = CreateNode<PageNodeImpl>(
++      /*web_contents=*/nullptr,
++      /*browsing_context_id=*/base::UnguessableToken(), GURL(),
++      PagePropertyFlags{PagePropertyFlag::kHasPictureInPicture});
++  EXPECT_TRUE(pip_page->HasPictureInPicture());
++  pip_page->SetType(PageType::kTab);
++  auto pip_frame =
++      CreateFrameNodeAutoId(process_node(), pip_page.get(),
++                            /* parent_frame_node=*/nullptr, kBrowsingInstanceB);
++
++  // Don't expect freezing.
++  policy()->AddFreezeVote(pip_page.get());
++  VerifyFreezerExpectations();
++  ExpectCannotFreezeReasons(pip_page.get(), FreezingType::kVoting,
++                            ElementsAre(CannotFreezeReason::kPictureInPicture));
++
++  // Expect freezing after leaving Picture-in-Picture.
++  EXPECT_CALL(*freezer(), MaybeFreezePageNode(pip_page.get()));
++  pip_page->SetHasPictureInPicture(false);
++  VerifyFreezerExpectations();
++}
++
+ TEST_F(FreezingPolicyTest, FreezeVoteWithNotificationPermission) {
+   page_node()->OnNotificationPermissionStatusChange(
+       blink::mojom::PermissionStatus::GRANTED);
+diff --git a/components/performance_manager/public/freezing/cannot_freeze_reason.h b/components/performance_manager/public/freezing/cannot_freeze_reason.h
+index e48b752b4af515d32046316145eb662174c2db74..fa78fe5d09cdfae992bfa37e7f7cfbe56eda17bd 100644
+--- a/components/performance_manager/public/freezing/cannot_freeze_reason.h
++++ b/components/performance_manager/public/freezing/cannot_freeze_reason.h
+@@ -39,7 +39,10 @@ enum class CannotFreezeReason {
+   kOptedOut,
+   kMostRecentlyUsed,
+   kWebUI,
+-  kMax = kWebUI,  // Upper bound for EnumSet.
++  // Ahoi: the page shows a Picture-in-Picture window. Freezing it would stop
++  // the PiP controls and the mini player actions from responding.
++  kPictureInPicture,
++  kMax = kPictureInPicture,  // Upper bound for EnumSet.
+ };
+ 
+ using CannotFreezeReasonSet = base::EnumSet<CannotFreezeReason,

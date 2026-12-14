@@ -1,0 +1,99 @@
+{
+  "nextPageToken": "",
+  "releases": [
+    {
+      "fraction": 0.005,
+      "fractionGroup": "200",
+      "name": "chrome/platforms/mac_arm64/channels/stable/versions/157.0.8103.26/releases/1793210204",
+      "pinnable": false,
+      "rolloutData": [
+        {
+          "rolloutName": "157.0.8103.26 Rollout",
+          "tag": [
+            "rollout"
+          ]
+        }
+      ],
+      "serving": {
+        "startTime": "2026-10-28T17:56:44.911692Z"
+      },
+      "version": "157.0.8103.26"
+    },
+    {
+      "fraction": 1,
+      "fractionGroup": "199",
+      "name": "chrome/platforms/mac_arm64/channels/stable/versions/156.0.8078.80/releases/1793309147",
+      "pinnable": true,
+      "rolloutData": [],
+      "serving": {
+        "startTime": "2026-10-29T21:25:47.065549Z"
+      },
+      "version": "156.0.8078.80"
+    },
+    {
+      "fraction": 0.2475,
+      "fractionGroup": "200",
+      "name": "chrome/platforms/mac_arm64/channels/stable/versions/156.0.8078.79/releases/1793309147",
+      "pinnable": false,
+      "rolloutData": [
+        {
+          "rolloutName": "156.0.8078.79 Rollout",
+          "tag": [
+            "rollout"
+          ]
+        }
+      ],
+      "serving": {
+        "startTime": "2026-10-29T21:25:47.065549Z"
+      },
+      "version": "156.0.8078.79"
+    },
+    {
+      "fraction": 0.2475,
+      "fractionGroup": "200",
+      "name": "chrome/platforms/mac_arm64/channels/stable/versions/156.0.8078.76/releases/1793309147",
+      "pinnable": false,
+      "rolloutData": [
+        {
+          "rolloutName": "156.0.8078.79 Rollout",
+          "tag": [
+            "control"
+          ]
+        }
+      ],
+      "serving": {
+        "startTime": "2026-10-29T21:25:47.065549Z"
+      },
+      "version": "156.0.8078.76"
+    },
+    {
+      "fraction": 0.005,
+      "fractionGroup": "200",
+      "name": "chrome/platforms/mac_arm64/channels/stable/versions/156.0.8078.75/releases/1793210204",
+      "pinnable": false,
+      "rolloutData": [
+        {
+          "rolloutName": "157.0.8103.26 Rollout",
+          "tag": [
+            "control"
+          ]
+        }
+      ],
+      "serving": {
+        "startTime": "2026-10-28T17:56:44.911692Z"
+      },
+      "version": "156.0.8078.75"
+    },
+    {
+      "fraction": 0.495,
+      "fractionGroup": "200",
+      "name": "chrome/platforms/mac_arm64/channels/stable/versions/156.0.8078.74/releases/1793309147",
+      "pinnable": false,
+      "rolloutData": [],
+      "serving": {
+        "startTime": "2026-10-29T21:25:47.065549Z"
+      },
+      "version": "156.0.8078.74"
+    }
+  ]
+}

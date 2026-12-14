@@ -1,0 +1,44 @@
+diff --git a/third_party/blink/renderer/core/streams/byte_stream_tee_engine.cc b/third_party/blink/renderer/core/streams/byte_stream_tee_engine.cc
+--- a/third_party/blink/renderer/core/streams/byte_stream_tee_engine.cc
++++ b/third_party/blink/renderer/core/streams/byte_stream_tee_engine.cc
+@@ -642,6 +642,7 @@ void ByteStreamTeeEngine::Start(ScriptState* script_state,
+   // 13. Let cancelPromise be a new promise.
+   cancel_promise_ =
+       MakeGarbageCollected<ScriptPromiseResolver<IDLUndefined>>(script_state);
++  cancel_promise_->SuppressDetachCheck();
+ 
+   // 17. Let pull1Algorithm be the following steps:
+   // (See PullAlgorithm::Run()).
+diff --git a/third_party/blink/renderer/core/streams/pipe_to_engine.cc b/third_party/blink/renderer/core/streams/pipe_to_engine.cc
+--- a/third_party/blink/renderer/core/streams/pipe_to_engine.cc
++++ b/third_party/blink/renderer/core/streams/pipe_to_engine.cc
+@@ -189,6 +189,7 @@ ScriptPromise<IDLUndefined> PipeToEngine::Start(
+   // 13. Let promise be a new promise.
+   promise_ =
+       MakeGarbageCollected<ScriptPromiseResolver<IDLUndefined>>(script_state_);
++  promise_->SuppressDetachCheck();
+ 
+   // 14. If signal is not undefined,
+   if (auto* signal = pipe_options_->Signal()) {
+diff --git a/third_party/blink/renderer/core/streams/tee_engine.cc b/third_party/blink/renderer/core/streams/tee_engine.cc
+--- a/third_party/blink/renderer/core/streams/tee_engine.cc
++++ b/third_party/blink/renderer/core/streams/tee_engine.cc
+@@ -317,6 +317,7 @@ void TeeEngine::Start(ScriptState* script_state,
+   // 12. Let cancelPromise be a new promise.
+   cancel_promise_ =
+       MakeGarbageCollected<ScriptPromiseResolver<IDLUndefined>>(script_state);
++  cancel_promise_->SuppressDetachCheck();
+ 
+   // 13. Let pullAlgorithm be the following steps:
+   // (steps are defined in PullAlgorithm::Run()).
+diff --git a/third_party/blink/renderer/core/streams/writable_stream.cc b/third_party/blink/renderer/core/streams/writable_stream.cc
+--- a/third_party/blink/renderer/core/streams/writable_stream.cc
++++ b/third_party/blink/renderer/core/streams/writable_stream.cc
+@@ -383,6 +383,7 @@ ScriptPromise<IDLUndefined> WritableStream::Abort(ScriptState* script_state,
+   //  9. Let promise be a new promise.
+   auto* resolver =
+       MakeGarbageCollected<ScriptPromiseResolver<IDLUndefined>>(script_state);
++  resolver->SuppressDetachCheck();
+ 
+   resolver->SuppressDetachCheck();
+ 

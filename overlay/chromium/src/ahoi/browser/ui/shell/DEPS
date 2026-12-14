@@ -1,0 +1,12 @@
+include_rules = [
+  # The domain pill (#106): page identity and its symbols.
+  "+components/security_state/core",
+  "+components/url_formatter",
+  "+components/vector_icons",
+]
+
+specific_include_rules = {
+  "run_all_unittests\.cc": [
+    "+mojo/core/embedder",
+  ],
+}

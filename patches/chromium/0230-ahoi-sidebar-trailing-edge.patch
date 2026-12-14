@@ -1,0 +1,465 @@
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 320dfa8c0f0c8fb077e1b18ccfdfa0c3076dc134..cf414085a4851be3cd1bc4f9790a33cbca1f5f42 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -1295,6 +1295,9 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+           ahoi::sidebar::GetPresentationMode(
+               *browser_->GetProfile()->GetPrefs()));
+     }
++    vertical_tab_strip_region_view_->SetAhoiSidebarOnTrailingEdge(
++        ahoi::sidebar::IsBrowserSidebarOnTrailingEdge(
++            *browser_->GetProfile()->GetPrefs()));
+     SetAhoiSidebarTreeView(ahoi::sidebar::CreateBrowserSidebarHost(
+         browser_.get(), ahoi_modal_overlay_controller_.get()));
+     ahoi_split_drop_overlay_view_ = multi_contents_view_->AddChildView(
+@@ -1469,6 +1472,9 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+                              base::Unretained(this)));
+   }
+ #endif
++  ahoi::sidebar::ObserveBrowserSidebarPosition(
++      registrar_, base::BindRepeating(&BrowserView::UpdateAhoiSidebarPosition,
++                                      base::Unretained(this)));
+   UpdateFullscreenAllowedFromPolicy(CanFullscreen());
+ 
+   WebUIContentsPreloadManager::GetInstance()->WarmupForBrowser(browser_.get());
+@@ -1800,6 +1806,15 @@ void BrowserView::SetAhoiSidebarEdgeRevealed(bool revealed) {
+   InvalidateLayout();
+ }
+ 
++void BrowserView::UpdateAhoiSidebarPosition() {
++  if (!vertical_tab_strip_region_view_) {
++    return;
++  }
++  vertical_tab_strip_region_view_->SetAhoiSidebarOnTrailingEdge(
++      ahoi::sidebar::IsBrowserSidebarOnTrailingEdge(*GetProfile()->GetPrefs()));
++  InvalidateLayout();
++}
++
+ void BrowserView::UpdateAhoiSidebarEdgeRevealView() {
+   if (!ahoi_sidebar_edge_reveal_view_) {
+     return;
+@@ -5711,8 +5726,15 @@ void BrowserView::Layout(PassKey) {
+ 
+   if (ahoi_sidebar_edge_reveal_view_) {
+     UpdateAhoiSidebarEdgeRevealView();
++    // The hot zone is at the window edge the sidebar sits at.
++    const int hot_zone_width =
++        ahoi::visual_style::kSidebarEdgeRevealHotZoneWidth;
++    const bool sidebar_on_trailing_edge =
++        vertical_tab_strip_region_view_ &&
++        vertical_tab_strip_region_view_->IsAhoiSidebarOnTrailingEdge();
+     ahoi_sidebar_edge_reveal_view_->SetBounds(
+-        0, 0, ahoi::visual_style::kSidebarEdgeRevealHotZoneWidth, height());
++        sidebar_on_trailing_edge ? width() - hot_zone_width : 0, 0,
++        hot_zone_width, height());
+   }
+ 
+   if (ahoi_navigation_surface_controller_) {
+diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
+index 6783719fe06492d0894acb97c0d661ddedc528d5..92579ea2019453d41f37af785be0cabf1fd89da2 100644
+--- a/chrome/browser/ui/views/frame/browser_view.h
++++ b/chrome/browser/ui/views/frame/browser_view.h
+@@ -1016,6 +1016,8 @@ class BrowserView : public BrowserWindow,
+ 
+   void SetAhoiSidebarEdgeRevealed(bool revealed);
+   void UpdateAhoiSidebarEdgeRevealView();
++  // Issue #59: follows the profile's sidebar position in this window.
++  void UpdateAhoiSidebarPosition();
+ 
+   void OnVerticalTabStripModeChanged(
+       tabs::VerticalTabStripStateController* controller);
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+index f39622886c2d21703c537e4c209706b899259ca9..8269e58f1ea9823465b034a0c2e351d4df24a365 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -129,6 +129,13 @@ bool IsAhoiShell(const BrowserViewLayoutViews& views) {
+          views.vertical_tab_strip_region_view->ahoi_sidebar_tree_view();
+ }
+ 
++// Issue #59: the Ahoi sidebar may sit at the window's trailing edge. Stock
++// vertical tabs always stay at the leading edge.
++bool IsAhoiSidebarOnTrailingEdge(const BrowserViewLayoutViews& views) {
++  return IsAhoiShell(views) &&
++         views.vertical_tab_strip_region_view->IsAhoiSidebarOnTrailingEdge();
++}
++
+ }  // namespace
+ 
+ // Allocate space across the vertical tabstrip, toolbar, and side panels,
+@@ -952,13 +959,17 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+         last_vertical_tab_strip_width_ = vertical_tab_strip_width;
+       }
+ 
+-      vertical_tab_strip_bounds =
+-          gfx::Rect(params.visual_client_area.x(),
+-                    params.visual_client_area.y() +
+-                        vertical_tab_strip_animation.top_offset,
+-                    vertical_tab_strip_width,
+-                    params.visual_client_area.height() -
+-                        vertical_tab_strip_animation.top_offset);
++      const bool sidebar_on_trailing_edge =
++          IsAhoiSidebarOnTrailingEdge(views());
++      vertical_tab_strip_bounds = gfx::Rect(
++          sidebar_on_trailing_edge
++              ? params.visual_client_area.right() - vertical_tab_strip_width
++              : params.visual_client_area.x(),
++          params.visual_client_area.y() +
++              vertical_tab_strip_animation.top_offset,
++          vertical_tab_strip_width,
++          params.visual_client_area.height() -
++              vertical_tab_strip_animation.top_offset);
+ 
+       if (layout_data_->window_state == WindowState::kFullscreenWithToolbar &&
+           layout_data_->separator_info.adjust_for_missing_separator) {
+@@ -997,7 +1008,7 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+       const bool reserve_sidebar_space = sidebar_viewport_reservation > 0;
+       if (reserve_sidebar_space) {
+         params.InsetHorizontal(sidebar_viewport_reservation,
+-                               /*leading=*/true);
++                               /*leading=*/!sidebar_on_trailing_edge);
+       }
+ 
+       // Let the vertical tab strip animate out over the content.
+@@ -1005,11 +1016,17 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+           vertical_tab_strip_animation.current_motion) {
+         clip_content_for_animation =
+             vertical_tab_strip_animation.is_expanding_or_collapsing();
++        const int collapsed_width = tabs::kVerticalTabStripCollapsedWidth;
+         unclipped_contents_region.Inset(
+-            gfx::Insets::TLBR(0, tabs::kVerticalTabStripCollapsedWidth, 0, 0));
++            sidebar_on_trailing_edge
++                ? gfx::Insets::TLBR(0, 0, 0, collapsed_width)
++                : gfx::Insets::TLBR(0, collapsed_width, 0, 0));
+       } else if (reserve_sidebar_space) {
+-        unclipped_contents_region.Inset(gfx::Insets::TLBR(
+-            0, horizontal_layout.vertical_tab_strip_width, 0, 0));
++        const int sidebar_width = horizontal_layout.vertical_tab_strip_width;
++        unclipped_contents_region.Inset(
++            sidebar_on_trailing_edge
++                ? gfx::Insets::TLBR(0, 0, 0, sidebar_width)
++                : gfx::Insets::TLBR(0, sidebar_width, 0, 0));
+       }
+     }
+     layout.AddChild(views().vertical_tab_strip_region_view,
+@@ -1362,13 +1379,18 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+   // CSS media queries, window.innerWidth/innerHeight, DevTools and split-pane
+   // hit testing in sync with the pixels the user actually sees.
+   if (uses_ahoi_content_card) {
+-    contents_layout.bounds.Inset(
+-        gfx::Insets::TLBR(ahoi::visual_style::kContentCardInset,
+-                          views()
+-                              .vertical_tab_strip_region_view
+-                              ->GetAhoiContentCardLeadingInsetForLayout(),
+-                          0,
+-                          ahoi::visual_style::kContentCardInset));
++    // The gutter next to the sidebar follows it to either window edge.
++    const int sidebar_gutter = views()
++                                   .vertical_tab_strip_region_view
++                                   ->GetAhoiContentCardLeadingInsetForLayout();
++    const bool sidebar_on_trailing_edge = IsAhoiSidebarOnTrailingEdge(views());
++    contents_layout.bounds.Inset(gfx::Insets::TLBR(
++        ahoi::visual_style::kContentCardInset,
++        sidebar_on_trailing_edge ? ahoi::visual_style::kContentCardInset
++                                 : sidebar_gutter,
++        0,
++        sidebar_on_trailing_edge ? sidebar_gutter
++                                 : ahoi::visual_style::kContentCardInset));
+   }
+ 
+   // Maybe expand and clip the web contents to avoid issues during animation.
+@@ -1534,7 +1556,7 @@ gfx::Rect BrowserViewTabbedLayoutImpl::CalculateTopContainerLayout(
+             .vertical_tab_strip_region_view
+             ->GetAhoiSidebarVisibleExtentForLayout(
+                 layout_data_->horizontal_layout.vertical_tab_strip_width),
+-        /*leading=*/true);
++        /*leading=*/!IsAhoiSidebarOnTrailingEdge(views()));
+   }
+   const int original_top = params.visual_client_area.y();
+ 
+@@ -1572,13 +1594,25 @@ gfx::Rect BrowserViewTabbedLayoutImpl::CalculateTopContainerLayout(
+         // surface cramped and its reveal animation appear to jump. The row
+         // floats inside the content card, inset from its edges, instead of
+         // sitting flush on the card's top edge.
+-        toolbar_bounds.Inset(gfx::Insets::TLBR(
+-            0,
++        // The sidebar-side inset follows the content card's sidebar gutter;
++        // with the sidebar at the trailing edge the window controls keep
++        // their exclusion at the leading edge.
++        const int sidebar_side_inset =
+             ahoi::visual_style::NavigationSurfaceLeadingInset(
+                 views()
+                     .vertical_tab_strip_region_view
+-                    ->GetAhoiContentCardLeadingInsetForLayout()),
+-            0, ahoi::visual_style::kNavigationSurfaceTrailingInset));
++                    ->GetAhoiContentCardLeadingInsetForLayout());
++        const bool sidebar_on_trailing_edge =
++            IsAhoiSidebarOnTrailingEdge(views());
++        toolbar_bounds.Inset(gfx::Insets::TLBR(
++            0,
++            sidebar_on_trailing_edge
++                ? ahoi::visual_style::kNavigationSurfaceTrailingInset
++                : sidebar_side_inset,
++            0,
++            sidebar_on_trailing_edge
++                ? sidebar_side_inset
++                : ahoi::visual_style::kNavigationSurfaceTrailingInset));
+         toolbar_bounds.Offset(0,
+                               ahoi::visual_style::kNavigationSurfaceTopInset);
+       }
+@@ -1744,6 +1778,7 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+   CustomCornersBackground::Cutouts main_background_cutout_views;
+   CustomCornersBackground::Cutouts tab_strip_cutout_views;
+   int side_panel_start = layout_data_->revised_params.visual_client_area.x();
++  int side_panel_end = layout_data_->revised_params.visual_client_area.right();
+ 
+   const double flyover_panel_opacity =
+       features::kGlassExpandOnHoverEnabled.Get() ? kGlassExpandOnHoverOpacity
+@@ -1754,7 +1789,16 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+                                                   1.0f);
+   CustomCornersBackground* vertical_tabs_background = nullptr;
+   if (layout_data_->tab_strip_type == TabStripType::kVertical) {
+-    side_panel_start = views().vertical_tab_strip_region_view->bounds().right();
++    if (IsAhoiSidebarOnTrailingEdge(views())) {
++      // A docked trailing sidebar bounds the side panel's trailing side; a
++      // floating card overlays it like the page.
++      if (!views().vertical_tab_strip_region_view->IsAhoiSidebarFloating()) {
++        side_panel_end = views().vertical_tab_strip_region_view->bounds().x();
++      }
++    } else {
++      side_panel_start =
++          views().vertical_tab_strip_region_view->bounds().right();
++    }
+ 
+     // Vertical tabstrip goes all the way to the top of the window if it is not
+     // collapsed or there are no caption buttons on the leading edge.
+@@ -1787,11 +1831,17 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+     // Ensure that corners of the window remain rounded.
+     CustomCornersBackground::Corners vertical_tabs_corners;
+     if (layout_data_->window_state == WindowState::kNormal) {
++      // The window's rounded corners are on the edge the sidebar sits at.
++      const bool on_trailing_edge = IsAhoiSidebarOnTrailingEdge(views());
+       if (animation.top_offset == 0) {
+-        vertical_tabs_corners[CornerOrientation::kTopLeading] =
++        vertical_tabs_corners[on_trailing_edge
++                                  ? CornerOrientation::kTopTrailing
++                                  : CornerOrientation::kTopLeading] =
+             vertical_tabs_background->GetWindowCorner(/*upper=*/true);
+       }
+-      vertical_tabs_corners[CornerOrientation::kBottomLeading] =
++      vertical_tabs_corners[on_trailing_edge
++                                ? CornerOrientation::kBottomTrailing
++                                : CornerOrientation::kBottomLeading] =
+           vertical_tabs_background->GetWindowCorner(/*upper=*/false);
+     }
+ 
+@@ -1856,12 +1906,13 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+     if (shadow_frame->layer()) {
+       gfx::Transform transform;
+       if (IsAhoiShell(views())) {
++        const int travel =
++            views()
++                .vertical_tab_strip_region_view
++                ->GetAhoiSidebarHorizontalOffsetForLayout(
++                    layout_data_->horizontal_layout.vertical_tab_strip_width);
+         transform.Translate(
+-            -views()
+-                 .vertical_tab_strip_region_view
+-                 ->GetAhoiSidebarHorizontalOffsetForLayout(
+-                     layout_data_->horizontal_layout.vertical_tab_strip_width),
+-            0);
++            IsAhoiSidebarOnTrailingEdge(views()) ? travel : -travel, 0);
+       }
+       shadow_frame->layer()->SetTransform(transform);
+     }
+@@ -2141,9 +2192,8 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+   if (IsParentedToAndVisible(views().side_panel, views().browser_view)) {
+     const int left_overlap =
+         std::max(0, side_panel_start - views().side_panel->x());
+-    const int right_overlap = std::max(
+-        0, views().side_panel->bounds().right() -
+-               layout_data_->revised_params.visual_client_area.right());
++    const int right_overlap =
++        std::max(0, views().side_panel->bounds().right() - side_panel_end);
+     if (left_overlap > 0 || right_overlap > 0) {
+       gfx::Rect side_panel_visible_bounds =
+           views().side_panel->GetLocalBounds();
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index 6ecfaae97008dab719a0cafb4441a40154800dc2..c0c72969c617e8f2bbe44d2983e2aeb34a861d3e 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -100,15 +100,19 @@ constexpr int kSnapDistance = 15;
+ 
+ gfx::Insets GetAhoiSidebarMargins(bool floating,
+                                   bool edge_revealed,
+-                                  int toolbar_height) {
++                                  int toolbar_height,
++                                  bool trailing_edge) {
+   if (floating) {
+     const int leading_inset =
+         edge_revealed ? ahoi::visual_style::kContentCardInset
+                       : ahoi::visual_style::kFloatingSidebarLeadingInset;
++    // The window-edge inset stays at the window edge on either side.
++    const int window_edge_inset = leading_inset;
++    const int content_inset = ahoi::visual_style::kFloatingSidebarTrailingInset;
+     return gfx::Insets::TLBR(ahoi::visual_style::kFloatingSidebarOuterInset,
+-                             leading_inset,
++                             trailing_edge ? content_inset : window_edge_inset,
+                              ahoi::visual_style::kFloatingSidebarOuterInset,
+-                             ahoi::visual_style::kFloatingSidebarTrailingInset);
++                             trailing_edge ? window_edge_inset : content_inset);
+   }
+   const int vertical_margin = GetLayoutConstant(
+       LayoutConstant::kVerticalTabStripCollapsedVerticalPadding);
+@@ -121,8 +125,8 @@ class AccessibleSidebarResizeArea final : public views::ResizeArea {
+   METADATA_HEADER(AccessibleSidebarResizeArea, views::ResizeArea)
+ 
+  public:
+-  explicit AccessibleSidebarResizeArea(views::ResizeAreaDelegate* delegate)
+-      : views::ResizeArea(delegate), delegate_(delegate) {}
++  explicit AccessibleSidebarResizeArea(VerticalTabStripRegionView* region)
++      : views::ResizeArea(region), delegate_(region), region_(region) {}
+ 
+   bool HandleAccessibleAction(const ui::AXActionData& action_data) override {
+     int resize_amount = 0;
+@@ -134,12 +138,18 @@ class AccessibleSidebarResizeArea final : public views::ResizeArea {
+     if (resize_amount == 0) {
+       return views::ResizeArea::HandleAccessibleAction(action_data);
+     }
++    // Increment always widens; OnResize reads pointer travel, which widens a
++    // trailing-edge sidebar when it moves towards the leading side.
++    if (region_->IsAhoiSidebarOnTrailingEdge()) {
++      resize_amount = -resize_amount;
++    }
+     delegate_->OnResize(resize_amount, /*done_resizing=*/true);
+     return true;
+   }
+ 
+  private:
+   const raw_ptr<views::ResizeAreaDelegate> delegate_;
++  const raw_ptr<VerticalTabStripRegionView> region_;
+ };
+ 
+ BEGIN_METADATA(AccessibleSidebarResizeArea)
+@@ -462,6 +472,15 @@ void VerticalTabStripRegionView::SetAhoiSidebarEdgeRevealed(bool revealed) {
+   ApplyAhoiSidebarPresentation();
+ }
+ 
++void VerticalTabStripRegionView::SetAhoiSidebarOnTrailingEdge(bool trailing) {
++  if (ahoi_sidebar_on_trailing_edge_ == trailing) {
++    return;
++  }
++  ahoi_sidebar_on_trailing_edge_ = trailing;
++  // Margins and travel direction; the owning BrowserView lays out again.
++  ApplyAhoiSidebarPresentation();
++}
++
+ void VerticalTabStripRegionView::ApplyAhoiSidebarPresentation() {
+   if (!ahoi_sidebar_tree_view_) {
+     return;
+@@ -476,9 +495,9 @@ void VerticalTabStripRegionView::ApplyAhoiSidebarPresentation() {
+   }
+   ahoi_sidebar_tree_view_->SetProperty(
+       views::kMarginsKey,
+-      GetAhoiSidebarMargins(ahoi_sidebar_visual_floating_,
+-                            ahoi_sidebar_visual_edge_revealed_,
+-                            toolbar_height_for_layout_));
++      GetAhoiSidebarMargins(
++          ahoi_sidebar_visual_floating_, ahoi_sidebar_visual_edge_revealed_,
++          toolbar_height_for_layout_, IsAhoiSidebarOnTrailingEdge()));
+ 
+   if (!ahoi_sidebar_presentation_initialized_) {
+     ahoi_sidebar_presentation_initialized_ = true;
+@@ -522,7 +541,11 @@ void VerticalTabStripRegionView::ApplyAhoiSidebarAnimationState() {
+   layer()->SetTransform(gfx::Transform());
+   ahoi_sidebar_tree_view_->layer()->SetOpacity(visual_state.opacity);
+   gfx::Transform transform;
+-  transform.Translate(-visual_state.horizontal_offset, 0);
++  // The card travels out over its own window edge.
++  transform.Translate(IsAhoiSidebarOnTrailingEdge()
++                          ? visual_state.horizontal_offset
++                          : -visual_state.horizontal_offset,
++                      0);
+   ahoi_sidebar_tree_view_->layer()->SetTransform(transform);
+ 
+   if (auto* background = this->background()->AsA<CustomCornersBackground>()) {
+@@ -803,10 +826,9 @@ void VerticalTabStripRegionView::SetToolbarHeightForLayout(int toolbar_height) {
+   toolbar_height_for_layout_ = std::max(0, toolbar_height);
+   top_button_container_->SetToolbarHeightForLayout(toolbar_height_for_layout_);
+   if (ahoi_sidebar_tree_view_) {
+-    const gfx::Insets margins =
+-        GetAhoiSidebarMargins(ahoi_sidebar_visual_floating_,
+-                              ahoi_sidebar_visual_edge_revealed_,
+-                              toolbar_height_for_layout_);
++    const gfx::Insets margins = GetAhoiSidebarMargins(
++        ahoi_sidebar_visual_floating_, ahoi_sidebar_visual_edge_revealed_,
++        toolbar_height_for_layout_, IsAhoiSidebarOnTrailingEdge());
+     const gfx::Insets* current =
+         ahoi_sidebar_tree_view_->GetProperty(views::kMarginsKey);
+     if (current && *current == margins) {
+@@ -993,17 +1015,21 @@ void VerticalTabStripRegionView::Layout(PassKey) {
+ 
+   // Manually position the resize area as it overlaps views handled by the flex
+   // layout.
+-  gfx::Rect resize_area_bounds(width() - resize_area_width_, 0,
+-                               resize_area_width_, height());
++  // The grip sits on the side facing the content: trailing for a sidebar at
++  // the leading window edge, leading for one at the trailing edge.
++  const bool trailing_edge = IsAhoiSidebarOnTrailingEdge();
++  gfx::Rect resize_area_bounds(trailing_edge ? 0 : width() - resize_area_width_,
++                               0, resize_area_width_, height());
+   if (IsAhoiSidebarFloating() && ahoi_sidebar_tree_view_) {
+     const gfx::Rect sidebar_bounds = ahoi_sidebar_tree_view_->bounds();
+-    resize_area_bounds = gfx::Rect(sidebar_bounds.right() - resize_area_width_,
+-                                   sidebar_bounds.y(), resize_area_width_,
+-                                   sidebar_bounds.height());
++    resize_area_bounds = gfx::Rect(
++        trailing_edge ? sidebar_bounds.x()
++                      : sidebar_bounds.right() - resize_area_width_,
++        sidebar_bounds.y(), resize_area_width_, sidebar_bounds.height());
+   }
+   if (ahoi_sidebar_tree_view_) {
+-    resize_area_bounds.Offset(-GetAhoiSidebarHorizontalOffsetForLayout(width()),
+-                              0);
++    const int travel = GetAhoiSidebarHorizontalOffsetForLayout(width());
++    resize_area_bounds.Offset(trailing_edge ? travel : -travel, 0);
+   }
+   resize_area_->SetBoundsRect(resize_area_bounds);
+   resize_area_->SetVisible(ShouldShowResizeArea());
+@@ -1309,6 +1335,11 @@ gfx::Point VerticalTabStripRegionView::GetLinkDropArrowPosition(
+ void VerticalTabStripRegionView::OnResize(int resize_amount,
+                                           bool done_resizing) {
+   CHECK(tab_strip_view());
++  // `resize_amount` is pointer travel towards the trailing side. The grip of a
++  // trailing-edge sidebar is on its leading side, so that travel narrows it.
++  if (IsAhoiSidebarOnTrailingEdge()) {
++    resize_amount = -resize_amount;
++  }
+   tab_strip_view()->SetIsAnimatingSize(!done_resizing);
+   if (!starting_width_on_resize_.has_value()) {
+     starting_width_on_resize_ = ahoi_sidebar_tree_view_
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
+index 18f9aa2eb458017632b65fddcc40faaecb9667ce..f471686636568b21ad96d05c37e256d26c203af9 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
+@@ -125,6 +125,13 @@ class VerticalTabStripRegionView final
+   int GetAhoiSidebarHorizontalOffsetForLayout(int region_width) const;
+   double GetAhoiSidebarVisibilityFractionForLayout() const;
+   bool IsAhoiSidebarPresentationAnimating() const;
++  // Places the Ahoi sidebar at the window's trailing edge instead of the
++  // leading one (issue #59). Its reservation, travel, margins and resize grip
++  // follow; its contents keep their order.
++  void SetAhoiSidebarOnTrailingEdge(bool trailing);
++  bool IsAhoiSidebarOnTrailingEdge() const {
++    return ahoi_sidebar_tree_view_ && ahoi_sidebar_on_trailing_edge_;
++  }
+   // Temporarily reveals a persisted hidden sidebar as an overlay. This state
+   // is window-local and must never mutate the profile presentation pref.
+   void SetAhoiSidebarEdgeRevealed(bool revealed);
+@@ -303,6 +310,7 @@ class VerticalTabStripRegionView final
+   bool ahoi_sidebar_edge_revealed_ = false;
+   bool ahoi_sidebar_visual_floating_ = false;
+   bool ahoi_sidebar_visual_edge_revealed_ = false;
++  bool ahoi_sidebar_on_trailing_edge_ = false;
+   bool ahoi_sidebar_presentation_initialized_ = false;
+   bool ahoi_sidebar_viewport_refresh_pending_ = false;
+   ahoi::sidebar::SidebarPresentationAnimator

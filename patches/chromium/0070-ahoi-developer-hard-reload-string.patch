@@ -1,0 +1,24 @@
+diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
+index 9ccebc4cb3d1b9dd1dee4c82aee3ca81f01789cb..0fd589764819ef06d7e7d4e3eb99793e1af2a372 100644
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -21527,6 +21527,9 @@ Please help our engineers fix this problem. Tell us what happened right before y
+     <message name="IDS_AHOI_DEVELOPER_CLEAR_SITE_CACHE" desc="Action that clears cached resources only for the current site origin." meaning="AhoiBrowser developer toolkit">
+       Clear site cache
+     </message>
++    <message name="IDS_AHOI_DEVELOPER_HARD_RELOAD" desc="Action that reloads the current page without using cached files." meaning="AhoiBrowser developer toolkit">
++      Reload without cache
++    </message>
+     <message name="IDS_AHOI_DEVELOPER_CLEAR_SITE_DATA" desc="Action that deletes cookies and storage only for the current site origin." meaning="AhoiBrowser developer toolkit">
+       Delete site data
+     </message>
+diff --git a/chrome/app/resources/generated_resources_de.xtb b/chrome/app/resources/generated_resources_de.xtb
+index e88d574e0eaf2915c53d89607423481435ea8be4..db952ac6d631a91a058c75f66ef4a366529e1382 100644
+--- a/chrome/app/resources/generated_resources_de.xtb
++++ b/chrome/app/resources/generated_resources_de.xtb
+@@ -11436,4 +11436,5 @@ Informationen dazu, welche Daten von Google erhoben werden und warum, findest du
+ <translation id="8940806682482998749">Passwörter bleiben im verschlüsselten Passwortspeicher von Chromium. Zum Anzeigen, Kopieren oder Ändern von Zugangsdaten ist die macOS-Systemauthentifizierung erforderlich. Geheimnisse werden nie exportiert, protokolliert, ins NetLog aufgenommen oder über AhoiBrowser oder CloudKit synchronisiert.</translation>
+ <translation id="4772486138467656777">Passwort anzeigen</translation>
+ <translation id="4156509787962966072">Adressleiste einblenden</translation>
++<translation id="6205724696772443279">Ohne Cache neu laden</translation>
+ </translationbundle>

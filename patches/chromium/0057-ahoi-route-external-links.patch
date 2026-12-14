@@ -1,0 +1,71 @@
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index ea2a8874ca64907b95cfdf823dead673c065c341..6d6b48320d6c7471fcf1375b87754e56c4429c5b 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1545,6 +1545,7 @@ source_set("core") {
+       ":fullscreen",
+       ":global_keyboard_shortcuts_mac",
+       ":shutdown_watchdog_mac",
++      "//ahoi/browser/navigation:link_routing_dispatch",
+       "//ahoi/browser/updater",
+       "//chrome/app_shim",
+       "//chrome/browser/apps/app_shim",
+diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
+index e3c5cd9cfcb1d1b670226e3ef5483e8c535a787c..b2f7e6e1fe4a7f569b730f16c6bf257a737a122e 100644
+--- a/chrome/browser/app_controller_mac.mm
++++ b/chrome/browser/app_controller_mac.mm
+@@ -4,6 +4,7 @@
+ 
+ #import "chrome/browser/app_controller_mac.h"
+ 
++#include "ahoi/browser/navigation/link_routing_dispatch.h"
+ #import "ahoi/browser/updater/sparkle_runtime_mac.h"
+ 
+ #include <AppKit/AppKit.h>
+@@ -438,6 +439,18 @@ void FocusWindowSetOnCurrentSpace(NSSet<NSWindow*>* windows) {
+ void OpenStartupTabsInBrowserWithProfile(const StartupTabs& tabs,
+                                          Profile* profile);
+ 
++// Chromium's default for URLs that Ahoi's link routing accepted but could not
++// open in a Workspace.
++void OpenAhoiRoutingFallback(std::vector<GURL> urls) {
++  StartupTabs tabs;
++  for (const GURL& url : urls) {
++    tabs.emplace_back(url, /*is_untrusted_launch=*/false);
++  }
++  app_controller_mac::RunInLastProfileSafely(
++      base::BindOnce(&OpenStartupTabsInBrowserWithProfile, std::move(tabs)),
++      app_controller_mac::kShowProfilePickerOnFailure);
++}
++
+ void OpenStartupTabsInBrowser(StartupTabs tabs) {
+   StartupTabs regular_tabs;
+   std::vector<base::FilePath> shortcuts;
+@@ -515,6 +528,27 @@ void OpenStartupTabsInBrowser(StartupTabs tabs) {
+         }));
+   }
+ 
++  // AhoiBrowser: trusted external http(s) links are routed to their Workspace
++  // and open mode before the first navigation. Stripped custom-scheme
++  // launches, pinned or pref tabs and every other URL keep Chromium's path.
++  if (!regular_tabs.empty()) {
++    StartupTabs chromium_tabs;
++    std::vector<GURL> routed_urls;
++    for (const auto& tab : regular_tabs) {
++      if (tab.type == StartupTab::Type::kNormal && !tab.is_untrusted_launch &&
++          ahoi::navigation::IsRoutableUrl(tab.url)) {
++        routed_urls.push_back(tab.url);
++      } else {
++        chromium_tabs.push_back(tab);
++      }
++    }
++    if (!routed_urls.empty() &&
++        ahoi::navigation::RouteExternalUrls(
++            routed_urls, base::BindRepeating(&OpenAhoiRoutingFallback))) {
++      regular_tabs = std::move(chromium_tabs);
++    }
++  }
++
+   if (!regular_tabs.empty()) {
+     app_controller_mac::RunInLastProfileSafely(
+         base::BindOnce(&OpenStartupTabsInBrowserWithProfile, regular_tabs),

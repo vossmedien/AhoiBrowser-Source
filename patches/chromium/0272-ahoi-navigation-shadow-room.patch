@@ -1,0 +1,39 @@
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -1086,6 +1086,17 @@
+   // Ahoi's navigation surface floats over the content card instead of
+   // pushing it down. Its bottom edge still bounds where an infobar may start.
+   int ahoi_navigation_bottom = 0;
++  // The row's shadow is a layer beneath the toolbar inside the top container,
++  // and the compositor ends it at the container's bounds. The container used
++  // to stop at the row's bottom edge, which cut the shadow off there (#107).
++  // Room below the row lets it fade out. The container only targets its
++  // children, so the room takes no pointer events, and the infobar still
++  // starts below the row itself.
++  const int ahoi_navigation_shadow_room =
++      IsAhoiShell(views()) && !is_fullscreen(layout_data_->window_state) &&
++              delegate().IsToolbarVisible()
++          ? ahoi::visual_style::kNavigationSurfaceShadowBottomExtent
++          : 0;
+ 
+   // When the tabstrip isn't at the top or in constrained widths, the top
+   // container is laid out before all side panels.
+@@ -1106,6 +1117,8 @@
+       params.SetTop(top_container_layout.bounds.bottom());
+     } else {
+       ahoi_navigation_bottom = top_container_layout.bounds.bottom();
++      top_container_layout.bounds.set_height(
++          top_container_layout.bounds.height() + ahoi_navigation_shadow_room);
+     }
+ 
+     // Possibly bump the leading margin of the top container out to cover the
+@@ -1242,6 +1255,8 @@
+       params.SetTop(top_container_layout.bounds.bottom());
+     } else {
+       ahoi_navigation_bottom = top_container_layout.bounds.bottom();
++      top_container_layout.bounds.set_height(
++          top_container_layout.bounds.height() + ahoi_navigation_shadow_room);
+     }
+   }
+ 

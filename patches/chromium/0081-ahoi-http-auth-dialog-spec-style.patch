@@ -1,0 +1,450 @@
+diff --git a/chrome/browser/ui/views/BUILD.gn b/chrome/browser/ui/views/BUILD.gn
+index 2e9955def45341b1c67e2df0c8bd14736cdc4578..410ffaecec439abfea98a11013f603a9742002f7 100644
+--- a/chrome/browser/ui/views/BUILD.gn
++++ b/chrome/browser/ui/views/BUILD.gn
+@@ -600,7 +600,10 @@ source_set("login_view") {
+   deps = [
+     ":layout_provider",
+     "//ahoi/browser/http_auth:saved_account_menu",
++    "//ahoi/browser/ui:dialog_style",
++    "//ahoi/browser/ui:visual_style",
+     "//components/strings:components_strings",
++    "//ui/accessibility",
+     "//ui/base",
+   ]
+ }
+diff --git a/chrome/browser/ui/views/DEPS b/chrome/browser/ui/views/DEPS
+index 60ed06c8c5015525588eb459fde140cb13b8f363..c613b18cc13d4ac95c7f23a33ce1a605a30042b9 100644
+--- a/chrome/browser/ui/views/DEPS
++++ b/chrome/browser/ui/views/DEPS
+@@ -13,6 +13,10 @@ specific_include_rules = {
+   "chrome_web_contents_view_delegate_views_unittest\\.cc": [
+     "+ash/clipboard/test_support/mock_clipboard_history_controller.h",
+   ],
++  "login_view\\.cc": [
++    "+ahoi/browser/ui/dialog_style.h",
++    "+ahoi/browser/ui/visual_style.h",
++  ],
+   "browser_user_education_service\\.cc": [
+     "+ash/user_education/views/help_bubble_factory_views_ash.h",
+   ],
+diff --git a/chrome/browser/ui/views/login_handler_views.cc b/chrome/browser/ui/views/login_handler_views.cc
+index 80854ea6686405f86b89a29ff97de2e62d623722..f475b953b879b3a152f1e3d8828b4dd151d79359 100644
+--- a/chrome/browser/ui/views/login_handler_views.cc
++++ b/chrome/browser/ui/views/login_handler_views.cc
+@@ -196,6 +196,7 @@ LoginHandlerViewsDialog::LoginHandlerViewsDialog(
+   // browser window, so the view may be destroyed after the password manager.
+   // The view listens for model destruction and unobserves accordingly.
+   login_view_ = new LoginView(authority, explanation, login_model_data);
++  LoginView::ApplyAhoiDialogFrame(*this);
+ }
+ 
+ void LoginHandlerViewsDialog::Show(content::WebContents* web_contents) {
+@@ -210,6 +211,7 @@ void LoginHandlerViewsDialog::Show(content::WebContents* web_contents) {
+   }
+   if (!widget->IsClosed()) {
+     widget_ = widget;
++    LoginView::ApplyAhoiDialogChrome(*this);
+   }
+ }
+ 
+diff --git a/chrome/browser/ui/views/login_view.cc b/chrome/browser/ui/views/login_view.cc
+index 2c514ae65e989d5c873a08588c08c42d4e5a9ac9..278c6fc29249fd62c3df382d27ded0a36df5dfdb 100644
+--- a/chrome/browser/ui/views/login_view.cc
++++ b/chrome/browser/ui/views/login_view.cc
+@@ -11,6 +11,8 @@
+ #include <utility>
+ 
+ #include "ahoi/browser/http_auth/http_auth_saved_account_menu.h"
++#include "ahoi/browser/ui/dialog_style.h"
++#include "ahoi/browser/ui/visual_style.h"
+ #include "base/functional/bind.h"
+ #include "chrome/browser/favicon/favicon_service_factory.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -21,19 +23,43 @@
+ #include "components/keyed_service/core/service_access_type.h"
+ #include "components/strings/grit/components_strings.h"
+ #include "ui/base/l10n/l10n_util.h"
++#include "ui/accessibility/ax_enums.mojom.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
++#include "ui/gfx/geometry/rect.h"
+ #include "ui/gfx/range/range.h"
+ #include "ui/views/accessibility/view_accessibility.h"
++#include "ui/views/background.h"
+ #include "ui/views/border.h"
+ #include "ui/views/controls/button/md_text_button.h"
+ #include "ui/views/controls/button/radio_button.h"
+ #include "ui/views/controls/editable_combobox/editable_combobox.h"
+ #include "ui/views/controls/label.h"
++#include "ui/views/controls/separator.h"
+ #include "ui/views/controls/textfield/textfield.h"
+ #include "ui/views/layout/box_layout.h"
+ #include "ui/views/layout/box_layout_view.h"
+ #include "ui/views/layout/table_layout.h"
+ #include "ui/views/layout/table_layout_view.h"
++#include "ui/views/view_utils.h"
++#include "ui/views/widget/widget.h"
++#include "ui/views/widget/widget_delegate.h"
++#include "ui/views/window/dialog_delegate.h"
++
++namespace {
++
++// Radio group of the saved-account rows; the persistence choice is 1.
++constexpr int kSavedAccountGroup = 2;
++// The dialog frame supplies the 24 padding, so the text column is the
++// dialog width without it.
++constexpr int kMessageWidth = ahoi::visual_style::kAuthDialogWidth -
++                              2 * ahoi::visual_style::kDialogPadding;
++
++void AddSectionSeparator(views::View& parent) {
++  parent.AddChildView(std::make_unique<views::Separator>())
++      ->SetColorId(ahoi::visual_style::kDivider);
++}
++
++}  // namespace
+ 
+ LoginView::LoginView(const std::u16string& authority,
+                      const std::u16string& explanation,
+@@ -50,11 +76,11 @@ LoginView::LoginView(const std::u16string& authority,
+               ? login_model_data->model.get()
+               : nullptr) {
+   ChromeLayoutProvider* provider = ChromeLayoutProvider::Get();
++  // ApplyAhoiDialogFrame() gives the dialog its 24 padding; sections are
++  // 16 apart and divided by hairlines.
+   SetLayoutManager(std::make_unique<views::BoxLayout>(
+-      views::BoxLayout::Orientation::kVertical,
+-      provider->GetDialogInsetsForContentType(
+-          views::DialogContentType::kText, views::DialogContentType::kControl),
+-      provider->GetDistanceMetric(views::DISTANCE_UNRELATED_CONTROL_VERTICAL)));
++      views::BoxLayout::Orientation::kVertical, gfx::Insets(),
++      ahoi::visual_style::kDialogSectionSpacing));
+ 
+   auto* authority_container =
+       AddChildView(std::make_unique<views::BoxLayoutView>());
+@@ -63,7 +89,6 @@ LoginView::LoginView(const std::u16string& authority,
+       authority_container->AddChildView(std::make_unique<views::Label>(
+           authority, views::style::CONTEXT_LABEL, views::style::STYLE_PRIMARY));
+   authority_label->SetMultiLine(true);
+-  constexpr int kMessageWidth = 320;
+   authority_label->SetMaximumWidth(kMessageWidth);
+   authority_label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+   authority_label->SetAllowCharacterBreak(true);
+@@ -122,6 +147,8 @@ LoginView::LoginView(const std::u16string& authority,
+     }
+   }
+ 
++  // Ahoi: the save choice follows the fields, as the user fills them first.
++  views::View* persistence_choice = nullptr;
+   // Subresource challenges still identify their exact origin, realm, scheme,
+   // and transport above, but cannot safely participate in the main-frame
+   // success-confirmation transaction. Keep every stored-account and
+@@ -132,10 +159,29 @@ LoginView::LoginView(const std::u16string& authority,
+         AddChildView(std::make_unique<views::BoxLayoutView>());
+     saved_accounts->SetOrientation(views::BoxLayout::Orientation::kVertical);
+     saved_accounts->SetBetweenChildSpacing(
+-        provider->GetDistanceMetric(views::DISTANCE_RELATED_CONTROL_VERTICAL));
++        ahoi::visual_style::kDialogLabelSpacing);
++    saved_accounts->SetCrossAxisAlignment(
++        views::BoxLayout::CrossAxisAlignment::kStretch);
+ 
+     saved_accounts_container_ = saved_accounts;
+     saved_accounts_container_->SetVisible(false);
++    AddSectionSeparator(*saved_accounts);
++
++    // The saved accounts as radio rows, preferred first. The username
++    // field's menu still narrows by prefix while typing.
++    auto* rows_heading =
++        saved_accounts->AddChildView(std::make_unique<views::Label>(
++            l10n_util::GetStringUTF16(IDS_LOGIN_DIALOG_SAVED_ACCOUNTS),
++            views::style::CONTEXT_LABEL, views::style::STYLE_SECONDARY));
++    rows_heading->SetSubpixelRenderingEnabled(false);
++    rows_heading->SetHorizontalAlignment(gfx::ALIGN_LEFT);
++    auto* rows = saved_accounts->AddChildView(
++        std::make_unique<views::BoxLayoutView>());
++    rows->SetOrientation(views::BoxLayout::Orientation::kVertical);
++    rows->SetCrossAxisAlignment(views::BoxLayout::CrossAxisAlignment::kStretch);
++    rows->GetViewAccessibility().SetRole(ax::mojom::Role::kRadioGroup);
++    rows->GetViewAccessibility().SetName(*rows_heading);
++    saved_account_rows_ = rows;
+ 
+     use_saved_account_button_ =
+         saved_accounts->AddChildView(std::make_unique<views::MdTextButton>(
+@@ -189,9 +235,11 @@ LoginView::LoginView(const std::u16string& authority,
+               kCredentialPersistenceGroup));
+       never_save_radio_->SetTextSubpixelRenderingEnabled(false);
+       use_once_radio->SetChecked(true);
++      persistence_choice = persistence;
+     }
+   }
+ 
++  AddSectionSeparator(*this);
+   auto* fields_container =
+       AddChildView(std::make_unique<views::TableLayoutView>());
+   fields_container
+@@ -207,8 +255,7 @@ LoginView::LoginView(const std::u16string& authority,
+                  views::TableLayout::ColumnSize::kFixed, 0, 0)
+       .AddRows(1, views::TableLayout::kFixedSize)
+       .AddPaddingRow(views::TableLayout::kFixedSize,
+-                     ChromeLayoutProvider::Get()->GetDistanceMetric(
+-                         views::DISTANCE_CONTROL_LIST_VERTICAL))
++                     ahoi::visual_style::kDialogLabelSpacing)
+       .AddRows(1, views::TableLayout::kFixedSize);
+   auto* username_label =
+       fields_container->AddChildView(std::make_unique<views::Label>(
+@@ -224,6 +271,10 @@ LoginView::LoginView(const std::u16string& authority,
+           std::move(saved_accounts_model), /*filter_on_edit=*/false,
+           /*show_on_empty=*/true));
+   username_field_->GetViewAccessibility().SetName(*username_label);
++  username_field_->SetPreferredSize(
++      gfx::Size(username_field_->GetPreferredSize().width(),
++                ahoi::visual_style::kDialogFieldHeight));
++  ahoi::dialog_style::StyleFocusRing(*username_field_);
+   username_field_->SetCallback(base::BindRepeating(
+       &LoginView::OnUsernameChanged, weak_ptr_factory_.GetWeakPtr()));
+   auto* password_label =
+@@ -234,6 +285,10 @@ LoginView::LoginView(const std::u16string& authority,
+       fields_container->AddChildView(std::make_unique<views::Textfield>());
+   password_field_->GetViewAccessibility().SetName(*password_label);
+   password_field_->SetTextInputType(ui::TEXT_INPUT_TYPE_PASSWORD);
++  ahoi::dialog_style::StyleDialogField(*password_field_);
++  if (persistence_choice) {
++    ReorderChildView(persistence_choice, children().size());
++  }
+ 
+   if (http_auth_manager_ && login_handler_ &&
+       login_handler_->CanUseGenericCredentialManagement()) {
+@@ -300,6 +355,24 @@ views::View* LoginView::GetInitiallyFocusedView() {
+   return username_field_;
+ }
+ 
++// static
++void LoginView::ApplyAhoiDialogFrame(views::DialogDelegate& dialog) {
++  ahoi::dialog_style::ApplyDialogFrame(dialog,
++                                       ahoi::visual_style::kAuthDialogWidth);
++}
++
++// static
++void LoginView::ApplyAhoiDialogChrome(views::DialogDelegate& dialog) {
++  ahoi::dialog_style::ApplyDialogChrome(dialog);
++  // The 20/25 title, the button row insets and the 32-high buttons only
++  // apply after the host has shown and sized the widget. Refit, or the
++  // grown frame cuts the last section (the password field) at the bottom.
++  if (auto* login_view =
++          views::AsViewClass<LoginView>(dialog.GetContentsView())) {
++    login_view->FitDialogToContents();
++  }
++}
++
+ void LoginView::OnAutofillDataAvailable(std::u16string_view username,
+                                         std::u16string_view password) {
+   if (username_field_->GetText().empty()) {
+@@ -325,6 +398,7 @@ void LoginView::OnSavedCredentials(
+   }
+ 
+   RefreshSavedAccountModel();
++  RebuildSavedAccountRows();
+   saved_accounts_container_->SetVisible(true);
+   use_saved_account_button_->SetVisible(false);
+   username_field_->SetText(saved_credentials_.front().username);
+@@ -342,6 +416,7 @@ void LoginView::OnUsernameChanged() {
+       password_field_->SetText(std::u16string());
+     }
+     selected_saved_username_.reset();
++    SyncSavedAccountRows();
+     delete_armed_username_.reset();
+     if (make_preferred_button_) {
+       make_preferred_button_->SetVisible(false);
+@@ -355,9 +430,11 @@ void LoginView::OnUsernameChanged() {
+       save_radio_->SetText(
+           l10n_util::GetStringUTF16(IDS_LOGIN_DIALOG_SAVE_CREDENTIAL));
+     }
++    FitDialogToContents();
+     return;
+   }
+   selected_saved_username_ = credential->username;
++  SyncSavedAccountRows();
+   delete_armed_username_.reset();
+   password_field_->SetText(credential->password);
+   make_preferred_button_->SetVisible(!credential->preferred);
+@@ -368,6 +445,7 @@ void LoginView::OnUsernameChanged() {
+     save_radio_->SetText(
+         l10n_util::GetStringUTF16(IDS_LOGIN_DIALOG_UPDATE_CREDENTIAL));
+   }
++  FitDialogToContents();
+ }
+ 
+ void LoginView::OnUseSavedAccountPressed() {
+@@ -393,7 +471,9 @@ void LoginView::OnMakePreferredPressed() {
+                      return lhs.preferred && !rhs.preferred;
+                    });
+   RefreshSavedAccountModel();
++  RebuildSavedAccountRows();
+   make_preferred_button_->SetVisible(false);
++  FitDialogToContents();
+ }
+ 
+ void LoginView::OnDeleteSavedAccountPressed() {
+@@ -419,10 +499,12 @@ void LoginView::OnSavedAccountDeleted(std::u16string username) {
+   RefreshSavedAccountModel();
+   selected_saved_username_.reset();
+   delete_armed_username_.reset();
++  RebuildSavedAccountRows();
+   username_field_->SetText(std::u16string());
+   password_field_->SetText(std::u16string());
+   make_preferred_button_->SetVisible(false);
+   delete_saved_account_button_->SetVisible(false);
++  FitDialogToContents();
+ }
+ 
+ const LoginHandler::SavedCredential* LoginView::FindSavedCredential(
+@@ -458,6 +540,90 @@ void LoginView::RefreshSavedAccountModel() {
+   saved_account_model_->UpdateItemList(saved_account_items_);
+ }
+ 
++void LoginView::RebuildSavedAccountRows() {
++  if (!saved_account_rows_) {
++    return;
++  }
++  saved_account_subscriptions_.clear();
++  saved_account_radios_.clear();
++  saved_account_rows_->RemoveAllChildViews();
++  std::vector<std::u16string_view> usernames;
++  usernames.reserve(saved_credentials_.size());
++  for (const auto& credential : saved_credentials_) {
++    usernames.push_back(credential.username);
++  }
++  // With no text the menu contract lists every account, preferred first;
++  // the rows always show all of them.
++  const std::vector<size_t> entries =
++      ahoi::SelectSavedAccountMenuEntries(usernames, std::u16string_view());
++  const std::u16string realm =
++      l10n_util::GetStringFUTF16(IDS_LOGIN_DIALOG_REALM, realm_for_display_);
++  for (size_t index : entries) {
++    auto* radio = saved_account_rows_->AddChildView(
++        std::make_unique<views::RadioButton>(saved_credentials_[index].username,
++                                             kSavedAccountGroup));
++    radio->SetTextSubpixelRenderingEnabled(false);
++    radio->SetTooltipText(realm);
++    radio->SetMinSize(gfx::Size(0, ahoi::visual_style::kDialogFieldHeight));
++    radio->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(
++        0, ahoi::visual_style::kDialogLabelSpacing)));
++    ahoi::dialog_style::StyleFocusRing(*radio);
++    saved_account_subscriptions_.push_back(radio->AddCheckedChangedCallback(
++        base::BindRepeating(&LoginView::OnSavedAccountRowChecked,
++                            base::Unretained(this),
++                            saved_account_radios_.size())));
++    saved_account_radios_.push_back(radio);
++  }
++  SyncSavedAccountRows();
++}
++
++void LoginView::SyncSavedAccountRows() {
++  if (saved_account_radios_.empty()) {
++    return;
++  }
++  syncing_saved_account_rows_ = true;
++  for (views::RadioButton* radio : saved_account_radios_) {
++    const bool selected = selected_saved_username_ &&
++                          radio->GetText() == *selected_saved_username_;
++    radio->SetChecked(selected);
++    // The chosen account sits on the opaque selection surface.
++    radio->SetBackground(
++        selected ? views::CreateRoundedRectBackground(
++                       ahoi::visual_style::kSelectedSurface,
++                       ahoi::visual_style::kRowCornerRadius)
++                 : nullptr);
++  }
++  syncing_saved_account_rows_ = false;
++}
++
++void LoginView::OnSavedAccountRowChecked(size_t row) {
++  if (syncing_saved_account_rows_ || row >= saved_account_radios_.size() ||
++      !saved_account_radios_[row]->GetChecked()) {
++    return;
++  }
++  // Choosing a row fills both fields like choosing it from the menu.
++  username_field_->SetText(saved_account_radios_[row]->GetText());
++  OnUsernameChanged();
++}
++
++void LoginView::FitDialogToContents() {
++  // The saved accounts arrive after the dialog was shown and sized, and a
++  // web-modal dialog does not autosize. Without this BoxLayout cuts the
++  // last section, the persistence choice, to nothing: it can then be
++  // neither seen nor chosen, and a save or update is silently dropped.
++  views::Widget* widget = GetWidget();
++  if (!widget || widget->IsClosed() || !widget->widget_delegate() ||
++      !widget->widget_delegate()->has_desired_bounds_delegate()) {
++    return;
++  }
++  // Placed by the dialog host for the new preferred size, unclamped so a
++  // long account list cannot cut the choice off again.
++  const gfx::Rect bounds = widget->widget_delegate()->GetDesiredWidgetBounds();
++  if (!bounds.IsEmpty() && bounds != widget->GetWindowBoundsInScreen()) {
++    widget->SetBounds(bounds);
++  }
++}
++
+ void LoginView::OnFaviconAvailable(
+     const favicon_base::FaviconImageResult& result) {
+   if (result.image.IsEmpty() || !saved_account_model_) {
+diff --git a/chrome/browser/ui/views/login_view.h b/chrome/browser/ui/views/login_view.h
+index e5bd4872eaa0cfb3a62f73b27d6ce41558461baa..2f934f7b338ca39c668da92c5e21b8687274039a 100644
+--- a/chrome/browser/ui/views/login_view.h
++++ b/chrome/browser/ui/views/login_view.h
+@@ -10,6 +10,7 @@
+ #include <string_view>
+ #include <vector>
+ 
++#include "base/callback_list.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
+ #include "base/task/cancelable_task_tracker.h"
+@@ -20,6 +21,7 @@
+ #include "ui/views/view.h"
+ 
+ namespace views {
++class DialogDelegate;
+ class EditableCombobox;
+ class MdTextButton;
+ class RadioButton;
+@@ -67,6 +69,13 @@ class LoginView : public views::View,
+   // Used by LoginHandlerViews to set the initial focus.
+   views::View* GetInitiallyFocusedView();
+ 
++  // Ahoi (design spec 2026-09-29): the hosting dialog is 480 wide with the
++  // shared dialog frame. Call before its widget exists.
++  static void ApplyAhoiDialogFrame(views::DialogDelegate& dialog);
++  // Title typography, button row and button heights once the widget exists;
++  // then refits the shown dialog to its grown frame.
++  static void ApplyAhoiDialogChrome(views::DialogDelegate& dialog);
++
+  private:
+   void OnSavedCredentials(
+       std::vector<LoginHandler::SavedCredential> credentials);
+@@ -79,6 +88,14 @@ class LoginView : public views::View,
+   const LoginHandler::SavedCredential* FindSavedCredential(
+       std::u16string_view username) const;
+   void RefreshSavedAccountModel();
++  // Rebuilds the saved-account radio rows. Only called when the saved
++  // accounts themselves change, never from a row's own callback.
++  void RebuildSavedAccountRows();
++  // Checks the row naming the username field's account, if any.
++  void SyncSavedAccountRows();
++  void OnSavedAccountRowChecked(size_t row);
++  // Resizes the shown dialog to the current contents.
++  void FitDialogToContents();
+ 
+   // Non-owning refs to the input text fields.
+   raw_ptr<views::EditableCombobox> username_field_;
+@@ -87,6 +104,10 @@ class LoginView : public views::View,
+   base::WeakPtr<LoginHandler> login_handler_;
+   std::u16string realm_for_display_;
+   raw_ptr<views::View> saved_accounts_container_ = nullptr;
++  raw_ptr<views::View> saved_account_rows_ = nullptr;
++  std::vector<raw_ptr<views::RadioButton>> saved_account_radios_;
++  std::vector<base::CallbackListSubscription> saved_account_subscriptions_;
++  bool syncing_saved_account_rows_ = false;
+   raw_ptr<views::MdTextButton> use_saved_account_button_ = nullptr;
+   raw_ptr<views::MdTextButton> make_preferred_button_ = nullptr;
+   raw_ptr<views::MdTextButton> delete_saved_account_button_ = nullptr;

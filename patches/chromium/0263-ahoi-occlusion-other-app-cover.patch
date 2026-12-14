@@ -1,0 +1,212 @@
+diff --git a/components/remote_cocoa/DEPS b/components/remote_cocoa/DEPS
+index 4b82e7dc260e988ec67f3fd230202b6dd703d76c..355f18dbebeace17f2304eb6739aa2708ccf8d30 100644
+--- a/components/remote_cocoa/DEPS
++++ b/components/remote_cocoa/DEPS
+@@ -1,5 +1,6 @@
+ # Never include ui/views from here!
+ include_rules = [
++  "+ahoi/browser/media/auto_pip_window_cover.h",
+   "+components/crash/core/common/crash_key.h",
+   "+components/system_media_controls",
+   "+components/viz/common",
+diff --git a/components/remote_cocoa/app_shim/BUILD.gn b/components/remote_cocoa/app_shim/BUILD.gn
+index 58cedf9d498f265684b210e23795d6de118267db..1264e15cb05ac4e9ea4d6cc297b713659dbf7432 100644
+--- a/components/remote_cocoa/app_shim/BUILD.gn
++++ b/components/remote_cocoa/app_shim/BUILD.gn
+@@ -81,6 +81,9 @@ component("app_shim") {
+   defines = [ "REMOTE_COCOA_APP_SHIM_IMPLEMENTATION" ]
+   deps = [
+     ":features",
++
++    # Ahoi (#102): another app's window over the whole browser window.
++    "//ahoi/browser/media:auto_pip_window_cover",
+     "//base",
+     "//base:i18n",
+     "//components/crash/core/common",
+diff --git a/components/remote_cocoa/app_shim/window_occlusion_checker_mac.mm b/components/remote_cocoa/app_shim/window_occlusion_checker_mac.mm
+index 3a66464945c4f799346a25c2d50f8039c78ccb0a..4ff3e712a65af8184b53337105d5d8c50758fe42 100644
+--- a/components/remote_cocoa/app_shim/window_occlusion_checker_mac.mm
++++ b/components/remote_cocoa/app_shim/window_occlusion_checker_mac.mm
+@@ -6,6 +6,10 @@
+ 
+ #import <objc/runtime.h>
+ 
++#include <vector>
++
++#include "ahoi/browser/media/auto_pip_window_cover.h"
++#include "base/apple/bridging.h"
+ #import "base/apple/foundation_util.h"
+ #import "base/apple/scoped_objc_class_swizzler.h"
+ #include "base/command_line.h"
+@@ -120,6 +124,31 @@ bool WindowHasOpaqueFrameBackgroundView(NSView* view) {
+   return false;
+ }
+ 
++// Ahoi (#102): reads one entry of CGWindowListCopyWindowInfo().
++bool AhoiWindowInfoFromDictionary(NSDictionary* info,
++                                  ahoi::window_cover::WindowInfo* out) {
++  NSNumber* pid = base::apple::ObjCCast<NSNumber>(
++      info[(__bridge NSString*)kCGWindowOwnerPID]);
++  NSNumber* layer = base::apple::ObjCCast<NSNumber>(
++      info[(__bridge NSString*)kCGWindowLayer]);
++  NSNumber* alpha = base::apple::ObjCCast<NSNumber>(
++      info[(__bridge NSString*)kCGWindowAlpha]);
++  NSDictionary* bounds_dictionary = base::apple::ObjCCast<NSDictionary>(
++      info[(__bridge NSString*)kCGWindowBounds]);
++  CGRect bounds;
++  if (!pid || !layer || !bounds_dictionary ||
++      !CGRectMakeWithDictionaryRepresentation(
++          (__bridge CFDictionaryRef)bounds_dictionary, &bounds)) {
++    return false;
++  }
++  out->owner_pid = pid.intValue;
++  out->layer = layer.intValue;
++  out->alpha = alpha ? alpha.doubleValue : 1.0;
++  out->bounds = {bounds.origin.x, bounds.origin.y, bounds.size.width,
++                 bounds.size.height};
++  return true;
++}
++
+ }  // namespace
+ 
+ @interface WindowOcclusionCheckerMac ()
+@@ -138,6 +167,10 @@ @implementation WindowOcclusionCheckerMac {
+   BOOL _displaysAreAsleep;
+   BOOL _occlusionStateUpdatesAreScheduled;
+   BOOL _updatingOcclusionStates;
++  // Ahoi (#102): set during an update when another app's window covers a
++  // browser window; AppKit sends nothing when that window moves away, so the
++  // checker looks again until the cover ends.
++  BOOL _ahoiCoveredByOtherApp;
+ }
+ 
+ + (WindowOcclusionCheckerMac* __strong*)sharedOcclusionChecker {
+@@ -362,6 +395,16 @@ - (void)setUpNotifications {
+            selector:@selector(displaysDidWake:)
+                name:NSWorkspaceScreensDidWakeNotification
+              object:nil];
++
++    // Ahoi (#102): an app switch can put another app's window over a browser
++    // window without AppKit reporting the browser window as occluded (see
++    // -ahoiIsWindowCoveredByFrontmostOtherApp:). Check again once the other
++    // app is frontmost.
++    [[[NSWorkspace sharedWorkspace] notificationCenter]
++        addObserver:self
++           selector:@selector(ahoiApplicationDidActivate:)
++               name:NSWorkspaceDidActivateApplicationNotification
++             object:nil];
+   }
+ 
+   [notificationCenter addObserver:self
+@@ -506,6 +549,23 @@ - (void)displaysDidSleep:(NSNotification*)notification {
+   [self scheduleOcclusionStateUpdates];
+ }
+ 
++- (void)ahoiApplicationDidActivate:(NSNotification*)notification {
++  [self scheduleOcclusionStateUpdates];
++  // The activated app may order its windows to the front only after this
++  // notification; look once more when they have arrived.
++  [NSObject cancelPreviousPerformRequestsWithTarget:self
++                                           selector:@selector
++                                           (ahoiRecheckAfterActivation)
++                                             object:nil];
++  [self performSelector:@selector(ahoiRecheckAfterActivation)
++             withObject:nil
++             afterDelay:0.5];
++}
++
++- (void)ahoiRecheckAfterActivation {
++  [self scheduleOcclusionStateUpdates];
++}
++
+ - (void)displaysDidWake:(NSNotification*)notification {
+   _displaysAreAsleep = NO;
+   [self scheduleOcclusionStateUpdates];
+@@ -558,6 +618,7 @@ - (void)performOcclusionStateUpdates {
+   DCHECK(!_updatingOcclusionStates);
+ 
+   _updatingOcclusionStates = YES;
++  _ahoiCoveredByOtherApp = NO;
+ 
+   NSArray<NSWindow*>* windowsFromFrontToBack =
+       [[[NSApplication sharedApplication] orderedWindows] copy];
+@@ -601,6 +662,66 @@ - (void)performOcclusionStateUpdates {
+   }
+ 
+   _updatingOcclusionStates = NO;
++
++  // Ahoi (#102): while another app's window covers a browser window, look
++  // again every second so the page becomes visible soon after that window
++  // moves, shrinks or closes.
++  [NSObject cancelPreviousPerformRequestsWithTarget:self
++                                           selector:@selector
++                                           (scheduleOcclusionStateUpdates)
++                                             object:nil];
++  if (_ahoiCoveredByOtherApp) {
++    [self performSelector:@selector(scheduleOcclusionStateUpdates)
++               withObject:nil
++               afterDelay:1.0];
++  }
++}
++
++// Ahoi (#102): returns YES if one window of the frontmost app, which is not
++// this browser, covers `window` completely. macOS keeps such a window visible
++// while a sliver of it still shows, for example through the rounded corner
++// of an app window lying over it with a small margin, and the manual check
++// above only looks at this app's own windows. See
++// ahoi/browser/media/auto_pip_window_cover.h for the rules.
++- (BOOL)ahoiIsWindowCoveredByFrontmostOtherApp:(NSWindow*)window {
++  if (!base::FeatureList::IsEnabled(
++          ahoi::window_cover::kAhoiOtherAppCoverOcclusion)) {
++    return NO;
++  }
++  NSRunningApplication* frontmost =
++      [[NSWorkspace sharedWorkspace] frontmostApplication];
++  const pid_t own_pid =
++      [[NSRunningApplication currentApplication] processIdentifier];
++  if (!frontmost || frontmost.processIdentifier == own_pid ||
++      [window windowNumber] <= 0) {
++    return NO;
++  }
++  const CGWindowID window_id = static_cast<CGWindowID>([window windowNumber]);
++
++  NSArray* own_list = base::apple::CFToNSOwnershipCast(
++      CGWindowListCopyWindowInfo(kCGWindowListOptionIncludingWindow,
++                                 window_id));
++  ahoi::window_cover::WindowInfo own_info;
++  NSDictionary* own_entry =
++      base::apple::ObjCCast<NSDictionary>(own_list.firstObject);
++  if (!own_entry || !AhoiWindowInfoFromDictionary(own_entry, &own_info)) {
++    return NO;
++  }
++
++  NSArray* above_list = base::apple::CFToNSOwnershipCast(
++      CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenAboveWindow |
++                                     kCGWindowListExcludeDesktopElements,
++                                 window_id));
++  std::vector<ahoi::window_cover::WindowInfo> windows_above;
++  for (id entry in above_list) {
++    NSDictionary* dictionary = base::apple::ObjCCast<NSDictionary>(entry);
++    ahoi::window_cover::WindowInfo info;
++    if (dictionary && AhoiWindowInfoFromDictionary(dictionary, &info)) {
++      windows_above.push_back(info);
++    }
++  }
++  return ahoi::window_cover::IsCoveredByFrontmostApp(
++      windows_above, own_info.bounds, own_pid, frontmost.processIdentifier);
+ }
+ 
+ // Returns NO for windows that cannot visually obscure the windows beneath
+@@ -743,6 +864,12 @@ - (BOOL)isWindowOccluded:(NSWindow*)window
+     }
+   }
+ 
++  // Ahoi (#102): another app's window over the whole browser window.
++  if ([self ahoiIsWindowCoveredByFrontmostOtherApp:window]) {
++    _ahoiCoveredByOtherApp = YES;
++    return YES;
++  }
++
+   return NO;
+ }
+ 

@@ -1,0 +1,70 @@
+diff --git a/chrome/browser/ui/cocoa/BUILD.gn b/chrome/browser/ui/cocoa/BUILD.gn
+index c8352aebb0337178be15f96b71888fe522fb6db6..db4761015ab89f5b091acf2fb068aa578f11141a 100644
+--- a/chrome/browser/ui/cocoa/BUILD.gn
++++ b/chrome/browser/ui/cocoa/BUILD.gn
+@@ -120,6 +120,8 @@ source_set("cocoa") {
+   public_deps = [ "//chrome/browser/ui:browser_live_tab_context" ]
+ 
+   deps = [
++    # AhoiBrowser: the key dispatch asks the shortcut catalog (#100).
++    "//ahoi/browser/hooks",
+     "//chrome/app:command_ids",
+     "//chrome/app/theme:chrome_unscaled_resources_grit",
+     "//chrome/browser:app_controller_mac",
+diff --git a/chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.mm b/chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.mm
+index 96e3c9bb38a197bdb982919fc90c7a130a12a323..93258700ce93b55408ca84ae57fd32222fe4816c 100644
+--- a/chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.mm
++++ b/chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.mm
+@@ -4,10 +4,12 @@
+ 
+ #import "chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.h"
+ 
++#include "ahoi/browser/hooks/ahoi_hooks.h"
+ #include "base/apple/owned_objc.h"
+ #include "base/check.h"
+ #include "chrome/app/chrome_command_ids.h"
+ #include "chrome/browser/global_keyboard_shortcuts_mac.h"
++#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+ #include "components/input/native_web_keyboard_event.h"
+ #include "components/remote_cocoa/app_shim/native_widget_ns_window_bridge.h"
+ #include "components/remote_cocoa/common/native_widget_ns_window_host.mojom.h"
+@@ -63,6 +65,19 @@
+   return was_handled;
+ }
+ 
++- (BOOL)isAhoiShortcutKey:(NSEvent*)event window:(NSWindow*)window {
++  BrowserWindowInterface* browser =
++      GlobalBrowserCollection::GetInstance()->FindBrowserWithWindow(
++          gfx::NativeWindow(window));
++  if (!browser) {
++    return NO;
++  }
++  input::NativeWebKeyboardEvent keyboard_event(
++      (base::apple::OwnedNSEvent(event)));
++  return ahoi::hooks::IsAhoiShortcutKey(
++      browser, ui::GetAcceleratorFromNativeWebKeyboardEvent(keyboard_event));
++}
++
+ - (ui::PerformKeyEquivalentResult)prePerformKeyEquivalent:(NSEvent*)event
+                                                    window:(NSWindow*)window {
+   // TODO(erikchen): Detect symbolic hot keys, and force control to be passed
+@@ -108,6 +123,19 @@
+     return ui::PerformKeyEquivalentResult::kUnhandled;
+   }
+ 
++  // AhoiBrowser (#100): a key the user's Ahoi shortcut catalog binds beats a
++  // Chromium shortcut that is not in the main menu (⌥⌘←/→ would select the
++  // previous/next tab). The views focus manager runs it at normal priority,
++  // where BrowserView resolves the catalog first; a catalog command that does
++  // not apply there leaves the key to Chromium's command below.
++  if (!result.from_main_menu &&
++      [self isAhoiShortcutKey:event window:window] &&
++      [self eventHandledByViewsFocusManager:event
++                                   priority:ui::AcceleratorManager::
++                                                kNormalPriority]) {
++    return ui::PerformKeyEquivalentResult::kHandled;
++  }
++
+   auto* bridge =
+       remote_cocoa::NativeWidgetNSWindowBridge::GetFromNSWindow(window);
+   if (bridge == nullptr) {

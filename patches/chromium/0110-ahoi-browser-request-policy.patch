@@ -1,0 +1,112 @@
+diff --git a/services/network/BUILD.gn b/services/network/BUILD.gn
+index 8489783ec6d05c76c07b6e891c0aaac14f06cb1b..1e714fd43a8028aa4896075c6626e5a9fcce7aa9 100644
+--- a/services/network/BUILD.gn
++++ b/services/network/BUILD.gn
+@@ -8,11 +8,14 @@ import("//mojo/public/tools/bindings/mojom.gni")
+ import("//net/features.gni")
+ import("//services/network/public/cpp/features.gni")
+ import("//testing/libfuzzer/fuzzer_test.gni")
++import("//testing/test.gni")
+ 
+ component("network_service") {
+   sources = [
+     "accept_ch_frame_interceptor.cc",
+     "accept_ch_frame_interceptor.h",
++    "ahoi_google_request_policy.cc",
++    "ahoi_google_request_policy.h",
+     "chunked_data_pipe_upload_data_stream.cc",
+     "chunked_data_pipe_upload_data_stream.h",
+     "conditional_cache_deletion_helper.cc",
+@@ -789,3 +792,21 @@ fuzzer_test("network_content_security_policy_fuzzer") {
+   dict = "//testing/libfuzzer/fuzzers/dicts/content_security_policy.dict"
+   seed_corpus = "//testing/libfuzzer/fuzzers/content_security_policy_corpus"
+ }
++
++# Ahoi: a self-contained policy test binary. The development configuration
++# builds no test targets, so the policy carries its own gtest target instead of
++# relying on network_unittests.
++test("ahoi_google_request_policy_unittest") {
++  sources = [
++    "ahoi_google_request_policy.cc",
++    "ahoi_google_request_policy.h",
++    "ahoi_google_request_policy_unittest.cc",
++  ]
++  deps = [
++    "//base",
++    "//services/network/public/cpp:cpp",
++    "//testing/gtest",
++    "//testing/gtest:gtest_main",
++    "//url",
++  ]
++}
+diff --git a/services/network/url_loader.cc b/services/network/url_loader.cc
+index 3fd6f5973f1857252c4c4e5f69265ddbc0ff2f0b..fe5179a58365f05de1614c1fb5714eff263c6f0c 100644
+--- a/services/network/url_loader.cc
++++ b/services/network/url_loader.cc
+@@ -88,6 +88,7 @@
+ #include "net/url_request/url_request_context_getter.h"
+ #include "net/url_request/url_request_http_transaction_factory_override.h"
+ #include "services/network/accept_ch_frame_interceptor.h"
++#include "services/network/ahoi_google_request_policy.h"
+ #include "services/network/cookie_settings.h"
+ #include "services/network/devtools_durable_msg_writer.h"
+ #include "services/network/file_opener_for_upload.h"
+@@ -992,6 +993,20 @@ void URLLoader::OnReceivedRedirect(net::URLRequest* url_request,
+                                    bool* defer_redirect) {
+   DCHECK(url_request == url_request_.get());
+ 
++  // Ahoi: a redirect must not smuggle a browser-initiated request onto a
++  // Google host outside the keep-list. A keep-listed endpoint may redirect only
++  // onto another keep-listed host or a gvt1.com host (the component and
++  // dictionary CDNs answer with rrN---sn-*.gvt1.com); a jump into google.com or
++  // googleapis.com stays blocked.
++  if (ahoi::ShouldBlockRedirect(url_request_->url(), request_mode_,
++                                request_destination_,
++                                url_request_->initiator(),
++                                redirect_info.new_url)) {
++    *defer_redirect = false;
++    url_request_->CancelWithError(net::ERR_BLOCKED_BY_CLIENT);
++    return;
++  }
++
+   DCHECK(!deferred_redirect_url_);
+   deferred_redirect_url_ = std::make_unique<GURL>(redirect_info.new_url);
+ 
+diff --git a/services/network/url_loader_factory.cc b/services/network/url_loader_factory.cc
+index 671ebebd7640b805946fad9768590cac5280aae0..be5e760d2eb1cd5d6669c01253f64fc3de49aba8 100644
+--- a/services/network/url_loader_factory.cc
++++ b/services/network/url_loader_factory.cc
+@@ -17,11 +17,13 @@
+ #include "components/content_settings/core/common/content_settings.h"
+ #include "mojo/public/cpp/bindings/message.h"
+ #include "net/base/isolation_info.h"
++#include "net/base/net_errors.h"
+ #include "net/cookies/cookie_constants.h"
+ #include "net/cookies/cookie_setting_override.h"
+ #include "net/http/http_request_headers.h"
+ #include "net/url_request/url_request_context.h"
+ #include "net/url_request/url_request_http_transaction_factory_override.h"
++#include "services/network/ahoi_google_request_policy.h"
+ #include "services/network/cookie_manager.h"
+ #include "services/network/cookie_settings.h"
+ #include "services/network/cors/cors_url_loader_factory.h"
+@@ -211,6 +213,19 @@ void URLLoaderFactory::CreateLoaderAndStartWithSyncClient(
+   // have been rejected at the CorsURLLoader layer.
+   DCHECK(!resource_request.trusted_params || params_->is_trusted);
+ 
++  // Ahoi: a browser-initiated request to a Google host outside the reviewed
++  // keep-list fails closed here, before any socket is opened. Navigations,
++  // document loads and every request carrying a page initiator (opaque or
++  // not) never match. The annotation identifies the one feature exception,
++  // the command bar's opt-in suggest request (IsCommandBarWebSuggestRequest).
++  if (ahoi::ShouldBlockBrowserRequest(
++          resource_request, traffic_annotation.unique_id_hash_code)) {
++    mojo::Remote<mojom::URLLoaderClient> blocked_client(std::move(client));
++    blocked_client->OnComplete(
++        URLLoaderCompletionStatus(net::ERR_BLOCKED_BY_CLIENT));
++    return;
++  }
++
+   if (resource_request.web_bundle_token_params.has_value() &&
+       resource_request.destination !=
+           network::mojom::RequestDestination::kWebBundle) {

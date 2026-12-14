@@ -1,0 +1,134 @@
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index 557af5bfb7346948871c7d3466ca5a90812311b4..fa77fbbc996077bf7185990bd0e4d78feec32bbc 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1847,6 +1847,7 @@ source_set("core") {
+       ":fullscreen",
+       ":global_keyboard_shortcuts_mac",
+       ":shutdown_watchdog_mac",
++      "//ahoi/browser/media_handoff:auto_handoff",
+       "//ahoi/browser/navigation:link_routing_dispatch",
+       "//ahoi/browser/updater",
+       "//chrome/app_shim",
+diff --git a/chrome/browser/chrome_content_browser_client_navigation_throttles.cc b/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
+index c82403f3abc345ce4c0659cabe1a84d02d88cb32..6b77f3d62663bd875ed4cf42414c511a6e8545ff 100644
+--- a/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
++++ b/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
+@@ -171,6 +171,7 @@
+ #endif  // BUILDFLAG(SAFE_BROWSING_AVAILABLE)
+ 
+ #if BUILDFLAG(IS_MAC)
++#include "ahoi/browser/media_handoff/safari_rule_throttle.h"
+ #include "chrome/browser/mac/auth_session_request.h"
+ #endif  // BUILDFLAG(IS_MAC)
+ 
+@@ -300,6 +301,10 @@ void CreateAndAddChromeThrottlesForNavigation(
+   }
+ 
+   ahoi::DeveloperProfileNavigationThrottle::MaybeCreateAndAdd(registry);
++#if BUILDFLAG(IS_MAC)
++  // Before Peek: a site with a Safari rule opens in Safari, also from a link.
++  ahoi::media_handoff::SafariRuleNavigationThrottle::MaybeCreateAndAdd(registry);
++#endif
+   ahoi::popup::LinkPeekNavigationThrottle::MaybeCreateAndAdd(registry);
+   if (handle.IsInMainFrame()) {
+     // MetricsNavigationThrottle requires that it runs before
+diff --git a/chrome/browser/page_load_metrics/BUILD.gn b/chrome/browser/page_load_metrics/BUILD.gn
+index 428ffecb01c1910db51535b032c4d104c8ede002..91a41f3c105402bb55ca5594b7d5f3aac965ac76 100644
+--- a/chrome/browser/page_load_metrics/BUILD.gn
++++ b/chrome/browser/page_load_metrics/BUILD.gn
+@@ -173,6 +173,10 @@ source_set("impl") {
+     ]
+   }
+ 
++  if (is_mac) {
++    deps += [ "//ahoi/browser/media_handoff:auto_handoff" ]
++  }
++
+   if (!is_android) {
+     sources += [
+       "observers/initial_webui_page_load_metrics_observer.cc",
+diff --git a/chrome/browser/page_load_metrics/page_load_metrics_initialize.cc b/chrome/browser/page_load_metrics/page_load_metrics_initialize.cc
+index 47bdefe04c7271ff194e2fa3222de5803ba4f1c4..4fb195886f2a62c296f291fb54d127dc2e5e50a0 100644
+--- a/chrome/browser/page_load_metrics/page_load_metrics_initialize.cc
++++ b/chrome/browser/page_load_metrics/page_load_metrics_initialize.cc
+@@ -15,6 +15,10 @@
+ #include "chrome/browser/browser_process.h"
+ #include "components/page_load_metrics/browser/observers/core/uma_page_load_metrics_observer.h"
+ 
++#if BUILDFLAG(IS_MAC)
++#include "ahoi/browser/media_handoff/playback_signal_observer.h"
++#endif
++
+ #if !BUILDFLAG(IS_ANDROID)
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+@@ -325,6 +329,12 @@ void PageLoadMetricsEmbedder::RegisterObservers(
+   tracker->AddObserver(std::make_unique<ReadAnythingSoftNavigationObserver>());
+ #endif
+ 
++#if BUILDFLAG(IS_MAC)
++  // Ahoi: key-system and media-support signals for the Safari handoff.
++  tracker->AddObserver(
++      std::make_unique<ahoi::media_handoff::PlaybackSignalObserver>());
++#endif
++
+ #if BUILDFLAG(IS_CHROMEOS)
+   if (AshSessionRestorePageLoadMetricsObserver::ShouldBeInstantiated(
+           Profile::FromBrowserContext(web_contents()->GetBrowserContext()))) {
+diff --git a/chrome/browser/prefs/BUILD.gn b/chrome/browser/prefs/BUILD.gn
+index 7330b2e99197c2fc5391c7304b422b6743013fb5..c8df7f6364621f42858f3b0171eaa22e45e81fa5 100644
+--- a/chrome/browser/prefs/BUILD.gn
++++ b/chrome/browser/prefs/BUILD.gn
+@@ -488,6 +488,7 @@ source_set("impl") {
+       "//ahoi/browser/developer_toolkit:developer_toolkit_preferences",
+       "//ahoi/browser/extensions:policy",
+       "//ahoi/browser/http_auth:preferences",
++      "//ahoi/browser/media_handoff:policy",
+       "//ahoi/browser/navigation:navigation_preferences",
+       "//ahoi/browser/privacy:privacy_defaults",
+       "//ahoi/browser/privacy:privacy_mode",
+diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
+index 08ad93c5c0c45cd4beb11ee2c487dda1134a0a3f..4d83d42b983725a5ab5fc49650d19f1488786877 100644
+--- a/chrome/browser/prefs/browser_prefs.cc
++++ b/chrome/browser/prefs/browser_prefs.cc
+@@ -25,6 +25,7 @@
+ #include "ahoi/browser/developer_toolkit/developer_toolkit_prefs.h"
+ #include "ahoi/browser/extensions/ubo_authorization.h"
+ #include "ahoi/browser/http_auth/http_auth_prefs.h"
++#include "ahoi/browser/media_handoff/media_handoff_prefs.h"
+ #include "ahoi/browser/navigation/navigation_input_prefs.h"
+ #include "ahoi/browser/privacy/privacy_defaults.h"
+ #include "ahoi/browser/privacy/privacy_mode_service.h"
+@@ -2188,6 +2189,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry,
+   ahoi::developer_toolkit_prefs::RegisterProfilePrefs(registry);
+   ahoi::extensions::RegisterProfilePrefs(registry);
+   ahoi::http_auth_prefs::RegisterProfilePrefs(registry);
++  ahoi::media_handoff::RegisterProfilePrefs(registry);
+   ahoi::navigation_input_prefs::RegisterProfilePrefs(registry);
+   ahoi::privacy::RegisterProfilePrefs(registry);
+   ahoi::session::RegisterProfilePrefs(registry);
+diff --git a/components/infobars/core/infobar_delegate.h b/components/infobars/core/infobar_delegate.h
+index e932f20ff035edf1fdd51bf40f0c1070c6022774..bf624d9f04f40ef530da636a363bf1850217bec8 100644
+--- a/components/infobars/core/infobar_delegate.h
++++ b/components/infobars/core/infobar_delegate.h
+@@ -219,6 +219,7 @@ class InfoBarDelegate {
+     PASSWORD_SAVED_INFOBAR_DELEGATE_IOS = 139,
+     CONTEXTUAL_CUE_INFOBAR_DELEGATE_IOS = 140,
+     NON_MODAL_SIGNIN_PROMO_INFOBAR_DELEGATE_IOS = 141,
++    AHOI_MEDIA_HANDOFF_INFOBAR_DELEGATE = 142,
+   };
+   // LINT.ThenChange(//tools/metrics/histograms/metadata/browser/enums.xml:InfoBarIdentifier)
+ 
+diff --git a/tools/metrics/histograms/metadata/browser/enums.xml b/tools/metrics/histograms/metadata/browser/enums.xml
+index b782a9d79d0ea53dd61b77c338a2c46c796c839f..2ddef8def9c893adedfcb99c1f933e2528613907 100644
+--- a/tools/metrics/histograms/metadata/browser/enums.xml
++++ b/tools/metrics/histograms/metadata/browser/enums.xml
+@@ -351,6 +351,7 @@ chromium-metrics-reviews@google.com.
+   <int value="139" label="PASSWORD_SAVED_INFOBAR_DELEGATE_IOS"/>
+   <int value="140" label="CONTEXTUAL_CUE_INFOBAR_DELEGATE_IOS"/>
+   <int value="141" label="NON_MODAL_SIGNIN_PROMO_INFOBAR_DELEGATE_IOS"/>
++  <int value="142" label="AHOI_MEDIA_HANDOFF_INFOBAR_DELEGATE"/>
+ </enum>
+ 
+ <!-- LINT.ThenChange(//components/infobars/core/infobar_delegate.h:InfoBarIdentifier) -->

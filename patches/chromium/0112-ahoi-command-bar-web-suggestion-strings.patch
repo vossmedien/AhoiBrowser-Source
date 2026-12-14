@@ -1,0 +1,72 @@
+diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
+index 4dfed05..448587d 100644
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -20726,6 +20726,15 @@ Please help our engineers fix this problem. Tell us what happened right before y
+     <message name="IDS_SETTINGS_AHOI_GLASS_ENABLED_SUBLABEL" desc="Description of AhoiBrowser's glass setting and its automatic accessibility fallback." meaning="AhoiBrowser appearance settings">
+       Opaque with reduced transparency
+     </message>
++    <message name="IDS_SETTINGS_AHOI_COMMAND_BAR_SECTION" desc="Title of the AhoiBrowser settings section for the command bar (Cmd+T, Cmd+L)." meaning="AhoiBrowser feature settings">
++      Command bar
++    </message>
++    <message name="IDS_SETTINGS_AHOI_COMMAND_BAR_WEB_SUGGESTIONS" desc="Label of the opt-in toggle that shows the default search engine's suggestions in AhoiBrowser's command bar." meaning="AhoiBrowser feature settings">
++      Web suggestions in the command bar
++    </message>
++    <message name="IDS_SETTINGS_AHOI_COMMAND_BAR_WEB_SUGGESTIONS_SUBLABEL" desc="Explains that the command bar's web suggestions send the typed text to the default search engine." meaning="AhoiBrowser feature settings">
++      Shows search and website suggestions from your default search engine above your tabs and history. To get them, the text you type is sent to that search engine. Never in private windows; typed web addresses are not sent.
++    </message>
+     <message name="IDS_SETTINGS_AHOI_SIDEBAR_PAGE_TINT_ENABLED" desc="Label for tinting AhoiBrowser's sidebar from the active page's declared theme color." meaning="AhoiBrowser appearance settings">
+       Tint sidebar from active page
+     </message>
+@@ -21647,6 +21656,9 @@ Please help our engineers fix this problem. Tell us what happened right before y
+     <message name="IDS_AHOI_COMMAND_BAR_HINT_CLOSE" desc="Key hint in the footer of AhoiBrowser's command bar, shown after the Escape keycap: it closes the command bar." meaning="AhoiBrowser command bar">
+       Close
+     </message>
++    <message name="IDS_AHOI_COMMAND_BAR_WEB_SUGGESTION" desc="Accessible description of a command bar row that comes from the default search engine's suggestions rather than from local tabs, saved pages or history." meaning="AhoiBrowser command bar">
++      Web suggestion
++    </message>
+     <message name="IDS_AHOI_DEVELOPER_ASSET_SCOPE_ORIGIN" desc="Developer asset scope limited to the current exact origin." meaning="AhoiBrowser developer toolkit">
+       Exact origin
+     </message>
+diff --git a/chrome/app/resources/generated_resources_de.xtb b/chrome/app/resources/generated_resources_de.xtb
+index 91d9523..3551a4a 100644
+--- a/chrome/app/resources/generated_resources_de.xtb
++++ b/chrome/app/resources/generated_resources_de.xtb
+@@ -11469,4 +11469,8 @@ Informationen dazu, welche Daten von Google erhoben werden und warum, findest du
+ <translation id="4595629620678597857">Bis dieser Tab geschlossen wird</translation>
+ <translation id="3570996243294328609">Vorübergehende Headerregeln gelten nur in diesem Tab und werden nicht synchronisiert.</translation>
+ <translation id="8375683371978036118">Cache bis zum Schließen dieses Tabs umgehen (lädt neu)</translation>
++<translation id="703631339492033132">Web-Vorschlag</translation>
++<translation id="6471313691746069226">Befehlsleiste</translation>
++<translation id="7872727350688257771">Web-Vorschläge in der Befehlsleiste</translation>
++<translation id="148328192211269528">Zeigt Such- und Website-Vorschläge deiner Standardsuchmaschine über deinen Tabs und dem Verlauf. Dafür wird der eingegebene Text an diese Suchmaschine gesendet. Nie in privaten Fenstern; eingetippte Webadressen werden nicht gesendet.</translation>
+ </translationbundle>
+diff --git a/chrome/app/resources/generated_resources_en-GB.xtb b/chrome/app/resources/generated_resources_en-GB.xtb
+index e0f1531..383a4e6 100644
+--- a/chrome/app/resources/generated_resources_en-GB.xtb
++++ b/chrome/app/resources/generated_resources_en-GB.xtb
+@@ -11203,4 +11203,8 @@ This can include information about installed software, files, your browser, the
+ <translation id="7654016057361100771">Copy active page link as Markdown</translation>
+ <translation id="603968043160528313">Open active page in reading mode</translation>
+ <translation id="8762882822589517341">Reading mode is unavailable for this page</translation>
++<translation id="703631339492033132">Web suggestion</translation>
++<translation id="6471313691746069226">Command bar</translation>
++<translation id="7872727350688257771">Web suggestions in the command bar</translation>
++<translation id="148328192211269528">Shows search and website suggestions from your default search engine above your tabs and history. To get them, the text you type is sent to that search engine. Never in private windows; typed web addresses are not sent.</translation>
+ </translationbundle>
+diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+index 5565c85..d5cbb68 100644
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -634,6 +634,11 @@ void AddAppearanceStrings(content::WebUIDataSource* html_source,
+        IDS_SETTINGS_AHOI_SIDEBAR_DENSITY_RESET_FAILED},
+       {"ahoiGlassEnabled", IDS_SETTINGS_AHOI_GLASS_ENABLED},
+       {"ahoiGlassEnabledSublabel", IDS_SETTINGS_AHOI_GLASS_ENABLED_SUBLABEL},
++      {"ahoiCommandBarSection", IDS_SETTINGS_AHOI_COMMAND_BAR_SECTION},
++      {"ahoiCommandBarWebSuggestions",
++       IDS_SETTINGS_AHOI_COMMAND_BAR_WEB_SUGGESTIONS},
++      {"ahoiCommandBarWebSuggestionsSublabel",
++       IDS_SETTINGS_AHOI_COMMAND_BAR_WEB_SUGGESTIONS_SUBLABEL},
+       {"ahoiSidebarPageTintEnabled",
+        IDS_SETTINGS_AHOI_SIDEBAR_PAGE_TINT_ENABLED},
+       {"ahoiSidebarPageTintEnabledSublabel",

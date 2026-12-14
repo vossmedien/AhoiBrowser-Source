@@ -1,0 +1,373 @@
+diff --git a/chrome/browser/extensions/BUILD.gn b/chrome/browser/extensions/BUILD.gn
+index dc24ef3f3d29d9612d8d1790d3fdfb82ce709c1d..14e6664b7966305477a91296d82d62ab80405294 100644
+--- a/chrome/browser/extensions/BUILD.gn
++++ b/chrome/browser/extensions/BUILD.gn
+@@ -1555,6 +1555,10 @@ source_set("extensions") {
+       "//chrome/browser/ui:chrome_pages",
+     ]
+   }
++
++  if (!is_android) {
++    deps += [ "//ahoi/browser/hooks" ]
++  }
+ }
+ 
+ source_set("test_extension_system") {
+diff --git a/chrome/browser/extensions/extension_context_menu_model.cc b/chrome/browser/extensions/extension_context_menu_model.cc
+index cc443eab84795b0b5ebdc80a4e5e055edc7152ef..e87ca6578b9d179a09cb0cf1677551edb4c1eab9 100644
+--- a/chrome/browser/extensions/extension_context_menu_model.cc
++++ b/chrome/browser/extensions/extension_context_menu_model.cc
+@@ -4,6 +4,11 @@
+ 
+ #include "chrome/browser/extensions/extension_context_menu_model.h"
+ 
++#include "build/build_config.h"
++#if !BUILDFLAG(IS_ANDROID)
++#include "ahoi/browser/hooks/ahoi_hooks.h"
++#endif
++
+ #include <memory>
+ 
+ #include "base/feature_list.h"
+@@ -1164,13 +1169,19 @@ ExtensionContextMenuModel::PopupDelegate::GetCurrentWebContents() const {
+ }
+ 
+ content::WebContents* ExtensionContextMenuModel::GetActiveWebContents() const {
+-  if (delegate_) {
+-    if (content::WebContents* web_contents =
+-            delegate_->GetCurrentWebContents()) {
+-      return web_contents;
+-    }
++  content::WebContents* contents =
++      delegate_ ? delegate_->GetCurrentWebContents() : nullptr;
++  if (!contents) {
++    contents = GetActiveTabWebContents(browser_);
+   }
+-  return GetActiveTabWebContents(browser_);
++#if !BUILDFLAG(IS_ANDROID)
++  // Ahoi: extension UI acts only on the visible workspace's tab.
++  if (ahoi::hooks::IsCurrentTabInActiveWorkspaceForNavigation(
++          browser_, contents) == false) {
++    return nullptr;
++  }
++#endif
++  return contents;
+ }
+ 
+ SidePanelService* ExtensionContextMenuModel::GetSidePanelService() const {
+diff --git a/chrome/browser/ui/extensions/BUILD.gn b/chrome/browser/ui/extensions/BUILD.gn
+index 213e253a82814d2077d0e0b96eed5167b6229e70..27cdca86370c29e99b9d52752f743571045fd62a 100644
+--- a/chrome/browser/ui/extensions/BUILD.gn
++++ b/chrome/browser/ui/extensions/BUILD.gn
+@@ -325,6 +325,7 @@ source_set("impl") {
+ 
+   if (!is_android) {
+     deps += [
++      "//ahoi/browser/hooks",
+       "//chrome/browser/ui/views/frame:browser_view_header",
+       "//chrome/browser/ui/waap:window_creation",
+     ]
+diff --git a/chrome/browser/ui/extensions/extension_action_view_model.cc b/chrome/browser/ui/extensions/extension_action_view_model.cc
+index 9a97f7e77510b984951a1a20bab03d899c0b7b33..23a090d168d9a5c28ed0b7e5918cbc6619ab2404 100644
+--- a/chrome/browser/ui/extensions/extension_action_view_model.cc
++++ b/chrome/browser/ui/extensions/extension_action_view_model.cc
+@@ -4,6 +4,11 @@
+ 
+ #include "chrome/browser/ui/extensions/extension_action_view_model.h"
+ 
++#include "build/build_config.h"
++#if !BUILDFLAG(IS_ANDROID)
++#include "ahoi/browser/hooks/ahoi_hooks.h"
++#endif
++
+ #include <memory>
+ #include <string>
+ #include <utility>
+@@ -409,7 +414,7 @@ std::u16string ExtensionActionViewModel::GetTooltip(
+ 
+ bool ExtensionActionViewModel::IsEnabled(
+     content::WebContents* web_contents) const {
+-  if (!ExtensionIsValid()) {
++  if (!web_contents || !ExtensionIsValid()) {
+     return false;
+   }
+ 
+@@ -618,16 +623,22 @@ void ExtensionActionViewModel::InspectPopup() {
+ }
+ 
+ content::WebContents* ExtensionActionViewModel::GetCurrentWebContents() const {
+-  if (delegate_) {
+-    if (auto* web_contents = delegate_->GetActiveWebContents()) {
+-      return web_contents;
+-    }
++  content::WebContents* contents =
++      delegate_ ? delegate_->GetActiveWebContents() : nullptr;
++  if (!contents) {
++    TabListInterface* tab_list = TabListInterface::From(browser_);
++    tabs::TabInterface* tab = tab_list ? tab_list->GetActiveTab() : nullptr;
++    contents = tab ? tab->GetContents() : nullptr;
+   }
+-  tabs::TabInterface* tab = TabListInterface::From(browser_)->GetActiveTab();
+-  if (!tab) {
++#if !BUILDFLAG(IS_ANDROID)
++  // Non-tab surfaces retain their native delegate context.
++  if (contents && tabs::TabInterface::MaybeGetFromContents(contents) &&
++      ahoi::hooks::IsCurrentTabInActiveWorkspaceForNavigation(
++          browser_, contents) == false) {
+     return nullptr;
+   }
+-  return tab->GetContents();
++#endif
++  return contents;
+ }
+ 
+ void ExtensionActionViewModel::NotifyIconObservers() {
+diff --git a/chrome/browser/ui/extensions/extension_side_panel_utils.cc b/chrome/browser/ui/extensions/extension_side_panel_utils.cc
+index c78f519b86819d5723a09cac0329940e3e63acb4..0f8b47705fce5f7db15199e533dcab0c3b8e3fff 100644
+--- a/chrome/browser/ui/extensions/extension_side_panel_utils.cc
++++ b/chrome/browser/ui/extensions/extension_side_panel_utils.cc
+@@ -4,6 +4,11 @@
+ 
+ #include "chrome/browser/ui/extensions/extension_side_panel_utils.h"
+ 
++#include "build/build_config.h"
++#if !BUILDFLAG(IS_ANDROID)
++#include "ahoi/browser/hooks/ahoi_hooks.h"
++#endif
++
+ #include "chrome/browser/tab_list/tab_list_interface.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/side_panel/side_panel_entry.h"
+@@ -23,7 +28,14 @@ tabs::TabInterface* GetActiveTab(BrowserWindowInterface* browser_window) {
+     return nullptr;
+   }
+   TabListInterface* tab_list = TabListInterface::From(browser_window);
+-  return tab_list ? tab_list->GetActiveTab() : nullptr;
++  tabs::TabInterface* tab = tab_list ? tab_list->GetActiveTab() : nullptr;
++#if !BUILDFLAG(IS_ANDROID)
++  if (ahoi::hooks::IsCurrentTabInActiveWorkspaceForNavigation(
++          browser_window, tab ? tab->GetContents() : nullptr) == false) {
++    return nullptr;
++  }
++#endif
++  return tab;
+ }
+ 
+ SidePanelRegistry* GetTabRegistry(tabs::TabInterface* tab) {
+diff --git a/chrome/browser/ui/extensions/extensions_menu_view_model.cc b/chrome/browser/ui/extensions/extensions_menu_view_model.cc
+index 8af0a7fb17d16abe4482dc5653558e22be60152e..ee3e5afa6277fac5e0fdc74a2ad7ebef598092e1 100644
+--- a/chrome/browser/ui/extensions/extensions_menu_view_model.cc
++++ b/chrome/browser/ui/extensions/extensions_menu_view_model.cc
+@@ -4,6 +4,11 @@
+ 
+ #include "chrome/browser/ui/extensions/extensions_menu_view_model.h"
+ 
++#include "build/build_config.h"
++#if !BUILDFLAG(IS_ANDROID)
++#include "ahoi/browser/hooks/ahoi_hooks.h"
++#endif
++
+ #include <memory>
+ #include <string>
+ 
+@@ -1514,16 +1519,20 @@ void ExtensionsMenuViewModel::OnWebContentsChanged(
+ }
+ 
+ content::WebContents* ExtensionsMenuViewModel::GetActiveWebContents() {
+-  if (delegate_) {
+-    if (content::WebContents* web_contents =
+-            delegate_->GetActiveWebContents()) {
+-      return web_contents;
+-    }
+-  }
+-  auto* tab_list = TabListInterface::From(browser_);
+-  if (!tab_list) {
++  content::WebContents* contents =
++      delegate_ ? delegate_->GetActiveWebContents() : nullptr;
++  if (!contents) {
++    auto* tab_list = TabListInterface::From(browser_);
++    auto* tab = tab_list ? tab_list->GetActiveTab() : nullptr;
++    contents = tab ? tab->GetContents() : nullptr;
++  }
++#if !BUILDFLAG(IS_ANDROID)
++  // Non-tab surfaces retain their native delegate context.
++  if (contents && tabs::TabInterface::MaybeGetFromContents(contents) &&
++      ahoi::hooks::IsCurrentTabInActiveWorkspaceForNavigation(
++          browser_, contents) == false) {
+     return nullptr;
+   }
+-  auto* tab = tab_list->GetActiveTab();
+-  return tab ? tab->GetContents() : nullptr;
++#endif
++  return contents;
+ }
+diff --git a/chrome/browser/ui/side_panel/BUILD.gn b/chrome/browser/ui/side_panel/BUILD.gn
+index a65fbd8ee40047cd4f3129cecb4a2887dd0ce039..0289e243c530552bfd1163e80ac424b837e92577 100644
+--- a/chrome/browser/ui/side_panel/BUILD.gn
++++ b/chrome/browser/ui/side_panel/BUILD.gn
+@@ -105,6 +105,10 @@ source_set("side_panel_views_dependent") {
+     allow_circular_includes_from =
+         [ "//chrome/browser/ui/views/side_panel:side_panel" ]
+   }
++
++  if (!is_android) {
++    deps += [ "//ahoi/browser/hooks" ]
++  }
+ }
+ 
+ source_set("test_support") {
+diff --git a/chrome/browser/ui/side_panel/side_panel_ui_base.cc b/chrome/browser/ui/side_panel/side_panel_ui_base.cc
+index 45f3332405565414b711a113668c5bc231071cfc..ffb74471c008d747ff28bb2e5037b187e71384a4 100644
+--- a/chrome/browser/ui/side_panel/side_panel_ui_base.cc
++++ b/chrome/browser/ui/side_panel/side_panel_ui_base.cc
+@@ -4,6 +4,11 @@
+ 
+ #include "chrome/browser/ui/side_panel/side_panel_ui_base.h"
+ 
++#include "build/build_config.h"
++#if !BUILDFLAG(IS_ANDROID)
++#include "ahoi/browser/hooks/ahoi_hooks.h"
++#endif
++
+ #include "base/functional/callback_forward.h"
+ #include "chrome/browser/tab_list/tab_list_interface.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+@@ -150,12 +155,18 @@ SidePanelEntry* SidePanelUIBase::GetEntryForUniqueKey(
+ }
+ 
+ SidePanelRegistry* SidePanelUIBase::GetActiveContextualRegistry() const {
+-  if (TabListInterface::From(browser_)->GetTabCount() == 0) {
++  TabListInterface* tab_list = TabListInterface::From(browser_);
++  tabs::TabInterface* tab = tab_list ? tab_list->GetActiveTab() : nullptr;
++  if (!tab) {
+     return nullptr;
+   }
+-
+-  return SidePanelRegistry::From(
+-      TabListInterface::From(browser_)->GetActiveTab());
++#if !BUILDFLAG(IS_ANDROID)
++  if (ahoi::hooks::IsCurrentTabInActiveWorkspaceForNavigation(
++          browser_, tab->GetContents()) == false) {
++    return nullptr;
++  }
++#endif
++  return SidePanelRegistry::From(tab);
+ }
+ 
+ SidePanelEntry* SidePanelUIBase::GetActiveContextualEntryForKey(
+diff --git a/chrome/browser/ui/views/extensions/BUILD.gn b/chrome/browser/ui/views/extensions/BUILD.gn
+index f306833bb33b799fbab21159e258121a4427e79b..cb2f3412ba6c3fb4a96aaa64f35fc8dc6fc21297 100644
+--- a/chrome/browser/ui/views/extensions/BUILD.gn
++++ b/chrome/browser/ui/views/extensions/BUILD.gn
+@@ -995,4 +995,8 @@ source_set("extensions_toolbar_desktop") {
+     "//chrome/browser/user_education",
+     "//ui/base/dragdrop/mojom",
+   ]
++
++  if (!is_android) {
++    deps += [ "//ahoi/browser/hooks" ]
++  }
+ }
+diff --git a/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc b/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc
+index 462ab5bd506ae64f580f56ead2cf4230f8ae5933..8f97734050725fcc53a195ec3138aac6d163e501 100644
+--- a/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc
++++ b/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc
+@@ -18,6 +18,9 @@
+ #include "base/task/sequenced_task_runner.h"
+ #include "base/time/time.h"
+ #include "build/build_config.h"
++#if !BUILDFLAG(IS_ANDROID)
++#include "ahoi/browser/hooks/ahoi_hooks.h"
++#endif
+ #include "chrome/app/vector_icons/vector_icons.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/extensions/extension_tab_util.h"
+@@ -718,7 +721,14 @@ void ExtensionsToolbarDesktop::CreateActionViewForId(
+ 
+ content::WebContents* ExtensionsToolbarDesktop::GetCurrentWebContents() {
+   tabs::TabInterface* const tab = browser_->GetActiveTabInterface();
+-  return tab ? tab->GetContents() : nullptr;
++  content::WebContents* contents = tab ? tab->GetContents() : nullptr;
++#if !BUILDFLAG(IS_ANDROID)
++  if (ahoi::hooks::IsCurrentTabInActiveWorkspaceForNavigation(
++          browser_, contents) == false) {
++    return nullptr;
++  }
++#endif
++  return contents;
+ }
+ 
+ views::LabelButton* ExtensionsToolbarDesktop::GetOverflowReferenceView() const {
+@@ -992,7 +1002,10 @@ void ExtensionsToolbarDesktop::HideActivePopup() {
+ 
+ void ExtensionsToolbarDesktop::OnRequestAccessButtonParamsChanged(
+     content::WebContents* web_contents) {
+-  if (!web_contents) {
++  if (!web_contents ||
++      ahoi::hooks::IsCurrentTabInActiveWorkspaceForNavigation(
++          browser_, web_contents) == false) {
++    UpdateControlsVisibility();
+     return;
+   }
+ 
+@@ -1282,6 +1295,14 @@ void ExtensionsToolbarDesktop::UpdateControlsVisibility() {
+ 
+   content::WebContents* web_contents = GetCurrentWebContents();
+   if (!web_contents) {
++    extensions_button_->UpdateState(
++        ExtensionsToolbarViewModel::ExtensionsToolbarButtonState::kDefault);
++    extensions_button_->SetFlatEdge(std::nullopt);
++    if (request_access_button_) {
++      request_access_button_->ResetConfirmation();
++      request_access_button_->Update(
++          ExtensionsToolbarViewModel::RequestAccessButtonParams());
++    }
+     return;
+   }
+ 
+diff --git a/chrome/browser/ui/views/side_panel/BUILD.gn b/chrome/browser/ui/views/side_panel/BUILD.gn
+index 7c55c0b486eb80b80f4cab0811054c77a434018f..906074d666b10c0878ae1da00994f5289ede2a39 100644
+--- a/chrome/browser/ui/views/side_panel/BUILD.gn
++++ b/chrome/browser/ui/views/side_panel/BUILD.gn
+@@ -189,6 +189,10 @@ source_set("side_panel") {
+   }
+ 
+   allow_circular_includes_from = [ "//chrome/browser/glic" ]
++
++  if (!is_android) {
++    deps += [ "//ahoi/browser/hooks" ]
++  }
+ }
+ 
+ source_set("browser_tests") {
+diff --git a/chrome/browser/ui/views/side_panel/side_panel_coordinator.cc b/chrome/browser/ui/views/side_panel/side_panel_coordinator.cc
+index 40c81177338fd4de95a1601f9714fbbf0a8dc99e..cbcd16e0340074ee53ebddc5458f52e8fcc30cd6 100644
+--- a/chrome/browser/ui/views/side_panel/side_panel_coordinator.cc
++++ b/chrome/browser/ui/views/side_panel/side_panel_coordinator.cc
+@@ -4,6 +4,11 @@
+ 
+ #include "chrome/browser/ui/views/side_panel/side_panel_coordinator.h"
+ 
++#include "build/build_config.h"
++#if !BUILDFLAG(IS_ANDROID)
++#include "ahoi/browser/hooks/ahoi_hooks.h"
++#endif
++
+ #include <memory>
+ #include <utility>
+ 
+@@ -254,6 +259,14 @@ void SidePanelCoordinator::PopulateSidePanel(
+     std::optional<SidePanelOpenTrigger> open_trigger,
+     SidePanelEntry* entry,
+     std::optional<SidePanelNativeView> content_view) {
++  // A workspace can become empty while this contextual entry is loading.
++  if (unique_key.tab_handle) {
++    tabs::TabInterface* tab = unique_key.tab_handle->Get();
++    if (!tab || ahoi::hooks::IsCurrentTabInActiveWorkspaceForNavigation(
++                    &*browser_, tab->GetContents()) == false) {
++      return;
++    }
++  }
+   SidePanel* side_panel = GetSidePanel();
+   CHECK(side_panel);
+ 

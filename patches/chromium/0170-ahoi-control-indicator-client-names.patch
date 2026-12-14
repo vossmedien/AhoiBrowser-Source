@@ -1,0 +1,32 @@
+diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -22435,6 +22435,15 @@
+     <message name="IDS_AHOI_CONTROL_SIDEBAR_DISCONNECT" desc="Sidebar tooltip explaining that a click disconnects all control clients." meaning="AhoiBrowser sidebar control indicator">
+       Disconnect control clients
+     </message>
++    <message name="IDS_AHOI_CONTROL_SIDEBAR_CLIENT_NAMES" desc="Sidebar control indicator naming the connected control clients, separated by commas." meaning="AhoiBrowser sidebar control indicator">
++      Control active · <ph name="CLIENT_NAMES">$1<ex>Claude Code, Codex</ex></ph>
++    </message>
++    <message name="IDS_AHOI_CONTROL_SIDEBAR_DISCONNECT_CLIENT" desc="Sidebar control indicator menu item that disconnects one named control client." meaning="AhoiBrowser sidebar control indicator">
++      Disconnect <ph name="CLIENT_NAME">$1<ex>Claude Code</ex></ph>
++    </message>
++    <message name="IDS_AHOI_CONTROL_SIDEBAR_DISCONNECT_ALL" desc="Sidebar control indicator menu item that disconnects every control client." meaning="AhoiBrowser sidebar control indicator">
++      Disconnect all clients
++    </message>
+   </messages>
+ </release>
+ </grit>
+diff --git a/chrome/app/resources/generated_resources_de.xtb b/chrome/app/resources/generated_resources_de.xtb
+--- a/chrome/app/resources/generated_resources_de.xtb
++++ b/chrome/app/resources/generated_resources_de.xtb
+@@ -10976,6 +10976,9 @@
+ <translation id="6645193149282832360">Steuerung aktiv</translation>
+ <translation id="6037328682039376229">Steuerung aktiv · <ph name="CLIENT_COUNT" /></translation>
+ <translation id="5084760021198103969">Steuerungs-Clients trennen</translation>
++<translation id="8882863046715671411">Steuerung aktiv · <ph name="CLIENT_NAMES" /></translation>
++<translation id="2483756743009748503"><ph name="CLIENT_NAME" /> trennen</translation>
++<translation id="7488935440338404020">Alle Clients trennen</translation>
+ <translation id="5738443651145089547">Tabs aufräumen …</translation>
+ <translation id="2592926496758175217">Gruppierung anwenden</translation>
+ <translation id="388559474504812726">Prüfe die Ordner vor dem Anwenden. Tabs behalten ihren gespeicherten oder temporären Status; gleiche URLs bleiben getrennt. Undo stellt die vorherige Gruppierung wieder her.</translation>

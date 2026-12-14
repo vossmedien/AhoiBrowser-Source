@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "maximumPanes": 4,
+  "minimumPanes": 2,
+  "defaultTwoPaneLayout": "two-columns",
+  "defaultThreePaneLayout": "three-columns",
+  "defaultFourPaneLayout": "four-grid",
+  "layouts": [
+    "two-columns",
+    "two-rows",
+    "three-columns",
+    "three-rows",
+    "four-grid",
+    "main-left",
+    "main-right",
+    "main-top",
+    "main-bottom"
+  ],
+  "ratios": {
+    "defaultPrimary": 0.5,
+    "defaultSecondary": 0.5,
+    "snapPoints": [0.25, 0.333333, 0.5, 0.666667, 0.75],
+    "preferredMinimumPaneDips": 240,
+    "constrainedMinimumPaneDips": 96
+  },
+  "dragAndDrop": {
+    "pageRowBeforeAfterReorders": true,
+    "folderCenterNests": true,
+    "pageRowCenterCreatesSplit": true,
+    "singleTabRequiredForSplit": true,
+    "cancelIsAtomic": true,
+    "tabStripPaneDropZones": true,
+    "tabStripDropChangesLayout": true,
+    "fourthPanePolicy": "add-as-four-grid-with-visible-preview",
+    "fifthPanePolicy": "reject-with-visible-explanation",
+    "sidebarMirrorsContentLayout": true,
+    "normalIncognitoMixing": false
+  },
+  "persistence": {
+    "normalWindowWorkspaceSession": true,
+    "restoreFocusedPane": true,
+    "restoreLayoutAndRatios": true,
+    "incognito": false,
+    "cloudSync": true,
+    "cloudSyncScope": "logical-normal-split-metadata",
+    "syncFormatContract": "config/sync-format.json",
+    "deviceLocalState": [
+      "nativeSplitHandles",
+      "windowGeometry",
+      "liveFocus",
+      "websiteSessionState"
+    ],
+    "missingLeafPolicy": "degrade-without-phantom-tabs"
+  },
+  "security": {
+    "oneActivePane": true,
+    "activePaneIndicatorRequired": true,
+    "originIndicatorForEveryPane": true,
+    "inactivePermissionPromptsSuppressed": true,
+    "inactiveFilePickersSuppressed": true,
+    "siteIsolationPreserved": true
+  }
+}

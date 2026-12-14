@@ -1,0 +1,44 @@
+diff --git a/components/component_updater/configurator_impl.cc b/components/component_updater/configurator_impl.cc
+index d9a7f9872c2f7837f6a745f2f92356a23e9174dc..ceae1213a34c401004a417b4933bfac995f1f0d4 100644
+--- a/components/component_updater/configurator_impl.cc
++++ b/components/component_updater/configurator_impl.cc
+@@ -40,7 +40,8 @@ ConfiguratorImpl::ConfiguratorImpl(
+     : background_downloads_enabled_(config_policy.BackgroundDownloadsEnabled()),
+       deltas_enabled_(config_policy.DeltaUpdatesEnabled()),
+       fast_update_(config_policy.FastUpdate()),
+-      pings_enabled_(config_policy.PingsEnabled()),
++      // Ahoi: installs and updates send no event pings.
++      pings_enabled_(false),
+       require_encryption_(require_encryption),
+       url_source_override_(config_policy.UrlSourceOverride()),
+       initial_delay_(config_policy.InitialDelay()) {
+diff --git a/components/update_client/update_checker.cc b/components/update_client/update_checker.cc
+index 3951b28add8e22c4a8a7f51be64630ff9a8a8cb4..b9101b07bd6b7dd05d42036d4dd69e539836803a 100644
+--- a/components/update_client/update_checker.cc
++++ b/components/update_client/update_checker.cc
+@@ -244,9 +244,8 @@ void UpdateCheckerImpl::CheckForUpdatesHelper(
+                 {.name = "install", .install_data_index = install_data_index}};
+           }
+         }(crx_component->install_data_index),
+-        MakeProtocolPing(app_id, config_->GetPersistedData(),
+-                         active_ids.contains(app_id)),
+-        std::nullopt));
++        // Ahoi: no active-day or roll-call counters.
++        std::nullopt, std::nullopt));
+   }
+ 
+   if (sent_ids.empty()) {
+diff --git a/extensions/browser/updater/manifest_fetch_data.cc b/extensions/browser/updater/manifest_fetch_data.cc
+index c162e6c83548469bbd48f606d56613b84ebf756f..6c50008c7be66387d7d5bfab74c1c81ad5a1ff0b 100644
+--- a/extensions/browser/updater/manifest_fetch_data.cc
++++ b/extensions/browser/updater/manifest_fetch_data.cc
+@@ -107,7 +107,8 @@ ManifestFetchData::ManifestFetchData(const GURL& update_url,
+     : base_url_(update_url),
+       full_url_(update_url),
+       brand_code_(brand_code),
+-      ping_mode_(ping_mode),
++      // Ahoi: update checks carry no active-day or roll-call counters.
++      ping_mode_(NO_PING),
+       fetch_priority_(fetch_priority) {
+   UpdateFullUrl(base_query_params);
+   request_ids_.insert(request_id);

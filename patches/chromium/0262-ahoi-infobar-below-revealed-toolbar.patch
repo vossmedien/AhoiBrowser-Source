@@ -1,0 +1,55 @@
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -60,6 +60,7 @@
+ #include "ui/views/view.h"
+ #include "ui/views/view_class_properties.h"
+ #include "ui/views/view_utils.h"
++#include "ui/views/widget/widget.h"
+ 
+ #if BUILDFLAG(IS_MAC)
+ #include "chrome/browser/ui/fullscreen_util_mac.h"
+@@ -1268,13 +1269,41 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+       if (IsAhoiShell(views()) && delegate().IsToolbarVisible()) {
+         infobar_top = std::max(infobar_top, ahoi_navigation_bottom);
+       }
++      int infobar_y = infobar_top + additional_offset;
++      // A toolbar shown in immersive fullscreen sits in the overlay widget.
++      // With the pointer at the top edge AppKit stacks that widget below the
++      // menu bar and the titlebar row. The reveal offset does not count that
++      // row when the tab strip is not in it (vertical tabs), and it is zero
++      // with "Always Show Toolbar" on a screen whose menu bar does not count
++      // as autohiding, although the toolbar still moves down over the page.
++      // Either way the infobar slid under the navigation surface (#103).
++      // Keep it below the surface where it actually is. The revealed state,
++      // not the offset, tells whether the surface is on screen.
++      const ImmersiveModeController* const immersive_mode_controller =
++          delegate().GetImmersiveModeController();
++      if (IsAhoiShell(views()) && immersive_mode_controller &&
++          immersive_mode_controller->IsRevealed() &&
++          !IsParentedTo(views().top_container, views().browser_view) &&
++          views().top_container->GetWidget() &&
++          views().top_container->GetWidget()->IsVisible()) {
++        const gfx::Rect revealed_bounds =
++            views().top_container->GetBoundsInScreen();
++        // A surface that does not reach into the browser view, such as one
++        // left behind on another display, displaces nothing.
++        if (revealed_bounds.Intersects(
++                views().browser_view->GetBoundsInScreen())) {
++          gfx::Point revealed_bottom = revealed_bounds.bottom_left();
++          views::View::ConvertPointFromScreen(views().browser_view,
++                                              &revealed_bottom);
++          infobar_y = std::max(infobar_y, revealed_bottom.y());
++        }
++      }
+       // The content starts below the infobar, but is not affected by the
+       // extra offset from the toolbar reveal animation. The infobar slides
+       // down to stay visible below the revealed toolbar, while the content
+       // stays in place. See https://crbug.com/40278831.
+       infobar_bounds =
+-          gfx::Rect(params.visual_client_area.x(),
+-                    infobar_top + additional_offset,
++          gfx::Rect(params.visual_client_area.x(), infobar_y,
+                     params.visual_client_area.width(), infobar_height);
+       params.SetTop(infobar_top + infobar_height);
+     }

@@ -1,0 +1,334 @@
+diff --git a/chrome/browser/ui/views/overlay/BUILD.gn b/chrome/browser/ui/views/overlay/BUILD.gn
+index 25bc7a69d9bc397873baec45607930cd4e8eb8b3..87be5f0f5375f7902f20ef4b6ac159d16b15ce24 100644
+--- a/chrome/browser/ui/views/overlay/BUILD.gn
++++ b/chrome/browser/ui/views/overlay/BUILD.gn
+@@ -29,6 +29,7 @@ source_set("overlay") {
+   ]
+ 
+   public_deps = [
++    "//ahoi/browser/ui/media:pip_window",
+     "//base",
+     "//chrome/browser/picture_in_picture",
+     "//components/global_media_controls",
+diff --git a/chrome/browser/ui/views/overlay/video_overlay_window_views.cc b/chrome/browser/ui/views/overlay/video_overlay_window_views.cc
+index 2b94d08212832792179c76de2ba1e5ec0a8af5e7..c6a69a5ecfbc5cccbd746d2928b27e92e2565112 100644
+--- a/chrome/browser/ui/views/overlay/video_overlay_window_views.cc
++++ b/chrome/browser/ui/views/overlay/video_overlay_window_views.cc
+@@ -8,6 +8,9 @@
+ #include <string>
+ 
+ #include "ahoi/browser/media/auto_pip_policy.h"
++#include "ahoi/browser/ui/media/pip_window_geometry.h"
++#include "ahoi/browser/ui/media/pip_window_input.h"
++#include "ahoi/browser/ui/media/pip_window_placement.h"
+ #include "base/check.h"
+ #include "base/feature_list.h"
+ #include "base/functional/bind.h"
+@@ -44,6 +47,7 @@
+ #include "chrome/browser/ui/views/overlay/toggle_camera_button.h"
+ #include "chrome/browser/ui/views/overlay/toggle_microphone_button.h"
+ #include "chrome/browser/ui/views/overlay/toggle_mute_button.h"
++#include "chrome/browser/ui/views/picture_in_picture/picture_in_picture_bounds_change_animation.h"
+ #include "chrome/browser/ui/views/picture_in_picture/picture_in_picture_tucker.h"
+ #include "chrome/grit/generated_resources.h"
+ #include "components/global_media_controls/public/format_duration.h"
+@@ -265,6 +269,11 @@ class OverlayWindowFrameView : public views::FrameView {
+     // The overlay controls should take and handle user interaction.
+     VideoOverlayWindowViews* window =
+         static_cast<VideoOverlayWindowViews*>(widget_);
++    // Ahoi (#82): a parked window is only a handle; a click brings it back
++    // instead of starting a window drag.
++    if (window->IsAhoiParkedAtEdge()) {
++      return HTCLIENT;
++    }
+     if (window->ControlsHitTestContainsPoint(point)) {
+       return window_component;
+     }
+@@ -396,6 +405,21 @@ std::unique_ptr<VideoOverlayWindowViews> VideoOverlayWindowViews::Create(
+   overlay_window->Init(std::move(params));
+   overlay_window->OnRootViewReady();
+ 
++  // Ahoi (#82): follow user drags the window server performs, and let a
++  // trackpad pinch over the window scale it.
++  overlay_window->ahoi_drag_monitor_ =
++      std::make_unique<ahoi::pip::WindowDragMonitor>(
++          overlay_window->GetNativeWindow(),
++          base::BindRepeating(&VideoOverlayWindowViews::AhoiOnUserDragSample,
++                              base::Unretained(overlay_window.get())),
++          base::BindRepeating(&VideoOverlayWindowViews::AhoiOnUserDragReleased,
++                              base::Unretained(overlay_window.get())));
++  overlay_window->ahoi_magnify_monitor_ =
++      std::make_unique<ahoi::pip::MagnifyGestureMonitor>(
++          overlay_window->GetNativeWindow(),
++          base::BindRepeating(&VideoOverlayWindowViews::AhoiOnMagnify,
++                              base::Unretained(overlay_window.get())));
++
+ #if BUILDFLAG(IS_WIN)
+   std::wstring app_user_model_id;
+   BrowserWindowInterface* browser =
+@@ -555,6 +579,11 @@ gfx::Rect VideoOverlayWindowViews::CalculateAndUpdateWindowBounds() {
+     origin = default_origin;
+   }
+ 
++  // Ahoi (#82): a parked window stays parked when its size changes.
++  if (ahoi_placement_.is_parked()) {
++    return ahoi_placement_.KeepParked(gfx::Rect(origin, window_size),
++                                      AhoiScreenAreaForWindow());
++  }
+   return gfx::Rect(origin, window_size);
+ }
+ 
+@@ -601,6 +630,14 @@ void VideoOverlayWindowViews::OnNativeWidgetMove() {
+   is_moving_ = true;
+   enable_controls_after_move_timer_.Reset();
+ 
++  // Ahoi (#82): remember user drags; the timer above settles them. Moves of
++  // Ahoi's own animation are browser moves even while a button is held.
++  const bool ahoi_animating =
++      ahoi_bounds_animation_ && ahoi_bounds_animation_->is_animating();
++  ahoi_placement_.OnWindowMoved(
++      GetBounds(), base::TimeTicks::Now(),
++      !ahoi_animating && ahoi::pip::IsPrimaryPointerButtonDown());
++
+   // Update the maximum size of the widget in case we have moved to another
+   // window.
+   UpdateMaxSize(GetWorkAreaForWindow());
+@@ -676,6 +713,18 @@ void VideoOverlayWindowViews::OnKeyEvent(ui::KeyEvent* event) {
+ }
+ 
+ void VideoOverlayWindowViews::OnMouseEvent(ui::MouseEvent* event) {
++  // Ahoi (#82): while parked the window is only a handle: no controls, and a
++  // click brings it back. The sound keeps playing in every state.
++  if (IsAhoiParkedAtEdge()) {
++    // While Chromium tucks the window away, the tucker owns its position.
++    if (event->type() == ui::EventType::kMousePressed &&
++        event->IsOnlyLeftMouseButton() && !is_tucking_forced_) {
++      AhoiUnpark();
++    }
++    event->SetHandled();
++    return;
++  }
++
+   switch (event->type()) {
+       // Only show the media controls when the mouse is hovering over the
+       // window.
+@@ -760,6 +809,14 @@ bool VideoOverlayWindowViews::HideLiveCaptionDialogForGestureIfNecessary(
+ }
+ 
+ void VideoOverlayWindowViews::ReEnableControlsAfterMove() {
++  // Ahoi (#82): a window drag can pause while the button is still held; wait
++  // for the release before snapping.
++  if (ahoi_placement_.has_pending_drag() &&
++      ahoi::pip::IsPrimaryPointerButtonDown()) {
++    enable_controls_after_move_timer_.Reset();
++    return;
++  }
++
+   is_moving_ = false;
+ 
+   if (queued_controls_visibility_status_) {
+@@ -768,6 +825,95 @@ void VideoOverlayWindowViews::ReEnableControlsAfterMove() {
+         queued_controls_visibility_status_->should_animate);
+   }
+   queued_controls_visibility_status_.reset();
++
++  AhoiSettleAfterMove();
++}
++
++bool VideoOverlayWindowViews::IsAhoiParkedAtEdge() const {
++  return ahoi_placement_.is_parked();
++}
++
++void VideoOverlayWindowViews::AhoiSettleAfterMove() {
++  if (is_tucking_forced_) {
++    // Chromium tucked the window for its own reasons; leave it alone, but
++    // keep the parked state for when it comes back.
++    ahoi_placement_.CancelPendingDrag();
++    return;
++  }
++  const std::optional<gfx::Rect> target = ahoi_placement_.OnMovesSettled(
++      GetBounds(), GetWorkAreaForWindow(), AhoiScreenAreaForWindow(),
++      base::TimeTicks::Now());
++  if (ahoi_placement_.is_parked()) {
++    UpdateControlsVisibility(false, /*should_animate=*/false);
++  }
++  if (target) {
++    AhoiAnimateTo(*target);
++  }
++}
++
++void VideoOverlayWindowViews::AhoiUnpark() {
++  AhoiAnimateTo(ahoi_placement_.Unpark(GetBounds(), GetWorkAreaForWindow()));
++}
++
++void VideoOverlayWindowViews::AhoiAnimateTo(const gfx::Rect& bounds) {
++  ahoi_bounds_animation_ =
++      std::make_unique<PictureInPictureBoundsChangeAnimation>(*this, bounds);
++  ahoi_bounds_animation_->Start();
++}
++
++void VideoOverlayWindowViews::AhoiOnUserDragSample(const gfx::Point& pointer,
++                                                   base::TimeTicks now) {
++  if (ahoi_bounds_animation_ && ahoi_bounds_animation_->is_animating()) {
++    return;
++  }
++  ahoi_placement_.OnUserDragSample(pointer, now);
++}
++
++void VideoOverlayWindowViews::AhoiOnUserDragReleased() {
++  if (!ahoi_placement_.has_pending_drag()) {
++    // A click without a drag: forget its samples.
++    ahoi_placement_.CancelPendingDrag();
++    return;
++  }
++  // Settle once the final frame has arrived; a late window move restarts the
++  // same timer.
++  is_moving_ = true;
++  enable_controls_after_move_timer_.Reset();
++}
++
++void VideoOverlayWindowViews::AhoiOnMagnify(ahoi::pip::MagnifyPhase phase,
++                                            float magnification) {
++  if (phase == ahoi::pip::MagnifyPhase::kEnded || is_tucking_forced_ ||
++      ahoi_placement_.is_parked()) {
++    ahoi_placement_.EndPinch();
++    return;
++  }
++  if (phase == ahoi::pip::MagnifyPhase::kBegan) {
++    ahoi_bounds_animation_.reset();
++    ahoi_placement_.BeginPinch(GetBounds());
++  }
++  const float aspect_ratio =
++      natural_size_.IsEmpty()
++          ? 0.0f
++          : static_cast<float>(natural_size_.width()) /
++                static_cast<float>(natural_size_.height());
++  SetBounds(ahoi_placement_.UpdatePinch(GetBounds(), magnification,
++                                        GetWorkAreaForWindow(), aspect_ratio,
++                                        GetMinimumSize(), GetMaximumSize()));
++}
++
++gfx::Rect VideoOverlayWindowViews::AhoiScreenAreaForWindow() const {
++  const gfx::Rect bounds = GetWindowBoundsInScreen();
++  gfx::Rect screen_area;
++  for (const display::Display& display :
++       display::Screen::Get()->GetAllDisplays()) {
++    const gfx::Rect& work_area = display.work_area();
++    if (std::max(work_area.y(), bounds.y()) <
++        std::min(work_area.bottom(), bounds.bottom())) {
++      screen_area.Union(work_area);
++    }
++  }
++  return screen_area.IsEmpty() ? GetWorkAreaForWindow() : screen_area;
+ }
+ 
+ void VideoOverlayWindowViews::ForceControlsVisibleForTesting(
+@@ -953,6 +1099,14 @@ void VideoOverlayWindowViews::OnViewVisibilityChanged(
+ }
+ 
+ void VideoOverlayWindowViews::SetForcedTucking(bool tuck) {
++  // Ahoi (#82): Chromium's tucking takes over the window position. A running
++  // snap or park animation jumps to its end first, so untucking returns the
++  // window to where Ahoi put it.
++  if (ahoi_bounds_animation_) {
++    ahoi_bounds_animation_->End();
++    ahoi_bounds_animation_.reset();
++  }
++  ahoi_placement_.CancelPendingDrag();
+   if (!tucker_) {
+     tucker_ = std::make_unique<PictureInPictureTucker>(*this);
+   }
+@@ -1785,6 +1939,15 @@ void VideoOverlayWindowViews::Close() {
+ }
+ 
+ void VideoOverlayWindowViews::ShowInactive() {
++  // Ahoi (#82): a new picture-in-picture session starts with the whole
++  // window on screen, also when the last one ended parked at the edge.
++  ahoi_bounds_animation_.reset();
++  ahoi_placement_.CancelPendingDrag();
++  ahoi_placement_.EndPinch();
++  if (ahoi_placement_.is_parked() && native_widget()) {
++    SetBounds(ahoi_placement_.Unpark(GetBounds(), GetWorkAreaForWindow()));
++  }
++
+ // Fade in animation is disabled for Document and Video Picture-in-Picture on
+ // Windows. On Windows, resizable windows can not be translucent. See
+ // crbug.com/425711450.
+diff --git a/chrome/browser/ui/views/overlay/video_overlay_window_views.h b/chrome/browser/ui/views/overlay/video_overlay_window_views.h
+index b3c0a61f6016f7f06de1755a311abd8b7a6fd11e..fc6c2fc0ebe6ccf354582aed2d9f44dc52cb7389 100644
+--- a/chrome/browser/ui/views/overlay/video_overlay_window_views.h
++++ b/chrome/browser/ui/views/overlay/video_overlay_window_views.h
+@@ -7,6 +7,8 @@
+ 
+ #include <optional>
+ 
++#include "ahoi/browser/ui/media/pip_window_input.h"
++#include "ahoi/browser/ui/media/pip_window_placement.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
+ #include "base/timer/timer.h"
+@@ -47,6 +49,7 @@ class OverlayWindowMinimizeButton;
+ #if BUILDFLAG(IS_CHROMEOS)
+ class PictureInPicturePinButton;
+ #endif
++class PictureInPictureBoundsChangeAnimation;
+ class PictureInPictureTucker;
+ class PlaybackImageButton;
+ class ResizeHandleButton;
+@@ -189,6 +192,10 @@ class VideoOverlayWindowViews : public content::VideoOverlayWindow,
+   // visible.
+   bool AreControlsVisible() const;
+ 
++  // Ahoi (#82): true while the window is parked at a screen edge and only a
++  // narrow handle is visible.
++  bool IsAhoiParkedAtEdge() const;
++
+   // Updates the controls view::Views to reflect |is_visible|. If the window is
+   // currently in motion, the update is queued until the end of motion. If
+   // multiple updates are requested, only the last update will be applied.
+@@ -369,6 +376,29 @@ class VideoOverlayWindowViews : public content::VideoOverlayWindow,
+   // visibility to the last requested state.
+   void ReEnableControlsAfterMove();
+ 
++  // Ahoi (#82): a window the user released snaps into the nearest corner or
++  // parks at the screen edge.
++  void AhoiSettleAfterMove();
++
++  // Ahoi (#82): a click on the parked handle brings the window back.
++  void AhoiUnpark();
++
++  // Ahoi (#82): animates the window to `bounds`.
++  void AhoiAnimateTo(const gfx::Rect& bounds);
++
++  // Ahoi (#82): pointer samples and the release of a window drag that the
++  // window server performs (macOS reports that move only at its end).
++  void AhoiOnUserDragSample(const gfx::Point& pointer, base::TimeTicks now);
++  void AhoiOnUserDragReleased();
++
++  // Ahoi (#82): a trackpad pinch over the window scales it with a fixed
++  // aspect ratio.
++  void AhoiOnMagnify(ahoi::pip::MagnifyPhase phase, float magnification);
++
++  // Ahoi (#82): union of the work areas the window can reach by moving only
++  // horizontally; parking happens only at its outer edges.
++  gfx::Rect AhoiScreenAreaForWindow() const;
++
+   // Returns true if and only if `overlay_view_` is currently shown.  In
+   // practice, the is the allow / block UI for auto-pip.
+   bool IsOverlayViewShown() const;
+@@ -600,6 +630,15 @@ class VideoOverlayWindowViews : public content::VideoOverlayWindow,
+   // True if the playback controls should be visible.
+   bool show_playback_controls_ = true;
+ 
++  // Ahoi (#82): corners, edge parking and pinch.
++  ahoi::pip::PipWindowPlacement ahoi_placement_;
++  std::unique_ptr<PictureInPictureBoundsChangeAnimation>
++      ahoi_bounds_animation_;
++  // Both call back into this object; declared late so they are destroyed
++  // early.
++  std::unique_ptr<ahoi::pip::WindowDragMonitor> ahoi_drag_monitor_;
++  std::unique_ptr<ahoi::pip::MagnifyGestureMonitor> ahoi_magnify_monitor_;
++
+   base::WeakPtrFactory<VideoOverlayWindowViews> weak_factory_{this};
+ };
+ 

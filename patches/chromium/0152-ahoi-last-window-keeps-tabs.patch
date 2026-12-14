@@ -1,0 +1,115 @@
+diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
+index 5790ba8ae63a2e987bf6bdb19b89e21dcbc680a0..c46cd8efce1367ed500cb6a1aacf88bf9cc1dca0 100644
+--- a/chrome/browser/app_controller_mac.mm
++++ b/chrome/browser/app_controller_mac.mm
+@@ -13,10 +13,12 @@
+ 
+ #include <algorithm>
+ #include <memory>
++#include <optional>
+ #include <vector>
+ 
+ #include "ahoi/browser/ui/shell/background_test_mode_mac.h"
+ #include "ahoi/browser/ui/shell/dock_menu_mac.h"
++#include "ahoi/browser/ui/shell/last_window_reopen_tracking.h"
+ #include "base/apple/bridging.h"
+ #include "base/apple/foundation_util.h"
+ #include "base/apple/scoped_cftyperef.h"
+@@ -278,6 +280,65 @@ BrowserWindowInterface* ActivateOrCreateBrowser(Profile* profile) {
+   return CreateBrowser(profile);
+ }
+ 
++// AhoiBrowser R27 (#81): the id of the TabRestoreService entry recorded for
++// exactly the closing `browser`, which is the newest entry while it closes.
++// None when it recorded nothing (a window with no tab).
++std::optional<int32_t> AhoiRestoreEntryOfClosingWindow(
++    BrowserWindowInterface* browser) {
++  sessions::TabRestoreService* const service =
++      TabRestoreServiceFactory::GetForProfileIfExisting(browser->GetProfile());
++  if (!service || service->entries().empty()) {
++    return std::nullopt;
++  }
++  const sessions::tab_restore::Entry& entry = *service->entries().front();
++  // A window whose last tab closes (⌘W) records that tab as a TAB entry
++  // carrying the window's id; restoring it by id opens it in a new window.
++  if (entry.type == sessions::tab_restore::TAB) {
++    const auto& tab = static_cast<const sessions::tab_restore::Tab&>(entry);
++    if (tab.browser_id != browser->GetSessionID().id()) {
++      return std::nullopt;
++    }
++    return entry.id.id();
++  }
++  if (entry.type != sessions::tab_restore::WINDOW) {
++    return std::nullopt;
++  }
++  const auto& window = static_cast<const sessions::tab_restore::Window&>(entry);
++  if (window.tabs.empty() ||
++      window.tabs.front()->browser_id != browser->GetSessionID().id()) {
++    return std::nullopt;
++  }
++  return entry.id.id();
++}
++
++bool AhoiHasRestoreEntry(sessions::TabRestoreService* service, SessionID id) {
++  for (const auto& entry : service->entries()) {
++    if (entry->id == id || entry->original_id == id) {
++      return true;
++    }
++  }
++  return false;
++}
++
++// AhoiBrowser R27 (#81): after the last window closed, the Dock icon and
++// "Neues Fenster" reopen that window with its tabs instead of an empty one.
++// Only once, only while no window of the Profile opened since, and only that
++// window's own entry; an entry removed meanwhile (history cleared) leaves the
++// plain new window.
++void CreateBrowserOrRestoreLastWindow(Profile* profile) {
++  if (const std::optional<int32_t> entry_id =
++          ahoi::last_window::ConsumeRestoreOnReopen(profile)) {
++    const SessionID id = SessionID::FromSerializedValue(*entry_id);
++    sessions::TabRestoreService* const service =
++        TabRestoreServiceFactory::GetForProfile(profile);
++    if (service && (!service->IsLoaded() || AhoiHasRestoreEntry(service, id))) {
++      app_controller_mac::TabRestorer::RestoreByID(profile, id);
++      return;
++    }
++  }
++  CreateBrowser(profile);
++}
++
+ // Attempts restoring a previous session if there is one. Otherwise, opens
+ // either the profile picker or a new browser, depending on user preferences.
+ void AttemptSessionRestore(Profile* profile) {
+@@ -1349,6 +1410,8 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+ 
+   [self setUpdateCheckInterval];
+   [AhoiSparkleRuntime.sharedRuntime start];
++  ahoi::last_window::InstallReopenTracking(
++      base::BindRepeating(&AhoiRestoreEntryOfClosingWindow));
+ 
+   // If enabled, keep Chrome alive when apps are open instead of quitting all
+   // apps.
+@@ -1801,7 +1864,12 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+       }
+       [[fallthrough]];  // To create new window.
+     case IDC_NEW_WINDOW:
+-      CreateBrowser(profile->GetOriginalProfile());
++      // ⌘T without a window still opens a plain one (R27, #81).
++      if (tag == IDC_NEW_WINDOW) {
++        CreateBrowserOrRestoreLastWindow(profile->GetOriginalProfile());
++      } else {
++        CreateBrowser(profile->GetOriginalProfile());
++      }
+       break;
+     case IDC_FOCUS_LOCATION:
+       chrome::ExecuteCommand(ActivateOrCreateBrowser(profile),
+@@ -1969,7 +2037,7 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+           if (!profile) {
+             return;
+           }
+-          CreateBrowser(profile);
++          CreateBrowserOrRestoreLastWindow(profile);
+         }),
+         app_controller_mac::kShowProfilePickerOnFailure);
+   }

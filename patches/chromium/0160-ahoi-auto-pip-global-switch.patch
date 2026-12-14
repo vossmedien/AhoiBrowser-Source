@@ -1,0 +1,301 @@
+diff --git a/chrome/browser/picture_in_picture/BUILD.gn b/chrome/browser/picture_in_picture/BUILD.gn
+index ba752711d718ebe8e6dfec47e0cfdcb54a5e7340..31affed8ca85731d770e53440e9f84517735a530 100644
+--- a/chrome/browser/picture_in_picture/BUILD.gn
++++ b/chrome/browser/picture_in_picture/BUILD.gn
+@@ -29,6 +29,7 @@ source_set("picture_in_picture") {
+     "auto_pip_setting_helper.h",
+   ]
+   public_deps = [
++    "//ahoi/browser/media:auto_pip_policy",
+     "//base",
+     "//chrome/browser/profiles:profile",
+     "//components/safe_browsing/core/browser/db:database_manager",
+diff --git a/chrome/browser/picture_in_picture/DEPS b/chrome/browser/picture_in_picture/DEPS
+index 0389272028c6085018c1d3aa4fd79e2215a03887..6aa38549660c1d95838a8e2c3f65316a6cd11717 100644
+--- a/chrome/browser/picture_in_picture/DEPS
++++ b/chrome/browser/picture_in_picture/DEPS
+@@ -1,3 +1,7 @@
++include_rules = [
++  "+ahoi/browser/media/auto_pip_policy.h",
++]
++
+ specific_include_rules = {
+   "auto_picture_in_picture_tab_helper_browsertest\\.cc": [
+     "+chrome/browser/ui/views/overlay/video_overlay_window_views.h",
+diff --git a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.cc b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.cc
+index c74e4ade7367f0bdcfde1719b94e19e54a242739..f9fdfbb33180c0be9781312d9d81352e939d2d3e 100644
+--- a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.cc
++++ b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.cc
+@@ -408,6 +408,8 @@ void AutoPictureInPictureTabHelper::MediaPictureInPictureChanged(
+     }
+ #endif  // !BUILDFLAG(IS_ANDROID)
+ 
++    ahoi_reentry_guard_.OnWindowClosed(is_in_auto_picture_in_picture_,
++                                       IsTabActiveAndVisible());
+     is_in_auto_picture_in_picture_ = false;
+     MaybeRecordPictureInPictureChanged(false);
+     MaybeStartOrStopObservers();
+@@ -457,6 +459,17 @@ void AutoPictureInPictureTabHelper::MediaSessionCreated(
+       media_session_observer_receiver_.BindNewPipeAndPassRemote());
+ }
+ 
++void AutoPictureInPictureTabHelper::OnVisibilityChanged(
++    content::Visibility visibility) {
++  // Ahoi (#64): a visible tab is in the foreground of an uncovered window, so
++  // its next background period may open the floating window again. This also
++  // holds while the tab and occlusion observers are stopped (e.g. the video
++  // paused after the user closed the window).
++  if (visibility == content::Visibility::VISIBLE) {
++    ahoi_reentry_guard_.OnTabActiveAndVisible();
++  }
++}
++
+ void AutoPictureInPictureTabHelper::OnTabActivatedChanged(
+     bool is_tab_activated) {
+   // Don't enter or exit autopip if we're somehow still occluded. Note that this
+@@ -506,6 +519,7 @@ void AutoPictureInPictureTabHelper::OnOcclusionStateChanged(
+       }
+       break;
+     case OcclusionState::kVisible:
++      ahoi_reentry_guard_.OnTabActiveAndVisible();
+       if (is_in_auto_picture_in_picture_) {
+         // Exit asynchronously so we don't close the picture-in-picture window
+         // while inside a visibility/occlusion observer notification (e.g. while
+@@ -620,6 +634,11 @@ void AutoPictureInPictureTabHelper::MediaSessionActionsChanged(
+ }
+ 
+ void AutoPictureInPictureTabHelper::MaybeEnterAutoPictureInPicture() {
++  // Ahoi (#64): a window the user closed in this background period stays
++  // closed until the tab has been in the foreground again.
++  if (ahoi_reentry_guard_.ShouldSuppressAutoEnter()) {
++    return;
++  }
+   if (!IsEligibleForAutoPictureInPicture(
+           /*should_record_blocking_metrics=*/true)) {
+     if (!IsUsingCameraOrMicrophone() && !has_safe_url_) {
+@@ -800,7 +819,10 @@ bool AutoPictureInPictureTabHelper::IsEligibleForAutoPictureInPicture(
+ }
+ 
+ bool AutoPictureInPictureTabHelper::MeetsVideoPlaybackConditions() const {
+-  return has_audio_focus_ && is_playing_ && WasRecentlyAudible() &&
++  // Ahoi (#64): a tab the user muted counts as silent.
++  return has_audio_focus_ && is_playing_ &&
++         ahoi::auto_pip::CountsAsAudible(WasRecentlyAudible(),
++                                         web_contents()->IsAudioMuted()) &&
+          has_safe_url_ && MeetsMediaEngagementConditions() &&
+          !web_contents()->IsBeingVisiblyCaptured();
+ }
+@@ -862,6 +884,12 @@ ContentSetting AutoPictureInPictureTabHelper::GetCurrentContentSetting() const {
+   GURL url = web_contents()->GetLastCommittedURL();
+   auto setting = host_content_settings_map_->GetContentSetting(
+       url, url, ContentSettingsType::AUTO_PICTURE_IN_PICTURE);
++  // Ahoi (#64): the global switch replaces the per-site question.
++  if (setting == CONTENT_SETTING_ASK &&
++      ahoi::auto_pip::EffectiveSiteSetting(ahoi::auto_pip::SiteSetting::kAsk) ==
++          ahoi::auto_pip::SiteSetting::kAllow) {
++    return CONTENT_SETTING_ALLOW;
++  }
+   if (setting == CONTENT_SETTING_ASK && auto_blocker_ &&
+       auto_blocker_->IsEmbargoed(
+           url, ContentSettingsType::AUTO_PICTURE_IN_PICTURE)) {
+@@ -1071,6 +1099,13 @@ AutoPictureInPictureTabHelper::CreateOverlayPermissionViewIfNeeded(
+     return nullptr;
+   }
+ 
++  // Ahoi (#64): with the global switch on there is no per-site question, so
++  // the allow/block prompt never appears in the floating window. "Block"
++  // still reaches the setting helper, which closes the window.
++  if (GetCurrentContentSetting() == CONTENT_SETTING_ALLOW) {
++    return nullptr;
++  }
++
+   // If we don't have a setting helper associated with this session (site) yet,
+   // then create one.
+   EnsureAutoPipSettingHelper();
+@@ -1134,6 +1169,7 @@ void AutoPictureInPictureTabHelper::OnUserClosedWindow() {
+ }
+ 
+ void AutoPictureInPictureTabHelper::OnTabBecameActive() {
++  ahoi_reentry_guard_.OnTabActiveAndVisible();
+ #if BUILDFLAG(IS_ANDROID)
+   if (hide_button_clicked_time_) {
+     base::TimeDelta back_to_tab_post_hide_time =
+diff --git a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h
+index cc3e5c3e2662a0387d590ee88788193f759236b8..1ea1a96af458373eff5aaf7af7c21b75a3cc5fe3 100644
+--- a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h
++++ b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h
+@@ -5,6 +5,7 @@
+ #ifndef CHROME_BROWSER_PICTURE_IN_PICTURE_AUTO_PICTURE_IN_PICTURE_TAB_HELPER_H_
+ #define CHROME_BROWSER_PICTURE_IN_PICTURE_AUTO_PICTURE_IN_PICTURE_TAB_HELPER_H_
+ 
++#include "ahoi/browser/media/auto_pip_policy.h"
+ #include "base/gtest_prod_util.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
+@@ -92,6 +93,7 @@ class AutoPictureInPictureTabHelper
+   void PrimaryPageChanged(content::Page& page) override;
+   void MediaPictureInPictureChanged(bool is_in_picture_in_picture) override;
+   void MediaSessionCreated(content::MediaSession* media_session) override;
++  void OnVisibilityChanged(content::Visibility visibility) override;
+ 
+   // Called by `tab_observer_helper_` when the tab changes between
+   // activated and unactivated.
+@@ -492,6 +494,10 @@ class AutoPictureInPictureTabHelper
+   // recording duplicate entries for blocking metrics.
+   bool blocked_due_to_content_setting_ = false;
+ 
++  // Ahoi (#64): set when the user closed the automatic window while this tab
++  // stayed in the background; cleared when the tab is in the foreground again.
++  ahoi::auto_pip::ReentryGuard ahoi_reentry_guard_;
++
+ #if BUILDFLAG(IS_ANDROID)
+   // If set, this value overrides the result of the real MediaEngagementService
+   // check. Intended for Android JNI tests only.
+diff --git a/chrome/browser/resources/settings/site_settings/auto_picture_in_picture_page.html b/chrome/browser/resources/settings/site_settings/auto_picture_in_picture_page.html
+index 5c35dc79a0d54d98d76b1c514c3188d3a642d877..1929877dcf2cc49bbfa84a2acc1b7e3f9526b057 100644
+--- a/chrome/browser/resources/settings/site_settings/auto_picture_in_picture_page.html
++++ b/chrome/browser/resources/settings/site_settings/auto_picture_in_picture_page.html
+@@ -9,12 +9,13 @@ import {ContentSettingsTypes} from './constants.js';
+    <div class="content-settings-header secondary">
+      $i18n{siteSettingsAutoPictureInPictureDescription}
+    </div>
+-   <!-- This options uses "allowed" language but is implemented as "ask". -->
++   <!-- Ahoi (#64): the global switch. "Allowed" stores "allow"; no site is
++        asked. -->
+    <settings-category-default-radio-group
+        .category="${ContentSettingsTypes.AUTO_PICTURE_IN_PICTURE}"
+-       ask-option-label=
++       allow-option-label=
+            "$i18n{siteSettingsAutoPictureInPictureAllowed}"
+-       ask-option-icon="settings:picture-in-picture"
++       allow-option-icon="settings:picture-in-picture"
+        block-option-label="$i18n{siteSettingsAutoPictureInPictureBlocked}"
+        block-option-icon="settings:picture-in-picture-off">
+    </settings-category-default-radio-group>
+diff --git a/chrome/browser/ui/views/overlay/video_overlay_window_views.cc b/chrome/browser/ui/views/overlay/video_overlay_window_views.cc
+index b402f16f5c694bf54ce554f832ef556878603376..2b94d08212832792179c76de2ba1e5ec0a8af5e7 100644
+--- a/chrome/browser/ui/views/overlay/video_overlay_window_views.cc
++++ b/chrome/browser/ui/views/overlay/video_overlay_window_views.cc
+@@ -7,6 +7,7 @@
+ #include <memory>
+ #include <string>
+ 
++#include "ahoi/browser/media/auto_pip_policy.h"
+ #include "base/check.h"
+ #include "base/feature_list.h"
+ #include "base/functional/bind.h"
+@@ -2070,8 +2071,10 @@ void VideoOverlayWindowViews::OnNativeWidgetDestroying() {
+ 
+ void VideoOverlayWindowViews::OnNativeWidgetDestroyed() {
+   views::Widget::OnNativeWidgetDestroyed();
++  // Ahoi (#64, #82): closing the floating window keeps the sound playing.
+   controller_->OnWindowDestroyed(
+-      /*should_pause_video=*/show_play_pause_button_);
++      /*should_pause_video=*/show_play_pause_button_ &&
++      ahoi::auto_pip::ShouldPauseWhenWindowCloses());
+ }
+ 
+ // When the PiP window is moved to different displays on Chrome OS, we need to
+@@ -2259,8 +2262,11 @@ void VideoOverlayWindowViews::Forward10Seconds() {
+ }
+ 
+ void VideoOverlayWindowViews::CloseAndPauseIfAvailable() {
+-  // Only pause the video if play/pause is available.
+-  const bool should_pause_video = !!show_play_pause_button_;
++  // Only pause the video if play/pause is available. Ahoi (#64, #82): closing
++  // the floating window keeps the sound playing.
++  const bool should_pause_video =
++      !!show_play_pause_button_ &&
++      ahoi::auto_pip::ShouldPauseWhenWindowCloses();
+   PictureInPictureWindowManager::GetInstance()->ExitPictureInPictureViaWindowUi(
+       should_pause_video
+           ? PictureInPictureWindowManager::UiBehavior::kCloseWindowAndPauseVideo
+diff --git a/chrome/browser/ui/views/overlay/video_overlay_window_views_unittest.cc b/chrome/browser/ui/views/overlay/video_overlay_window_views_unittest.cc
+index 43d0a895041410b0a78a0cb1cb5d7f7fde2655dd..2b75f872197c881cecf22b9f3a2696af7afa66b6 100644
+--- a/chrome/browser/ui/views/overlay/video_overlay_window_views_unittest.cc
++++ b/chrome/browser/ui/views/overlay/video_overlay_window_views_unittest.cc
+@@ -555,12 +555,12 @@ TEST_F(VideoOverlayWindowViewsTest, OnlyPauseOnCloseWhenPauseIsAvailable) {
+   ui::MouseEvent dummy_event(ui::EventType::kMousePressed, gfx::Point(0, 0),
+                              gfx::Point(0, 0), ui::EventTimeForNow(), 0, 0);
+ 
+-  // When the play/pause controls are visible, closing via the close button
+-  // should pause the video.
++  // Ahoi (#64): even with play/pause controls visible, closing via the close
++  // button keeps the video playing.
+   overlay_window().SetPlayPauseButtonVisibility(true);
+   PictureInPictureWindowManager::GetInstance()
+       ->set_window_controller_for_testing(&pip_window_controller());
+-  EXPECT_CALL(pip_window_controller(), Close(true));
++  EXPECT_CALL(pip_window_controller(), Close(false));
+   close_button_clicker.NotifyClick(dummy_event);
+   testing::Mock::VerifyAndClearExpectations(&pip_window_controller());
+ 
+@@ -573,7 +573,7 @@ TEST_F(VideoOverlayWindowViewsTest, OnlyPauseOnCloseWhenPauseIsAvailable) {
+       close_button_center.x(), close_button_center.y(), 0,
+       base::TimeTicks::Now(),
+       ui::GestureEventDetails(ui::EventType::kGestureTap));
+-  EXPECT_CALL(pip_window_controller(), Close(true));
++  EXPECT_CALL(pip_window_controller(), Close(false));
+   overlay_window().OnGestureEvent(&tap_event);
+   testing::Mock::VerifyAndClearExpectations(&pip_window_controller());
+ 
+@@ -594,10 +594,10 @@ TEST_F(VideoOverlayWindowViewsTest, OnlyPauseOnCloseWhenPauseIsAvailable) {
+ }
+ 
+ TEST_F(VideoOverlayWindowViewsTest, PauseOnWidgetCloseWhenPauseAvailable) {
+-  // When the play/pause controls are visible, when the native widget is
+-  // destroyed we should pause the underlying video.
++  // Ahoi (#64): even with play/pause controls visible, destroying the native
++  // widget keeps the underlying video playing.
+   overlay_window().SetPlayPauseButtonVisibility(true);
+-  EXPECT_CALL(pip_window_controller(), OnWindowDestroyed(true));
++  EXPECT_CALL(pip_window_controller(), OnWindowDestroyed(false));
+   overlay_window().CloseNow();
+   testing::Mock::VerifyAndClearExpectations(&pip_window_controller());
+ }
+@@ -724,10 +724,10 @@ TEST_F(VideoOverlayWindowViewsTest, OverlayWindowBlocksInput) {
+   overlay_view->SetWantsEvent(true);
+   overlay_window().ShowInactive();
+ 
+-  // When the play/pause controls are visible, closing via the close button
+-  // should pause the video.
++  // The close button must not receive the click at all while the overlay
++  // view is shown, whatever it would pass for pausing.
+   overlay_window().SetPlayPauseButtonVisibility(true);
+-  EXPECT_CALL(pip_window_controller(), Close(true)).Times(0);
++  EXPECT_CALL(pip_window_controller(), Close(testing::_)).Times(0);
+   event_generator()->MoveMouseTo(
+       overlay_window().GetCloseControlsBounds().CenterPoint());
+   event_generator()->ClickLeftButton();
+diff --git a/components/content_settings/core/browser/content_settings_registry.cc b/components/content_settings/core/browser/content_settings_registry.cc
+index a49200fbeb99a4c86caa0d5370a3858e5a9e268c..2e8d89cf79b94ec3458961b7c6a8f9f85f3a1c50 100644
+--- a/components/content_settings/core/browser/content_settings_registry.cc
++++ b/components/content_settings/core/browser/content_settings_registry.cc
+@@ -643,8 +643,10 @@ void ContentSettingsRegistry::Init() {
+            ContentSettingsInfo::INHERIT_IN_INCOGNITO,
+            PermissionSettingsInfo::EXCEPTIONS_ON_SECURE_ORIGINS_ONLY);
+ 
++  // Ahoi (#64): the default is the global automatic picture-in-picture
++  // switch and starts on; see ahoi/browser/media/auto_pip_policy.h.
+   Register(ContentSettingsType::AUTO_PICTURE_IN_PICTURE,
+-           "auto-picture-in-picture", CONTENT_SETTING_ASK,
++           "auto-picture-in-picture", CONTENT_SETTING_ALLOW,
+            WebsiteSettingsInfo::UNSYNCABLE, /*allowlisted_primary_schemes=*/{},
+            /*valid_settings=*/
+            {CONTENT_SETTING_ALLOW, CONTENT_SETTING_BLOCK, CONTENT_SETTING_ASK},
+diff --git a/media/base/media_switches.cc b/media/base/media_switches.cc
+index 96f58fe7817e41fc2b839e0567980fd84bb23cc8..2e9b1aff2ddbee82f8da238b3754aa7df79b63b4 100644
+--- a/media/base/media_switches.cc
++++ b/media/base/media_switches.cc
+@@ -397,8 +397,10 @@ const base::FeatureParam<base::TimeDelta>
+ 
+ // Allows the AutoPictureInPictureTabHelper to automatically enter
+ // picture-in-picture when a webpage is occluded by another window.
++// Ahoi (#64): on an app switch automatic picture-in-picture starts only when
++// the browser window is really covered, not when it merely loses focus.
+ BASE_FEATURE(kAutoPictureInPictureOnWindowOccluded,
+-             base::FEATURE_DISABLED_BY_DEFAULT);
++             base::FEATURE_ENABLED_BY_DEFAULT);
+ 
+ // Enables showing auto picture-in-picture permission details in page info.
+ BASE_FEATURE(kAutoPictureInPicturePageInfoDetails,

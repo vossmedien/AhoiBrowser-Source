@@ -1,0 +1,33 @@
+diff --git a/chrome/browser/ui/navigator/browser_navigator.cc b/chrome/browser/ui/navigator/browser_navigator.cc
+index 03e62f18b2727fa50c09e550165d8e901da57bcc..36246caaed8fa1461dd5ef4da81fe422c48e8aff 100644
+--- a/chrome/browser/ui/navigator/browser_navigator.cc
++++ b/chrome/browser/ui/navigator/browser_navigator.cc
+@@ -833,6 +833,28 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
+         params->browser->GetTabStripModel()->GetActiveWebContents();
+   }
+ 
++  // Ahoi may show a selected Workspace with no visible tab while Chromium's
++  // TabStripModel still has a tab from another Workspace selected. Typed
++  // browser-UI input must create a tab for the selected Workspace before its
++  // first request, not navigate the hidden tab with another account's jar.
++  if (params->browser && !params->contents_to_insert &&
++      params->disposition == WindowOpenDisposition::kCurrentTab &&
++      !params->is_renderer_initiated &&
++      (params->transition & ui::PAGE_TRANSITION_FROM_ADDRESS_BAR)) {
++    const std::optional<bool> source_in_active_workspace =
++        ahoi::session::IsCurrentTabInActiveWorkspaceForNavigation(
++            params->browser, params->source_contents);
++    if (source_in_active_workspace.has_value() &&
++        !*source_in_active_workspace) {
++      params->disposition = WindowOpenDisposition::kNewForegroundTab;
++      params->source_contents = nullptr;
++      params->source_site_instance.reset();
++      params->opener = nullptr;
++      params->referrer = content::Referrer();
++      params->tabstrip_add_types &= ~AddTabTypes::ADD_INHERIT_OPENER;
++    }
++  }
++
+   WebContents* contents_to_navigate_or_insert =
+       params->contents_to_insert.get();
+   if (params->switch_to_singleton_tab) {

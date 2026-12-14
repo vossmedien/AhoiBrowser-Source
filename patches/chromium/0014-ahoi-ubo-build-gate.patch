@@ -1,0 +1,110 @@
+diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
+index 3dacee3a721f7ea5be4066512a77c91a52cdec2b..827c19b7ffe5d4931d33077799c5ec5b9a916a5c 100644
+--- a/chrome/browser/ui/BUILD.gn
++++ b/chrome/browser/ui/BUILD.gn
+@@ -293,6 +293,10 @@ if (!is_android) {
+       ":intent_picker_tab_helper",
+       ":singleton_tabs",
+       ":ui_features",
++      "//ahoi/browser/hooks",
++      "//ahoi/browser/ui/extensions:ubo_install_dialog",
++      "//ahoi/browser/ui/shell:window_commands",
++      "//ahoi/browser/ui/shell:window_level",
+       "//build:branding_buildflags",
+       "//chrome/app:command_ids",
+       "//chrome/app/vector_icons",
+@@ -671,6 +675,7 @@ if (!is_android) {
+       ":browser_commands",
+       ":browser_window_header",
+       ":browser_window_state",
++      "//ahoi/browser/hooks",
+       "//base",
+       "//chrome/app:command_ids",
+       "//chrome/browser:browser_process",
+diff --git a/chrome/browser/ui/browser_actions.cc b/chrome/browser/ui/browser_actions.cc
+index 3e4ff13553c14e24a677484e16e6755ec37f4df2..0ed6ba35dbce1a22467ba8a068a23b918da39f72 100644
+--- a/chrome/browser/ui/browser_actions.cc
++++ b/chrome/browser/ui/browser_actions.cc
+@@ -10,6 +10,8 @@
+ #include <utility>
+ #include <vector>
+ 
++#include "ahoi/browser/hooks/ahoi_hooks.h"
++#include "ahoi/browser/ui/extensions/ubo_install_dialog.h"
+ #include "base/check_deref.h"
+ #include "base/check_op.h"
+ #include "base/feature_list.h"
+@@ -2050,16 +2052,18 @@ void BrowserActions::InitializeChromeMenuActions() {
+             .Build());
+   }
+ 
+-  root_action_item_->AddChild(
+-      actions::ActionItem::Builder(
+-          base::BindRepeating(
+-              [](BrowserWindowInterface* bwi, actions::ActionItem* item,
+-                 actions::ActionInvocationContext context) {
+-                chrome::ExecuteCommand(bwi, IDC_AHOI_UBO_CLASSIC);
+-              },
+-              bwi))
+-          .SetActionId(kActionAhoiUboClassic)
+-          .Build());
++  if (ahoi::hooks::IsUboClassicEnabled()) {
++    root_action_item_->AddChild(
++        actions::ActionItem::Builder(
++            base::BindRepeating(
++                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
++                   actions::ActionInvocationContext context) {
++                  ahoi::extensions::ShowUboInstallDialog(bwi);
++                },
++                bwi))
++            .SetActionId(kActionAhoiUboClassic)
++            .Build());
++  }
+ }
+ 
+ void BrowserActions::InitializeToolbarAndMiscActions() {
+diff --git a/chrome/browser/ui/toolbar/BUILD.gn b/chrome/browser/ui/toolbar/BUILD.gn
+index be10612ca8e33880899a1b673ee9cd22a6de5a6f..2e97a7b94e9f90c0209c167d433c2f00c5248bd0 100644
+--- a/chrome/browser/ui/toolbar/BUILD.gn
++++ b/chrome/browser/ui/toolbar/BUILD.gn
+@@ -122,6 +122,7 @@ source_set("impl") {
+     ]
+ 
+     deps += [
++      "//ahoi/browser/hooks",
+       "//base",
+       "//base:debugging_buildflags",
+       "//base:i18n",
+diff --git a/chrome/browser/ui/toolbar/app_menu_model.cc b/chrome/browser/ui/toolbar/app_menu_model.cc
+index cea3dce2401be59250e6b523d1ba240f6d59d77d..c5e8a5930f4ec0182b2878139bc1df3b8ed4652c 100644
+--- a/chrome/browser/ui/toolbar/app_menu_model.cc
++++ b/chrome/browser/ui/toolbar/app_menu_model.cc
+@@ -9,6 +9,7 @@
+ #include <memory>
+ #include <optional>
+ 
++#include "ahoi/browser/hooks/ahoi_hooks.h"
+ #include "base/command_line.h"
+ #include "base/debug/debugging_buildflags.h"
+ #include "base/debug/profiler.h"
+@@ -1228,12 +1229,14 @@ void ExtensionsMenuModel::Build(BrowserWindowInterface* browser) {
+   SetCommandIcon(this, IDC_EXTENSIONS_SUBMENU_VISIT_CHROME_WEB_STORE,
+                  vector_icons::kGoogleChromeWebstoreIcon);
+ #endif
+-  AddSeparator(ui::NORMAL_SEPARATOR);
+-  AddItemWithStringIdAndVectorIcon(
+-      this, IDC_AHOI_UBO_CLASSIC, IDS_AHOI_UBO_MENU,
+-      features::IsRoundedIconsEnabled()
+-          ? vector_icons::kChromeExtensionIcon
+-          : vector_icons::kExtensionChromeRefreshOldIcon);
++  if (ahoi::hooks::IsUboClassicEnabled()) {
++    AddSeparator(ui::NORMAL_SEPARATOR);
++    AddItemWithStringIdAndVectorIcon(
++        this, IDC_AHOI_UBO_CLASSIC, IDS_AHOI_UBO_MENU,
++        features::IsRoundedIconsEnabled()
++            ? vector_icons::kChromeExtensionIcon
++            : vector_icons::kExtensionChromeRefreshOldIcon);
++  }
+ }
+ 
+ ////////////////////////////////////////////////////////////////////////////////

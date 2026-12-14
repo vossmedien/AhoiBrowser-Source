@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "host": {
+    "os": "macOS",
+    "architecture": "arm64",
+    "minimumVersion": "26.0",
+    "minimumMemoryBytes": 17179869184
+  },
+  "diskSpace": {
+    "safetyReserveBytes": 8589934592,
+    "estimatedGrowthBytes": {
+      "checkout": 64424509440,
+      "build": 21474836480,
+      "update": 25769803776
+    }
+  },
+  "xcode": {
+    "requiredVersion": "27.1",
+    "requiredBuild": "27A9275",
+    "developerDirectory": "/Applications/Xcode.app/Contents/Developer",
+    "compatibleDevelopment": {
+      "version": "27.2",
+      "build": "27B52",
+      "developerDirectory": "/Applications/Xcode.app/Contents/Developer",
+      "scope": "user decision 2026-10-16: use only the latest stable Xcode; current Xcode 27.2/27B52 applies to development with exact SDK/build checks and distinct per-mode provenance"
+    }
+  },
+  "python": {
+    "minimumVersion": "3.9"
+  },
+  "sdks": {
+    "macOS": {
+      "testedVersion": "27.0",
+      "chromiumOfficialVersion": "27.0",
+      "chromiumOfficialBuild": "26A425",
+      "compatibleDevelopmentVersion": "27.2",
+      "compatibleDevelopmentBuild": "26B118",
+      "scope": ""
+    },
+    "iOS": {
+      "testedVersion": "27.1",
+      "pinnedReferenceBuild": "24A94232",
+      "compatibleDevelopmentVersion": "27.2",
+      "compatibleDevelopmentBuild": "24B8118"
+    }
+  },
+  "buildTools": {
+    "gnRevision": "265bd2c1415c0a364db2e3f48f2a5f43be3a8dbb",
+    "gnVersionOutput": "2660 (265bd2c1415c)",
+    "gnBinarySha256": "9de91985987e21291e5ebff2e4b7982691bb4c577ee28890d6462ff3948eecc6",
+    "ninjaVersion": "version:3@1.12.1.chromium.4",
+    "ninjaVersionOutput": "1.12.1",
+    "ninjaBinarySha256": "6c03e94e3ee141301a7e5151227508ac8cec05c12d79ed9240062a86a0e2d14f",
+    "sisoRevision": "253ebfc3d644e5234cd410d225fc164a93f9d733",
+    "clangPackage": "llvmorg-24-init-22876-g87a9299d-2",
+    "clangVersionLine": "clang version 24.0.0git (https://chromium.googlesource.com/a/external/github.com/llvm/llvm-project 87a9299d09d9eed3c6f2c3d652b231ae208b8a13)",
+    "clangArchiveSha256": "ee6995217a7e419e9394b4f362745f511fa3601a6d6bd3eec33ec71963ef700a",
+    "clangBinarySha256": "5b64039e043e299a81172a25db3d362d9c9ddb44b343fc07779445410d37a76a",
+    "lldVersionLine": "LLD 24.0.0 (https://chromium.googlesource.com/a/external/github.com/llvm/llvm-project 87a9299d09d9eed3c6f2c3d652b231ae208b8a13)",
+    "lldBinarySha256": "426043733659740c3875f068f4295e9c6e2b045c3215b3ca34c922a74e74a26a"
+  },
+  "buildSystem": "ninja",
+  "targetCpu": "arm64"
+}

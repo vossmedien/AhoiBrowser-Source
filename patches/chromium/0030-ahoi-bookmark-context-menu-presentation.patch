@@ -1,0 +1,64 @@
+diff --git a/chrome/browser/ui/views/bookmarks/bookmark_menu_delegate.cc b/chrome/browser/ui/views/bookmarks/bookmark_menu_delegate.cc
+index 2cd11e19a7a56e4aeb15ee5cdd77bb821d33d557..6d529b2ad72538288402b0f22a80203aa5b79436 100644
+--- a/chrome/browser/ui/views/bookmarks/bookmark_menu_delegate.cc
++++ b/chrome/browser/ui/views/bookmarks/bookmark_menu_delegate.cc
+@@ -7,6 +7,7 @@
+ #include <cstdint>
+ #include <memory>
+ #include <optional>
++#include <utility>
+ 
+ #include "base/containers/fixed_flat_set.h"
+ #include "base/containers/to_vector.h"
+@@ -287,6 +288,11 @@ BookmarkMenuDelegate::~BookmarkMenuDelegate() {
+   bookmark_merged_service_observation_.Reset();
+ }
+ 
++void BookmarkMenuDelegate::SetContextMenuPresentationCallback(
++    ContextMenuPresentationCallback callback) {
++  context_menu_presentation_callback_ = std::move(callback);
++}
++
+ const BookmarkMergedSurfaceService*
+ BookmarkMenuDelegate::GetBookmarkMergedSurfaceService() const {
+   return BookmarkMergedSurfaceServiceFactory::GetForProfile(profile_);
+@@ -554,6 +560,12 @@ void BookmarkMenuDelegate::RunContextMenuAt(
+       parent_, browser_, profile_, location_, nodes, close_on_remove,
+       can_paste);
+   bookmark_context_menu_observation_.Observe(context_menu_.get());
++  if (context_menu_presentation_callback_ &&
++      !context_menu_presentation_callback_.Run(context_menu_->menu())) {
++    bookmark_context_menu_observation_.Reset();
++    context_menu_.reset();
++    return;
++  }
+   context_menu_->RunMenuAt(p, source_type);
+ }
+ 
+diff --git a/chrome/browser/ui/views/bookmarks/bookmark_menu_delegate.h b/chrome/browser/ui/views/bookmarks/bookmark_menu_delegate.h
+index 1f1e269113ab266b5c2219072bcd9c12c8a41f05..0601a0b671d9e7a2fb678817e79fb516364dd29a 100644
+--- a/chrome/browser/ui/views/bookmarks/bookmark_menu_delegate.h
++++ b/chrome/browser/ui/views/bookmarks/bookmark_menu_delegate.h
+@@ -72,6 +72,14 @@ class BookmarkMenuDelegate : public BookmarkMergedSurfaceServiceObserver,
+ 
+   ~BookmarkMenuDelegate() override;
+ 
++  // Runs after the clipboard check and menu creation, immediately before
++  // showing it. Embedders may customize presentation or return false when the
++  // originating surface is no longer valid. Native model/permission ownership
++  // and behavior for callers without a callback are unchanged.
++  using ContextMenuPresentationCallback =
++      base::RepeatingCallback<bool(views::MenuItemView*)>;
++  void SetContextMenuPresentationCallback(ContextMenuPresentationCallback callback);
++
+   // Returns the id given to the next menu.
+   int next_menu_id() const { return next_menu_id_; }
+ 
+@@ -372,6 +380,7 @@ class BookmarkMenuDelegate : public BookmarkMergedSurfaceServiceObserver,
+ 
+   // Used when a context menu is shown.
+   std::unique_ptr<BookmarkContextMenu> context_menu_;
++  ContextMenuPresentationCallback context_menu_presentation_callback_;
+ 
+   base::ScopedObservation<BookmarkContextMenu, BookmarkContextMenuObserver>
+       bookmark_context_menu_observation_{this};

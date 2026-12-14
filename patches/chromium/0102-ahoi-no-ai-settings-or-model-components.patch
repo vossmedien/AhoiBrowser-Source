@@ -1,0 +1,170 @@
+diff --git a/chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc b/chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc
+index c9358b72be8252d69293eecee68d30a51343696e..77092537e6c9dc1c5ddd14648bed0fd119d78809 100644
+--- a/chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc
++++ b/chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc
+@@ -49,6 +49,7 @@
+ #include "components/optimization_guide/core/model_execution/manifest_broker/manifest.h"
+ #include "components/optimization_guide/core/model_execution/manifest_broker/manifest_asset_manager_delegate.h"
+ #include "components/optimization_guide/core/model_execution/manifest_provider.h"
++#include "components/optimization_guide/core/optimization_guide_features.h"
+ #include "components/update_client/crx_update_item.h"
+ #include "components/update_client/update_client.h"
+ #include "components/update_client/update_client_errors.h"
+@@ -443,6 +444,11 @@ class ManifestProviderImpl final : public optimization_guide::ManifestProvider {
+ 
+  private:
+   void MaybeRegisterManifestComponent() {
++    // Without on-device model execution neither the model manifest nor any
++    // model it names is registered with, or downloaded by, the updater.
++    if (!optimization_guide::features::IsOnDeviceExecutionEnabled()) {
++      return;
++    }
+     if (manifest_registered_ || !g_browser_process) {
+       return;
+     }
+diff --git a/chrome/browser/component_updater/registration.cc b/chrome/browser/component_updater/registration.cc
+index 2e1d3741b7f3e5331c03ddb0cdeaa12e281fd034..1ebb69dd49ac8dba1382386dec93831bfe51d176 100644
+--- a/chrome/browser/component_updater/registration.cc
++++ b/chrome/browser/component_updater/registration.cc
+@@ -160,7 +160,10 @@ void RegisterComponentsForUpdate() {
+   RegisterOptimizationHintsComponent(cus);
+   RegisterTrustTokenKeyCommitmentsComponentIfTrustTokensEnabled(cus);
+   RegisterPrivateVerificationTokensComponentIfEnabled(cus);
+-  RegisterActorSafetyListsComponent(cus, base::OnceClosure());
++  // The safety lists serve only Glic's browser actor, which Ahoi disables.
++  if (base::FeatureList::IsEnabled(features::kGlicActor)) {
++    RegisterActorSafetyListsComponent(cus, base::OnceClosure());
++  }
+   RegisterSSLErrorAssistantComponent(cus);
+ 
+   RegisterIndigoComponent(cus);
+diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
+index dd6f7a7ccc8162f466bf307edf4c6f329e4cfc84..2a04d831bcca9762c79fed1533b0f3bf35c42629 100644
+--- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
++++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
+@@ -4963,6 +4963,13 @@ bool RenderViewContextMenu::IsRegionSearchEnabled() const {
+     return true;
+   }
+ 
++  // AhoiBrowser ships without Lens. With the overlay entry point off, the
++  // remaining region search is the Google Lens one that a pref or policy could
++  // re-enable; a non-Google default search engine keeps its plain image search.
++  if (search::DefaultSearchProviderIsGoogle(GetProfile())) {
++    return false;
++  }
++
+ #if BUILDFLAG(ENABLE_LENS_DESKTOP_GOOGLE_BRANDED_FEATURES)
+ #if BUILDFLAG(IS_MAC)
+   // Region selection is broken in PWAs on Mac b/250074889
+diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
+index 729a98120ff7d5746581744f50edae6d9237e50e..5d81d5d10692e507d5bbb71fdf68eb6c4927a434 100644
+--- a/chrome/browser/ui/cocoa/main_menu_builder.mm
++++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
+@@ -301,12 +301,8 @@ NSMenuItem* BuildViewMenu(NSApplication* nsapp,
+                   .command_id(IDC_TOGGLE_FULLSCREEN_TOOLBAR),
+               Item(IDS_CONTEXT_MENU_SHOW_FULL_URLS)
+                   .command_id(IDC_SHOW_FULL_URLS),
+-              Item(IDS_CONTEXT_MENU_SHOW_GOOGLE_LENS_SHORTCUT)
+-                  .command_id(IDC_SHOW_GOOGLE_LENS_SHORTCUT),
+-               Item(IDS_AI_MODE_ENTRYPOINT_CONTEXT_MENU_SHOW)
+-                   .string_format_1(
+-                       l10n_util::GetStringUTF16(IDS_AI_MODE_ENTRYPOINT_LABEL))
+-                   .command_id(IDC_SHOW_AI_MODE_OMNIBOX_BUTTON),
++              // AhoiBrowser ships without Lens and AI Mode, so neither omnibox
++              // button toggle is offered.
+               Item(IDS_CONTEXT_MENU_SHOW_SEARCH_TOOLS)
+                   .command_id(IDC_SHOW_SEARCH_TOOLS),
+                Item(IDS_SWITCH_TO_VERTICAL_TAB_MAC)
+diff --git a/chrome/browser/ui/lens/lens_overlay_entry_point_controller.cc b/chrome/browser/ui/lens/lens_overlay_entry_point_controller.cc
+index 2fc1f47bff3f29e5a39c7dfdd8dda4058e030443..7c6bfe00f1fed1627674aef6bef41e0ecfd5f9ff 100644
+--- a/chrome/browser/ui/lens/lens_overlay_entry_point_controller.cc
++++ b/chrome/browser/ui/lens/lens_overlay_entry_point_controller.cc
+@@ -83,39 +83,12 @@ LensOverlayEntryPointController* LensOverlayEntryPointController::From(
+ 
+ // static
+ bool LensOverlayEntryPointController::IsEnabledOnInit(Profile* profile) {
+-  // Feature is disabled via finch.
+-  if (!lens::features::IsLensOverlayEnabled()) {
+-    return false;
+-  }
+-
+-  // If Lens in contextual is enabled, the enterprise policy check is done
+-  // in the contextual search service for the `SearchContentSharing` policy.
+-  const PrefService* pref_service = profile->GetPrefs();
+-  if (contextual_tasks::GetEnableLensInContextualTasks()) {
+-    if (!contextual_search::ContextualSearchService::IsContextSharingEnabled(
+-            pref_service)) {
+-      return false;
+-    }
+-  } else {
+-    // Lens Overlay is disabled via the enterprise policy.
+-    lens::prefs::LensOverlaySettingsPolicyValue policy_value =
+-        static_cast<lens::prefs::LensOverlaySettingsPolicyValue>(
+-            pref_service->GetInteger(lens::prefs::kLensOverlaySettings));
+-    if (policy_value ==
+-        lens::prefs::LensOverlaySettingsPolicyValue::kDisabled) {
+-      return false;
+-    }
+-  }
+-
+-  // Lens Overlay is only enabled if the user's default search engine is Google.
+-  if (lens::features::IsLensOverlayGoogleDseRequired() &&
+-      !lens::IsDefaultSearchProviderGoogleForLens(profile)) {
+-    return false;
+-  }
+-
+-  // Finally, only enable the overlay if user meets our minimum RAM requirement.
+-  static int phys_mem_mb = base::SysInfo::AmountOfTotalPhysicalMemory().InMiB();
+-  return phys_mem_mb > lens::features::GetLensOverlayMinRamMb();
++  // AhoiBrowser ships without Lens and AI Mode. Neither the stored profile
++  // pref nor an enterprise policy may turn a Lens entry point (app menu,
++  // context menu, toolbar, omnibox, page action) into a product surface, so
++  // every entry point stays disabled here. The pref and the policy stay
++  // registered so saved values and admin policy remain accepted.
++  return false;
+ }
+ 
+ LensOverlayEntryPointController::LensOverlayEntryPointController(
+diff --git a/chrome/browser/ui/webui/new_tab_page/core/ntp_load_time_data.cc b/chrome/browser/ui/webui/new_tab_page/core/ntp_load_time_data.cc
+index 6b14122a55ef10d2b4b1ae21a7f0bc3334717eb5..f446cf948eb667ef644aad32c2bb890c81221eee 100644
+--- a/chrome/browser/ui/webui/new_tab_page/core/ntp_load_time_data.cc
++++ b/chrome/browser/ui/webui/new_tab_page/core/ntp_load_time_data.cc
+@@ -770,8 +770,9 @@ base::DictValue BuildLoadTimeData(Profile* profile,
+   dict.Merge(MostVisitedHandler::GetWebUIDataSourceDict());
+   dict.Merge(SearchboxHandler::GetWebUIDataSourceDict(
+       profile, {.enable_voice_search = true,
+-                .enable_lens_search = profile->GetPrefs()->GetBoolean(
+-                    prefs::kLensDesktopNTPSearchEnabled),
++                // AhoiBrowser ships without Lens: a pref or policy must not
++                // add the Lens camera to the new tab page search box.
++                .enable_lens_search = false,
+                 .session_allows_drag_and_drop = session_allows_drag_and_drop}));
+ 
+ // TODO(b/502297163): Implement for Android.
+diff --git a/chrome/browser/ui/webui/settings/settings_ui.cc b/chrome/browser/ui/webui/settings/settings_ui.cc
+index c81eba4953d04b491c45b0f3edbfd10f7e7e51b5..d960e747420c6a468fddb653bc4cae9cf5e66f3c 100644
+--- a/chrome/browser/ui/webui/settings/settings_ui.cc
++++ b/chrome/browser/ui/webui/settings/settings_ui.cc
+@@ -779,9 +779,9 @@ SettingsUI::SettingsUI(content::WebUI* web_ui)
+   // Within the AI subpage are separate sections for Glic, for GEIC, and for all
+   // other AI features. The visibility of these is separately controlled, but
+   // we want to show the subpage if any of them are enabled.
+-  html_source->AddBoolean("showAiPage", !ai_settings_section.empty() ||
+-                                            show_ai_features_section ||
+-                                            enable_ai_mode_search);
++  // AhoiBrowser ships no AI platform: the "AI innovations" page and its menu
++  // entry stay unregistered even when a roll adds a new AI control above.
++  html_source->AddBoolean("showAiPage", false);
+   html_source->AddBoolean("showAiPageAiFeatureSection",
+                           show_ai_features_section);
+ 
+@@ -1052,9 +1052,6 @@ void SettingsUI::UpdateAiSettingsSection() {
+   base::DictValue update;
+   update.Set("aiSettingsSection", ai_settings_section);
+   update.Set("glicDisallowedByAdmin", enablement.DisallowedByAdmin());
+-  if (!ai_settings_section.empty()) {
+-    update.Set("showAiPage", true);
+-  }
+ 
+   content::WebUIDataSource::Update(
+       web_ui()->GetWebContents()->GetBrowserContext(),

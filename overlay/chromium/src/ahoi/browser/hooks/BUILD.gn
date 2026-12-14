@@ -1,0 +1,39 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# The hook seams Chromium-owned code calls (F3/P9, #70). Depends on //base
+# only, so any upstream target can depend on it without a cycle.
+component("hooks") {
+  output_name = "ahoi_hooks"
+  sources = [
+    "ahoi_hooks.cc",
+    "ahoi_hooks.h",
+  ]
+  defines = [ "IS_AHOI_HOOKS_IMPL" ]
+  public_deps = [ "//base" ]
+}
+
+# Points the hooks at their overlay implementations. Linked into
+# //chrome/browser:core, whose ChromeContentBrowserClient installs them.
+source_set("browser_install") {
+  sources = [
+    "browser_hooks_install.cc",
+    "browser_hooks_install.h",
+  ]
+  deps = [
+    ":hooks",
+    "//ahoi/browser/extensions:policy",
+    "//base",
+  ]
+  if (!is_android) {
+    deps += [ "//ahoi/browser/session:session_restore_integration" ]
+  }
+  if (is_mac) {
+    deps += [
+      "//ahoi/browser/navigation:keyboard_shortcuts",
+      "//chrome/browser/profiles:profile",
+      "//chrome/browser/ui/browser_window",
+      "//ui/base",
+    ]
+  }
+}

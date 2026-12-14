@@ -1,0 +1,277 @@
+diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
+--- a/chrome/browser/ui/cocoa/main_menu_builder.mm
++++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
+@@ -359,6 +359,9 @@ NSMenuItem* BuildViewMenu(NSApplication* nsapp,
+         })
+         .Build();
+   // clang-format on
++  // Ahoi (#117 K5): "Collapse all folders" follows the sidebar toggles.
++  ahoi::shortcuts::InitializeViewMenu(item.submenu,
++                                      IDC_TOGGLE_VERTICAL_TABS_COLLAPSE);
+   return item;
+ }
+ 
+diff --git a/chrome/browser/ui/tabs/back_to_opener/back_to_opener_controller.cc b/chrome/browser/ui/tabs/back_to_opener/back_to_opener_controller.cc
+--- a/chrome/browser/ui/tabs/back_to_opener/back_to_opener_controller.cc
++++ b/chrome/browser/ui/tabs/back_to_opener/back_to_opener_controller.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/tabs/back_to_opener/back_to_opener_controller.h"
+ 
++#include "ahoi/browser/hooks/ahoi_hooks.h"
+ #include "base/check.h"
+ #include "base/metrics/histogram_functions.h"
+ #include "base/time/time.h"
+@@ -62,17 +63,10 @@ void OpenerWebContentsObserver::DidFinishNavigation(
+     return;
+   }
+ 
+-  GURL current_url = navigation_handle->GetURL();
+-
+-  // Clear relationship if the opener navigated to a different URL.
+-  // Note: This also clears the relationship for same-document navigations
+-  // (e.g., clicking anchor links that change the hash fragment like
+-  // foo.com/page#anchor). This is intentional for now to be strict about
+-  // maintaining the relationship only when the opener stays on the exact same
+-  // URL. If needed in the future, this can be relaxed to allow same-document
+-  // navigations by checking navigation_handle->IsSameDocument().
+   GURL original_url = controller_->GetOpenerOriginalURL();
+-  if (!original_url.is_valid() || current_url != original_url) {
++  // Ahoi (#117 K2): the opener stays the way back for as long as it is open,
++  // also after it moved on to another page.
++  if (!original_url.is_valid()) {
+     controller_->ClearOpenerRelationship();
+     // Note: This object (OpenerWebContentsObserver) will be deleted after
+     // ClearOpenerRelationship() returns, as it's owned by the controller.
+@@ -211,7 +205,9 @@ bool BackToOpenerController::HasValidOpener(
+   const tabs::TabInterface* tab =
+       tabs::TabInterface::MaybeGetFromContents(web_contents);
+   const BackToOpenerController* controller = From(tab);
+-  return controller != nullptr && controller->HasValidOpener();
++  // Ahoi (#117 K3): no "close and go back" entry for a saved page.
++  return controller != nullptr && controller->HasValidOpener() &&
++         ahoi::hooks::AllowsBackToOpener(web_contents);
+ }
+ 
+ // static
+@@ -251,6 +247,12 @@ bool BackToOpenerController::CanGoBackToOpener() const {
+     return false;
+   }
+ 
++  // Ahoi (#117 K3): saved pages and favorites keep their history; only a
++  // temporary tab closes on Back.
++  if (!ahoi::hooks::AllowsBackToOpener(tab().GetContents())) {
++    return false;
++  }
++
+   // Rely on our cached relationship. HasLiveOriginalOpenerChain is unreliable
+   // and often returns false even when a relationship exists.
+   return has_valid_opener_;
+@@ -407,7 +409,11 @@ std::u16string BackToOpenerController::GetFormattedOpenerTitle(
+     return std::u16string();
+   }
+ 
+-  std::u16string opener_title = controller->opener_title_;
++  // Ahoi (#117 K2): the opener may have moved on; name its current page.
++  std::u16string opener_title =
++      controller->opener_web_contents_
++          ? controller->opener_web_contents_->GetTitle()
++          : controller->opener_title_;
+   if (opener_title.empty()) {
+     return std::u16string();
+   }
+@@ -415,8 +421,11 @@ std::u16string BackToOpenerController::GetFormattedOpenerTitle(
+ 
+   // Format as "Close and go back to \"[tab title]\""
+   const int kMaxBackForwardMenuWidth = 700;
+-  std::u16string formatted_text = l10n_util::GetStringFUTF16(
+-      IDS_HISTORY_CLOSE_AND_RETURN_TO_PREFIX, opener_title);
++  std::u16string formatted_text = ahoi::hooks::BackToOpenerLabel(opener_title);
++  if (formatted_text.empty()) {
++    formatted_text = l10n_util::GetStringFUTF16(
++        IDS_HISTORY_CLOSE_AND_RETURN_TO_PREFIX, opener_title);
++  }
+ 
+   // Elide the entire formatted string if needed
+   formatted_text = gfx::ElideText(formatted_text, gfx::FontList(),
+@@ -424,6 +433,36 @@ std::u16string BackToOpenerController::GetFormattedOpenerTitle(
+   return formatted_text;
+ }
+ 
++// static
++content::WebContents* BackToOpenerController::GetOpenerOfBackClose(
++    content::WebContents* web_contents) {
++  const TabCloseObserver* observer =
++      web_contents ? TabCloseObserver::FromWebContents(web_contents) : nullptr;
++  return observer ? observer->pending_opener() : nullptr;
++}
++
++// static
++std::u16string BackToOpenerController::GetBackButtonTooltip(
++    content::WebContents* web_contents) {
++  if (!web_contents || web_contents->GetController().CanGoBack() ||
++      !CanGoBackToOpener(web_contents)) {
++    return std::u16string();
++  }
++  const BackToOpenerController* controller =
++      From(tabs::TabInterface::MaybeGetFromContents(web_contents));
++  content::WebContents* opener =
++      controller ? controller->opener_web_contents_.get() : nullptr;
++  if (!opener || opener->GetTitle().empty()) {
++    return std::u16string();
++  }
++  const std::u16string label =
++      ahoi::hooks::BackToOpenerLabel(opener->GetTitle());
++  return label.empty()
++             ? l10n_util::GetStringFUTF16(
++                   IDS_HISTORY_CLOSE_AND_RETURN_TO_PREFIX, opener->GetTitle())
++             : label;
++}
++
+ // static
+ ui::ImageModel BackToOpenerController::GetOpenerMenuIcon(
+     content::WebContents* web_contents) {
+diff --git a/chrome/browser/ui/tabs/back_to_opener/back_to_opener_controller.h b/chrome/browser/ui/tabs/back_to_opener/back_to_opener_controller.h
+--- a/chrome/browser/ui/tabs/back_to_opener/back_to_opener_controller.h
++++ b/chrome/browser/ui/tabs/back_to_opener/back_to_opener_controller.h
+@@ -71,6 +71,11 @@ class TabCloseObserver : public content::WebContentsObserver,
+   void BeforeUnloadDialogCancelled() override;
+   void WebContentsDestroyed() override;
+ 
++  // Ahoi (#117 K2): the opener this close returns to; null once cancelled.
++  content::WebContents* pending_opener() const {
++    return close_was_cancelled_ ? nullptr : opener_web_contents_.get();
++  }
++
+  private:
+   friend class content::WebContentsUserData<TabCloseObserver>;
+ 
+@@ -119,6 +124,11 @@ class BackToOpenerController : public tabs::ContentsObservingTabFeature {
+   static std::u16string GetFormattedOpenerTitle(
+       content::WebContents* web_contents);
+ 
++  // Ahoi (#117 K2): the Back button's tooltip while Back closes the tab and
++  // returns to its opener. Empty when Back follows the history.
++  static std::u16string GetBackButtonTooltip(
++      content::WebContents* web_contents);
++
+   // Returns the opener favicon for menu display. Returns empty ImageModel if
+   // the controller doesn't exist or there's no valid opener.
+   static ui::ImageModel GetOpenerMenuIcon(content::WebContents* web_contents);
+@@ -154,6 +164,11 @@ class BackToOpenerController : public tabs::ContentsObservingTabFeature {
+   // nothing if the controller doesn't exist or navigation is not available.
+   static void GoBackToOpener(content::WebContents* web_contents);
+ 
++  // Ahoi (#117 K2): the opener that a Back-to-opener close of `web_contents`
++  // returns to, or null when it is not closing that way.
++  static content::WebContents* GetOpenerOfBackClose(
++      content::WebContents* web_contents);
++
+   // Called when the tab's pinned state changes. Updates internal state and
+   // notifies UI that the back-to-opener availability may have changed.
+   void OnPinnedStateChanged(tabs::TabInterface* tab, bool pinned);
+diff --git a/chrome/browser/ui/tabs/back_to_opener/BUILD.gn b/chrome/browser/ui/tabs/back_to_opener/BUILD.gn
+--- a/chrome/browser/ui/tabs/back_to_opener/BUILD.gn
++++ b/chrome/browser/ui/tabs/back_to_opener/BUILD.gn
+@@ -25,6 +25,7 @@ source_set("impl") {
+ 
+   deps = [
+     ":back_to_opener",
++    "//ahoi/browser/hooks",
+     "//chrome/browser/favicon",
+     "//chrome/browser/ui/browser_window",
+     "//chrome/browser/ui/tabs:tab_strip",
+diff --git a/chrome/browser/ui/tabs/BUILD.gn b/chrome/browser/ui/tabs/BUILD.gn
+--- a/chrome/browser/ui/tabs/BUILD.gn
++++ b/chrome/browser/ui/tabs/BUILD.gn
+@@ -389,6 +389,7 @@ if (!is_android) {
+       ":tab_strip",
+       ":tab_strip_model_observer",
+       ":tabs",
++      "//ahoi/browser/hooks",
+       "//chrome/app:command_ids",
+       "//chrome/browser/commerce",
+       "//chrome/browser/content_settings:content_settings_factory",
+diff --git a/chrome/browser/ui/tabs/features.cc b/chrome/browser/ui/tabs/features.cc
+--- a/chrome/browser/ui/tabs/features.cc
++++ b/chrome/browser/ui/tabs/features.cc
+@@ -26,7 +26,9 @@ BASE_FEATURE(kNewHorizontalPinnedTabStyling, base::FEATURE_DISABLED_BY_DEFAULT);
+ 
+ // Enables Back-to-Opener behavior, allowing users to press the back button in a
+ // newly opened tab to close that tab and return focus to the opener tab.
+-BASE_FEATURE(kBackToOpener, base::FEATURE_DISABLED_BY_DEFAULT);
++// Ahoi (#117 K2): Back on the first page of a tab opened by a link closes it
++// and returns to the tab that opened it.
++BASE_FEATURE(kBackToOpener, base::FEATURE_ENABLED_BY_DEFAULT);
+ 
+ bool IsNewHorizontalPinnedTabStylingEnabled() {
+   return base::FeatureList::IsEnabled(kTabStripUnification) &&
+diff --git a/chrome/browser/ui/tabs/tab_strip_model.cc b/chrome/browser/ui/tabs/tab_strip_model.cc
+--- a/chrome/browser/ui/tabs/tab_strip_model.cc
++++ b/chrome/browser/ui/tabs/tab_strip_model.cc
+@@ -17,6 +17,7 @@
+ #include <utility>
+ #include <vector>
+ 
++#include "ahoi/browser/hooks/ahoi_hooks.h"
+ #include "base/check.h"
+ #include "base/check_op.h"
+ #include "base/containers/flat_map.h"
+@@ -6484,6 +6485,20 @@ std::optional<int> TabStripModel::DetermineNewSelectedIndex(
+       return !IsTabCollapsed(index) && is_valid_for_focus(index);
+     };
+ 
++    // Ahoi (#117 K4): the tab used before the closing one in its Workspace
++    // comes first, when the user keeps that setting on.
++    if (std::holds_alternative<tabs::DanglingUntriagedTabInterface>(
++            tab_or_collection)) {
++      tabs::TabInterface* last_used = ahoi::hooks::TabToActivateAfterClosing(
++          std::get<tabs::DanglingUntriagedTabInterface>(tab_or_collection));
++      const int last_used_index = last_used ? GetIndexOfTab(last_used) : kNoTab;
++      if (last_used_index != kNoTab &&
++          !block_tabs.Contains(gfx::Range(last_used_index)) &&
++          is_eligible(last_used_index)) {
++        return GetTabIndexAfterClosing(last_used_index, block_tabs);
++      }
++    }
++
+     // First preference is a tab the block opened.
+     int new_selected_index =
+         GetIndexOfNextWebContentsOpenedBy(block_tabs, is_eligible);
+diff --git a/chrome/browser/ui/views/toolbar/back_forward_button.cc b/chrome/browser/ui/views/toolbar/back_forward_button.cc
+--- a/chrome/browser/ui/views/toolbar/back_forward_button.cc
++++ b/chrome/browser/ui/views/toolbar/back_forward_button.cc
+@@ -11,6 +11,7 @@
+ #include "chrome/browser/preloading/chrome_preloading.h"
+ #include "chrome/browser/ui/browser_element_identifiers.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "chrome/browser/ui/tabs/back_to_opener/back_to_opener_controller.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/toolbar/back_forward_menu_model.h"
+ #include "chrome/browser/ui/ui_features.h"
+@@ -165,6 +166,14 @@ void BackForwardButton::OnMouseEntered(const ui::MouseEvent& event) {
+     // `ToolbarButton::OnMouseEntered`.
+     last_back_assumed_disposition_ = ui::DispositionFromEventFlags(
+         event.flags(), ui::mojom::WindowOpenDisposition::kCurrentTab);
++    // Ahoi (#117 K2): say beforehand that Back closes this tab and returns
++    // to the tab that opened it.
++    const std::u16string close_tooltip =
++        back_to_opener::BackToOpenerController::GetBackButtonTooltip(
++            browser_->GetTabStripModel()->GetActiveWebContents());
++    SetTooltipText(close_tooltip.empty()
++                       ? l10n_util::GetStringUTF16(IDS_TOOLTIP_BACK)
++                       : close_tooltip);
+   }
+ 
+   ToolbarButton::OnMouseEntered(event);
+diff --git a/chrome/browser/ui/views/toolbar/BUILD.gn b/chrome/browser/ui/views/toolbar/BUILD.gn
+--- a/chrome/browser/ui/views/toolbar/BUILD.gn
++++ b/chrome/browser/ui/views/toolbar/BUILD.gn
+@@ -302,6 +302,7 @@ source_set("impl") {
+     "//chrome/browser/ui/tabs:tab_enums",
+     "//chrome/browser/ui/tabs:tab_strip",
+     "//chrome/browser/ui/tabs:tab_strip_model_observer",
++    "//chrome/browser/ui/tabs/back_to_opener",
+     "//chrome/browser/ui/tabs/saved_tab_groups",
+     "//chrome/browser/ui/user_education",
+     "//chrome/browser/ui/views:intent_picker_bubble_view",

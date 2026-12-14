@@ -1,0 +1,31 @@
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index a3db643922e45619e564729356dca4522c7a91ea..8340b85f79d7ce4e61bded53f8f52507ada284b0 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -766,14 +766,21 @@ bool VerticalTabStripRegionView::IsPositionInWindowCaption(
+ 
+ void VerticalTabStripRegionView::SetToolbarHeightForLayout(int toolbar_height) {
+   toolbar_height_for_layout_ = std::max(0, toolbar_height);
+-  top_button_container_->SetToolbarHeightForLayout(toolbar_height);
++  top_button_container_->SetToolbarHeightForLayout(toolbar_height_for_layout_);
+   if (ahoi_sidebar_tree_view_) {
+-    ahoi_sidebar_tree_view_->SetProperty(
+-        views::kMarginsKey,
++    const gfx::Insets margins =
+         GetAhoiSidebarMargins(ahoi_sidebar_visual_floating_,
+                               ahoi_sidebar_visual_edge_revealed_,
+-                              toolbar_height_for_layout_));
+-    InvalidateLayout();
++                              toolbar_height_for_layout_);
++    const gfx::Insets* current =
++        ahoi_sidebar_tree_view_->GetProperty(views::kMarginsKey);
++    if (current && *current == margins) {
++      return;
++    }
++    // Called by CalculateProposedLayout on every pass. Unchanged inputs must
++    // not schedule another root layout; mode changes still update the margins.
++    ahoi_sidebar_tree_view_->SetProperty(views::kMarginsKey, margins);
++    InvalidateLayout(/*avoid_propagate_during_layout=*/true);
+   }
+ }
+ 

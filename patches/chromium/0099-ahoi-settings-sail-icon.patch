@@ -1,0 +1,71 @@
+diff --git a/chrome/app/theme/chrome_unscaled_resources.grd b/chrome/app/theme/chrome_unscaled_resources.grd
+index d0268b109927eab220686377ff42f7ec4ff90430..b67e05eafa6e58a118db86d140cdbd833e7378d7 100644
+--- a/chrome/app/theme/chrome_unscaled_resources.grd
++++ b/chrome/app/theme/chrome_unscaled_resources.grd
+@@ -124,6 +124,7 @@
+         <include name="IDR_LINUX_ILLUSTRATION" file="crostini/linux_illustration_2x.png" type="BINDATA" />
+         <include name="IDR_LINUX_SUCCESS_ILLUSTRATION" file="crostini/linux_success_illustration.svg" type="BINDATA" />
+       </if>
++      <include name="IDR_AHOI_EMPTY_WORKSPACE_BACKGROUND" file="../../../ahoi/browser/ui/empty_state/empty_workspace_background.png" type="BINDATA" />
+     </includes>
+   </release>
+ </grit>
+diff --git a/chrome/browser/resources/settings/icons.html.ts b/chrome/browser/resources/settings/icons.html.ts
+index 379324470610e6af92237e2041f22a37f6d04544..4e6282443819c719d970128f13683050684ca29b 100644
+--- a/chrome/browser/resources/settings/icons.html.ts
++++ b/chrome/browser/resources/settings/icons.html.ts
+@@ -118,6 +118,8 @@ NOTE: Chrome OS icons go in ./chromeos/os_icons.html.
+ <cr-iconset name="settings" size="24">
+   <svg>
+     <defs>
++      <!-- AhoiBrowser sail mark for its own settings page. -->
++      <g id="ahoi-sail"><path d="M12.75 3.25c2.75 3.2 5 7.55 5.9 12.25h-5.9zM11.25 7v8.5H5.1c1.45-3.15 3.5-6 6.15-8.5zM3.2 17.3c1.55 1.3 3.15 1.3 4.7 0 .3-.25.6-.25.9 0 1.55 1.3 3.15 1.3 4.7 0 .3-.25.6-.25.9 0 1.55 1.3 3.15 1.3 4.7 0l.9 1.1c-1.95 1.65-4.1 1.75-6.05.4-1.95 1.35-4.1 1.35-6.05 0-1.95 1.35-4.1 1.25-6.05-.4z"></path></g>
+       <!-- Domain verification GM3 icon -->
+       <g id="domain-verification"><path d="M4.2 19.2c-.497 0-.919-.177-1.27-.528a1.747 1.747 0 0 1-.532-1.274V6.594c0-.496.18-.918.532-1.27a1.74 1.74 0 0 1 1.27-.523h15.6c.497 0 .919.176 1.27.527.352.356.532.777.532 1.274v10.804c0 .496-.18.918-.532 1.27a1.74 1.74 0 0 1-1.27.523Zm0-1.802h15.6v-9H4.2Zm6.75-3.546 3.6-3.602a.87.87 0 0 1 .637-.273.87.87 0 0 1 .637.273c.184.184.278.39.278.625a.862.862 0 0 1-.278.625l-4.25 4.25a.864.864 0 0 1-.636.273.87.87 0 0 1-.637-.273l-2.125-2.125a.816.816 0 0 1-.262-.637.914.914 0 0 1 .285-.636.88.88 0 0 1 .637-.278c.242 0 .457.094.64.278ZM4.2 17.398V6.602Zm0 0"></path></g>
+ 
+@@ -322,6 +324,8 @@ NOTE: Chrome OS icons go in ./chromeos/os_icons.html.
+ <cr-iconset name="settings" size="24">
+   <svg>
+     <defs>
++      <!-- AhoiBrowser sail mark for its own settings page. -->
++      <g id="ahoi-sail"><path d="M12.75 3.25c2.75 3.2 5 7.55 5.9 12.25h-5.9zM11.25 7v8.5H5.1c1.45-3.15 3.5-6 6.15-8.5zM3.2 17.3c1.55 1.3 3.15 1.3 4.7 0 .3-.25.6-.25.9 0 1.55 1.3 3.15 1.3 4.7 0 .3-.25.6-.25.9 0 1.55 1.3 3.15 1.3 4.7 0l.9 1.1c-1.95 1.65-4.1 1.75-6.05.4-1.95 1.35-4.1 1.35-6.05 0-1.95 1.35-4.1 1.25-6.05-.4z"></path></g>
+       <!-- Domain verification GM3 icon -->
+       <g id="domain-verification" viewBox="0 -960 960 960"><path d="M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160Zm0-80h640v-400H160v400Zm278-58L296-440l58-58 84 84 168-168 58 58-226 226Zm-278 58v-480 480Z"></path></g>
+ 
+diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.css b/chrome/browser/resources/settings/settings_menu/settings_menu.css
+index 9d2eedaae9af6fbd2d22a71c6efce0e675dd18c0..2232f7b7c414ae7693a97e3871a6005c4da84255 100644
+--- a/chrome/browser/resources/settings/settings_menu/settings_menu.css
++++ b/chrome/browser/resources/settings/settings_menu/settings_menu.css
+@@ -79,15 +79,6 @@
+   width: var(--cr-icon-size);
+ }
+ 
+-.ahoi-product-logo {
+-  flex-shrink: 0;
+-  height: 20px;
+-  margin-inline-end: 20px;
+-  object-fit: contain;
+-  pointer-events: none;
+-  width: 20px;
+-}
+-
+ .menu-separator {
+   /* Per bettes@, this is different from the other separator lines. */
+   border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts b/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
+index 95af2a34daecaa23eb3ddd00c4aa179a89d9cb71..a87860b164298402aeb7715ac5d244e286be7b75 100644
+--- a/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
++++ b/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
+@@ -70,11 +70,7 @@ export function getHtml(this: SettingsMenuElement) {
+       <cr-ripple></cr-ripple>
+     </a>
+     <a role="menuitem" id="ahoi" href="/ahoi" class="cr-nav-menu-item">
+-      <img class="ahoi-product-logo" aria-hidden="true" alt=""
+-          draggable="false"
+-          src="chrome://theme/IDR_PRODUCT_LOGO_32"
+-          srcset="chrome://theme/IDR_PRODUCT_LOGO_32,
+-              chrome://theme/IDR_PRODUCT_LOGO_32@2x 2x">
++      <cr-icon icon="settings:ahoi-sail"></cr-icon>
+       <span class="menu-label">$i18n{ahoiPageTitle}</span>
+       <cr-ripple></cr-ripple>
+     </a>

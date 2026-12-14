@@ -1,0 +1,35 @@
+diff --git a/extensions/browser/webstore_install_helper.cc b/extensions/browser/webstore_install_helper.cc
+--- a/extensions/browser/webstore_install_helper.cc
++++ b/extensions/browser/webstore_install_helper.cc
+@@ -31,8 +31,6 @@
+ 
+ namespace {
+ 
+-constexpr char kImageDecodeError[] = "Image decode failed";
+-
+ class WebstoreInstallHelper : public base::RefCounted<WebstoreInstallHelper> {
+  public:
+   WebstoreInstallHelper(const std::string& id,
+@@ -145,14 +143,18 @@
+     content::GetUIThreadTaskRunner({})->DeleteSoon(FROM_HERE,
+                                                    std::move(icon_fetcher_));
+ 
++    // Ahoi: the store logo is decorative. Chromium aborts the whole install
++    // with kIconError ("Image decode failed") when that image cannot be
++    // fetched or decoded, which ties every Web Store install to an unrelated
++    // image host. Ahoi keeps unreviewed Google image hosts blocked, so the
++    // install continues with the manifest's own icon and no store bitmap.
+     if (metadata.http_response_code ==
+             image_fetcher::RequestMetadata::ResponseCode::
+                 RESPONSE_CODE_INVALID ||
+         fetched_image.IsEmpty()) {
+-      std::move(callback_).Run(base::unexpected(WebstoreParseError{
+-          .error_code = WebstoreInstallHelperResultCode::kIconError,
+-          .error_message = kImageDecodeError,
+-      }));
++      std::move(callback_).Run(WebstoreParsedData{
++          .manifest = std::move(manifest_dict),
++      });
+       return;
+     }
+ 

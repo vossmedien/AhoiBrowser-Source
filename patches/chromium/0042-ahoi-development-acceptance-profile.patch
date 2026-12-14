@@ -1,0 +1,15 @@
+diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
+index 39b6d9b6493dd4e9171fd2961909760dec55ea9f..a9f99946b47773d8f6d11e46634f2d5ef8be3dad 100644
+--- a/chrome/app/chrome_main_delegate.cc
++++ b/chrome/app/chrome_main_delegate.cc
+@@ -1182,7 +1182,9 @@ std::optional<int> ChromeMainDelegate::BasicStartupComplete() {
+   base::CommandLine& mutable_command_line =
+       *base::CommandLine::ForCurrentProcess();
+   if (!mutable_command_line.HasSwitch(switches::kProcessType)) {
+-    ahoi::startup::ApplyEarlyStartupPolicy(mutable_command_line);
++    if (!ahoi::startup::ApplyEarlyStartupPolicy(mutable_command_line)) {
++      return 1;
++    }
+   }
+   const base::CommandLine& command_line = mutable_command_line;
+ #endif  // !defined(BUILDING_CHROME_RENDERER)
