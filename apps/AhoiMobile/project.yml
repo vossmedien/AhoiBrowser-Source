@@ -93,7 +93,7 @@ targets:
         AhoiAppGroupIdentifier: "$(AHOI_APP_GROUP_ID)"
         # #69 K4: Handoff of the active normal tab (MobileSystemHandoff).
         NSUserActivityTypes:
-          - example.ahoibrowser.handoff.tab
+          - app.ahoibrowser.handoff.tab
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UIApplicationSupportsIndirectInputEvents: true

@@ -20,7 +20,7 @@ final class MobilePresentationRouter: ObservableObject {
     private var nextRequestID: UInt64 = 0
 
     init(presentation: MobilePresentation? = nil) {
-        if let presentation {
+        if presentation != nil {
             nextRequestID = 1
             requestID = 1
         }

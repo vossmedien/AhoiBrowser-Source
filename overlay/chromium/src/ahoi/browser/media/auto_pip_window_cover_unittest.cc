@@ -14,7 +14,7 @@ constexpr int kOwnPid = 100;
 constexpr int kTextEditPid = 200;
 constexpr int kOverlayPid = 300;
 
-// The browser window of the failed #102 run on the approved build host and the TextEdit
+// The browser window of the failed #102 run on Inhouse and the TextEdit
 // window over it: 22 pt margin left and top, so AppKit kept the browser
 // window visible.
 constexpr Rect kBrowser{22, 61, 1200, 1159};

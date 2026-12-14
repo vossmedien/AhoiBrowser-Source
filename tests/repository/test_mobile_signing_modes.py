@@ -13,20 +13,20 @@ COMMIT = "a" * 40
 
 PUBLIC = {
     "AHOI_APPLE_TEAM_ID": "ABCDE12345",
-    "AHOI_MOBILE_BUNDLE_ID": "example.ahoibrowser.AhoiBrowser",
-    "AHOI_MOBILE_CORE_BUNDLE_ID": "example.ahoibrowser.AhoiBrowser.core",
-    "AHOI_MOBILE_TEST_BUNDLE_ID": "example.ahoibrowser.AhoiBrowser.tests",
-    "AHOI_MOBILE_UI_TEST_BUNDLE_ID": "example.ahoibrowser.AhoiBrowser.uitests",
-    "AHOI_CLOUDKIT_CONTAINER_ID": "iCloud.example.ahoibrowser.AhoiBrowser",
-    "AHOI_APP_GROUP_ID": "group.example.ahoibrowser.AhoiBrowser",
+    "AHOI_MOBILE_BUNDLE_ID": "app.ahoibrowser.AhoiBrowser",
+    "AHOI_MOBILE_CORE_BUNDLE_ID": "app.ahoibrowser.AhoiBrowser.core",
+    "AHOI_MOBILE_TEST_BUNDLE_ID": "app.ahoibrowser.AhoiBrowser.tests",
+    "AHOI_MOBILE_UI_TEST_BUNDLE_ID": "app.ahoibrowser.AhoiBrowser.uitests",
+    "AHOI_CLOUDKIT_CONTAINER_ID": "iCloud.app.ahoibrowser.AhoiBrowser",
+    "AHOI_APP_GROUP_ID": "group.app.ahoibrowser.AhoiBrowser",
     "AHOI_CLOUDKIT_ZONE_NAME": "AhoiBrowserSyncV3",
     "AHOI_CLOUDKIT_SUBSCRIPTION_ID": "AhoiBrowserSyncSubscription",
-    "AHOI_SYNC_KEYCHAIN_ACCESS_GROUP": "ABCDE12345.example.ahoibrowser.sync",
-    "AHOI_SYNC_KEYCHAIN_SERVICE": "example.ahoibrowser.sync.payload-key",
+    "AHOI_SYNC_KEYCHAIN_ACCESS_GROUP": "ABCDE12345.app.ahoibrowser.sync",
+    "AHOI_SYNC_KEYCHAIN_SERVICE": "app.ahoibrowser.sync.payload-key",
     "AHOI_SYNC_KEYCHAIN_ACCOUNT": "payload-key",
     "AHOI_SYNC_KEY_VERSION": "1",
-    "AHOI_COMMAND_KEYCHAIN_ACCESS_GROUP": "ABCDE12345.example.ahoibrowser.commands",
-    "AHOI_COMMAND_KEYCHAIN_SERVICE": "example.ahoibrowser.remote-command.signing-key",
+    "AHOI_COMMAND_KEYCHAIN_ACCESS_GROUP": "ABCDE12345.app.ahoibrowser.commands",
+    "AHOI_COMMAND_KEYCHAIN_SERVICE": "app.ahoibrowser.remote-command.signing-key",
     "AHOI_COMMAND_KEYCHAIN_ACCOUNT": "device-signing-key",
 }
 
@@ -105,8 +105,8 @@ def mode_environment(mode: str) -> dict[str, str]:
 
 
 EXTENSIONS = {
-    "share": ("example.ahoibrowser.AhoiBrowser.share", "Extensions/AhoiShareExtension-Info.plist"),
-    "widgets": ("example.ahoibrowser.AhoiBrowser.widgets", "Extensions/AhoiWidgets-Info.plist"),
+    "share": ("app.ahoibrowser.AhoiBrowser.share", "Extensions/AhoiShareExtension-Info.plist"),
+    "widgets": ("app.ahoibrowser.AhoiBrowser.widgets", "Extensions/AhoiWidgets-Info.plist"),
 }
 
 
@@ -304,7 +304,7 @@ class MobileSigningModeTests(unittest.TestCase):
     def test_public_identity_environment_and_groups_fail_closed(self):
         self.assert_preflight_rejects(
             "CloudKitDevelopment",
-            AHOI_CLOUDKIT_CONTAINER_ID="iCloud.example.UnrelatedApp",
+            AHOI_CLOUDKIT_CONTAINER_ID="iCloud.de.vossmedien.DisplayPilot",
         )
         self.assert_preflight_rejects(
             "CloudKitDevelopment",

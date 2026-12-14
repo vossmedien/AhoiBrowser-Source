@@ -50,7 +50,7 @@ TEST(HandoffActivityTest, IgnoresOtherActivityTypes) {
   TabActivity activity = SenderActivity();
   activity.activity_type = "NSUserActivityTypeBrowsingWeb";
   EXPECT_FALSE(ResolveTabActivity(activity));
-  activity.activity_type = "example.ahoibrowser.handoff.other";
+  activity.activity_type = "app.ahoibrowser.handoff.other";
   EXPECT_FALSE(ResolveTabActivity(activity));
 }
 

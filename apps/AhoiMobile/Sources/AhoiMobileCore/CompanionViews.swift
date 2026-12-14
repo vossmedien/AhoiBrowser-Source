@@ -175,7 +175,7 @@ public struct CompanionRootView: View {
                             bookmarksPresented = true
                         }
                         Divider()
-                        Toggle(L("settings.sync.enabled", "CloudKit sync"), isOn: $syncEnabled)
+                        Toggle(L("settings.sync.enabled", "Sync with iCloud"), isOn: $syncEnabled)
                         if syncEnabled && !model.isSyncConfigured {
                             Text(L(
                                 "settings.sync.configuration_short",

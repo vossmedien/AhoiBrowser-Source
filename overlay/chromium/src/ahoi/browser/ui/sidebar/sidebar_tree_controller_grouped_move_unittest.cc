@@ -70,7 +70,7 @@ class SidebarTreeControllerGroupedMoveTest : public testing::Test {
 TEST_F(SidebarTreeControllerGroupedMoveTest,
        GroupedMoveOfFoldersAndPagesMovesEverythingToAnotherWorkspace) {
   tab_tree::Workspace source = NewWorkspace(u"Voss", "a");
-  tab_tree::Workspace destination = NewWorkspace(u"development-host", "b");
+  tab_tree::Workspace destination = NewWorkspace(u"Vossmedien", "b");
   ASSERT_EQ(tab_tree::TabTreeStore::Result::kOk,
             store_.CreateWorkspace(source));
   ASSERT_EQ(tab_tree::TabTreeStore::Result::kOk,

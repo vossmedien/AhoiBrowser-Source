@@ -4,6 +4,7 @@ import SwiftUI
 /// The visual P7 overview. Editing and VoiceOver deliberately keep the List
 /// presentation in `MobileTabSwitcherSheet`, where reordering stays native.
 struct MobileTabSwitcherGrid<MenuContent: View>: View {
+    @ObservedObject private var previews: MobileTabPreviewStore
     let tabs: [MobileTabRecord]
     let selectedTabID: UUID?
     let unreadTabBadgeEnabled: Bool
@@ -14,6 +15,7 @@ struct MobileTabSwitcherGrid<MenuContent: View>: View {
     private let menu: (MobileTabRecord) -> MenuContent
 
     init(
+        previews: MobileTabPreviewStore,
         tabs: [MobileTabRecord],
         selectedTabID: UUID?,
         unreadTabBadgeEnabled: Bool,
@@ -23,6 +25,7 @@ struct MobileTabSwitcherGrid<MenuContent: View>: View {
         onClose: @escaping (MobileTabRecord) -> Void,
         @ViewBuilder menu: @escaping (MobileTabRecord) -> MenuContent
     ) {
+        _previews = ObservedObject(wrappedValue: previews)
         self.tabs = tabs
         self.selectedTabID = selectedTabID
         self.unreadTabBadgeEnabled = unreadTabBadgeEnabled
@@ -66,9 +69,9 @@ struct MobileTabSwitcherGrid<MenuContent: View>: View {
                             .font(.subheadline.weight(selected ? .semibold : .regular))
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
-                        Text(domain(for: tab))
+                        Text(detail(for: tab, selected: selected))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(selected ? AnyShapeStyle(tint) : AnyShapeStyle(.secondary))
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
@@ -126,31 +129,53 @@ struct MobileTabSwitcherGrid<MenuContent: View>: View {
             .frame(maxWidth: .infinity, minHeight: 112)
             .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
             .accessibilityHidden(true)
+        } else if let image = previews.image(for: tab) {
+            Color.clear
+                .aspectRatio(MobileTabPreviewStore.aspectRatio, contentMode: .fit)
+                .overlay(alignment: .top) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(alignment: .topLeading) { badges(tab, tint: tint).padding(8) }
+                .accessibilityHidden(true)
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Capsule().fill(tint.opacity(0.75)).frame(width: 44, height: 7)
                     Spacer()
-                    if isMuted(tab.id) {
-                        Image(systemName: "speaker.slash.fill")
-                            .foregroundStyle(.secondary)
-                    }
-                    if tab.isSaved {
-                        Image(systemName: "bookmark.fill").foregroundStyle(tint)
-                    }
-                    MobileTabSplitBadge(isSplitMember: isSplitMember(tab))
+                    badges(tab, tint: tint)
                 }
                 RoundedRectangle(cornerRadius: 4)
                     .fill(tint.opacity(0.16))
-                    .frame(maxWidth: .infinity, minHeight: 42)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Capsule().fill(.secondary.opacity(0.22)).frame(height: 6)
                 Capsule().fill(.secondary.opacity(0.16)).frame(width: 92, height: 6)
             }
             .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
+            // The same shape as a page picture, so the rows stay even.
+            .aspectRatio(MobileTabPreviewStore.aspectRatio, contentMode: .fit)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
             .accessibilityHidden(true)
         }
+    }
+
+    private func badges(_ tab: MobileTabRecord, tint: Color) -> some View {
+        HStack(spacing: 6) {
+            if isMuted(tab.id) {
+                Image(systemName: "speaker.slash.fill")
+                    .foregroundStyle(.secondary)
+            }
+            if tab.isSaved {
+                Image(systemName: "bookmark.fill").foregroundStyle(tint)
+            }
+            MobileTabSplitBadge(isSplitMember: isSplitMember(tab))
+        }
+    }
+
+    /// The open tab says so in words, not only with its coloured frame.
+    private func detail(for tab: MobileTabRecord, selected: Bool) -> String {
+        guard selected else { return domain(for: tab) }
+        return CompanionL10n.string("browser.tabs.active", fallback: "Active") + " · " + domain(for: tab)
     }
 
     private func domain(for tab: MobileTabRecord) -> String {

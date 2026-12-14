@@ -249,7 +249,7 @@ final class RemoteCommandOwnershipStoreTests: XCTestCase {
 
         XCTAssertThrowsError(try CompanionCloudKitBootstrap.makeRuntimeChecked(
             syncEnabled: true,
-            containerIdentifier: "iCloud.example.ahoibrowser.fixture",
+            containerIdentifier: "iCloud.app.ahoibrowser.fixture",
             keyConfiguration: .init(
                 service: "fixture.invalid",
                 account: "sync-key",

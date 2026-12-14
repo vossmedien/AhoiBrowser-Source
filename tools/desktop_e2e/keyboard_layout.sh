@@ -2,7 +2,7 @@
 # current_keyboard_layout prints the active layout's input source ID, e.g.
 # com.apple.keylayout.German. HIToolbox only stores
 # AppleCurrentKeyboardLayoutInputSourceID after the user has switched input
-# sources once; a Mac that has only ever had one layout (the approved build target,
+# sources once; a Mac that has only ever had one layout (the Inhouse target,
 # 5 October 2026: German, key absent) lists it only under the selected or
 # enabled input sources. Falling back to QWERTY there sent Cmd+Y for undo.
 current_keyboard_layout() {

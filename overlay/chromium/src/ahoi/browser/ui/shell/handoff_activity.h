@@ -18,7 +18,7 @@ namespace ahoi::handoff {
 
 // Declared in NSUserActivityTypes of the iOS app and of the Mac app
 // (chrome/app/app-Info.plist, patch 0281).
-inline constexpr char kTabActivityType[] = "example.ahoibrowser.handoff.tab";
+inline constexpr char kTabActivityType[] = "app.ahoibrowser.handoff.tab";
 inline constexpr int kTabContractVersion = 1;
 
 // What an incoming NSUserActivity carries, already reduced to typed values:

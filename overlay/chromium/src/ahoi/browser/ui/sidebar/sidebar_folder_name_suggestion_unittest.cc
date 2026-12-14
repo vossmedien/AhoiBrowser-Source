@@ -28,9 +28,9 @@ TEST(SidebarFolderNameSuggestionTest, ASharedTitlePartIsTheName) {
 
 TEST(SidebarFolderNameSuggestionTest, TheMoreSpecificSharedPartComesFirst) {
   EXPECT_EQ(
-      SuggestFolderName({Page(u"Issues · example/ahoi · GitHub"),
-                         Page(u"Pull requests · example/ahoi · GitHub")}),
-      u"example/ahoi");
+      SuggestFolderName({Page(u"Issues · vossmedien/ahoi · GitHub"),
+                         Page(u"Pull requests · vossmedien/ahoi · GitHub")}),
+      u"vossmedien/ahoi");
   EXPECT_EQ(
       SuggestFolderName({Page(u"Array.prototype.map() - JavaScript | MDN"),
                          Page(u"Promise - JavaScript | MDN"),

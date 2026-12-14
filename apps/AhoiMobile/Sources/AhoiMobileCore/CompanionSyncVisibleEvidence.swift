@@ -183,7 +183,7 @@ final class CompanionSyncVisibleUITestRuntime {
         let recordStore = InMemorySyncRecordStore()
         let transport = CompanionSyncVisibleTestTransport(recordStore: recordStore)
         let keyConfiguration = CompanionSyncKeyConfiguration(
-            service: "example.ahoibrowser.AhoiBrowser.ui-test",
+            service: "app.ahoibrowser.AhoiBrowser.ui-test",
             account: "sync-visible-e2e",
             keyVersion: 1
         )

@@ -7,7 +7,10 @@ final class MobileBrowserIPadInteractionUITests: MobileBrowserRealE2ETestCase {
         try requireIPad(app)
 
         XCTAssertTrue(app.buttons["browser.ipad.toolbar.sidebar"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.buttons["browser.ipad.toolbar.new-tab"].exists)
+        // An upright iPad with its sidebar open leaves New tab to the sidebar.
+        let newTab = app.buttons["browser.ipad.toolbar.new-tab"]
+        if !newTab.exists { app.buttons["browser.ipad.toolbar.sidebar"].tap() }
+        XCTAssertTrue(newTab.waitForExistence(timeout: 4))
         for id in ["browser.back", "browser.forward", "browser.address", "browser.reload-stop",
                    "browser.tabs", "browser.more"] {
             let controls = app.buttons.matching(identifier: id)

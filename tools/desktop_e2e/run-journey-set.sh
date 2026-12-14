@@ -10,7 +10,7 @@
 #   CGSSessionScreenIsLocked): occluded windows are throttled and cannot be
 #   activated, so such a run proves nothing;
 # - holds `caffeinate -d` for the journey's lifetime so display sleep and the
-#   screen lock that follows it (10 min + 300 s on build host) cannot
+#   screen lock that follows it (10 min + 300 s on build-host) cannot
 #   start mid-run; -d does not declare user activity, the HID idle timer and
 #   the owner-active guard stay meaningful;
 # - holds .work/agent-queue/e2e.lock per journey;

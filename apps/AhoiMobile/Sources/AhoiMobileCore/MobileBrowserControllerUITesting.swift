@@ -437,7 +437,7 @@ extension MobileBrowserController {
     }
 
     private static let performanceWorkloadLogger = Logger(
-        subsystem: "example.ahoibrowser.AhoiBrowser",
+        subsystem: "app.ahoibrowser.AhoiBrowser",
         category: "MobilePerformanceWorkload"
     )
 #endif

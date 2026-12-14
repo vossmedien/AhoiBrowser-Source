@@ -19,9 +19,9 @@ struct FolderNamePage {
 // Suggests the name a new folder around `pages` starts with. The suggestion is
 // read from the page titles and hosts alone: nothing is fetched and no model
 // is asked. In this order:
-//   1. a title part most pages share, such as "example/ahoi" in
-//      "Issues · example/ahoi · GitHub" and "Pull requests ·
-//      example/ahoi · GitHub", or "IMDb" in "Dune (2021) – IMDb";
+//   1. a title part most pages share, such as "vossmedien/ahoi" in
+//      "Issues · vossmedien/ahoi · GitHub" and "Pull requests ·
+//      vossmedien/ahoi · GitHub", or "IMDb" in "Dune (2021) – IMDb";
 //   2. the host all pages share, without "www.";
 //   3. a word most titles share, such as "Lissabon".
 // "Most" is more than half of the titles and at least two. A leading unread

@@ -192,7 +192,7 @@ final class AhoiMobileCloudKitE2ETests: XCTestCase {
         )
         let keyData = key.withUnsafeBytes { Data($0) }
         let sealer = KeychainCompanionPayloadSealer(
-            configuration: .init(service: "example.ahoibrowser.domain-e2e",
+            configuration: .init(service: "app.ahoibrowser.domain-e2e",
                                  account: scope.token.uuidString, keyVersion: 1),
             keyLoader: { keyData }
         )

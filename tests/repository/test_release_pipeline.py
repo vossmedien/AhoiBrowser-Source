@@ -123,7 +123,7 @@ class ReleasePrimitiveTests(unittest.TestCase):
             executable.write_bytes(b"unsigned fixture")
             plist = {
                 "CFBundleName": "AhoiBrowser",
-                "CFBundleIdentifier": "example.ahoibrowser.AhoiBrowser",
+                "CFBundleIdentifier": "app.ahoibrowser.AhoiBrowser",
                 "CFBundleExecutable": "AhoiBrowser",
                 "CFBundleShortVersionString": "1.2.3",
                 "CFBundleVersion": "12",

@@ -72,7 +72,7 @@ public struct MobileSpotlightEntry: Equatable, Hashable, Sendable {
     public var uniqueIdentifier: String { kind.rawValue + ":" + id.uuidString.lowercased() }
     public var domainIdentifier: String { Self.domain(kind) }
 
-    static func domain(_ kind: Kind) -> String { "example.ahoibrowser.spotlight." + kind.rawValue }
+    static func domain(_ kind: Kind) -> String { "app.ahoibrowser.spotlight." + kind.rawValue }
 
     public static func parse(_ identifier: String) -> (Kind, UUID)? {
         let parts = identifier.split(separator: ":", omittingEmptySubsequences: false)

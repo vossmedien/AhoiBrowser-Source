@@ -293,7 +293,7 @@ class ControlProtocolContractTests(unittest.TestCase):
 
     def test_token_plaintext_lives_in_the_keychain(self):
         self.assertEqual(
-            "example.ahoibrowser.control",
+            "app.ahoibrowser.control",
             _string_constant(self.prefs_header, "kControlKeychainService"),
         )
         for name in ("StoreTokenInKeychain", "ReadTokenFromKeychain",

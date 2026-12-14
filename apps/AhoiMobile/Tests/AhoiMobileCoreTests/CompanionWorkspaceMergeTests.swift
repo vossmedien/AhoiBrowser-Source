@@ -610,6 +610,24 @@ final class CompanionWorkspaceMergeTests: XCTestCase {
         XCTAssertTrue(capture.outbound.nodes.isEmpty)
     }
 
+    func testLocalChangeSortsAfterARecordFromADeviceWhoseClockRunsAhead() async throws {
+        let repository = Self.makeRepository()
+        let workspace = try await repository.createWorkspace(name: "Source")
+        var page = try await repository.createTreeNode(
+            workspaceID: workspace.id, kind: .savedPage, title: "Ahead",
+            url: "https://example.test/ahead")
+        let device = DeviceID()
+        let ahead = HybridLogicalClock(
+            physicalMilliseconds: page.version.modifiedAt.physicalMilliseconds + 60_000,
+            logicalCounter: 0, nodeID: device)
+        page.modifiedAt = ahead
+        page.version = SyncVersion(modifiedAt: ahead, modifiedBy: device)
+            .normalized(for: CompanionFieldMerge.treeNodeFields)
+        _ = try await repository.upsert(page)
+        let next = try await repository.createWorkspace(name: "Later")
+        XCTAssertGreaterThan(next.version.modifiedAt, ahead)
+    }
+
     @MainActor
     func testPassiveMergeProjectionKeepsWebPageURLAndSelection() async throws {
         let fixture = try await Self.lateMergeFixture()

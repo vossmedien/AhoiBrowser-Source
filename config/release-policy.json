@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "bundle": {
     "name": "AhoiBrowser",
-    "identifier": "example.ahoibrowser.AhoiBrowser",
+    "identifier": "app.ahoibrowser.AhoiBrowser",
     "architecture": "arm64",
     "buildProfile": "release"
   },

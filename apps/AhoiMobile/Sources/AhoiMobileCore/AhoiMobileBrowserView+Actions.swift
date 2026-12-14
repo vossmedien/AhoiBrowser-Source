@@ -328,6 +328,7 @@ private struct MobileBrowserCommandAvailability: Equatable {
     let canToggleSidebar: Bool
     let canDismissTabs: Bool
 
+    @MainActor
     init(_ actions: MobileBrowserCommandActions) {
         pageCommands = actions.pageCommands
         tabCount = actions.tabCount

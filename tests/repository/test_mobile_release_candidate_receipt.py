@@ -62,7 +62,7 @@ class MobileReleaseCandidateReceiptTests(unittest.TestCase):
 
     def write_info(self, **overrides):
         info = {
-            "CFBundleIdentifier": "example.ahoibrowser.AhoiBrowser",
+            "CFBundleIdentifier": "app.ahoibrowser.AhoiBrowser",
             "CFBundleExecutable": "AhoiMobile",
             "CFBundleShortVersionString": "0.1",
             "CFBundleVersion": "1",
@@ -79,7 +79,7 @@ class MobileReleaseCandidateReceiptTests(unittest.TestCase):
         return {
             "kind": "team",
             "valid": True,
-            "identifier": "example.ahoibrowser.AhoiBrowser",
+            "identifier": "app.ahoibrowser.AhoiBrowser",
             "teamId": "ABCDE12345",
             "distributionEligible": False,
         }
@@ -89,7 +89,7 @@ class MobileReleaseCandidateReceiptTests(unittest.TestCase):
         return {
             "kind": "adHoc",
             "valid": True,
-            "identifier": "example.ahoibrowser.AhoiBrowser",
+            "identifier": "app.ahoibrowser.AhoiBrowser",
             "teamId": None,
             "distributionEligible": False,
         }
@@ -120,7 +120,7 @@ class MobileReleaseCandidateReceiptTests(unittest.TestCase):
         self.assertEqual("simulator-candidate-binding", receipt["kind"])
         self.assertEqual(self.head, receipt["sourceCommit"])
         self.assertFalse(receipt["sourceDirty"])
-        self.assertEqual("example.ahoibrowser.AhoiBrowser", receipt["bundleId"])
+        self.assertEqual("app.ahoibrowser.AhoiBrowser", receipt["bundleId"])
         self.assertEqual("ABCDE12345", receipt["teamId"])
         self.assertEqual("0.1", receipt["marketingVersion"])
         self.assertEqual("1", receipt["buildNumber"])

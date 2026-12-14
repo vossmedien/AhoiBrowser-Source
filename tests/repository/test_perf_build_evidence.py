@@ -33,7 +33,7 @@ class BuildEvidenceTest(unittest.TestCase):
                      "buildTools": {"clangBinarySha256": "e" * 64,
                                     "lldBinarySha256": "f" * 64}}
         self.identity = {"path": str(self.app), "binarySha256": "a" * 64,
-                         "bundleIdentifier": "example.ahoibrowser.AhoiBrowser",
+                         "bundleIdentifier": "app.ahoibrowser.AhoiBrowser",
                          "chromiumVersion": self.pin["version"],
                          "chromiumCommit": self.pin["commit"],
                          "sourceCommit": self.commit, "buildProfile": "release",

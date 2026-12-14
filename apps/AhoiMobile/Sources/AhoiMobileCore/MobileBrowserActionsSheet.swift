@@ -11,31 +11,32 @@ private enum MobilePageActionAlert: String, Identifiable {
 }
 
 struct MobileBrowserActionsSheet: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
-    @ObservedObject private var companionModel: CompanionAppModel
-    @ObservedObject private var browser: MobileBrowserController
-    @Binding private var isPresented: Bool
+    @ObservedObject var companionModel: CompanionAppModel
+    @ObservedObject var browser: MobileBrowserController
+    @Binding var isPresented: Bool
     @State private var readerArticle: MobileReaderArticle?
     @State private var readerTask: Task<Void, Never>?
-    @State private var readerLoading = false
+    @State var readerLoading = false
     @State private var homeUpdateInFlight = false
     @State private var pageActionAlert: MobilePageActionAlert?
     @State private var mediaHandoff: MobileMediaHandoffRequest?
+    @State private var sendLinkPresented = false
 
     private let isRegularWidth: Bool
     private let visibleDownloadCount: Int
     private let onWebExtensionAction: @MainActor (Bool) -> Void
     private let onFindOnPage: @MainActor () -> Void
     private let onTranslatePage: @MainActor () -> Void
-    private let onPresentLibrary: @MainActor () -> Void
+    let onPresentLibrary: @MainActor () -> Void
     private let onPresentHistory: @MainActor () -> Void
     private let onPresentDownloads: @MainActor () -> Void
     private let onPresentSettings: @MainActor () -> Void
     private let onToggleSidebar: @MainActor () -> Void
     private let onSwitchWorkspace: @MainActor (Int) -> Void
     private let onSaveToWorkspace: @MainActor (Workspace) -> Void
-    private let onSaveBookmark: @MainActor () -> Void
+    let onSaveBookmark: @MainActor () -> Void
     private let onCloseSelectedTab: @MainActor () -> Void
     private let onClearPrivateTabs: @MainActor () -> Void
     private let onClearWebsiteData: @MainActor () -> Void
@@ -85,72 +86,28 @@ struct MobileBrowserActionsSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    LazyVGrid(
-                        columns: [GridItem(
-                            .adaptive(
-                                minimum: dynamicTypeSize.isAccessibilitySize ? 140 : 78,
-                                maximum: dynamicTypeSize.isAccessibilitySize ? 220 : 110
-                            ),
-                            spacing: 10
-                        )],
-                        spacing: 10
-                    ) {
-                        actionTile(
-                            title: CompanionL10n.string("browser.new_tab", fallback: "New tab"),
-                            systemImage: "plus"
-                        ) {
-                            _ = browser.createTab()
-                            isPresented = false
-                        }
-                        .accessibilityIdentifier("browser.actions.new-tab")
-
-                        actionTile(
-                            title: CompanionL10n.string(
-                                "browser.new_private_tab",
-                                fallback: "Private tab"
-                            ),
-                            systemImage: "hand.raised.fill"
-                        ) {
-                            _ = browser.createTab(mode: .privateBrowsing)
-                            isPresented = false
-                        }
-                        .accessibilityIdentifier("browser.new-private-tab")
-
-                        actionTile(
-                            title: CompanionL10n.string("root.workspaces", fallback: "Workspaces"),
-                            systemImage: "square.grid.2x2"
-                        ) {
-                            onPresentLibrary()
-                        }
-                        .accessibilityIdentifier("browser.actions.workspaces")
-
-                        if let page = browser.selectedPage, let pageURL = page.url {
-                            ShareLink(
-                                item: MobilePageLink.withoutTrackingParameters(pageURL),
-                                preview: SharePreview(page.title.isEmpty ? "AhoiBrowser" : page.title)
-                            ) {
-                                actionTileLabel(
-                                    title: CompanionL10n.string(
-                                        "browser.share",
-                                        fallback: "Share page"
-                                    ),
-                                    systemImage: "square.and.arrow.up"
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            .hoverEffect(.highlight)
-                            .accessibilityIdentifier("browser.actions.share")
-                        }
+                if let page = browser.selectedPage, let pageURL = page.url {
+                    Section {
+                        MobilePageMenuHeader(
+                            tab: browser.selectedTab,
+                            title: page.title,
+                            url: pageURL,
+                            hasOnlySecureContent: page.hasOnlySecureContent
+                        )
+                        MobileContentBlockerSiteControl(browser: browser)
                     }
-                    .padding(.vertical, 4)
+                    Section { pageTiles(page: page, pageURL: pageURL) }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
                 }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
+
+                Section { appTiles }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
 
                 if let page = browser.selectedPage, page.url != nil {
                     Section(CompanionL10n.string("browser.actions.page", fallback: "Page")) {
-                        MobileContentBlockerSiteControl(browser: browser)
+                        MobilePageTextSizeRow(browser: browser)
 #if DEBUG
                         if ProcessInfo.processInfo.arguments.contains(MobileWebExtensionRuntime.launchArgument),
                            browser.selectedTab?.mode == .normal,
@@ -192,27 +149,16 @@ struct MobileBrowserActionsSheet: View {
                         .disabled(!pageActionsAllowed || MobilePageLink.safeURL(page.url) == nil)
                         .accessibilityIdentifier("browser.actions.copy-markdown")
 
-                        Button(action: openReader) {
-                            if readerLoading {
-                                HStack {
-                                    ProgressView()
-                                    Text(CompanionL10n.string(
-                                        "browser.reader.preparing",
-                                        fallback: "Preparing Reader…"
-                                    ))
-                                }
-                            } else {
+                        if browser.selectedTab?.mode == .normal, hasSendTarget {
+                            Button { sendLinkPresented = true } label: {
                                 Label(
-                                    CompanionL10n.string("browser.reader", fallback: "Reader"),
-                                    systemImage: "text.book.closed"
+                                    CompanionL10n.string("browser.send_to_mac", fallback: "Send to Mac"),
+                                    systemImage: "desktopcomputer"
                                 )
                             }
+                            .disabled(!pageActionsAllowed || MobilePageLink.safeURL(page.url) == nil)
+                            .accessibilityIdentifier("browser.actions.send-to-mac")
                         }
-                        .disabled(
-                            !pageActionsAllowed || readerLoading || page.isLoading ||
-                                MobilePageLink.safeURL(page.url) == nil
-                        )
-                        .accessibilityIdentifier("browser.actions.reader")
 
                         MobilePageTranslationAction(
                             browser: browser,
@@ -318,13 +264,6 @@ struct MobileBrowserActionsSheet: View {
                     .disabled(companionModel.snapshot.visibleWorkspaces.isEmpty)
                     .accessibilityIdentifier("browser.actions.workspace-switch")
 
-                    if browser.selectedTab?.mode == .normal, browser.selectedTab?.url != nil {
-                        Button(action: onSaveBookmark) {
-                            Label(CompanionL10n.string("bookmark.add", fallback: "Add Bookmark"),
-                                  systemImage: "bookmark")
-                        }
-                        .accessibilityIdentifier("browser.actions.add-bookmark")
-                    }
                     if browser.selectedTab?.mode == .normal,
                        !companionModel.snapshot.visibleWorkspaces.isEmpty {
                         Menu {
@@ -431,6 +370,7 @@ struct MobileBrowserActionsSheet: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .listSectionSpacing(.compact)
             .accessibilityIdentifier("browser.actions.list")
             .navigationTitle(CompanionL10n.string(
                 "browser.actions.title",
@@ -462,6 +402,13 @@ struct MobileBrowserActionsSheet: View {
             }
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
+        }
+        .sheet(isPresented: $sendLinkPresented) {
+            CompanionSendLinkView(
+                model: companionModel,
+                initialURL: MobilePageLink.safeURL(browser.selectedPage?.url)
+                    .map(MobilePageLink.withoutTrackingParameters)
+            )
         }
         .sheet(item: $readerArticle) { article in
             MobileReaderView(article: article) {
@@ -530,7 +477,7 @@ struct MobileBrowserActionsSheet: View {
         }
     }
 
-    private var pageActionsAllowed: Bool {
+    var pageActionsAllowed: Bool {
         scenePhase == .active && (browser.selectedTab?.mode != .privateBrowsing ||
                                  !companionModel.privateSessionLock.isLocked)
     }
@@ -638,7 +585,7 @@ struct MobileBrowserActionsSheet: View {
         UIPasteboard.general.setItems([["public.utf8-plain-text": value]], options: options)
     }
 
-    private func openReader() {
+    func openReader() {
         guard pageActionsAllowed, !readerLoading else { return }
         readerLoading = true
         readerTask?.cancel()
@@ -651,16 +598,10 @@ struct MobileBrowserActionsSheet: View {
         }
     }
 
-    private func actionTile(
-        title: String,
-        systemImage: String,
-        action: @escaping @MainActor () -> Void
-    ) -> some View {
-        Button(action: action) {
-            actionTileLabel(title: title, systemImage: systemImage)
+    private var hasSendTarget: Bool {
+        companionModel.snapshot.devices.contains {
+            $0.kind == .mac && !$0.isDeleted && !$0.isRevoked
         }
-        .buttonStyle(.plain)
-        .hoverEffect(.highlight)
     }
 
 #if DEBUG
@@ -670,23 +611,6 @@ struct MobileBrowserActionsSheet: View {
         }.count == 1
     }
 #endif
-
-    private func actionTileLabel(title: String, systemImage: String) -> some View {
-        VStack(spacing: 8) {
-            Image(systemName: systemImage)
-                .font(.title3.weight(.semibold))
-                .frame(height: 24)
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-        }
-        .frame(maxWidth: .infinity, minHeight: 78)
-        .padding(.horizontal, 6)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
 }
 
 extension View {

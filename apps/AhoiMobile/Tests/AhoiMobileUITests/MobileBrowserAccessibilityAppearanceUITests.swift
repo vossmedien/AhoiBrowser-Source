@@ -287,9 +287,7 @@ final class MobileBrowserAccessibilityAppearanceUITests: MobileBrowserUITestCase
         let addressID = privateBrowsing ? "browser.address.private" : "browser.address"
         let identifiers = [
             "browser.back",
-            "browser.forward",
             addressID,
-            "browser.reload-stop",
             "browser.tabs",
             "browser.more",
         ]
@@ -320,10 +318,7 @@ final class MobileBrowserAccessibilityAppearanceUITests: MobileBrowserUITestCase
             )
         }
 
-        for control in controls.filter({ $0.identifier != "browser.back" &&
-            $0.identifier != "browser.forward" &&
-            $0.identifier != "browser.reload-stop"
-        }) {
+        for control in controls.filter({ $0.identifier != "browser.back" }) {
             XCTAssertTrue(control.isHittable, file: file, line: line)
         }
         for leftIndex in controls.indices {

@@ -2,7 +2,7 @@
 
 set -uo pipefail
 
-readonly AHOI_EXPECTED_BUNDLE_ID='example.ahoibrowser.AhoiBrowser'
+readonly AHOI_EXPECTED_BUNDLE_ID='app.ahoibrowser.AhoiBrowser'
 readonly AHOI_EXPECTED_TEAM_ID='ABCDE12345'
 readonly AHOI_MIN_DURATION_SECONDS=5
 readonly AHOI_MAX_DURATION_SECONDS=60

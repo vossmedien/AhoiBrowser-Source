@@ -1,4 +1,5 @@
 import SwiftUI
+import AhoiCloudKitSpike
 
 struct MobileHarborDeckView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -21,7 +22,11 @@ struct MobileHarborDeckView: View {
     let canGoBack: Bool
     let canGoForward: Bool
     let isLoading: Bool
+    /// A new tab has nothing to load again; its pill is the search field.
+    let hasPage: Bool
     let canSwitchWorkspace: Bool
+    let workspaces: [Workspace]
+    let selectedWorkspaceID: WorkspaceID?
     let onGoBack: () -> Void
     let onGoForward: () -> Void
     let onPresentAddress: () -> Void
@@ -29,6 +34,7 @@ struct MobileHarborDeckView: View {
     let onPresentTabs: () -> Void
     let onPresentMore: () -> Void
     let onSwitchWorkspace: (Int) -> Void
+    let onSelectWorkspace: (WorkspaceID) -> Void
     /// Flick through recently used tabs (ADR 0012, MOB-FLICK); false if none.
     let onSwitchRecentTab: (Int) -> Bool
     /// The tab a flick in a direction would reach, for the drag preview.
@@ -86,17 +92,10 @@ struct MobileHarborDeckView: View {
     }
     private var deckContent: some View {
         MobileHarborControlsLayout(
-            isCollapsed: isCollapsed,
             usesAccessibilityLayout: dynamicTypeSize.isAccessibilitySize
         ) {
             backButton
-            collapsingControl {
-                forwardButton
-            }
             addressPill
-            collapsingControl {
-                reloadButton
-            }
             MobileTabCountButton(count: visibleTabCount, onPresentTabs: onPresentTabs)
             moreButton
         }
@@ -110,16 +109,19 @@ struct MobileHarborDeckView: View {
         .hoverEffect(.highlight)
         .accessibilityIdentifier("browser.back")
         .accessibilityLabel(CompanionL10n.string("browser.back", fallback: "Back"))
-    }
-
-    private var forwardButton: some View {
-        Button(action: onGoForward) {
-            chromeIcon("chevron.forward")
+        // The deck is one row (board V01): Forward lives in the page menu and
+        // here, on a long press.
+        .contextMenu {
+            if canGoForward {
+                Button(action: onGoForward) {
+                    Label(
+                        CompanionL10n.string("browser.forward", fallback: "Forward"),
+                        systemImage: "chevron.forward"
+                    )
+                }
+                .accessibilityIdentifier("browser.back.forward")
+            }
         }
-        .disabled(!canGoForward)
-        .hoverEffect(.highlight)
-        .accessibilityIdentifier("browser.forward")
-        .accessibilityLabel(CompanionL10n.string("browser.forward", fallback: "Forward"))
     }
 
     // Workspace and address must be separate hit targets, including for VoiceOver.
@@ -127,6 +129,9 @@ struct MobileHarborDeckView: View {
         HStack(spacing: 0) {
             if !isCollapsed { workspaceMenu }
             addressButton
+            if !isCollapsed, !inToolbar, hasPage {
+                reloadButton.transition(chromeVisibilityTransition)
+            }
         }
         .background(addressBackground, in: Capsule())
         .overlay {
@@ -149,6 +154,7 @@ struct MobileHarborDeckView: View {
                 Text(isCollapsed ? compactAddressLabel : addressLabel)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .minimumScaleFactor(0.85)
                     .font(.subheadline.weight(.medium))
                     .contentTransition(.opacity)
                     .animation(contentAnimation, value: addressLabel)
@@ -212,6 +218,20 @@ struct MobileHarborDeckView: View {
     private var workspaceMenu: some View {
         Menu {
             if canSwitchWorkspace {
+                ForEach(workspaces) { workspace in
+                    Button { onSelectWorkspace(workspace.id) } label: {
+                        Label(
+                            workspace.name,
+                            systemImage: workspace.id == selectedWorkspaceID
+                                ? "checkmark"
+                                : MobileWorkspaceIconPolicy.systemName(for: workspace)
+                        )
+                    }
+                    .accessibilityIdentifier(
+                        "browser.workspace.select.\(workspace.id.rawValue.uuidString.lowercased())"
+                    )
+                }
+                Divider()
                 Button(CompanionL10n.string(
                     "browser.workspace.previous",
                     fallback: "Previous workspace"
@@ -298,23 +318,6 @@ struct MobileHarborDeckView: View {
             "browser.more.accessibility",
             fallback: "More browser actions"
         ))
-    }
-
-    /// The layout owns the stable outer node and changes its geometry without
-    /// a reduced-motion transaction. The actual button subtree is removed
-    /// after its opacity transition so compact chrome cannot expose controls
-    /// which are no longer visible.
-    private func collapsingControl<Content: View>(
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        ZStack {
-            if !isCollapsed {
-                content()
-                    .transition(chromeVisibilityTransition)
-            }
-        }
-        .allowsHitTesting(!isCollapsed)
-        .accessibilityHidden(isCollapsed)
     }
 
     private func chromeIcon(_ systemName: String) -> some View {

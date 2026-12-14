@@ -1,0 +1,5398 @@
+{
+  "schemaVersion": 1,
+  "source": "outputs/AhoiBrowser-Master-Zielprompt.md",
+  "generatedAt": "2026-09-12T09:46:41Z",
+  "tests": [
+    {
+      "id": "WORKFLOW-01",
+      "suite": "WORKFLOW",
+      "description": "Externen Link nach Deduplizierung zum richtigen Workspace/Account und gewählten Tab-/Quick-Window-Modus routen; Regelreihenfolge, Host/Subdomain/Pfad, irreführendes URL-Fragment, fehlendes Ziel, bewusstes Merken und Zurücksetzen prüfen. Kein vorheriger Request im falschen Sitzungskontext.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "WORKFLOW-02",
+      "suite": "WORKFLOW",
+      "description": "Gespeichertes Dashboard zu einer Unterseite navigieren, zur Ausgangsadresse zurückkehren und diese explizit ändern; Neustart/Sync erhalten beide URL-Bedeutungen. Link per Peek prüfen, schließen und identitätstreu als Tab/Split übernehmen; Before-Unload-Abbruch, Ursprungszustand und aus-/eingeschaltetes automatisches Peek bleiben korrekt.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "WORKFLOW-03",
+      "suite": "WORKFLOW",
+      "description": "Browser-/Workspace-/Split-Kürzel über den gemeinsamen Katalog finden, umbelegen, Konflikt mit Browser/Extension/System behandeln und zurücksetzen; MRU und zyklischen Wechsel getrennt bedienen, ohne fremden Workspace oder modalen Zustand zu aktivieren.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "WORKFLOW-04",
+      "suite": "WORKFLOW",
+      "description": "Geeignete inaktive temporäre Tabs beziehungsweise vollständige Gruppen nach konfigurierter Frist mit kontrolliert fortgeschrittener Zeit sichtbar archivieren und wiederherstellen. Alle aktiven/gespeicherten/Keep-Loaded-/Medien-/Formular-Ausnahmen bleiben erhalten; `nie`, manuelle Aktion, Neustart, Idempotenz und getrennte endgültige Löschung prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "WORKFLOW-05",
+      "suite": "WORKFLOW",
+      "description": "Auf zwei passenden Desktop-Kandidaten normale Zwei-/Drei-/Vier-Pane-Gruppen einschließlich 2×2, Mitgliederreihenfolge und Ratios synchronisieren; Offline-/Konflikt-/Entfernungsfälle sowie Archivierung/Wiederherstellung konvergieren. Aktive Seiten der Gegenstelle verlieren weder Fokus noch Login-/Formularzustand. Mobile liest/bearbeitet unterstützte gemeinsame Daten und schreibt Desktop-Splitmetadaten verlustfrei zurück, ohne Split-UI vorauszusetzen.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "WORKFLOW-06",
+      "suite": "WORKFLOW",
+      "description": "Quell-/Zielstruktur im Import-Hub prüfen, Einzelwahl ändern, abbrechen und anschließend importieren; wiederholter Lauf bleibt No-op. Ausgewählte Workspace-/Home-/Split-/Archivdaten exportieren und in frischem lokalem Zustand wiederherstellen; ungültige Versionen/Beziehungen und ausgeschlossene private/Secret-/Pfaddaten ohne Teilmutation zurückweisen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "WORKFLOW-07",
+      "suite": "WORKFLOW",
+      "description": "Artikel im Reader öffnen/zurückkehren, Link des aktiven Panes normal und als Markdown kopieren, kontextbezogene Hilfe und vorhandene Site-/Extension-Aktionen bedienen. Entwicklerkontext nur nach Aktivierung anzeigen; Capture-/Darstellungsoptionen und ausgeschaltete Defaults verändern keine Rechte, Webseiten oder fremden Fokus.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "WORKFLOW-08",
+      "suite": "WORKFLOW",
+      "description": "Lokalen privaten Mobile-Bereich mit aktivierter Sperre in Hintergrund/App-Umschalter versetzen und per Systemauthentifizierung wieder öffnen; Abbruch, Fehler, erneuter Hintergrundwechsel, iPad-Szenen und VoiceOver schützen Inhalte. Sperren beendet die Session nicht; Schließen der gesamten privaten Session beziehungsweise Prozessende hinterlässt keinen Restore-/Sync-/Archivbestand.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "RECOVERY-MAC-01",
+      "suite": "RECOVERY-MAC",
+      "description": "Einstellungen aus Menü und Command Bar wiederholt öffnen, die vollständige Ahoi-Seite bis zum Ende scrollen, Unterseiten wechseln, schließen und nach App-Neustart erneut öffnen; kein Browser- oder Renderer-Crash, insbesondere kein Accessibility-Abbruch durch benannte generische WebUI-Container, keine verlorene Sitzung und keine verspätete Service-Registrierung. Der eigene Menüeintrag `AhoiBrowser` zeigt in allen unterstützten Settings-Iconmodi ein reales, korrekt ausgerichtetes und kontrastierendes Icon statt einer leeren Aussparung.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "RECOVERY-MAC-02",
+      "suite": "RECOVERY-MAC",
+      "description": "jedes sichtbare Aktionsicon der Adressleiste mit der Maus bedienen. Copy, Privacy, Cookies, Cache, Developer Toolkit/DevTools, Workspace und weitere sichtbare Aktionen öffnen ausschließlich ihr eigenes Ziel; kein Icon darf durch Event-Fallthrough die `Cmd+T`-/Command-Bar-Oberfläche öffnen. Jede zustandsbehaftete Oberfläche folgt demselben Toggle-Vertrag: erster Klick öffnet genau eine Instanz, zweiter Klick auf dasselbe Icon schließt diese Instanz, ein Klick auf ein anderes Icon wechselt ohne Doppel-Bubble oder sofortiges Wiederöffnen, und Schließen per `Escape`, Außenklick, Tab-/Pane-/Fensterwechsel setzt den Buttonzustand deterministisch zurück. Ein sichtbares, aber deaktiviertes Icon ist nur bei einem sachlich nicht unterstützten Ziel erlaubt, besitzt dann eindeutige Disabled-Darstellung und erklärt den Grund; auf normalen HTTP-/HTTPS-Seiten reagieren alle angebotenen Aktionen auf den ersten echten Mausklick.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "RECOVERY-MAC-03",
+      "suite": "RECOVERY-MAC",
+      "description": "gespeicherte Tabs innerhalb einer Gruppe und zwischen Gruppen mehrfach per Drag-and-drop vor und nach andere Tabs verschieben. Die vollständige wirksame obere beziehungsweise untere Dropfläche ist ruhig eingefärbt und zusätzlich durch eine klare Einfügemarkierung erkennbar; eine bloße dünne, schwer anzielbare Linie ist nicht zulässig. Vor dem Drop ist genau eine stabile Einfügeposition sichtbar; während des Drags springt oder verschiebt sich die Sidebar nicht; nach Drop, Workspace-Wechsel und App-Neustart stimmen sichtbare und persistierte Reihenfolge überein.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "RECOVERY-MAC-04",
+      "suite": "RECOVERY-MAC",
+      "description": "gespeicherte sowie temporäre Tabs per Drag-and-drop auf gespeicherte Tabs ziehen und echte Zwei-Pane-Splits in beiden Richtungen erzeugen. Temporäre und gespeicherte Zeilen verwenden dasselbe großzügige Vorher/Nachher-/Split-Zonenmodell; ein abgelehnter Split fällt auf die nächstgelegene gültige Einfügekante zurück und erzeugt keine tote Mitte. Jeder Pane eines Zwei-, Drei- oder Vier-Pane-Splits lässt sich unabhängig von Index, Fokus, linker/rechter beziehungsweise oberer/unterer Position symmetrisch aus dem Split herausziehen, in die vollständig sichtbare freie Temporärfläche oder eine orientierungskorrekte äußere Ablösezone als normaler Tab ablegen, neu anordnen oder erneut splitten; all-temporäre und gemischte Saved-/Temporary-Splits verwenden dabei identitätstreue Payloads und kein führender Pane erhält Sonderrechte. Zusammengehörige Split-Tabs bilden in der Sidebar bei horizontalen wie vertikalen Pane-Anordnungen eine klar erkennbare gemeinsame visuelle Einheit mit zusammenhängender Kontur, eindeutiger Pane-Reihenfolge und ruhigen Innenverbindern statt lediglich geringerer Einzelzeilenhöhe. Die Sidebar projiziert Chromiums reale primäre und sekundäre Split-Ratios; ihre ruhigen Trennlinien besitzen großzügige, per Maus, Trackpad und Tastatur bedienbare Resize-Flächen und verändern denselben Chromium-Splitzustand wie die Divider im WebContents, ohne ein zweites Layoutmodell einzuführen. Größenänderung, Neustart und Wechsel zwischen horizontaler, vertikaler, linearer sowie Haupt-/Nebenpane-Anordnung behalten Pane-Identität, Reihenfolge und Ratio. Beide Seiten bleiben interaktiv; Fokus, Adressleiste, Reihenfolge, Split-Mitgliedschaft und Session-Restore stimmen. Zusätzlich wird der native Drag-Griff jedes sichtbaren Split-Panes innerhalb des WebContents benutzt, zwischen allen Zielzonen bewegt und für jeden Pane jeweils erfolgreich sowie per `Escape` abgebrochen; Drag-Start, Hover, Drop, Abbruch, Reorder, Heraustrennen, Split-Auflösung, Divider-Resize und Fensterwechsel crashen niemals und stellen bei jedem Fehler den vollständigen Vorzustand wieder her.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "RECOVERY-MAC-05",
+      "suite": "RECOVERY-MAC",
+      "description": "`Neue Gruppe` existiert im Ruhezustand nicht als eigene Sidebar-Zeile und reserviert keinerlei Layoutplatz. Ausschließlich während eines passenden Drags liegt die Dropfläche als Overlay über dem Workspace-Namen ganz oben, verschiebt keine Tabs, zeigt den Zielzustand eindeutig und verschwindet nach erfolgreichem Drop, `Escape`, Pointer-Abbruch, Fensterwechsel und App-Neustart vollständig.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "RECOVERY-MAC-06",
+      "suite": "RECOVERY-MAC",
+      "description": "die Chromium-Neuer-Tab-Seite zeigt auf einer echten Ahoi-Oberfläche weder den konkurrierenden Saved-Tab-Group-Streifen noch dessen Vier-Kästchen-Icon oder Separator. Ahois Gruppenmodell bleibt ausschließlich in der Sidebar; auf nicht von Ahoi gehosteten Chromium-Oberflächen bleibt die Standardfunktion unverändert. Resize, Hell/Dunkel und deutsche/englische Oberfläche bleiben korrekt.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "RECOVERY-MAC-07",
+      "suite": "RECOVERY-MAC",
+      "description": "Ein gemeinsamer Chrome-üblicher Import-Hub erkennt alle von Chromiums vorhandenen macOS-Importern tatsächlich unterstützten lokalen Browser und Profile, zeigt nur real verfügbare Kategorien und führt den jeweiligen Upstream-Importer aus. Chrome/Chromium-Derivate, Safari und Firefox werden nicht durch eine Ahoi-Sonderkopie ersetzt; fehlende Quellen oder Kategorien werden präzise erklärt. Arc und Zen erhalten zusätzlich einen strukturtreuen Import ihrer Sidebar: reale Erkennung ohne False Positive durch fremde oder nicht lesbare Prozesse, auswählbare Profile, redigierte Vorschau, Workspaces/Spaces, verschachtelte Ordner, gespeicherte beziehungsweise angeheftete Tabs, Reihenfolge und soweit sicher rekonstruierbar Split-Zustände. Snapshot, Bestätigung, atomarer Commit, Rollback und idempotente Wiederholung gelten für beide Strukturimporte; Quelldaten bleiben unverändert. 1Password nutzt ausschließlich den offiziellen Additional-Browsers-Pfad mit künstlichem Test-Vault und nutzerassistierter Touch-ID-Freigabe. uBlock besteht den authentischen signierten Distributionspfad oder wird mit genauer fehlender Publisher-/CRX-/Rechtsvoraussetzung als `BLOCKED_EXTERNAL` ausgewiesen; ein lokaler Negativtest darf niemals als positive Installation ausgegeben werden.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "ASSISTED_E2E"],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "RECOVERY-MAC-08",
+      "suite": "RECOVERY-MAC",
+      "description": "die native Drag-Vorschau zeigt mit konstantem Abstand rechts neben dem Cursor statt darunter eine sichtbare Favicon-/Titelkarte und bei Splits die tatsächliche Pane-Anordnung. Sie ist bereits beim ersten Drag sichtbar und hängt nicht von einem zuvor geöffneten Preview-Fenster oder einer vorherigen Tab-Aktivierung ab. Nach kurzem Hover auf jedem aktiven oder gespeicherten Sidebar-Tab erscheint dieselbe Vorschau rechts der Zeile in den WebContents hinein, ohne Fokus, Klicks oder Seitenlayout zu beeinflussen. Ein noch nicht gerasterter Tab zeigt einen bewussten Favicon-/Titel-Fallback statt eines inhaltslosen grauen Kastens; sobald ein URL-gebundenes Thumbnail vorliegt, wird es ohne Fremd-Origin-Altdaten aktualisiert. Tabtitel werden in normalen Zeilen, echten horizontalen und vertikalen Split-Segmenten sowie jeder Split-Drop-Projektion hart auf ihr eigenes Segment begrenzt und vor Trennlinie und Aktionsflächen mit `…` gekürzt; sie laufen weder bei Hover noch während eines aktiven Drags in oder über die Trennlinie. Navigation, Scroll, Workspace-Wechsel, Dragstart, Hover-Ende, Cold Start und App-Neustart schließen beziehungsweise aktualisieren die Vorschau deterministisch.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "RECOVERY-MAC-09",
+      "suite": "RECOVERY-MAC",
+      "description": "die Sidebar übernimmt standardmäßig die kontrastgeprüfte Hauptfarbe des aktiven Tabs dezent aus `theme-color` beziehungsweise dem bereits lokal vorhandenen Favicon. Rot, Orange, Blau, Hell/Dunkel, transparente oder fehlende Farben, Tab-/Workspace-Wechsel, hoher Kontrast und der Theme-Fallback werden sichtbar geprüft; ein explizites Nutzer-Aus bleibt verbindlich.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "RECOVERY-MAC-10",
+      "suite": "RECOVERY-MAC",
+      "description": "die Ahoi-Einstellungen erklären an jeder deaktivierten Sync-/Fernsteuerungsaktion unmittelbar die fehlende Voraussetzung. Lokaler Sync bleibt unabhängig von CloudKit bedienbar; geräteübergreifende Fernsteuerung bleibt ohne signierten CloudKit-Transport und verifizierten öffentlichen Geräteschlüssel fail-closed, bietet aber einen eindeutigen Aktivierungs-/Pairingpfad, sobald die Voraussetzungen vorliegen. Im macOS-AhoiBrowser-Menü existiert genau eine nicht redundante Softwareupdate-Oberfläche; sie zeigt Status, Kanal, automatische Prüfungen/Downloads und eine echte manuelle Prüfung, ohne parallele Einträge mit überlappender Funktion.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "RECOVERY-MAC-11",
+      "suite": "RECOVERY-MAC",
+      "description": "beim Cold Start erscheinen Workspace, Gruppen, gespeicherte und temporäre Tabs, Titel, Favicons, Auswahl und persistierte Reihenfolge sofort aus dem lokalen Session-/Baummodell und sind bedienbar, ohne auf Renderer, Thumbnail-Capture, CloudKit oder Preview-Cache zu warten. Teure Vorschauarbeit startet erst danach asynchron, ist auf sichtbare beziehungsweise aktuell angeforderte Ziele begrenzt und darf die erste interaktive Sidebar weder verzögern noch sichtbar in mehreren instabilen Schüben aufbauen. Start bis erste bedienbare Sidebar sowie Start bis vollständig projizierte Session werden mit Warm- und Cold-Cache sichtbar und zeitlich belegt.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "RECOVERY-MAC-12",
+      "suite": "RECOVERY-MAC",
+      "description": "AhoiBrowser verwendet eine eigenständige, professionell lesbare Produktmarke mit klarer Silhouette bei 16, 32, 128 und 1024 Pixeln. Dasselbe geprüfte Motiv erscheint ohne Chromium-Platzhalter oder leere Aussparung in App-Bundle, Dock, Finder, App-Umschalter, Hilfsprozessen und beim AhoiBrowser-Eintrag der Einstellungen. Maritime und leicht sprudelnde Anklänge bleiben originell und zurückhaltend; fremde Wortmarken, Verpackungen, Maskottchen oder Browserlogos werden nicht kopiert.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "RECOVERY-MAC-13",
+      "suite": "RECOVERY-MAC",
+      "description": "der blaue Aktivindikator gehört ausschließlich zu der tatsächlich aktiven Seite beziehungsweise bei einem Split zu den eindeutig als aktiv dargestellten Pane-/Seitenelementen. Workspace- und Gruppenzeilen erhalten keinen irreführenden Seiten-Aktivpunkt; Expansion, Auswahl, eigener Farbakzent, laufende Kinder und Drop-Zustand verwenden jeweils ihre bereits definierten, semantisch getrennten Darstellungen. Hell/Dunkel, Workspace-Wechsel, Split-Fokus und Neustart dürfen diese Zustände nicht vermischen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "RECOVERY-MAC-14",
+      "suite": "RECOVERY-MAC",
+      "description": "der gesamte native Tab-Drag besitzt zu jeder Cursorposition exakt eine starke Zielhervorhebung. Gespeicherter Bereich, temporärer Bereich, einzelne Tabzeile, `Neue Gruppe` und WebContents-Split-Overlay dürfen niemals gleichzeitig als angenommenes Ziel erscheinen; bloße Berechtigung bleibt visuell passiv. Vorher/Nachher/Split verwenden identische gemalte und wirksame Flächen, eine kleine symmetrische Hysterese verhindert Flackern an Zonengrenzen, und die beim Loslassen ausgeführte Aktion entspricht ausschließlich der zuletzt sichtbar bestätigten Vorschau. Die Pane-Mitte ist neutral statt implizit `links`; ein abgebrochener, ungültiger oder zwischen nativen WebViews wechselnder Drag hinterlässt weder Highlight noch Einfügemarker. Sidebar-Gap, WebView-Wechsel, `Escape`, Drop, Fensterwechsel, Quell-View-Zerstörung und AppKit-Drag-Ende werden jeweils in angedockter und schwebender Sidebar sowie mit Saved-, Temporary-, Mixed- und Zwei-/Drei-/Vier-Pane-Quellen sichtbar geprüft.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "RECOVERY-MAC-15",
+      "suite": "RECOVERY-MAC",
+      "description": "das Erweiterungsmenü bleibt in einem absichtlich tablosen Ahoi-Fenster vollständig crashfrei. Bereits installierte Erweiterungen bleiben mit korrektem Namen, Icon und generischen Verwaltungsaktionen sichtbar; alle an eine konkrete Seite gebundenen Aktionen, Hostzugriffs-, Berechtigungs- und Reload-Steuerungen sind ohne aktives `WebContents` ausgeblendet oder deaktiviert und werden erst nach Aktivierung eines realen Tabs freigegeben. Öffnen, Schließen, erneutes Öffnen, Browserstart, Browserneustart sowie erfolgreiche, abgebrochene und fehlgeschlagene Web-Store-Installationen hinterlassen weder Null-Dereferenz noch halbfertige Extension-Einträge. Eine fehlgeschlagene Web-Store-Installation wird als fehlgeschlagen ausgewiesen und atomar zurückgerollt; erst die persistierte Store-ID zählt als Installation. uBlock Origin Lite (`ddkjiahejlhfcafbddmgiahcphecmpfh`), die historische Classic-Web-Store-ID (`cjpalhdlnbpafiamejdnhcphjbkeiagm`) und der tatsächlich signierte offizielle Classic-GitHub-Release ab 1.74.0 (`fkgkibajhfbepljeaefdnfnegdcjomkh`) werden in Inventar, Oberfläche und Abnahme strikt unterschieden; Lite darf niemals als bestandene Classic-Installation gelten und der GitHub-Release darf niemals als Web-Store-Paket ausgegeben werden.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PKG-01",
+      "suite": "PKG",
+      "description": "DMG öffnen, App nach `/Applications` ziehen, DMG auswerfen und App ohne Gatekeeper-Fehler starten.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PKG-02",
+      "suite": "PKG",
+      "description": "ARM64, vollständige Codesign-Kette, Hardened Runtime, Entitlements, Notarisierung und Stapling prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PKG-03",
+      "suite": "PKG",
+      "description": "alle Renderer-, GPU-, Network-, Utility- und Crash-Helper auf korrekte Signatur prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PKG-04",
+      "suite": "PKG",
+      "description": "Erster Start auf Deutsch durchführen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PKG-05",
+      "suite": "PKG",
+      "description": "Erster Start auf Englisch durchführen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PKG-06",
+      "suite": "PKG",
+      "description": "Sprache, Appearance und Startverhalten wählen, App beenden und Persistenz nach Neustart prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PKG-07",
+      "suite": "PKG",
+      "description": "Clean Install unter einem frischen macOS-Testnutzer.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PKG-08",
+      "suite": "PKG",
+      "description": "Upgrade Install mit realistischem vorhandenen Profil.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PKG-09",
+      "suite": "PKG",
+      "description": "`Über AhoiBrowser` zeigt korrekte Produkt-, Build- und Chromium-Version.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UI-01",
+      "suite": "UI",
+      "description": "mehrere reale Websites öffnen, Sidebar ein-/ausblenden und Fenster stufenlos skalieren.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UI-02",
+      "suite": "UI",
+      "description": "Vollbild und macOS Split View verwenden; keine abgeschnittenen oder überlagerten Elemente.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UI-03",
+      "suite": "UI",
+      "description": "System, Hell und Dunkel durchschalten und nach Neustart prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UI-04",
+      "suite": "UI",
+      "description": "globale Hauptfarbe ändern.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UI-05",
+      "suite": "UI",
+      "description": "pro Workspace unterschiedlichen Akzent setzen und Persistenz prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UI-06",
+      "suite": "UI",
+      "description": "Glass aktivieren und deaktivieren.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UI-07",
+      "suite": "UI",
+      "description": "macOS `Transparenz reduzieren` aktivieren; opaker, lesbarer Fallback.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UI-08",
+      "suite": "UI",
+      "description": "`Bewegung reduzieren` und erhöhten Kontrast prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UI-09",
+      "suite": "UI",
+      "description": "vollständige Kernreise auf Deutsch; keine Rohschlüssel, Überläufe oder falsche Pluralformen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UI-10",
+      "suite": "UI",
+      "description": "dieselbe Kernreise auf Englisch.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "A11Y-01",
+      "suite": "A11Y",
+      "description": "Kernreise ausschließlich per Tastatur; keine Fokusfalle.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "A11Y-02",
+      "suite": "A11Y",
+      "description": "VoiceOver-Rollen, Labels, Reihenfolge und Zustandsansagen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "A11Y-03",
+      "suite": "A11Y",
+      "description": "200-Prozent-Zoom beziehungsweise große Systemschrift, soweit für Browser-Chrome relevant.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "TREE-01",
+      "suite": "TREE",
+      "description": "fünf Workspaces und mindestens zehn verschachtelte Ordnerebenen anlegen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "TREE-02",
+      "suite": "TREE",
+      "description": "gespeicherte Seiten erstellen, umbenennen, sortieren und zwischen Ordnern verschieben.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "TREE-03",
+      "suite": "TREE",
+      "description": "Seite zwischen Workspaces verschieben und Undo prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "TREE-04",
+      "suite": "TREE",
+      "description": "temporären Tab öffnen, per `⌘D` speichern, schließen und erneut über den Knoten öffnen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "TREE-05",
+      "suite": "TREE",
+      "description": "temporären Tab schließen und über Tab Restore zurückholen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "TREE-06",
+      "suite": "TREE",
+      "description": "Browser mit temporären Tabs beenden; Standarddialog `Fortsetzen/Leer starten` prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "TREE-07",
+      "suite": "TREE",
+      "description": "feste Startpräferenzen `fragen`, `fortsetzen` und `leer` jeweils nach Neustart prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "TREE-08",
+      "suite": "TREE",
+      "description": "gespeicherten Unterbaum löschen, Undo verwenden, erneut löschen und neu starten.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "TREE-09",
+      "suite": "TREE",
+      "description": "Papierkorb und Tombstones führen nicht zu Zyklen oder Duplikaten.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "TREE-10",
+      "suite": "TREE",
+      "description": "10.000-Knoten-Fixture laden, suchen, scrollen, öffnen und verschieben.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "TREE-11",
+      "suite": "TREE",
+      "description": "kontrollierter Crash während Baumänderung; atomare, reparierbare Daten nach Neustart.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "TREE-12",
+      "suite": "TREE",
+      "description": "Gruppenname, Icon und Farbe ändern; in Hell/Dunkel, nach Neustart und nach Workspace-Wechsel korrekt und kontrastreich wiederherstellen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "TREE-13",
+      "suite": "TREE",
+      "description": "direkte Kinder in einer durchgehenden Gruppen-Bubble sowie mindestens drei verschachtelte Untergruppen prüfen; Collapse, Drag-and-drop, Split und Virtualisierung dürfen Zugehörigkeit und Hierarchie nicht optisch zerreißen. Normale Ordner langsam, schnell und mit Richtungswechsel im Zwischenframe öffnen/schließen; Fokus und Scrollanker bleiben stabil, Titel überlagern sich nicht, ein Split darunter bleibt sichtbar. Viewportrand, Inhaltsende und reduzierte Bewegung ausdrücklich prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "WS-01",
+      "suite": "WS",
+      "description": "Workspace-Wechsel per Sidebar.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "WS-02",
+      "suite": "WS",
+      "description": "Workspace-Wechsel per Tastatur.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "WS-03",
+      "suite": "WS",
+      "description": "horizontale Geste mit echter Magic Mouse, einschließlich langsamer, schneller und abgebrochener Geste.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "WS-04",
+      "suite": "WS",
+      "description": "Gestenrichtung, Empfindlichkeit und Deaktivierung prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "WS-05",
+      "suite": "WS",
+      "description": "zwei Fenster; Baumänderung in Fenster A erscheint in B.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "WS-06",
+      "suite": "WS",
+      "description": "temporäre Tabs und aktive Auswahl wandern nicht unerwartet zwischen Fenstern.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "WS-07",
+      "suite": "WS",
+      "description": "Cookies und Logins bleiben beim Workspace-Wechsel erhalten.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-01",
+      "suite": "SPLIT",
+      "description": "Integrationstest erzwingt exakt zwei, drei oder vier eindeutige Tabs pro Split-Collection, weist Mischprofile und ein fünftes Pane atomar ab und erhält genau ein aktives Pane.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-02",
+      "suite": "SPLIT",
+      "description": "alle kanonischen Zwei-/Drei-/Vier-Pane-Layoutbäume einschließlich 2×2, Ratios, Snap Points, Mindestgrößen und Layoutwechsel deterministisch serialisieren, validieren und ohne `WebContents`-Neuerzeugung anwenden.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-03",
+      "suite": "SPLIT",
+      "description": "Session Service und Tab Restore roundtrippen Zwei-/Drei-/Vier-Pane-Mitgliedschaft, Layout, Ratios und Fokus; alte Zweier-/Dreierdaten migrieren und beschädigte beziehungsweise fehlende Leaves sicher degradieren.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-04",
+      "suite": "SPLIT",
+      "description": "Extension-`splitId` und Tab-Operationen für zwei, drei und vier Mitglieder prüfen; Move, Close und ungültige Teiloperationen erhalten einen gültigen Zustand oder lösen den Split kontrolliert auf.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-05",
+      "suite": "SPLIT",
+      "description": "Seitenzeile in der linken Sidebar auf obere/untere Drop-Zonen ziehen; sichtbares Preview, Reihenfolge in tiefen Ordnern und Persistenz nach Neustart prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-06",
+      "suite": "SPLIT",
+      "description": "Seitenzeile über die mittlere Ordnerzone innerhalb und zwischen Workspaces verschieben; Auto-Expand, exaktes Ziel und Undo prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-06A",
+      "suite": "SPLIT",
+      "description": "temporären und gespeicherten Tab mehrfach ziehen; `Neue Gruppe`, Saved-/Temporary- und Split-Ziele erscheinen in jeder Lifecycle-Reihenfolge zuverlässig, verschwinden nach Drop/Abbruch vollständig und die Vorschau liegt rechts vom Cursor ohne Drop-Zonen zu verdecken.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-07",
+      "suite": "SPLIT",
+      "description": "einen Tab mittig auf einen normalen Tab ziehen; echte Zwei-Spalten-Ansicht, zwei simultan interaktive Seiten und unveränderte Tree-Persistenz prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-08",
+      "suite": "SPLIT",
+      "description": "Zwei-Zeilen-Layout im Drag-Preview beziehungsweise Layoutmenü wählen und ohne Reload zwischen Zeilen und Spalten wechseln.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-09",
+      "suite": "SPLIT",
+      "description": "dritten Tab auf jedes Pane einer Zweiergruppe ziehen; Einfügeposition vor Drop eindeutig anzeigen und drei simultan laufende Seiten erhalten.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-10",
+      "suite": "SPLIT",
+      "description": "drei Spalten, drei Zeilen, `main-left`, `main-right`, `main-top` und `main-bottom` sichtbar durchschalten.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-11",
+      "suite": "SPLIT",
+      "description": "Panes per Drag-and-drop und Tastatur neu ordnen sowie Layout wechseln; URLs, Formzustand, Scrollposition und Navigation History bleiben erhalten.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-12",
+      "suite": "SPLIT",
+      "description": "alle relevanten Divider per Maus/Trackpad ziehen; horizontales und vertikales Verhältnis, Snap Points, bevorzugte und eingeschränkte Mindestgrößen sowie Persistenz prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-13",
+      "suite": "SPLIT",
+      "description": "komplette Split-Reise nur per Tastatur – erstellen, Pane fokussieren, neu ordnen, Layout wählen, Divider ändern und Split verlassen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-14",
+      "suite": "SPLIT",
+      "description": "Pane aus Split herausziehen, einzeln schließen und gesamten Split schließen; korrekte Übergänge `4 -> 3 -> 2 -> 1`, Before-Unload und Tab Restore prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-15",
+      "suite": "SPLIT",
+      "description": "fünften externen Tab auf volle Vierergruppe ziehen; verständliche Ablehnung ohne Reload, Ersatz, Verstecken, Schließen oder Tree-Mutation.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-16",
+      "suite": "SPLIT",
+      "description": "Drag mit `Escape`, Pointer-Abbruch, Mehrfachauswahl, Ordner, Datei, blockierter URL und fehlgeschlagenem Detach abbrechen; Baum und Split bleiben atomar unverändert.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-17",
+      "suite": "SPLIT",
+      "description": "echten Tab zwischen zwei normalen Browserfenstern in einen Split ziehen; `WebContents`, Formzustand, Scrollposition und Navigation History bleiben erhalten.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-18",
+      "suite": "SPLIT",
+      "description": "Pane anklicken und fokussieren; Adressleiste, Zurück/Vor, Reload, Page Info, Extension-Actions und Developer Toolkit wirken ausschließlich auf dieses aktive Pane.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-19",
+      "suite": "SPLIT",
+      "description": "Origin-/Security-/Media-Indikatoren aller Panes und den nicht nur farblichen aktiven Fokusrahmen bei Omnibox, Page Info und Device Chooser prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-20",
+      "suite": "SPLIT",
+      "description": "Permission Prompt, System-Dateipicker und tabmodalen Dialog aus aktivem und inaktivem Pane auslösen; Unterdrückung, Fokusübergabe, Scrim und Origin-Zuordnung prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-21",
+      "suite": "SPLIT",
+      "description": "normale Zwei-, Drei- und Vier-Pane-Sitzung vollständig beenden und neu starten; Workspace/Fenster, Mitgliedschaft, Layout, beide 2×2-Ratios und Fokus exakt wiederherstellen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-22",
+      "suite": "SPLIT",
+      "description": "Normale logische Split-Gruppen einschließlich geordneter Mitglieder, Layout und Ratios werden zwischen Desktops synchronisiert und lokal korrekt an Fenster/Workspace-Sitzungen gebunden. Mobile erhält Metadaten ohne Split-UI-Pflicht. Native Handles, aktiver Fokus und Website-Sitzungen bleiben lokal; Wechsel, zweites Fenster und Empfang verursachen keine Phantom-Tabs oder ungefragte Navigation.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-23",
+      "suite": "SPLIT",
+      "description": "Zwei-/Drei-/Vier-Pane-Split innerhalb Inkognito funktioniert; Normal-/Inkognito-Mischung wird abgewiesen und nach Schließen oder Crash wird nichts wiederhergestellt, synchronisiert oder historisiert.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-24",
+      "suite": "SPLIT",
+      "description": "Audio und Video in allen Panes simultan abspielen; Fokuswechsel pausiert nichts, Mute und Media-/Capture-Indikatoren bleiben pro Pane korrekt.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-25",
+      "suite": "SPLIT",
+      "description": "Picture in Picture aus jeder Pane-Position starten und über Fokus-, Layout-, Divider-, Workspace-, Minimize- und Sidebar-Wechsel prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-26",
+      "suite": "SPLIT",
+      "description": "Kamera, Mikrofon, WebRTC sowie Tab-/Fenster-/Screen-Sharing in verschiedenen Panes verwenden; laufende Streams, neue Prompts und alle Indikatoren bleiben eindeutig zugeordnet.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-27",
+      "suite": "SPLIT",
+      "description": "Download, Upload, HTTP Auth und sichere Dateiauswahl aus verschiedenen Panes starten; Origin, Dialog, Fortschritt und Ergebnis gehören jeweils zum auslösenden Pane.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-28",
+      "suite": "SPLIT",
+      "description": "DevTools pro Pane öffnen, docken, abdocken und zwischen Panes fokussieren; jedes DevTools bleibt ohne stilles Retargeting am ursprünglichen `WebContents`.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-29",
+      "suite": "SPLIT",
+      "description": "Browser-Vollbild mit allen Panes und Tab-/Content-Vollbild pro Pane prüfen; nach Exit werden Gruppe, Layout, Ratios, Fokus und PiP exakt wiederhergestellt.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-30",
+      "suite": "SPLIT",
+      "description": "Renderer eines Panes und anschließend Browserprozess kontrolliert beenden; andere Panes bleiben beim Renderercrash bedienbar und Crash Recovery degradiert niemals zu Phantom-Tabs.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-31",
+      "suite": "SPLIT",
+      "description": "VoiceOver-Rollen, Pane- und Dividerwerte, Fokusreihenfolge, Drag-Ansagen, Ablehnungen, RTL sowie vollständige deutsche und englische Split-Reise in allen Appearance-/Accessibility-Modi prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-32",
+      "suite": "SPLIT",
+      "description": "vier reale komplexe Seiten mit Video, DevTools und Downloads neben 10.000 Sidebar-Knoten betreiben; Drag, Fokus, Resize und Layout bleiben flüssig und erzeugen keine eigene Idle-CPU-Regression.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-33",
+      "suite": "SPLIT",
+      "description": "vierten Tab auf jedes Pane einer Dreiergruppe ziehen; 2×2-Vorschau, Einfügeposition und vier simultan laufende Seiten prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-34",
+      "suite": "SPLIT",
+      "description": "Vierergruppe zwischen unterstützten Anordnungen einschließlich 2×2 wechseln; Sidebar-Segmentraster spiegelt Position und Reihenfolge korrekt und lesbar wider.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-35",
+      "suite": "SPLIT",
+      "description": "den nativen Griff in der Mini-Toolbar eines sichtbaren Panes per echter Maus auf obere, rechte, untere und linke Zone eines anderen Panes ziehen; Overlay, endgültige Reihenfolge, Zeilen-/Spaltenlayout, aktives Pane und unveränderte `WebContents` prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-36",
+      "suite": "SPLIT",
+      "description": "denselben Pane-Drag nach einer bereits erfolgreichen Teilreihenfolge künstlich fehlschlagen lassen; Tab-Reihenfolge, Split-IDs, Mitgliedschaft, Layout, Arrangement, Ratios und aktives Pane müssen byte- beziehungsweise modellgleich zurückgerollt werden.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-37",
+      "suite": "SPLIT",
+      "description": "in jedem Pane eine unterschiedliche URL laden, anhand URL plus Aktivindikator unten rechts das aktive Pane auswählen und anschließend über die obere Adressleiste navigieren; nur das markierte Pane ändert seine URL, auch nach mehrfachen Fokus-, Layout- und Workspace-Wechseln.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-38",
+      "suite": "SPLIT",
+      "description": "Split-Drop-Vorschautext und echte Split-Segmente mit langen Titeln horizontal wie vertikal in Ruhe, Hover und aktivem Drag prüfen; Titel ellipsieren sichtbar mit `…`, Status- und Aktionsicons bleiben innerhalb des Zielsegments und nichts ragt in oder über die Segment- beziehungsweise Gruppen-Trennlinie hinaus.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SPLIT-39",
+      "suite": "SPLIT",
+      "description": "Sidebar-Split-Trennlinien für zwei, drei und vier Panes in LTR/RTL, verschiedenen Skalen und Hover-/Drag-Zuständen prüfen; kein antialiasierter Endpunkt ragt oben, unten oder seitlich aus der Gruppen-Bubble heraus.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "CMD-01",
+      "suite": "CMD",
+      "description": "`⌘L` und Navigation zu einer URL.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "CMD-02",
+      "suite": "CMD",
+      "description": "`⌘T` erzeugt temporären Tab und fokussiert die Eingabe.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "CMD-03",
+      "suite": "CMD",
+      "description": "`g Suchbegriff` führt direkte Google-Suche aus.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "CMD-04",
+      "suite": "CMD",
+      "description": "offene Tabs, Baum, Ordner, Workspaces, Verlauf und Befehle finden.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "CMD-05",
+      "suite": "CMD",
+      "description": "gesamte Command-Bar-Reise nur per Tastatur.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "CMD-06",
+      "suite": "CMD",
+      "description": "Ranking und Command-Bar-Latenz im installierten sichtbaren Lauf messen; `Ahoi.CommandBar.QueryLatency` erfasst ausschließlich die synchrone lokale Normalize-/Score-/Sort-/Dedup-/Limit-Dauer und niemals Suchtext, URL, Titel, Identität oder Ergebnisinhalt.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "QUICK-01",
+      "suite": "QUICK",
+      "description": "globalen Shortcut bei inaktiver App verwenden; eine zunächst fehlgeschlagene Registrierung wird im Browser-/Focus-Lebenszyklus erneut versucht, nach dem letzten regulären Fenster abgemeldet und der Cooldown beginnt erst nach tatsächlich geöffnetem Quick Window.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "QUICK-02",
+      "suite": "QUICK",
+      "description": "eingeloggte Website öffnen; Quick Window nutzt das normale Profil und genau den bewusst gewählten Workspace-Sitzungskontext, nicht die Login-Sitzung eines anderen Workspaces.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "QUICK-03",
+      "suite": "QUICK",
+      "description": "Seite in normalen Tab beziehungsweise Baum übernehmen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "QUICK-04",
+      "suite": "QUICK",
+      "description": "Quick Window schließen, ohne normale Sitzung zu beschädigen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "INC-01",
+      "suite": "INC",
+      "description": "`⌘⇧N` öffnet echtes Inkognito-Fenster.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "INC-02",
+      "suite": "INC",
+      "description": "Testcookie und Login in Inkognito setzen, Fenster schließen und normale Sitzung prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "INC-03",
+      "suite": "INC",
+      "description": "Inkognito erscheint nicht in Verlauf, Baum, Sync, iOS oder Session Restore.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "INC-04",
+      "suite": "INC",
+      "description": "Extension ist nur nach expliziter Inkognito-Freigabe aktiv.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "INC-05",
+      "suite": "INC",
+      "description": "Browsercrash mit normalem und Inkognito-Fenster; nur normale Sitzung wird angeboten.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "NAV-01",
+      "suite": "NAV",
+      "description": "Zurück, Vor, Reload, Hard Reload, Same-Origin- und Cross-Origin-Redirect.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "NAV-02",
+      "suite": "NAV",
+      "description": "Popups zulassen, blockieren und pro Site konfigurieren.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "NAV-03",
+      "suite": "NAV",
+      "description": "Formulare, Datei- und Ordnerupload.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "NAV-04",
+      "suite": "NAV",
+      "description": "Drag-and-drop einer Datei in Website und Browser-Chrome.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "NAV-05",
+      "suite": "NAV",
+      "description": "Drucken und PDF-Vorschau.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "NAV-06",
+      "suite": "NAV",
+      "description": "OAuth-Testlogin.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "NAV-07",
+      "suite": "NAV",
+      "description": "echte Plattform-Passkey-/WebAuthn-Zeremonie mit macOS-Systemauthentifizierung ausführen; die lokale simulierte Challenge belegt nur das Browser-Plumbing und zählt nicht als Plattform-Pass.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "NAV-08",
+      "suite": "NAV",
+      "description": "sicherer Custom-Protocol-Prompt.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEFAULT-01",
+      "suite": "DEFAULT",
+      "description": "AhoiBrowser als Standardbrowser setzen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEFAULT-02",
+      "suite": "DEFAULT",
+      "description": "Links aus Mail, Finder und Terminal öffnen; korrekter Fensterfokus und URL.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DL-01",
+      "suite": "DL",
+      "description": "PDF und große ZIP-Datei laden.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DL-02",
+      "suite": "DL",
+      "description": "großen Download pausieren und fortsetzen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DL-03",
+      "suite": "DL",
+      "description": "Download abbrechen und sauber entfernen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DL-04",
+      "suite": "DL",
+      "description": "fertige Datei im Finder anzeigen und öffnen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DL-05",
+      "suite": "DL",
+      "description": "Dateihash mit Fixture-Server vergleichen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DL-06",
+      "suite": "DL",
+      "description": "Downloadhistorie nach Neustart.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DL-07",
+      "suite": "DL",
+      "description": "harmloser Testfall für gefährlichen Download zeigt Warnung; Abbrechen und explizites Behalten prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DL-08",
+      "suite": "DL",
+      "description": "Netzverlust und Wiederaufnahme.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-01",
+      "suite": "AUTH",
+      "description": "neue Basic-Auth-Daten eingeben, erfolgreich anmelden und erst danach speichern.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-02",
+      "suite": "AUTH",
+      "description": "Browser vollständig beenden; nach Neustart wird das gespeicherte Konto angeboten.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-03",
+      "suite": "AUTH",
+      "description": "zwei Konten für dasselbe Realm speichern und sichtbar auswählen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-04",
+      "suite": "AUTH",
+      "description": "Benutzername über Autocomplete suchen und per Tastatur auswählen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-05",
+      "suite": "AUTH",
+      "description": "bevorzugtes beziehungsweise zuletzt erfolgreiches Konto wird korrekt vorausgewählt.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-06",
+      "suite": "AUTH",
+      "description": "falsches Passwort verwenden, verständlichen Fehler sehen und auf anderes Konto wechseln.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-07",
+      "suite": "AUTH",
+      "description": "einzelner Fehler löscht gespeicherte Daten nicht.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-08",
+      "suite": "AUTH",
+      "description": "geändertes Passwort nach erfolgreichem Login aktualisieren.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-09",
+      "suite": "AUTH",
+      "description": "zwei Realms desselben Hosts bleiben strikt getrennt.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-10",
+      "suite": "AUTH",
+      "description": "gleichnamige Realms auf unterschiedlichen Ports bleiben getrennt.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-11",
+      "suite": "AUTH",
+      "description": "Server- und Proxy-Credentials bleiben getrennt.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-12",
+      "suite": "AUTH",
+      "description": "HTTPS-Zugang wird nie auf HTTP übertragen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-13",
+      "suite": "AUTH",
+      "description": "Cross-Origin-Redirect erhält keinen Authorization-Header.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-14",
+      "suite": "AUTH",
+      "description": "Pfad- und Protection-Space-Regeln verhindern zu breite Wiederverwendung.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-15",
+      "suite": "AUTH",
+      "description": "`HTTP-Anmeldung wechseln` leert den richtigen Auth-Cache, schließt betroffene Verbindungen, lädt neu und zeigt die Kontenauswahl.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-16",
+      "suite": "AUTH",
+      "description": "Sitzungsabmeldung löscht das gespeicherte Konto nicht.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-17",
+      "suite": "AUTH",
+      "description": "Löschen eines gespeicherten Kontos führt beim nächsten Besuch zu leerem Dialog.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-18",
+      "suite": "AUTH",
+      "description": "`Für dieses Realm nie speichern` unterdrückt Angebote und ist in Settings rücksetzbar.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-19",
+      "suite": "AUTH",
+      "description": "HTTP-Verbindung zeigt deutliche Warnung und bietet kein Auto-Login an.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-20",
+      "suite": "AUTH",
+      "description": "Digest Auth funktioniert ohne Vermischung mit Basic-Auth-Einträgen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-21",
+      "suite": "AUTH",
+      "description": "Inkognito kann vorhandenes Konto nur explizit auswählen und speichert keine Änderungen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-22",
+      "suite": "AUTH",
+      "description": "Schließen des letzten Inkognito-Fensters verwirft dessen Auth-Cache.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-23",
+      "suite": "AUTH",
+      "description": "HTTP-Auth-Credentials erscheinen nach kandidatgebundener Mehrgeräte-Negativprüfung weder auf Mac B noch in CloudKit oder iOS; lokale Provider-/Scanner-Nachweise reichen allein nicht.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-24",
+      "suite": "AUTH",
+      "description": "Passwortanzeige in der HTTP-Zugangsverwaltung erfordert Touch ID/Systemauthentifizierung.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-25",
+      "suite": "AUTH",
+      "description": "kandidatgebundene Logs, NetLog, Crash Reports und Evidenz enthalten weder die ausschließlich synthetisch injizierten Passwort-/Authorization-Canaries noch unredigierte Credential-Felder, Cookie- oder vollständige Authorization-Header. Der wertblinde Scanner läuft erst nach den sichtbaren installierten Journeys über die exakten Capture-Wurzeln und ersetzt diese Journeys nicht.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-26",
+      "suite": "AUTH",
+      "description": "Subresource-Auth-Challenge kann keine unklare oder irreführende Credential-Abfrage erzeugen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "AUTH-27",
+      "suite": "AUTH",
+      "description": "vollständige sichtbare Reise – Speichern, Neustart, Autocomplete, Kontowahl, Fehlerkorrektur, Wechsel und Abmeldung – via Computer Use im installierten Build.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MEDIA-01",
+      "suite": "MEDIA",
+      "description": "lokale Fixture mit geschütztem (CENC-verschlüsseltem) Video und Key-System-Anfrage wird als nicht abspielbar erkannt und mit nur der bereinigten Adresse an Safari übergeben; klares H.264/AAC spielt in Ahoi ohne Hinweis (ADR 0014, #87).",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MEDIA-02",
+      "suite": "MEDIA",
+      "description": "YouTube abspielen, seeken und Auflösung wechseln.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MEDIA-03",
+      "suite": "MEDIA",
+      "description": "Vollbild und Picture-in-Picture.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MEDIA-04",
+      "suite": "MEDIA",
+      "description": "PiP bleibt bei Tab-, Workspace- und Fensterwechsel sowie minimierter App aktiv.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MEDIA-05",
+      "suite": "MEDIA",
+      "description": "Hardwaredecode über Media Internals und GPU-Status nachweisen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MEDIA-06",
+      "suite": "MEDIA",
+      "description": "Audiofokus und Media Session.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MEDIA-07",
+      "suite": "MEDIA",
+      "description": "echte macOS-Medientasten.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DRM-01",
+      "suite": "DRM",
+      "description": "Netflix wird als DRM-Seite erkannt und mit nur der bereinigten Adresse an Safari übergeben.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DRM-02",
+      "suite": "DRM",
+      "description": "mindestens ein zweiter realer Widevine-Dienst wird als DRM-Seite erkannt und mit nur der bereinigten Adresse an Safari übergeben.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERM-01",
+      "suite": "PERM",
+      "description": "Kamera/Mikrofon zunächst ablehnen, erneut anfordern, erlauben und zurücksetzen.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERM-02",
+      "suite": "PERM",
+      "description": "realer WebRTC-/Meet-Test.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERM-03",
+      "suite": "PERM",
+      "description": "gesamten Bildschirm teilen.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERM-04",
+      "suite": "PERM",
+      "description": "einzelnes Fenster teilen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERM-05",
+      "suite": "PERM",
+      "description": "einzelnen Tab teilen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERM-06",
+      "suite": "PERM",
+      "description": "Auswahl abbrechen und OS-Berechtigung entziehen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERM-07",
+      "suite": "PERM",
+      "description": "Standort erlauben, ablehnen und zurücksetzen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERM-08",
+      "suite": "PERM",
+      "description": "Notifications erlauben, ablehnen und zurücksetzen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERM-09",
+      "suite": "PERM",
+      "description": "Clipboard-Berechtigung und macOS-Verhalten prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "EXT-01",
+      "suite": "EXT",
+      "description": "reale MV3-Erweiterung aus Chrome Web Store installieren.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "EXT-02",
+      "suite": "EXT",
+      "description": "Popup, Optionsseite, Service Worker und Content Script bedienen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "EXT-03",
+      "suite": "EXT",
+      "description": "Browser neu starten, Extensionzustand prüfen, Update durchführen und Extension entfernen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "EXT-04",
+      "suite": "EXT",
+      "description": "Extension-Action pinnen, Overflow öffnen und Shortcut ändern.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "EXT-05",
+      "suite": "EXT",
+      "description": "entpackte Entwicklererweiterung laden und nach Codeänderung neu laden.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "EXT-06",
+      "suite": "EXT",
+      "description": "1Password installieren und AhoiBrowser als vertrauenswürdigen Browser freigeben.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "EXT-07",
+      "suite": "EXT",
+      "description": "1Password per Touch ID entsperren und künstlichen Testlogin ausfüllen/speichern.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "EXT-08",
+      "suite": "EXT",
+      "description": "Bitwarden mit Test-Vault entsperren, Login ausfüllen und speichern.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "EXT-09",
+      "suite": "EXT",
+      "description": "React DevTools oder vergleichbare Entwicklererweiterung verwenden.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "EXT-10",
+      "suite": "EXT",
+      "description": "IBM Equal Access Accessibility Checker installieren und auf Testseite ausführen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "EXT-12",
+      "suite": "EXT",
+      "description": "nachweisen, dass 1Password und uBlock ausschließlich im getesteten AhoiBrowser-Profil installiert beziehungsweise konfiguriert wurden; Google-Chrome- und Arc-Profile bleiben byte- beziehungsweise zustandsseitig unverändert.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "EXT-13",
+      "suite": "EXT",
+      "description": "1Password-Native-Messaging wird über den offiziellen Additional-Browsers-Prozess für die signierte Ahoi-App provisioniert; ein aus Arc oder Chrome kopiertes Manifest wird abgewiesen und zählt nicht als Pass.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "EXT-14",
+      "suite": "EXT",
+      "description": "das Erweiterungsmenü in einem echten Null-Tab-Fenster mit installierten Erweiterungen mehrfach öffnen und schließen; Namen, Icons und Verwaltung bleiben sichtbar, während Action, Site Access, Site Permissions und Reload ohne aktiven Tab ausgeblendet oder deaktiviert sind. Danach einen normalen HTTP-/HTTPS-Tab aktivieren und dieselben Controls ohne Neustart korrekt aktualisiert bedienen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UBO-00",
+      "suite": "UBO",
+      "description": "Inventar und UI unterscheiden uBlock Origin Lite (`ddkjiahejlhfcafbddmgiahcphecmpfh`), die historische Classic-Web-Store-ID (`cjpalhdlnbpafiamejdnhcphjbkeiagm`) und den tatsächlich signierten offiziellen Classic-GitHub-Release ab 1.74.0 (`fkgkibajhfbepljeaefdnfnegdcjomkh`) sichtbar; eine Lite-Installation wird in keinem Bericht, Gate oder Screenshot als Classic-Pass gewertet und der GitHub-Release wird nicht als Store-Paket bezeichnet.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UBO-01",
+      "suite": "UBO",
+      "description": "uBlock Origin Classic 1.74.0 aus dem browserseitig gepinnten Official GitHub release ohne Katalogrequest explizit herunterladen, Chromium-Berechtigungsdialog bestätigen und atomare Autorisierung nachweisen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UBO-02",
+      "suite": "UBO",
+      "description": "Version, vollständigen Release-Commit, exakte GitHub-Start-URL, höchstens einen credentiallosen Release-Asset-Redirect, vollständigen CRX-Hash, CRX-Public-Key-Hash und daraus abgeleitete ID gegen die Browser-Pins prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UBO-03",
+      "suite": "UBO",
+      "description": "Netzwerkrequest auf kontrollierter Testseite blockieren.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UBO-04",
+      "suite": "UBO",
+      "description": "kosmetischen Filter prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UBO-05",
+      "suite": "UBO",
+      "description": "eigene Filterregel anlegen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UBO-06",
+      "suite": "UBO",
+      "description": "Dashboard und Einstellungen verwenden.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UBO-07",
+      "suite": "UBO",
+      "description": "Browserneustart und Persistenz.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UBO-08",
+      "suite": "UBO",
+      "description": "Filterlistenupdate.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UBO-09",
+      "suite": "UBO",
+      "description": "späteres Extension-Update ausschließlich über den separat provisionierten signierten Katalog mit Sequenz größer 174000; Rollback vor Paketdownload abweisen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UBO-10",
+      "suite": "UBO",
+      "description": "Deinstallation.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UBO-11",
+      "suite": "UBO",
+      "description": "fremdes, unpacked, umsigniertes oder nur ID-gefälschtes MV2-Paket wird abgewiesen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UBO-12",
+      "suite": "UBO",
+      "description": "gewöhnliche MV3-Erweiterungen funktionieren parallel unverändert.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UBO-13",
+      "suite": "UBO",
+      "description": "Build-Konfiguration ohne statischen Bootstrap und ohne signierte Katalog-Trust-Roots bleibt sichtbar deaktiviert und löst keinen Netzwerkrequest aus; statischer Bootstrap allein löst keinen Katalogrequest aus.",
+      "primaryClass": "UNIT",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-01",
+      "suite": "DEV",
+      "description": "CSS auf Fixture anwenden, Syntaxfehler korrigieren, Reload und Neustart.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-02",
+      "suite": "DEV",
+      "description": "LESS kompilieren und sichtbar anwenden.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-03",
+      "suite": "DEV",
+      "description": "SASS kompilieren und sichtbar anwenden.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-04",
+      "suite": "DEV",
+      "description": "nachweisen, dass Compiler erst beim Öffnen geladen werden.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-05",
+      "suite": "DEV",
+      "description": "JavaScript in Isolated World ausführen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-06",
+      "suite": "DEV",
+      "description": "Main World auswählen, Warnung bestätigen und Ausführung prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-07",
+      "suite": "DEV",
+      "description": "Tab-, Origin-, Domain- und Pfad-Scope prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-08",
+      "suite": "DEV",
+      "description": "versioniertes Asset laden und Hard Reload prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-09",
+      "suite": "DEV",
+      "description": "Cache Off aktivieren und Serverzugriffszähler prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-10",
+      "suite": "DEV",
+      "description": "Site Cache und globalen Cache getrennt leeren.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-11",
+      "suite": "DEV",
+      "description": "Cookies, Local Storage, Session Storage, IndexedDB, Cache Storage und Service Worker einzeln löschen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-12",
+      "suite": "DEV",
+      "description": "Cookie suchen, erstellen, bearbeiten und löschen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-13",
+      "suite": "DEV",
+      "description": "SameSite, Secure, HttpOnly und Partitioned/CHIPS korrekt behandeln.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-14",
+      "suite": "DEV",
+      "description": "Request-Header über Echo-Server bestätigen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-15",
+      "suite": "DEV",
+      "description": "Response-Header-Regel bestätigen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-16",
+      "suite": "DEV",
+      "description": "CSP/CORS-Advanced-Modus sichtbar aktivieren und vollständig zurücksetzen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-17",
+      "suite": "DEV",
+      "description": "Keychain-Secret verwenden; kein Klartext in UI-Evidenz, Logs oder Sync.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-18",
+      "suite": "DEV",
+      "description": "JavaScript, CSS und Bilder jeweils deaktivieren und wieder aktivieren.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-19",
+      "suite": "DEV",
+      "description": "Elemente, Überschriften und ARIA-Landmarks umranden.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-20",
+      "suite": "DEV",
+      "description": "Alt-/Title-Texte einblenden.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-21",
+      "suite": "DEV",
+      "description": "Meta, Canonical, OpenGraph und strukturierte Daten anzeigen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-22",
+      "suite": "DEV",
+      "description": "Passwortfeld sichtbar machen; Navigation maskiert es wieder.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-23",
+      "suite": "DEV",
+      "description": "gespeichertes Passwort nur nach Touch ID/Systemauthentifizierung anzeigen.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-24",
+      "suite": "DEV",
+      "description": "Aktivchips sind korrekt und verschwinden nach Reset.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-25",
+      "suite": "DEV",
+      "description": "`Alle Seitenmodifikationen zurücksetzen` entfernt sämtliche aktiven Änderungen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "DEV-26",
+      "suite": "DEV",
+      "description": "bei deaktiviertem Toolkit kein zusätzlicher Dauerprozess, keine messbare Idle-CPU und kein unnötiger Compiler-Speicher.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-01",
+      "suite": "PRIV",
+      "description": "First-Party-Login funktioniert im Modus `Mehr Schutz`.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-02",
+      "suite": "PRIV",
+      "description": "unpartitionierte Third-Party-Cookies werden blockiert.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-03",
+      "suite": "PRIV",
+      "description": "CHIPS und Storage Access funktionieren gemäß Policy.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-04",
+      "suite": "PRIV",
+      "description": "GPC wird korrekt gesendet.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-05",
+      "suite": "PRIV",
+      "description": "Referrer und Trackingparameter verhalten sich wie dokumentiert.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-06",
+      "suite": "PRIV",
+      "description": "Werbe-/Profiling-APIs sind deaktiviert.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-07",
+      "suite": "PRIV",
+      "description": "absichtlich inkompatible Fixture auf `Maximale Website-Kompatibilität` umschalten; Wirkung und weiterhin aktive Chromium-Sicherheitsgrenzen sind ohne internes Fachvokabular verständlich.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-08",
+      "suite": "PRIV",
+      "description": "Origin-Ausnahme bleibt nach Reload und Neustart sichtbar aktiv.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-09",
+      "suite": "PRIV",
+      "description": "Ausnahme entfernen und Verhalten von `Mehr Schutz` wiederherstellen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-10",
+      "suite": "PRIV",
+      "description": "uBlock deaktivieren und Browserschutz isoliert testen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-11",
+      "suite": "PRIV",
+      "description": "frisches Profil fünf Minuten ohne Navigation mitschneiden.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-12",
+      "suite": "PRIV",
+      "description": "anschließend normale Navigation durchführen und vollständige Endpoint-Liste erfassen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-13",
+      "suite": "PRIV",
+      "description": "jeder Hintergrundendpoint entspricht der maschinenlesbaren Allowlist.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-14",
+      "suite": "PRIV",
+      "description": "Standard Safe Browsing warnt auf kontrolliertem Testfall.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-15",
+      "suite": "PRIV",
+      "description": "Enhanced Protection ist nicht still aktiv.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-16",
+      "suite": "PRIV",
+      "description": "kontrollierter Crash löst keinen automatischen Produkttelemetrie- oder Crashupload aus.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-17",
+      "suite": "PRIV",
+      "description": "frisches Profil startet mit `Maximale Website-Kompatibilität`; `winfuture.de` lädt bei deaktiviertem uBlock inklusive `html-load.com`, ohne dass Ahoi einen Drittanbieterhost als Adblocker sperrt.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PRIV-18",
+      "suite": "PRIV",
+      "description": "fehlende private Google-API-Schlüssel erzeugen keine Nutzerwarnung und beeinträchtigen normale Navigation nicht; Ahoi verlangt von Endnutzern keinen Google-API-Key und bietet kein vorgetäuschtes Chrome Sync an.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SEC-01",
+      "suite": "SEC",
+      "description": "Renderer-Sandbox, Site Isolation und Prozessgrenzen im Release nachweisen.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SEC-02",
+      "suite": "SEC",
+      "description": "normale Website kann keine internen AhoiBrowser-Mojo- oder WebUI-Funktionen erreichen.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SEC-03",
+      "suite": "SEC",
+      "description": "manipulierte Extension-, uBO- und Updateartefakte werden abgewiesen.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SEC-04",
+      "suite": "SEC",
+      "description": "Repository- und Buildartefakte auf Secrets prüfen.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-01",
+      "suite": "SYNC",
+      "description": "Workspace und Baum von Mac A nach Mac B synchronisieren.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-02",
+      "suite": "SYNC",
+      "description": "gespeicherte Seite von Mac B ändern und auf Mac A prüfen.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-03",
+      "suite": "SYNC",
+      "description": "beide Macs offline ändern und anschließend deterministisch mergen.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-04",
+      "suite": "SYNC",
+      "description": "gleichzeitige Moves desselben Knotens.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-05",
+      "suite": "SYNC",
+      "description": "gleichzeitiger Move und Delete.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-06",
+      "suite": "SYNC",
+      "description": "Konflikt darf keinen Zyklus erzeugen; Recovery-Ordner prüfen.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-07",
+      "suite": "SYNC",
+      "description": "History von A auf B und iOS finden.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-08",
+      "suite": "SYNC",
+      "description": "normale temporäre und gespeicherte Tabs teilen dieselbe Workspace-Tabstruktur und globale TreeNode-ID; gerätebezogene Presence bleibt getrennt, Herkunft wird dezent angezeigt.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-09",
+      "suite": "SYNC",
+      "description": "Verlauf löschen und Propagation prüfen.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-10",
+      "suite": "SYNC",
+      "description": "Retention 30/90/365/unbegrenzt prüfen; Default 90 Tage.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-11",
+      "suite": "SYNC",
+      "description": "Cookies bleiben lokal.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-12",
+      "suite": "SYNC",
+      "description": "Webformular- und HTTP-Auth-Passwörter bleiben lokal.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-13",
+      "suite": "SYNC",
+      "description": "Site Storage, Berechtigungsfreigaben, geheimer/ungeprüfter roher Extension Storage und Keychain-Secrets bleiben lokal; nur positiv freigegebene Extension-Einstellungswerte dürfen übertragen werden.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-14",
+      "suite": "SYNC",
+      "description": "Inkognito wird nie serialisiert.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-15",
+      "suite": "SYNC",
+      "description": "zwei Developer Assets anlegen; nur explizit freigegebenes Asset synchronisiert.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-16",
+      "suite": "SYNC",
+      "description": "Auf einem verknüpften neuen Mac vertrauenswürdige unterstützte Erweiterungen über native verifizierte Pfade tatsächlich wiederherstellen; Freigabe-/Blockzustände sichtbar erhalten, keine Zustimmung simulieren und ein leeres frisches Inventar nicht als Deinstallationsauftrag behandeln. ADR 0010 ersetzt die frühere Inventar-only-Vorgabe.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-17",
+      "suite": "SYNC",
+      "description": "iCloud abmelden, offline ändern, wieder anmelden und Queue abarbeiten.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-18",
+      "suite": "SYNC",
+      "description": "CloudKit-Quota-/temporären Fehler verständlich behandeln.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-19",
+      "suite": "SYNC",
+      "description": "Zone-/Key-Reset und bestätigten Recovery-Upload prüfen.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-20",
+      "suite": "SYNC",
+      "description": "Accountwechsel ohne stillen Datenverlust.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-21",
+      "suite": "SYNC",
+      "description": "Gerät widerrufen und weiteren Zugriff verhindern.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "SYNC-22",
+      "suite": "SYNC",
+      "description": "Sync-Logs und Payload-Evidenz enthalten keine ausgeschlossenen Geheimdaten.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MOB-USER-01",
+      "suite": "MOB-USER",
+      "description": "AhoiBrowser Mobile kalt starten, eine URL eingeben, HTTPS-Navigation und sichtbare Origin-Zuordnung im aktiven WebKit-Tab prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MOB-USER-02",
+      "suite": "MOB-USER",
+      "description": "Suchbegriff eingeben, konfigurierten Suchanbieter öffnen und Ergebnisnavigation mit Zurück, Vor, Neu laden und Stop bedienen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MOB-USER-03",
+      "suite": "MOB-USER",
+      "description": "Normale Tabs anlegen, wechseln, umordnen, umbenennen, schließen und wiederherstellen; Session nach Beenden und Kaltstart konsistent wiederherstellen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MOB-USER-04",
+      "suite": "MOB-USER",
+      "description": "Aktive Seite in einen Workspace speichern, zwischen Workspaces verschieben und aus Baum, Suche und Browser erneut öffnen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MOB-USER-05",
+      "suite": "MOB-USER",
+      "description": "Private Tabs teilen genau einen flüchtigen WebKit-Datenspeicher, bleiben vom normalen persistenten Store getrennt und erscheinen weder in Session, Verlauf, Suche, Sync noch Geräte-Tabs.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MOB-USER-06",
+      "suite": "MOB-USER",
+      "description": "Externe HTTP(S)-Links über die registrierte Default-Browser-Rolle in den bestehenden aktiven Tab routen und doppelte Callback-Navigation verhindern.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MOB-USER-07",
+      "suite": "MOB-USER",
+      "description": "Datei-Upload, normale und private Downloads, Fortschritt, Abbruch, Quick Look, Teilen sowie `target=_blank` mit korrekter Origin-, Tab- und Datenschutz-Zuordnung bedienen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MOB-USER-08",
+      "suite": "MOB-USER",
+      "description": "Kamera- und Mikrofonberechtigung originbezogen erlauben oder ablehnen, JavaScript-/Dateiauswahl-Dialoge dem auslösenden WebKit-Tab zuordnen und externe App-Schemes erst nach Bestätigung öffnen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MOB-USER-09",
+      "suite": "MOB-USER",
+      "description": "Portrait/Landscape, Dynamic Type, VoiceOver, hoher Kontrast sowie reduzierte Bewegung und Transparenz auf echtem Gerät durchgängig bedienen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MOB-USER-10",
+      "suite": "MOB-USER",
+      "description": "iPad-Sidebar, Multitasking, Rotation, Hardwaretastatur, Pointer, Tab-Reorder und Workspace-Wechsel auf echtem iPad prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MOB-USER-11",
+      "suite": "MOB-USER",
+      "description": "Offline-, TLS-, Renderer-/WebContent-, Speicher- und Prozessabbruchfälle auslösen; lokale Daten, Session-Restore, Downloads und verständliche Wiederaufnahme prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MOB-USER-12",
+      "suite": "MOB-USER",
+      "description": "Normale Tabs und Workspace-Änderungen zwischen signiertem Mac und echtem iPhone/iPad über den finalen CloudKit-/Keychain-Vertrag abgleichen; private Daten bleiben ausgeschlossen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MOB-USER-13",
+      "suite": "MOB-USER",
+      "description": "Unsichere, lokale, skriptbasierte, credentialtragende und unbekannte Schemes ablehnen; erlaubte externe Schemes zeigen vor Übergabe Origin und Ziel.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MOB-USER-14",
+      "suite": "MOB-USER",
+      "description": "Mit 1, 5 und 20 normalen sowie privaten Tabs Navigation, Wechsel, Umordnung, Speicherabbau, Session-Speicherung und Wiederherstellung ohne Phantomtabs prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "MOB-USER-15",
+      "suite": "MOB-USER",
+      "description": "Visuelle und interaktive Konsistenz auf iPhone/iPad, normal/privat, Hell/Dunkel, Website-Tint/Fallback und allen unterstützten Barrierefreiheitsmodi prüfen.",
+      "primaryClass": "CU_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "CU_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "IOS-01",
+      "suite": "IOS",
+      "description": "auf echtem iPhone/iPad Workspaces, Baum, Tabs und Verlauf durchsuchen.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "IOS-02",
+      "suite": "IOS",
+      "description": "gespeicherte Seite und Ordner anlegen.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "IOS-03",
+      "suite": "IOS",
+      "description": "Baumknoten verschieben, umbenennen und löschen; Mac-Gegenprüfung.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "IOS-04",
+      "suite": "IOS",
+      "description": "Link im gewählten Standardbrowser öffnen.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "IOS-05",
+      "suite": "IOS",
+      "description": "Link an bestimmten Mac und Workspace senden.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "IOS-06",
+      "suite": "IOS",
+      "description": "normalen Mac-Tab remote öffnen.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "IOS-07",
+      "suite": "IOS",
+      "description": "normalen Mac-Tab remote fokussieren.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "IOS-08",
+      "suite": "IOS",
+      "description": "normalen Mac-Tab nach Bestätigung schließen.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "IOS-09",
+      "suite": "IOS",
+      "description": "Offlinebefehl und TTL prüfen.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "IOS-10",
+      "suite": "IOS",
+      "description": "Status `queued/delivered/executed/failed` prüfen.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "IOS-11",
+      "suite": "IOS",
+      "description": "Replay wird abgewiesen.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "IOS-12",
+      "suite": "IOS",
+      "description": "falsches Zielgerät und ungültige Signatur werden abgewiesen.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "IOS-13",
+      "suite": "IOS",
+      "description": "Gerätefreigabe und Geräteentzug.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "IOS-14",
+      "suite": "IOS",
+      "description": "Inkognito bleibt unsichtbar und nicht steuerbar.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "IOS-15",
+      "suite": "IOS",
+      "description": "beliebige Custom Schemes, Shellbefehle und Massenaktionen werden abgewiesen.",
+      "primaryClass": "ASSISTED_E2E",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION",
+        "ASSISTED_E2E"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UPDATE-01",
+      "suite": "UPDATE",
+      "description": "signierten N−2-Build installieren, realistisches Profil erzeugen und auf aktuellen RC aktualisieren.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UPDATE-02",
+      "suite": "UPDATE",
+      "description": "N−1 auf aktuellen RC.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UPDATE-03",
+      "suite": "UPDATE",
+      "description": "Delta-Update.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UPDATE-04",
+      "suite": "UPDATE",
+      "description": "Full-Fallback.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UPDATE-05",
+      "suite": "UPDATE",
+      "description": "Download während Update unterbrechen; alter Build bleibt startfähig.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UPDATE-06",
+      "suite": "UPDATE",
+      "description": "Netzverlust und Wiederaufnahme.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UPDATE-07",
+      "suite": "UPDATE",
+      "description": "manipulierten Appcast beziehungsweise Manifest ablehnen.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UPDATE-08",
+      "suite": "UPDATE",
+      "description": "Paket mit falschem Hash oder falscher Signatur ablehnen.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UPDATE-09",
+      "suite": "UPDATE",
+      "description": "Dogfood-, Beta- und Stable-Kanäle trennen.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "UPDATE-10",
+      "suite": "UPDATE",
+      "description": "Datenmigration erhält Baum, Sessions, Einstellungen und lokale Credentials.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "CRASH-01",
+      "suite": "CRASH",
+      "description": "Renderer eines Tabs beenden; andere Tabs bleiben intakt.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "CRASH-02",
+      "suite": "CRASH",
+      "description": "GPU-Prozess beenden; UI und Video erholen sich.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "CRASH-03",
+      "suite": "CRASH",
+      "description": "Browserprozess mit gespeicherten und temporären Tabs hart beenden.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "CRASH-04",
+      "suite": "CRASH",
+      "description": "Recovery-Dialog bedienen und normale Sitzung wiederherstellen.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "CRASH-05",
+      "suite": "CRASH",
+      "description": "Crash während Tree-Schreibvorgang.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "CRASH-06",
+      "suite": "CRASH",
+      "description": "Crash während Sync-Commit beziehungsweise Migration.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "CRASH-07",
+      "suite": "CRASH",
+      "description": "keine Zyklen, Duplikate oder beschädigte Daten nach Recovery.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "CRASH-08",
+      "suite": "CRASH",
+      "description": "Inkognito wird nach Crash nie angeboten.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERF-01",
+      "suite": "PERF",
+      "description": "Speedometer-Regression höchstens 3 Prozent.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERF-02",
+      "suite": "PERF",
+      "description": "Startzeit höchstens 10 Prozent schlechter.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERF-03",
+      "suite": "PERF",
+      "description": "Command Bar p95 unter 50 ms.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERF-04",
+      "suite": "PERF",
+      "description": "sichtbare Reaktion und Commit eines vorbereiteten lokalen Workspace-Wechsels unter 100 ms; Daten-/Fokusumschaltung, erste präsentierte Rückmeldung und Animationsende getrennt messen. Die kurze optionale Auslaufanimation darf länger dauern, aber Eingabe und WebContents nicht blockieren. Renderer-/Netzwerk-Ladezeit wird separat ausgewiesen.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERF-05",
+      "suite": "PERF",
+      "description": "flüssiges Scrollen und Interagieren mit 10.000 Baumknoten, Ziel 120-Hz-tauglich.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERF-06",
+      "suite": "PERF",
+      "description": "eigener Memory-Overhead bei identischer 20-Tab-Sitzung höchstens 5 Prozent.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERF-07",
+      "suite": "PERF",
+      "description": "keine messbare eigene Idle-CPU-Last.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERF-08",
+      "suite": "PERF",
+      "description": "Developer Compiler und Editoren werden lazy geladen und wieder freigegeben.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERF-09",
+      "suite": "PERF",
+      "description": "mindestens ein kompletter echter Arbeitstag mit Entwicklung, DevTools, mehreren Workspaces, Extensions, Video, PiP und Downloads.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "PERF-10",
+      "suite": "PERF",
+      "description": "Ressourcenverlauf, Abstürze, Hänger und subjektiv störende Ruckler dokumentieren und vor Release beheben.",
+      "primaryClass": "INTEGRATION",
+      "requiredEvidenceClasses": [
+        "UNIT",
+        "INTEGRATION"
+      ],
+      "releaseCritical": true,
+      "status": "NOT_RUN"
+    },
+      {
+        "id": "MEDIA-08",
+        "suite": "MEDIA",
+        "description": "abspielender Tab zeigt Lautsprecher, gemuteter beziehungsweise stummgeschalteter Medientab zeigt stummes Lautsprecher-Icon; Hover-, Close- und Power-Aktionen verdecken den Zustand nicht dauerhaft.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "MEDIA-09",
+        "suite": "MEDIA",
+        "description": "MiniPlayer erscheint am unteren Sidebar-Ende, steuert die richtige Media Session und lässt bei darüberliegendem Overlay jeden dahinter scrollenden Tab durch korrektes Bottom-Inset erreichen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "MEDIA-10",
+        "suite": "MEDIA",
+        "description": "MiniPlayer bei angedockter, schwebender, eingeklappter und wieder eingeblendeter Sidebar sowie nach Resize, Workspace-, Fenster- und App-Neustart prüfen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "MEDIA-11",
+        "suite": "MEDIA",
+        "description": "mit mehreren gleichzeitigen Media Sessions die Quelle explizit wechseln; Titel, Origin, Play/Pause, Seek, Mute und macOS-Medientasten bleiben dem gewählten Tab zugeordnet.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "MEDIA-12",
+        "suite": "MEDIA",
+        "description": "wiederholt ohne Playback-Verlust oder falschen Fokus zwischen Sidebar-MiniPlayer und Chromium-PiP wechseln; aus jedem Split-Pane und nach Layoutwechsel prüfen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "NAV-09",
+        "suite": "NAV",
+        "description": "Chromiums unveränderte Trackpad-/Magic-Mouse-Wischgeste über einer Seite für Zurück und Vor als Regression prüfen; langsame, schnelle und abgebrochene Bewegung mit sichtbarem Fortschritt, aber keine Ahoi-Parallelimplementierung.",
+        "primaryClass": "ASSISTED_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "ASSISTED_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "NAV-10",
+        "suite": "NAV",
+        "description": "Seiten-, Workspace- und horizontale Website-Scrollgeste gegeneinander testen; genau eine erkannte Aktion, kein Doppelwechsel und konfigurierbare Deaktivierung.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "NAV-11",
+        "suite": "NAV",
+        "description": "`⌘` plus Scroll wechselt mit Vorschau, Schwelle und Rate-Limit zwischen laufenden Tabs; Web-Zoom, normales Scrollen, Modalzustände und Split-Fokus bleiben korrekt.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "NAV-12",
+        "suite": "NAV",
+        "description": "Mittelklick-Auto-Scrolling auf Hauptseite und verschachteltem Scroller in alle Richtungen und Geschwindigkeiten; Mittelklick, Klick, Escape, Tab-/Workspace-Wechsel und Fokusverlust beenden sofort.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "NAV-13",
+        "suite": "NAV",
+        "description": "Auto-Scrolling bei nicht scrollbarer Seite, Pointer Lock, reduziertem Motion, Zoom und Browser-Chrome-Drag bleibt sicher und erzeugt keine hängende Eingabe.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PASS-01",
+        "suite": "PASS",
+        "description": "neuen Webformular-Login speichern und nach komplettem Browserneustart korrekt anbieten und ausfüllen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PASS-02",
+        "suite": "PASS",
+        "description": "mehrere Konten derselben Origin suchen, ausschließlich per Tastatur auswählen, aktualisieren und einzeln löschen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PASS-03",
+        "suite": "PASS",
+        "description": "gespeichertes Passwort erst nach erfolgreicher Touch-ID-/Systemauthentifizierung anzeigen beziehungsweise kopieren; Abbruch und fehlgeschlagene Authentifizierung geben keinen Klartext preis.",
+        "primaryClass": "ASSISTED_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "ASSISTED_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PASS-04",
+        "suite": "PASS",
+        "description": "Passwortverwaltung über Einstellungen und kompakte Browseraktion öffnen; Suche, Bearbeiten, Löschen, Import/Export und upstream verfügbare Passwortprüfung sind zugänglich und lokalisiert.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PASS-05",
+        "suite": "PASS",
+        "description": "Autofill, Passkeys, Webformular-Passwörter, HTTP-Auth-Zugänge, 1Password und Bitwarden bleiben getrennt und überschreiben oder doppeln einander nicht unerwartet.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PASS-06",
+        "suite": "PASS",
+        "description": "Inkognito speichert keine neuen lokalen Passwörter; bestehende Nutzung folgt Chromiums sicherer OTR-Policy und hinterlässt keine Sessiondaten.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PASS-07",
+        "suite": "PASS",
+        "description": "Webformular- und HTTP-Auth-Passwörter, Autofill und Passkeys erscheinen weder in CloudKit, Geräte-Tabs, iOS noch in E2E-Evidenz oder Logs.",
+        "primaryClass": "ASSISTED_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "ASSISTED_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PERF-11",
+        "suite": "PERF",
+        "description": "100-Tab-Sitzung mit Memory Saver messen; inaktive geeignete Tabs werden nach dokumentierter Policy verworfen, sichtbarer RAM sinkt nachvollziehbar und Reaktivierung erhält URL, Navigation History und Sessionzustand soweit Chromium dies garantiert.",
+        "primaryClass": "INTEGRATION",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PERF-12",
+        "suite": "PERF",
+        "description": "aktive Tabs sowie Audio, Video, MiniPlayer, PiP, Capture/WebRTC, Downloads, nicht abgesendete Formulare, HTTP-Auth-/Permission-Flows und DevTools werden während ihres kritischen Zustands nicht fälschlich verworfen.",
+        "primaryClass": "INTEGRATION",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PERF-13",
+        "suite": "PERF",
+        "description": "Schlafzustand in Sidebar/Tabstatus verständlich anzeigen, manuell aufwecken sowie Origin/Tab auf eine Never-Sleep-Liste setzen und wieder entfernen; Persistenz und Tastaturbedienung prüfen.",
+        "primaryClass": "INTEGRATION",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PERF-14",
+        "suite": "PERF",
+        "description": "schwebende Navigationszeile, Glass, Schatten, Popup-Overlay, MiniPlayer und Floating Sidebar einzeln und kombiniert profilieren; deaktivierte beziehungsweise verborgene Flächen erzeugen keine relevante Idle-CPU-, GPU- oder Memory-Regression.",
+        "primaryClass": "INTEGRATION",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "PERF-15",
+        "suite": "PERF",
+        "description": "Hintergrundtimer-, Renderer- und Netzwerkdrosselung mit identischem Upstream-Chromium vergleichen; AhoiBrowser verschlechtert aktive Entwicklungs-, Media- oder Extension-Workloads nicht und dokumentiert jede absichtliche Abweichung.",
+        "primaryClass": "INTEGRATION",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "POPUP-01",
+        "suite": "POPUP",
+        "description": "Fixture und reale Website öffnen ein geeignetes Popup; es erscheint als fokussiertes Overlay über dem auslösenden Pane, mit korrekter Origin und ohne dessen Viewport dauerhaft umzubauen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "POPUP-02",
+        "suite": "POPUP",
+        "description": "externe vertikale Aktionen ausschließlich per Maus und anschließend ausschließlich per Tastatur bedienen; Close, Labels, Fokusreihenfolge, Hover und VoiceOver sind eindeutig.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "POPUP-03",
+        "suite": "POPUP",
+        "description": "Popup `Als eigenen Tab öffnen`; dasselbe `WebContents`, Formzustand, Login, Scrollposition und Navigation History bleiben ohne Reload erhalten.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "POPUP-04",
+        "suite": "POPUP",
+        "description": "Popup `Mit Ausgangstab splitten`; Zwei- bis Vier-Pane-Ziel, Opener-Zuordnung, Tree-Zustand und Fokus bleiben korrekt, fünftes Pane wird atomar abgewiesen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "POPUP-05",
+        "suite": "POPUP",
+        "description": "Download, Upload, HTTP Auth, Permission Prompt, OAuth, Passkey, Audio/Video, DevTools, Vollbild und Before-Unload aus Overlay prüfen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "POPUP-06",
+        "suite": "POPUP",
+        "description": "nicht sicher overlayfähigen Flow kontrolliert als separates Fenster öffnen; keine Origin-Verwechslung, kein abgeschnittener Inhalt und verständliche Transition.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "POPUP-07",
+        "suite": "POPUP",
+        "description": "Opener, Popup, Split-Promotion und Browser jeweils kontrolliert crashen beziehungsweise schließen; keine Phantom-Tabs, Leaks oder verlorenen normalen Sessions.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "SYNC-23",
+        "suite": "SYNC",
+        "description": "Tabs von Mac B und iOS erscheinen auch auf bereits geöffneter Gegenstelle in der gemeinsamen Workspace-Tabstruktur, ohne Duplikate, Fokuswechsel oder ungefragtes Laden; Herkunft temporärer Tabs anzeigen, lokal filtern und bewusst öffnen.",
+        "primaryClass": "ASSISTED_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "ASSISTED_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "SYNC-24",
+        "suite": "SYNC",
+        "description": "Gerät offline, Tab geschlossen, Gerät umbenannt und Gerät entzogen; Geräte-Tabs-UI zeigt verständliche Aktualität, räumt Tombstones auf und bietet keine veraltete Remote-Aktion an.",
+        "primaryClass": "ASSISTED_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "ASSISTED_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "SYNC-25",
+        "suite": "SYNC",
+        "description": "Inkognito-, Passwort-, Cookie-, Site-Storage-, Berechtigungs- sowie geheime/ungeprüfte Extension-Storage-Daten tauchen weder in Geräte-Tabs-Suche noch Vorschau oder Remote-Payload auf. Freigegebene Extension-Einstellungen verwenden allein ihren getrennten positiv geprüften Vertrag aus ADR 0010.",
+        "primaryClass": "ASSISTED_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "ASSISTED_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "SYNC-26",
+        "suite": "SYNC",
+        "description": "frisches Profil ohne Google-Anmeldung verwenden; Geräte-Tabs und kompletter Sync funktionieren über CloudKit, während Chrome Sync und Google-Browserkonto deaktiviert bleiben.",
+        "primaryClass": "ASSISTED_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "ASSISTED_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "SYNC-27",
+        "suite": "SYNC",
+        "description": "in einem Build ohne konfigurierte CloudKit-Capability den Hauptschalter aktivieren und lokale Sync-Datenbank, Outbox sowie Retention bedienen; Remote Control bleibt ehrlich gesperrt, es wird keine Verschlüsselung ruhender lokaler Daten behauptet und nach signierter CloudKit-Konfiguration wird die ausstehende Outbox kontrolliert transportiert.",
+        "primaryClass": "ASSISTED_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "ASSISTED_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "UI-11",
+        "suite": "UI",
+        "description": "schwebende Navigationszeile einblenden, bedienen und automatisch ausblenden; Website misst vor, während und nach dem Vorgang identische Viewporthöhe und erhält keinen Layout-Shift.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "UI-12",
+        "suite": "UI",
+        "description": "Reveal-Notch per Hover, Klick, `⌘L` und Tastaturfokus bedienen; offene Eingabe, Extension-Popup, Auth-/Permission-Dialog und Downloadstatus werden nicht vorzeitig ausgeblendet.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "UI-13",
+        "suite": "UI",
+        "description": "WebContents-Container mit Radius, Clipping und Schatten auf hellen/dunklen realen Seiten, bei Resize, Browser-Vollbild, Video-Vollbild, Screen Capture und macOS Split View prüfen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "UI-14",
+        "suite": "UI",
+        "description": "Sidebar zwischen angedockt, schwebend, eingeklappt und wieder sichtbar schalten; angedockt ändert den echten Viewport korrekt, schwebend überlagert ohne unerwarteten Reflow.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "UI-15",
+        "suite": "UI",
+        "description": "Glass für Sidebar, Navigationszeile, Notch, Popup und MiniPlayer aktivieren; bei `Transparenz reduzieren`, hohem Kontrast, Battery-/Performance-Druck und deaktiviertem Glass entsteht ein konsistenter opaker Fallback.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "WS-08",
+        "suite": "WS",
+        "description": "aktiven Workspace mit Icon/Name und alle inaktiven Workspaces als stabile Dots darstellen; Hover und Tastaturfokus zeigen jeweils korrekte Vorschau ohne Wechsel.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "WS-09",
+        "suite": "WS",
+        "description": "Workspace per Dot, Tastatur und echter Wischgeste vorwärts und rückwärts wechseln; ausschließlich der Sidebar-Inhalt gleitet horizontal in Ordnungsrichtung, während der Webview nie seitlich verschoben wird. Falls ein anderes aktives Tab beziehungsweise `WebContents` gewählt wird, blendet nur der Webview-Bereich kurz über; bei unverändertem `WebContents` bleibt er effektfrei. Animation beziehungsweise Geste abbrechen und sicherstellen, dass aktiver Dot, Baum, Tab, Split-Fokus und `WebContents` niemals auseinanderlaufen. Mit `Bewegung reduzieren` gibt es keinen räumlichen Slide und nur bei tatsächlichem Inhaltswechsel eine kurze dezente Überblendung.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "UI-16",
+        "suite": "UI",
+        "description": "Sidebar vollständig verbergen, Pointer an den linken Fensterrand bewegen und dieselbe Sidebar als Overlay ein-/ausblenden; Website-Viewport und Renderergröße bleiben identisch, Drag/Fokus/Menu halten offen, Escape/Pin/Dock schließen beziehungsweise fixieren deterministisch.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "UI-17",
+        "suite": "UI",
+        "description": "normalen letzten Tab schließen; Fenster bleibt mit nativer themefähiger Leerdarstellung offen, besitzt null Tabs/null `WebContents`, erzeugt keinen Netzwerkzugriff und kann über Cmd+T, Command Bar sowie Sidebar-Aktionen wieder einen Tab öffnen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "TREE-14",
+        "suite": "TREE",
+        "description": "leeren Workspace aktivieren, ohne automatisch einen Tab zu erzeugen; zwischen leerem und gefülltem Workspace wechseln und korrekten aktiven Nullzustand sowie Session Restore prüfen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "TREE-15",
+        "suite": "TREE",
+        "description": "`Alle temporären Tabs leeren` einschließlich des aktiven letzten Tabs ausführen; kein Ersatz-Tab, kein fremder Workspace-Tab und kein Fenster-Close.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "DEV-27",
+        "suite": "DEV",
+        "description": "Datenlöschdialog auf `alle Websites`, mehrere Typen und einen Zeitraum konfigurieren, bestätigen und währenddessen UI ändern/doppelklicken; exakt ein unveränderlicher Request läuft und der Erfolg nennt globalen Scope, Zeitraum und Typen korrekt.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "DEV-28",
+        "suite": "DEV",
+        "description": "denselben Ablauf für `aktuelle Website`, Einzeltypen, Teilerfolg und Fehler prüfen; kein Status darf einen anderen Scope behaupten und Buttons bleiben in allen Themes/Größen sichtbar, kompakt und tastaturbedienbar.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "DEV-29",
+        "suite": "DEV",
+        "description": "Toolkit-Icon in der Adressleiste zweimal klicken; der erste Klick öffnet genau eine Bubble für das aktive Split-Pane, der zweite schließt sie zuverlässig ohne Release-Reopen, Flackern oder Retargeting.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ARC-01",
+        "suite": "IMPORT-ARC",
+        "description": "Arc-App und mehrere Profile erkennen; verwaiste `Singleton*`-Symlinks nicht als laufende Instanz fehlinterpretieren.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ARC-02",
+        "suite": "IMPORT-ARC",
+        "description": "bei laufendem Arc verständlich stoppen, ohne Quellprofil oder Ahoi-Zielprofil zu verändern.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ARC-03",
+        "suite": "IMPORT-ARC",
+        "description": "Snapshot von `StorableSidebar.json` und ausgewählten Chromium-Datenbanken einschließlich konsistenter WAL-/SHM-Dateien erstellen; Manifest und Hashes verifizieren.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ARC-04",
+        "suite": "IMPORT-ARC",
+        "description": "Symlink-, Traversal-, Größenlimit-, unbekannte-Schema-, Malformed-JSON-/SQLite- und Lock-Fixtures fail-closed ablehnen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ARC-05",
+        "suite": "IMPORT-ARC",
+        "description": "Schema-1-Fixture mit Spaces, verschachtelten Lists, Tabs, Containern und Split Views vollständig in einen deterministischen `ImportPlan` überführen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ARC-06",
+        "suite": "IMPORT-ARC",
+        "description": "Vorschau und Kategorien einzeln an-/abwählen; Konflikte, Deduplizierungen, Degradierungen und ausgeschlossene Geheimdaten korrekt anzeigen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ARC-07",
+        "suite": "IMPORT-ARC",
+        "description": "Spaces, Listen und Tabs atomar als Workspaces, Ordner und gespeicherte Seiten importieren; Reihenfolge, Hierarchie und sichere URLs prüfen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ARC-08",
+        "suite": "IMPORT-ARC",
+        "description": "valide Zwei-Pane-Splits über echte Chromium-Tabs und `SplitViewService` mit Orientierung, Fokus und Ratio rekonstruieren; ungültige Splits verlustarm als Ordner degradieren.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ARC-09",
+        "suite": "IMPORT-ARC",
+        "description": "Crash beziehungsweise Fehler vor, während und nach der Commit-Grenze injizieren; vollständigen Rollback oder deterministische Recovery ohne halben Baum beweisen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ARC-10",
+        "suite": "IMPORT-ARC",
+        "description": "denselben Snapshot zweimal importieren; der zweite Lauf ist ohne Duplikate ein nachvollziehbarer No-op.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ARC-11",
+        "suite": "IMPORT-ARC",
+        "description": "Cookies, Login Data, Passwörter, Tokens, Sessions, `Secure Preferences`, Extension Storage, Native-Messaging-Manifeste, Keychain- und Inkognito-Daten bleiben ausgeschlossen; Logs und Evidenz sind redigiert.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ARC-12",
+        "suite": "IMPORT-ARC",
+        "description": "vorhandenen realen lokalen Arc-Datenstand nach immutable Backup und Dry Run in das installierte AhoiBrowser-Profil importieren; Workspaces, Ordner, gespeicherte Seiten und rekonstruierbare Splits sichtbar prüfen und den No-op-Wiederholungslauf belegen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ZEN-01",
+        "suite": "IMPORT-ZEN",
+        "description": "installierte Zen-App, `profiles.ini`, alle regulären Profile und einen wirklich laufenden Zen-Prozess erkennen; fehlende Installation und verwaiste Lockdateien verursachen keinen False Positive.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ZEN-02",
+        "suite": "IMPORT-ZEN",
+        "description": "pro Profil ausschließlich real unterstützte Standardkategorien anzeigen und über vorhandene Chromium-/Firefox-Importer-Seams importieren; nicht verfügbare Kategorien bleiben verborgen oder verständlich deaktiviert.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ZEN-03",
+        "suite": "IMPORT-ZEN",
+        "description": "unbekannte oder nicht belegte Zen-Seitenleistenschemata fail-closed als noch nicht strukturimportfähig ausweisen; keine geratenen Workspaces, Pins, Ordner, Tabs oder Splits erzeugen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ZEN-04",
+        "suite": "IMPORT-ZEN",
+        "description": "ein versionsgebundenes Zen-Fixture mit nachgewiesenem Schema read-only erkennen, begrenzt parsen und als redigierte Vorschau darstellen; Symlink-, Traversal-, Größen-, Lock- und Malformed-Fälle ablehnen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ZEN-05",
+        "suite": "IMPORT-ZEN",
+        "description": "sobald ein Strukturadapter freigegeben ist, dieselben atomaren Commit-, Rollback-, Deduplizierungs-, Konflikt- und No-op-Verträge wie der Arc-Importer erfüllen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "IMPORT-ZEN-06",
+        "suite": "IMPORT-ZEN",
+        "description": "ist auf dem Test-Mac kein reales Zen-Profil vorhanden, den normalen sichtbaren „nicht gefunden“-Zustand und die Capability-Erkennung mit einem temporären realistischen Fixture belegen, ohne einen realen Importpass zu behaupten.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": ["UNIT", "INTEGRATION", "CU_E2E"],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "APPEARANCE-01",
+        "suite": "APPEARANCE",
+        "description": "optionale Sidebar-Seitenfarb-Tönung in den Einstellungen ein- und ausschalten; Default und Neustartpersistenz prüfen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "APPEARANCE-02",
+        "suite": "APPEARANCE",
+        "description": "zwei Split-Panes mit unterschiedlichen `theme-color`-Werten aktivieren; Sidebar folgt ausschließlich dem aktiven Pane und behält lesbare semantische Oberflächen in Hell, Dunkel und Glass.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "APPEARANCE-03",
+        "suite": "APPEARANCE",
+        "description": "ohne `theme-color` das bereits geladene Favicon als begrenzten lokalen Fallback verwenden; kein zusätzlicher Request und keine Seitenerfassung dürfen entstehen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "APPEARANCE-04",
+        "suite": "APPEARANCE",
+        "description": "bei hohem Kontrast bleibt die Seitenfarb-Tönung unabhängig vom gespeicherten Schalter vollständig aus; reduzierte Transparenz und fehlende beziehungsweise transparente Farben ergeben sichere Fallbacks.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "LEAN-01",
+        "suite": "LEAN",
+        "description": "Gegen unverändertes Chromium derselben Revision und einen Ahoi-Vollbuild mit aktivierten Auditkandidaten reproduzierbare Baselines für installiertes App-/DMG-Volumen, Mach-O-Segmente, Resource Packs, geladene Libraries, Prozesse, Start, Idle, Netzwerk, GPU und RAM erstellen.",
+        "primaryClass": "INTEGRATION",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "LEAN-02",
+        "suite": "LEAN",
+        "description": "Die maschinenlesbare Komponentenmatrix vollständig gegen GN-Graph, Feature-Defaults, Einstellungen, Policies, Strings, Migrationen, Component-Updater und Runtime-Registrierungen abgleichen; jeder Ausschluss besitzt Begründung, Messwert, Rollback und Test-ID.",
+        "primaryClass": "INTEGRATION",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "LEAN-03",
+        "suite": "LEAN",
+        "description": "Google-/Chrome-Konto und Chrome Sync, Promotions/Onboarding, Commerce/Shopping, Feed/Discover, Lens, Glic/AI/Actor/On-Device-Model, gebündelte Apps und funktionsgebundene Background-Services einzeln auditieren; keine Kategorie wird pauschal entfernt.",
+        "primaryClass": "INTEGRATION",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "LEAN-04",
+        "suite": "LEAN",
+        "description": "Für jede als `exclude-from-build` markierte Funktion nachweisen, dass Code, Ressourcen, Strings, Settings-Routen und alleinige transitive Abhängigkeiten nicht mehr im Releasebundle liegen; `runtime-disable` ist nur mit begründetem Roll-/Rollbackvorteil zulässig.",
+        "primaryClass": "INTEGRATION",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "LEAN-05",
+        "suite": "LEAN",
+        "description": "Mit frischem Profil und anschließendem Daily-Driver-Profil nachweisen, dass deaktivierte Komponenten keine periodischen Tasks, Wakeups, Netzwerkzugriffe, Downloads, Component-Registrierungen oder Lazy-Loads erzeugen.",
+        "primaryClass": "INTEGRATION",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "LEAN-06",
+        "suite": "LEAN",
+        "description": "Das installierte Ahoi-Releasebundle bleibt höchstens 3 Prozent größer als das identisch gebaute unveränderte Chromium-Bundle; gegenüber dem dokumentierten Ahoi-Vollbuild werden mindestens 10 Prozent Bundle-Footprint eingespart oder das ausdrücklich definierte Produktentscheidungs-Gate wird mit vollständiger Größenbilanz ausgelöst.",
+        "primaryClass": "INTEGRATION",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "LEAN-07",
+        "suite": "LEAN",
+        "description": "Vollständige Browserfähigkeit, Webplattform, Sandbox, Site Isolation, Safe Browsing, Zertifikats-/Netzwerksicherheit, Extensions/Native Messaging, DevTools, Medien, Downloads, PDF/Druck, Passwörter, Passkeys, HTTP Auth, Permissions, Accessibility, Übersetzung sowie Crash-/Session-Recovery nach jeder Entschlackungswelle regressionsfrei bestätigen.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "LEAN-08",
+        "suite": "LEAN",
+        "description": "1Password, Bitwarden, uBlock Origin Classic, CloudKit-Sync, Arc-Import, Split Views und Developer Toolkit im installierten Ahoi-Profil nach der finalen Entschlackungswelle real bedienen; fremde Browserprofile bleiben unverändert.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "LEAN-09",
+        "suite": "LEAN",
+        "description": "Einen Chromium-Stable-/Security-Roll durchführen und beweisen, dass ausgeschlossene Funktionen weder still reaktiviert noch als verwaiste Buildabhängigkeit zurückgebracht werden und sicherheitsrelevante neue Upstream-Komponenten nicht versehentlich ausgeschlossen sind.",
+        "primaryClass": "INTEGRATION",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "LEAN-10",
+        "suite": "LEAN",
+        "description": "Jede Entschlackungswelle separat zurückrollen, erneut bauen und die erwartete Größen-/Runtime-Differenz reproduzieren; nicht eindeutig zurechenbare oder nicht sicher rückbaubare Eingriffe werden nicht übernommen.",
+        "primaryClass": "INTEGRATION",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "WS-ISO-01",
+        "suite": "WS-ISO",
+        "description": "Beim Anlegen eines Workspaces die Stufe `Gemeinsam`, `Eigene Website-Sitzungen` oder `Vollständig getrennt` wählen; Menü, Workspace-Liste und Anlage-Dialog zeigen die Stufe jedes nicht gemeinsamen Workspaces verständlich an, ohne sie als Sicherheitsgrenze gegen macOS-Nutzersoftware auszugeben.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "WS-ISO-02",
+        "suite": "WS-ISO",
+        "description": "Zwei `Vollständig getrennt`-Workspaces und ein gemeinsamer Workspace: dieselbe Website mit drei synthetischen Konten anmelden; Cookies, Site Storage, Verlauf und Omnibox-/Befehlsleistenvorschläge, gespeicherte Passwörter, Autofill, Berechtigungen und Download-Verlauf bleiben je Workspace getrennt, auch nach Neustart.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "WS-ISO-03",
+        "suite": "WS-ISO",
+        "description": "Erweiterung in einem `Vollständig getrennt`-Workspace installieren und konfigurieren; sie erscheint weder im gemeinsamen noch in einem anderen getrennten Workspace, und uBlock Origin Classic lässt sich je Profil getrennt aktivieren und filtert dort nachweislich.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "WS-ISO-04",
+        "suite": "WS-ISO",
+        "description": "Über Dot, Tastatur, Wischgeste und Befehlsleiste zwischen Workspaces verschiedener Stufen wechseln; beim Profilwechsel übernimmt das Fenster des Zielprofils deckungsgleich Größe, Position, Vollbild- und Sidebar-Zustand ohne Web-Reflow, und aktiver Dot, Baum, Tab und `WebContents` laufen nie auseinander.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "WS-ISO-05",
+        "suite": "WS-ISO",
+        "description": "Tab, Ordner und Split per Drag-and-drop oder Befehl von einem gemeinsamen in einen `Vollständig getrennt`-Workspace verschieben; die URL wird im Ziel neu geöffnet, ein Hinweis sagt, dass Anmeldungen nicht mitwandern, und ein Split mischt nie Profile.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "WS-ISO-06",
+        "suite": "WS-ISO",
+        "description": "Externe Links mit Routing-Regel auf einen `Vollständig getrennt`-Workspace, gemerktes Ziel, Quick Window und Übernahme aus dem Quick Window öffnen im richtigen Profil; ohne Regel gilt das dokumentierte Standardziel.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "WS-ISO-07",
+        "suite": "WS-ISO",
+        "description": "Einen `Vollständig getrennt`-Workspace mit offenem Before-Unload-Tab löschen: Abbrechen ändert nichts; Bestätigen schließt die Tabs, entfernt das Profil über Chromiums Profil-Löschpfad, und nach Neustart sind Profilverzeichnis und Workspace-Eintrag entfernt.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "WS-ISO-08",
+        "suite": "WS-ISO",
+        "description": "Prozess zwischen Workspace-Löschung und Profil-Datenentfernung beenden; der nächste Start setzt die persistierte Löschabsicht fort, und keine Wiederherstellung öffnet Seiten im gelöschten Kontext.",
+        "primaryClass": "INTEGRATION",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "WS-ISO-09",
+        "suite": "WS-ISO",
+        "description": "Einen gemeinsamen Workspace ausdrücklich in `Vollständig getrennt` umwandeln; Struktur, Reihenfolge, Ordner, Splits und Home-URLs ziehen über den portablen Export/Import um, Logins, Passwörter und Website-Daten nicht, und ein Abbruch verändert nichts.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "WS-ISO-10",
+        "suite": "WS-ISO",
+        "description": "Arc-Import mit mehreren Arc-Profilen: der Nutzer kann ein Arc-Profil einem `Vollständig getrennt`-Workspace zuordnen; wiederholter Import bleibt ohne Duplikate.",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "WS-ISO-11",
+        "suite": "WS-ISO",
+        "description": "Speicher- und Startkosten mit einem, drei und fünf geladenen getrennten Profilen nach `docs/PERFORMANCE_METHODOLOGY.md` messen; nicht geöffnete Profile werden nicht geladen und ohne offenes Fenster wieder entladen.",
+        "primaryClass": "INTEGRATION",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "WS-ISO-12",
+        "suite": "WS-ISO",
+        "description": "Sync je Profil einzeln aktivieren; jedes Profil nutzt einen eigenen CloudKit-Namensraum desselben Kontos, keine Website-, Passwort- oder Berechtigungsdaten werden übertragen, und Mobile bewahrt die Metadaten getrennter Workspaces mit eigenem `WKWebsiteDataStore`.",
+        "primaryClass": "INTEGRATION",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      },
+      {
+        "id": "WS-ISO-13",
+        "suite": "WS-ISO",
+        "description": "Stufe `Eigene Website-Sitzungen`: Workspace mit Anmeldung löschen; seine offenen Tabs erscheinen nicht im Fallback-Workspace, Bindung und Partitionsdaten sind entfernt (Übergabe 003, WS-DEL-01 bis 05).",
+        "primaryClass": "CU_E2E",
+        "requiredEvidenceClasses": [
+          "UNIT",
+          "INTEGRATION",
+          "CU_E2E"
+        ],
+        "releaseCritical": true,
+        "status": "NOT_RUN"
+      }
+  ]
+}

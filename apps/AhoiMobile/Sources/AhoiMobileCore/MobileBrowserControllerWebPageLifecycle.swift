@@ -342,10 +342,9 @@ extension MobileBrowserController {
         }
 
         let policy = MobileNavigationPolicyHandler()
+        let dataStoreID = websiteDataStore.identifier
         policy.onAuthenticationChallenge = { [weak self] challenge in
-            guard let self,
-                  self.selectedTabID == tabID,
-                  let tab = self.tabs.first(where: { $0.id == tabID }) else {
+            guard let self else {
                 return (.cancelAuthenticationChallenge, nil)
             }
             let space = challenge.protectionSpace
@@ -353,11 +352,17 @@ extension MobileBrowserController {
                 tabID: tabID,
                 host: space.host,
                 realm: space.realm,
-                isPrivate: tab.mode == .privateBrowsing,
+                isPrivate: mode == .privateBrowsing,
                 isSecure: space.protocol?.lowercased() == "https",
-                previousFailureCount: challenge.previousFailureCount
+                previousFailureCount: challenge.previousFailureCount,
+                port: space.port,
+                dataStoreID: dataStoreID
             )
-            return await self.httpAuthenticationCoordinator.request(request)
+            return await self.httpAuthenticationCoordinator.request(
+                request,
+                mayPrompt: self.selectedTabID == tabID
+                    && self.tabs.contains { $0.id == tabID }
+            )
         }
         let dialogPresenter = MobileWebDialogPresenter()
         dialogPresenters[tabID] = dialogPresenter

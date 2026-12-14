@@ -4,13 +4,15 @@ import AhoiCloudKitSpike
 public struct CompanionSendLinkView: View {
     @ObservedObject private var model: CompanionAppModel
     @Environment(\.dismiss) private var dismiss
-    @State private var url = ""
+    @State private var url: String
     @State private var targetDeviceID: DeviceID?
     @State private var targetWorkspaceID: WorkspaceID?
     @State private var isSending = false
 
-    public init(model: CompanionAppModel) {
+    /// `initialURL` is the page the sheet was opened from, if any.
+    public init(model: CompanionAppModel, initialURL: URL? = nil) {
         self.model = model
+        _url = State(initialValue: initialURL?.absoluteString ?? "")
     }
 
     public var body: some View {

@@ -1,0 +1,23 @@
+target_os = "mac"
+target_cpu = "arm64"
+is_debug = false
+is_component_build = false
+is_official_build = true
+is_chrome_branded = false
+symbol_level = 1
+blink_symbol_level = 0
+v8_symbol_level = 0
+use_system_xcode = true
+mac_sdk_min = "26.5"
+mac_deployment_target = "13.0"
+mac_min_system_version = "26.0"
+use_siso = false
+use_lld = true
+use_remoteexec = false
+
+# Deliberately left at the Chromium defaults: this profile is the unmodified
+# upstream control for performance and bundle comparisons (docs/BUILDING.md,
+# docs/PERFORMANCE_METHODOLOGY.md), not an Ahoi product build. The Ahoi
+# profiles enable H.264/AAC (ADR 0014).
+proprietary_codecs = false
+ffmpeg_branding = "Chromium"

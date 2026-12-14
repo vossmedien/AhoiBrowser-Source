@@ -16,8 +16,8 @@ def check_work_root(work_root):
         raise ValueError("work root must be absolute")
     volume = pathlib.Path("/Volumes/Daten")
     if root == volume or volume in root.parents:
-        # The configured external-root checker owns the approved APFS/UUID/mount check.
-        subprocess.run([str(pathlib.Path.home() / ".local/bin/external-root-checker")],
+        # Existing Inhouse helper owns the approved APFS/UUID/mount check.
+        subprocess.run([str(pathlib.Path.home() / ".local/bin/inhouse-external-root")],
                        check=True, stdout=subprocess.DEVNULL)
         if root.resolve() != root:
             raise ValueError("external work root is redirected")

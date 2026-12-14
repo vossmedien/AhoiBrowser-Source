@@ -8,12 +8,12 @@ final class MobileDevelopmentScopeTests: XCTestCase {
     private var info: [String: Any] {
         [
             "AhoiBuildMode": "CloudKitDevelopment",
-            "AHOI_CLOUDKIT_CONTAINER_ID": "iCloud.example.ahoibrowser.AhoiBrowser",
+            "AHOI_CLOUDKIT_CONTAINER_ID": "iCloud.app.ahoibrowser.AhoiBrowser",
             "AHOI_CLOUDKIT_ZONE_NAME": "AhoiSyncAcceptance-\(scope)",
             "AHOI_CLOUDKIT_SUBSCRIPTION_ID": "AhoiSyncAcceptanceSubscription-\(scope)",
             "AHOI_SYNC_KEYCHAIN_ACCOUNT": "payload-key.acceptance-\(scope)",
-            "AHOI_SYNC_KEYCHAIN_SERVICE": "example.ahoibrowser.sync.payload-key",
-            "AHOI_SYNC_KEYCHAIN_ACCESS_GROUP": "ABCDE12345.example.ahoibrowser.sync",
+            "AHOI_SYNC_KEYCHAIN_SERVICE": "app.ahoibrowser.sync.payload-key",
+            "AHOI_SYNC_KEYCHAIN_ACCESS_GROUP": "ABCDE12345.app.ahoibrowser.sync",
             "AHOI_SYNC_KEY_VERSION": "1"
         ]
     }
@@ -21,7 +21,7 @@ final class MobileDevelopmentScopeTests: XCTestCase {
     func testScopeSeparatesPersistentDefaultsAndEveryProductSidecar() throws {
         let value = try XCTUnwrap(MobileDevelopmentScope.resolve(info: info))
         XCTAssertEqual(value.name, scope)
-        XCTAssertEqual(value.defaultsSuite, "example.ahoibrowser.AhoiBrowser.acceptance.\(scope)")
+        XCTAssertEqual(value.defaultsSuite, "app.ahoibrowser.AhoiBrowser.acceptance.\(scope)")
         XCTAssertEqual(value.supportDirectory(under: URL(fileURLWithPath: "/tmp/app-support")).path,
                        "/tmp/app-support/AhoiMobile/DevelopmentAcceptance/\(scope)/SyncFormat3")
     }

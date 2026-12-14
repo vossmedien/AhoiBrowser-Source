@@ -386,6 +386,22 @@ class MobileBrowserUITestCase: XCTestCase {
         XCTAssertTrue(field.waitForNonExistence(timeout: 4), file: file, line: line)
     }
 
+    /// iPad has a toolbar button; on iPhone Forward sits behind a long press
+    /// on Back.
+    @MainActor
+    func goForward(
+        in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        var forward = app.buttons["browser.forward"]
+        if !forward.exists {
+            app.buttons["browser.back"].press(forDuration: 1)
+            forward = app.buttons["browser.back.forward"]
+        }
+        XCTAssertTrue(forward.waitForExistence(timeout: 3), file: file, line: line)
+        XCTAssertTrue(forward.isEnabled, file: file, line: line)
+        forward.tap()
+    }
+
     @MainActor
     func waitForHittable(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
         guard element.waitForExistence(timeout: timeout) else { return false }
@@ -579,7 +595,7 @@ private struct MobileRealE2ECandidateBinding {
     }
 
     var accessibilityValue: String {
-        "bundleId=example.ahoibrowser.AhoiBrowser;sourceCommit=\(sourceCommit);"
+        "bundleId=app.ahoibrowser.AhoiBrowser;sourceCommit=\(sourceCommit);"
             + "buildMode=\(buildMode);receiptSha256=\(receiptSHA256);"
             + "executableSha256=\(executableSHA256)"
     }
@@ -605,7 +621,7 @@ private struct MobileRealE2ECandidateBinding {
               root["schemaVersion"] as? Int == 1,
               root["kind"] as? String == "simulator-candidate-binding",
               root["sourceDirty"] as? Bool == false,
-              root["bundleId"] as? String == "example.ahoibrowser.AhoiBrowser",
+              root["bundleId"] as? String == "app.ahoibrowser.AhoiBrowser",
               root["platform"] as? String == "iphonesimulator",
               let sourceCommit = root["sourceCommit"] as? String,
               let buildMode = root["buildMode"] as? String,

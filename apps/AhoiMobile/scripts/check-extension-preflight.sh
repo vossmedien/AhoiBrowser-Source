@@ -50,19 +50,19 @@ expect() {
   fi
 }
 
-GROUP=group.example.ahoibrowser.AhoiBrowser
+GROUP=group.app.ahoibrowser.AhoiBrowser
 APP_ENV=(CONFIGURATION=DebugLocal AHOI_BUILD_MODE=DebugLocal
-  AHOI_MOBILE_BUNDLE_ID=example.ahoibrowser.AhoiBrowser AHOI_MOBILE_CORE_BUNDLE_ID=example.ahoibrowser.AhoiBrowser.core
-  AHOI_MOBILE_TEST_BUNDLE_ID=example.ahoibrowser.AhoiBrowser.tests
-  AHOI_MOBILE_UI_TEST_BUNDLE_ID=example.ahoibrowser.AhoiBrowser.uitests
+  AHOI_MOBILE_BUNDLE_ID=app.ahoibrowser.AhoiBrowser AHOI_MOBILE_CORE_BUNDLE_ID=app.ahoibrowser.AhoiBrowser.core
+  AHOI_MOBILE_TEST_BUNDLE_ID=app.ahoibrowser.AhoiBrowser.tests
+  AHOI_MOBILE_UI_TEST_BUNDLE_ID=app.ahoibrowser.AhoiBrowser.uitests
   AHOI_MOBILE_MARKETING_VERSION=0.1 AHOI_MOBILE_BUILD_NUMBER=1
   AHOI_APP_USES_NON_EXEMPT_ENCRYPTION=NO AHOI_SOURCE_COMMIT=NOT_AVAILABLE)
 SHARE=(CONFIGURATION=DebugLocal AHOI_BUILD_MODE=DebugLocal
-  PRODUCT_BUNDLE_IDENTIFIER=example.ahoibrowser.AhoiBrowser.share INFOPLIST_FILE=Extensions/AhoiShareExtension-Info.plist)
+  PRODUCT_BUNDLE_IDENTIFIER=app.ahoibrowser.AhoiBrowser.share INFOPLIST_FILE=Extensions/AhoiShareExtension-Info.plist)
 WIDGETS=(CONFIGURATION=DebugLocal AHOI_BUILD_MODE=DebugLocal
-  PRODUCT_BUNDLE_IDENTIFIER=example.ahoibrowser.AhoiBrowser.widgets INFOPLIST_FILE=Extensions/AhoiWidgets-Info.plist)
+  PRODUCT_BUNDLE_IDENTIFIER=app.ahoibrowser.AhoiBrowser.widgets INFOPLIST_FILE=Extensions/AhoiWidgets-Info.plist)
 PERF_SHARE=(CONFIGURATION=PerformanceDevelopment AHOI_BUILD_MODE=PerformanceDevelopment
-  PRODUCT_BUNDLE_IDENTIFIER=example.ahoibrowser.AhoiBrowser.share INFOPLIST_FILE=Extensions/AhoiShareExtension-Info.plist)
+  PRODUCT_BUNDLE_IDENTIFIER=app.ahoibrowser.AhoiBrowser.share INFOPLIST_FILE=Extensions/AhoiShareExtension-Info.plist)
 
 clean="$TMP/clean"; copy_sources "$clean"
 LOCAL=CODE_SIGN_ENTITLEMENTS=AhoiMobile.Local.entitlements.template
@@ -100,7 +100,7 @@ expect reject "unknown extension kind" "$clean" --extension-build-settings keybo
 
 echo "Tampered sources"
 keychain="$TMP/keychain"; copy_sources "$keychain"
-set_plist_key "$keychain/AhoiMobileExtension.entitlements.template" keychain-access-groups '["$(AppIdentifierPrefix)example.ahoibrowser.sync"]'
+set_plist_key "$keychain/AhoiMobileExtension.entitlements.template" keychain-access-groups '["$(AppIdentifierPrefix)app.ahoibrowser.sync"]'
 expect reject "extension template with a Keychain group" "$keychain" --extension-build-settings share -- \
   "${SHARE[@]}" "$EXT" AHOI_APP_GROUP_ID=$GROUP
 container="$TMP/container"; copy_sources "$container"
@@ -164,8 +164,8 @@ expect_archive() {
     FAILURES=$((FAILURES + 1))
   fi
 }
-SHARE_ID=example.ahoibrowser.AhoiBrowser.share
-WIDGETS_ID=example.ahoibrowser.AhoiBrowser.widgets
+SHARE_ID=app.ahoibrowser.AhoiBrowser.share
+WIDGETS_ID=app.ahoibrowser.AhoiBrowser.widgets
 archive_case() { # NAME -> fresh app directory with both valid extensions
   local app="$TMP/archive-$1/AhoiMobile.app"
   make_appex "$app" Share "$SHARE_ID"
@@ -175,7 +175,7 @@ archive_case() { # NAME -> fresh app directory with both valid extensions
 app="$(archive_case valid)"
 expect_archive accept "share and widgets, App Group only" "$app"
 app="$(archive_case keychain)"
-make_appex "$app" Share "$SHARE_ID" '{"keychain-access-groups": ["AHOITEAM01.example.ahoibrowser.sync"]}'
+make_appex "$app" Share "$SHARE_ID" '{"keychain-access-groups": ["AHOITEAM01.app.ahoibrowser.sync"]}'
 expect_archive reject "extension signed with the sync Keychain group" "$app"
 app="$(archive_case cloudkit)"
 make_appex "$app" Widgets "$WIDGETS_ID" '{"com.apple.developer.icloud-container-identifiers": ["iCloud.com.example"]}'
@@ -193,7 +193,7 @@ app="$(archive_case info-key)"
 make_appex "$app" Share "$SHARE_ID" '{}' "[\"$GROUP\"]" AHOI_SYNC_KEYCHAIN_ACCESS_GROUP
 expect_archive reject "built extension Info.plist naming the sync Keychain group" "$app"
 app="$(archive_case third)"
-make_appex "$app" Keyboard example.ahoibrowser.AhoiBrowser.keyboard
+make_appex "$app" Keyboard app.ahoibrowser.AhoiBrowser.keyboard
 expect_archive reject "a third, unexpected extension" "$app"
 app="$TMP/archive-missing/AhoiMobile.app"
 make_appex "$app" Share "$SHARE_ID"

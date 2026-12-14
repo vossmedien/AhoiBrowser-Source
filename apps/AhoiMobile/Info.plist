@@ -85,7 +85,7 @@
 	<string>AhoiBrowser asks only when a website you are using requests motion sensors.</string>
 	<key>NSUserActivityTypes</key>
 	<array>
-		<string>example.ahoibrowser.handoff.tab</string>
+		<string>app.ahoibrowser.handoff.tab</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>

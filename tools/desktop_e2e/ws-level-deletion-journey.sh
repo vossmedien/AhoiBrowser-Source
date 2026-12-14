@@ -163,7 +163,7 @@ switchws Inbox Kunde; open_url "$SITE/unload.html"
 # no prompt). Bring the app and page forward and click until the page has
 # sticky activation, at most three times.
 for attempt in 1 2 3; do
-  osascript -e 'tell application id "example.ahoibrowser.AhoiBrowser" to activate' >/dev/null 2>&1
+  osascript -e 'tell application id "app.ahoibrowser.AhoiBrowser" to activate' >/dev/null 2>&1
   CDP unload.html Page.bringToFront '{}' >/dev/null; sleep 1
   CDP unload.html Input.dispatchMouseEvent '{"type":"mousePressed","x":100,"y":100,"button":"left","clickCount":1}' >/dev/null
   CDP unload.html Input.dispatchMouseEvent '{"type":"mouseReleased","x":100,"y":100,"button":"left","clickCount":1}' >/dev/null

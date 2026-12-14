@@ -36,7 +36,7 @@ NSArray<NSURL*>* BrowserApplications(NSURL* page, ApplicationQuery query) {
             isExecutableFileAtPath:bundle.executableURL.path] ||
         [app isEqual:CanonicalURL(own_bundle.bundleURL)] ||
         [identifier isEqualToString:own_bundle.bundleIdentifier] ||
-        [identifier isEqualToString:@"example.ahoibrowser.AhoiBrowser"] ||
+        [identifier isEqualToString:@"app.ahoibrowser.AhoiBrowser"] ||
         [identifiers containsObject:identifier] || [paths containsObject:app]) {
       continue;
     }

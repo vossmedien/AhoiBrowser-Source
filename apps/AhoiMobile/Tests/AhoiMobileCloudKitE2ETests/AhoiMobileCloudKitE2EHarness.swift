@@ -22,12 +22,12 @@ private func ahoiSecTaskCopyValueForEntitlement(
 
 @available(iOS 17.0, *)
 enum AhoiMobileCloudKitE2EHarness {
-    static let hostBundleIdentifier = "example.ahoibrowser.AhoiBrowser"
-    static let containerIdentifier = "iCloud.example.ahoibrowser.AhoiBrowser"
+    static let hostBundleIdentifier = "app.ahoibrowser.AhoiBrowser"
+    static let containerIdentifier = "iCloud.app.ahoibrowser.AhoiBrowser"
     static let buildMode = "CloudKitDevelopment"
     static let teamIdentifier = "ABCDE12345"
     static let zonePrefix = "AhoiBrowserCloudKitE2E."
-    static let subscriptionPrefix = "example.ahoibrowser.AhoiBrowser.cloudkit-e2e."
+    static let subscriptionPrefix = "app.ahoibrowser.AhoiBrowser.cloudkit-e2e."
 
     struct HostContract {
         let containerIdentifier: String

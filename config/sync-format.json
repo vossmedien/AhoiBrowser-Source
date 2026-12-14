@@ -1,0 +1,549 @@
+{
+  "contract": "Ahoi unified pre-launch sync",
+  "wireModelVersion": 3,
+  "authoredVersions": [
+    3
+  ],
+  "acceptedLiveVersions": [
+    3
+  ],
+  "legacyDevelopmentMigration": false,
+  "incompatibleState": "reject-without-overwrite; use a fresh isolated store",
+  "desktopStoreSchemaVersion": 7,
+  "swiftSnapshotFormatVersion": 3,
+  "freshDevelopmentState": {
+    "desktopSyncDatabase": "Ahoi Sync/sync-format3.sqlite",
+    "desktopProviderState": "cksync-format3.state",
+    "mobileSupportDirectory": "AhoiMobile/SyncFormat3",
+    "mobileSnapshot": "snapshot-format3.json",
+    "sharedDevelopmentZone": "AhoiBrowserSyncV3",
+    "reuseOldEngineState": false
+  },
+  "productionAuthorityGranted": false,
+  "keyBootstrapControl": {
+    "recordType": "AhoiKeyBootstrapClaim",
+    "recordName": "payload-key-bootstrap-v1",
+    "fields": [
+      "keyVersion",
+      "keySHA256"
+    ],
+    "keyVersion": "positive UInt32, no Boolean/fraction coercion",
+    "keySHA256": "64 lowercase hexadecimal characters of the actual random 256-bit key",
+    "claimPolicy": "ifServerRecordUnchanged; fixed ID; never overwrite a winner",
+    "promotion": "persisted accepted receipt plus fresh server tag and actual key commitment match",
+    "existingIncompleteClaim": "preserve; recovery, not automatic migration",
+    "unclaimedCanonicalKey": "preserve; no automatic adoption into an empty collection",
+    "secretsInClaim": false,
+    "domainEntity": false
+  },
+  "records": [
+    {
+      "id": 0,
+      "dataClass": "device",
+      "wireModelVersion": 3,
+      "deviceTypes": {
+        "mac": 0,
+        "iPhone": 1,
+        "iPad": 2,
+        "other": 3
+      },
+      "fieldGroups": [
+        "type",
+        "display_name",
+        "created_at",
+        "last_seen",
+        "retired",
+        "tombstone"
+      ]
+    },
+    {
+      "id": 1,
+      "dataClass": "workspace",
+      "wireModelVersion": 3,
+      "fieldGroups": [
+        "name",
+        "icon",
+        "sort_key",
+        "accent_argb",
+        "created_at",
+        "modified_at",
+        "archive_policy",
+        "tombstone"
+      ]
+    },
+    {
+      "id": 2,
+      "dataClass": "treeNode",
+      "wireModelVersion": 3,
+      "fieldGroups": [
+        "location",
+        "kind",
+        "title",
+        "icon",
+        "accent_argb",
+        "url",
+        "created_at",
+        "modified_at",
+        "is_temporary",
+        "home_target",
+        "tombstone"
+      ]
+    },
+    {
+      "id": 3,
+      "dataClass": "historyVisit",
+      "wireModelVersion": 3,
+      "fieldGroups": [
+        "device_id",
+        "url",
+        "title",
+        "last_visit",
+        "visit_count",
+        "transition",
+        "tombstone"
+      ]
+    },
+    {
+      "id": 4,
+      "dataClass": "deviceTab",
+      "wireModelVersion": 3,
+      "fieldGroups": [
+        "device_id",
+        "session_id",
+        "workspace_id",
+        "url",
+        "title",
+        "opened_at",
+        "last_active",
+        "pinned",
+        "is_incognito",
+        "tree_node_id",
+        "tombstone"
+      ]
+    },
+    {
+      "id": 5,
+      "dataClass": "deviceSession",
+      "wireModelVersion": 3,
+      "fieldGroups": [
+        "device_id",
+        "started_at",
+        "liveness",
+        "tombstone"
+      ]
+    },
+    {
+      "id": 6,
+      "dataClass": "remoteCommand",
+      "wireModelVersion": 3,
+      "tombstoneAllowed": false,
+      "commandTimestampQuantumMicroseconds": 1000,
+      "fieldGroups": [
+        "request",
+        "status",
+        "tombstone"
+      ]
+    },
+    {
+      "id": 7,
+      "dataClass": "appearance",
+      "wireModelVersion": 3,
+      "fieldGroups": [
+        "color_mode",
+        "accent_argb",
+        "use_system_accent",
+        "tombstone"
+      ]
+    },
+    {
+      "id": 8,
+      "dataClass": "permittedSetting",
+      "wireModelVersion": 3,
+      "fieldGroups": [
+        "setting_id",
+        "value_json",
+        "tombstone"
+      ]
+    },
+    {
+      "id": 9,
+      "dataClass": "extensionInventory",
+      "wireModelVersion": 3,
+      "fieldGroups": [
+        "device_id",
+        "extension_id",
+        "name",
+        "extension_version",
+        "enabled",
+        "tombstone"
+      ]
+    },
+    {
+      "id": 10,
+      "dataClass": "developerAsset",
+      "wireModelVersion": 3,
+      "fieldGroups": [
+        "kind",
+        "name",
+        "scope",
+        "source",
+        "enabled",
+        "opted_in",
+        "tombstone"
+      ]
+    },
+    {
+      "id": 11,
+      "dataClass": "bookmark",
+      "wireModelVersion": 3,
+      "fieldGroups": [
+        "location",
+        "kind",
+        "title",
+        "url",
+        "created_at",
+        "tombstone"
+      ]
+    },
+    {
+      "id": 12,
+      "dataClass": "deviceCapability",
+      "wireModelVersion": 3,
+      "fieldGroups": [
+        "device_id",
+        "capabilities",
+        "tombstone"
+      ]
+    },
+    {
+      "id": 13,
+      "dataClass": "splitGroup",
+      "wireModelVersion": 3,
+      "fieldGroups": [
+        "workspace_id",
+        "topology",
+        "ratios",
+        "tombstone"
+      ]
+    },
+    {
+      "id": 14,
+      "dataClass": "tabArchiveEntry",
+      "wireModelVersion": 3,
+      "fieldGroups": [
+        "snapshot",
+        "state",
+        "tombstone"
+      ]
+    }
+  ],
+  "recordTextLimits": {
+    "rule": "Every writer fits the records it authors to the strictest reader (Crest 77457bb). Text is cut after the last whole UTF-8 character within the limit; the local browser keeps its own text. An address past its limit is never cut: that record stays local. Readers keep rejecting oversized fields.",
+    "unit": "UTF-8 bytes",
+    "strictestReader": "Companion (spikes/cloudkit CompanionModels.swift RemoteTab, HistoryVisit)",
+    "fields": [
+      {
+        "dataClass": "deviceTab",
+        "field": "title",
+        "maximum": 1024,
+        "writer": "fit"
+      },
+      {
+        "dataClass": "deviceTab",
+        "field": "url",
+        "maximum": 131072,
+        "writer": "local-only"
+      },
+      {
+        "dataClass": "device",
+        "field": "display_name",
+        "maximum": 256,
+        "writer": "fit",
+        "reason": "denormalized into every RemoteTab of that device"
+      },
+      {
+        "dataClass": "workspace",
+        "field": "name",
+        "maximum": 256,
+        "writer": "fit",
+        "reason": "denormalized into every RemoteTab of that Workspace"
+      },
+      {
+        "dataClass": "historyVisit",
+        "field": "title",
+        "maximum": 1024,
+        "writer": "fit"
+      },
+      {
+        "dataClass": "historyVisit",
+        "field": "url",
+        "maximum": 16384,
+        "writer": "local-only"
+      },
+      {
+        "dataClass": "historyVisit",
+        "field": "transition",
+        "maximum": 128,
+        "writer": "fit"
+      }
+    ]
+  },
+  "clock": {
+    "physicalEncoding": "canonical signed-Int64 decimal string of Windows-epoch microseconds",
+    "minimumPhysical": "11644473600000000",
+    "logicalMinimum": 0,
+    "logicalMaximum": 4294967295,
+    "deviceEncoding": "canonical lowercase UUID",
+    "incomingFieldMap": "exact and complete; never synthesize missing clocks"
+  },
+  "numericInputs": "finite mathematically integral JSON numbers; no booleans or fractional values; per-field Int32/UInt32 bounds remain explicit",
+  "ordinaryTimestampMinimumWindowsMicroseconds": "11644473600000000",
+  "bookmarkCreatedAt": {
+    "encoding": "positive signed-Int64 Windows-epoch microseconds",
+    "minimum": "1",
+    "hlcEpochRuleApplies": false
+  },
+  "sharedTargets": {
+    "fieldGroup": "url",
+    "payloadFields": [
+      "url",
+      "target_kind",
+      "local_scheme"
+    ],
+    "kinds": {
+      "web": 0,
+      "newTab": 1,
+      "localOnly": 2
+    },
+    "localSchemes": [
+      "about",
+      "chrome",
+      "chrome-extension",
+      "file",
+      "blob",
+      "data",
+      "javascript",
+      "other"
+    ],
+    "newTabRequiresTemporary": true,
+    "publishedPresenceRequiresTreeNodeId": true,
+    "rawLocalOnlyURLAllowed": false
+  },
+  "capability": {
+    "entityId": 12,
+    "wireModelVersion": 3,
+    "idDerivation": "UUIDv5(URL namespace, ahoi:sync:capability:v1:<lowercase-device-id>)",
+    "modelLists": [
+      3
+    ],
+    "feature": "shared-normal-tabs-v3",
+    "independentlyKnownDeviceRequired": true,
+    "controlAnnouncementBeforeDataFeatureReady": true
+  },
+  "browserSetupSettings": {
+    "carrierEntityId": 8,
+    "atomicGroup": "value_json",
+    "extensionStorage": {
+      "settingId": "ahoi.extension.<catalogue-id>.storage.sync.<catalogue-key>",
+      "valueType": "boolean-or-null-reset",
+      "tombstoneAllowed": false,
+      "catalogue": {
+        "dbepggeogbaibhgnhhndojpepiihcmeb": {
+          "reviewedNativeVersions": [
+            "2.4.2"
+          ],
+          "keys": [
+            "smoothScroll",
+            "filterLinkHints",
+            "hideHud",
+            "hideUpdateNotifications"
+          ]
+        }
+      },
+      "nativeSource": "chromeWebStore",
+      "unknownKeysOrValuesAllowed": false,
+      "missingCaptureIsReset": false,
+      "ios": "separately-approved-read-only-metadata"
+    },
+    "extensionDesired": {
+      "settingId": "ahoi.extension.<32-character-extension-id>.desired",
+      "valueFields": [
+        "enabled",
+        "installed",
+        "source"
+      ],
+      "sources": [
+        "chromeWebStore",
+        "pinnedUblockClassic"
+      ],
+      "uninstall": {
+        "installed": false,
+        "enabled": false
+      },
+      "tombstoneAllowed": false,
+      "arbitraryPackageURLAllowed": false,
+      "nativePermissionConfirmationRequiredWhenApplicable": true,
+      "emptyInventoryIsUninstall": false,
+      "categoryConsentLocalOnly": true
+    }
+  },
+  "fixturePath": "overlay/chromium/src/ahoi/browser/sync/testdata/sync_wire_v3.json",
+  "swiftSnapshotStructureRevision": 1,
+  "workspaceStructure": {
+    "nativeConsumersReady": false,
+    "featureAnnouncementEnabled": false,
+    "split": {
+      "memberCount": [
+        2,
+        4
+      ],
+      "groupIdDistinctFromWorkspaceAndMembers": true,
+      "topologyFields": [
+        "member_ids",
+        "axis",
+        "arrangement"
+      ],
+      "axis": {
+        "horizontal": 0,
+        "vertical": 1
+      },
+      "arrangement": {
+        "linear": 0,
+        "mainStart": 1,
+        "mainEnd": 2
+      },
+      "fourPaneOrder": [
+        "topLeft",
+        "topRight",
+        "bottomLeft",
+        "bottomRight"
+      ],
+      "twoAndFourPaneArrangement": 0,
+      "ratios": {
+        "primary": [
+          0,
+          1000000
+        ],
+        "secondary": [
+          0,
+          1000000
+        ],
+        "newGroupDefaultSecondary": 500000,
+        "twoPaneSecondary": "retained but not rendered; topology and ratio edits remain independently mergeable"
+      },
+      "wireNumbers": "strict integers; bool/fraction rejected"
+    },
+    "home": {
+      "fieldGroup": "home_target",
+      "payloadFields": [
+        "home_url",
+        "home_target_kind",
+        "home_local_scheme"
+      ],
+      "absence": "three mandatory JSON null values",
+      "allowedKinds": [
+        0,
+        2
+      ],
+      "foldersAllowed": false,
+      "temporaryPages": "new temporary pages have no Home; dormant Home from concurrent saved-state edits is retained without navigation"
+    },
+    "archive": {
+      "policy": {
+        "never": 0,
+        "12h": 1,
+        "24h": 2,
+        "7d": 3,
+        "30d": 4
+      },
+      "identity": "UUIDv5 URL namespace ahoi:sync:archive:v1:<page|split>:<subject-uuid>",
+      "snapshotFields": [
+        "workspace_id",
+        "pages",
+        "split"
+      ],
+      "pageFields": [
+        "tree_node_id",
+        "parent_id",
+        "sort_key",
+        "title",
+        "target",
+        "home_target"
+      ],
+      "stateFields": [
+        "reason",
+        "archived_at",
+        "restored"
+      ],
+      "reason": {
+        "automatic": 0,
+        "manual": 1
+      },
+      "maximumPages": 4,
+      "maximumPlaintextBytes": 524288,
+      "maximumPageTitleUTF8Bytes": 65536,
+      "maximumPageSortKeyASCIIBytes": 1024,
+      "tombstoneTerminal": true,
+      "automaticDeletion": false,
+      "missingRelations": "retain pending; never fabricate or treat absence as deletion"
+    }
+  },
+  "workspaceMerge": {
+    "contract": "ADR 0012 WS-MERGE-06; Crest 084, 108, 112, 114, 126",
+    "dataClass": "workspace",
+    "payloadField": "merged_into",
+    "type": "canonical lowercase UUID string of another Workspace",
+    "fieldGroup": "tombstone",
+    "newFieldGroup": false,
+    "presence": "optional; absent when unset; JSON null or any non-canonical value is rejected",
+    "requiresTombstone": true,
+    "selfTargetAllowed": false,
+    "merge": "travels with the tombstone field clock as one last-writer-wins unit; FieldEqual compares tombstone and merged_into together",
+    "undo": "a revive clears merged_into in the same tombstone-group write; an ordinary deletion writes no merged_into",
+    "semantics": "a merge moves the source Workspace's nodes into the target and tombstones the source with merged_into; a live node that still names the source (e.g. added offline) is presented in the first live Workspace reached along the merged_into chain",
+    "routing": {
+      "projectionOnly": true,
+      "rewritesReceivedNodeLocation": false,
+      "chainResolution": "follow present or compacted routes with a visited set; a present live or ordinary-deleted record takes precedence over a compacted route",
+      "unresolved": "missing target, cycle or ordinary deletion never fabricates a destination; the platform's existing deletion recovery applies",
+      "parentOnResolvedMerge": "keep a valid parent; missing, deleted, cross-Workspace or non-folder parent detaches to the target root without a recovery folder",
+      "rootOrder": "late source roots follow the target's existing roots in raw sort-key/ID order; later explicit moves write a real newly stamped location",
+      "mergeRootMarker": "honored only when the marker's source Workspace resolves through merged_into or a compacted route to the node's Workspace (Crest 126 option 1)"
+    },
+    "compaction": {
+      "retainedLocally": "source and target Workspace IDs, stored with the deletion watermark in the same transaction that removes the tombstone payload",
+      "desktop": "sync_workspace_merge_watermarks(source_id,target_id), read only when joined to a Workspace deletion watermark",
+      "mobile": "CompanionDeletionWatermark.mergedInto in the Snapshot",
+      "ordinaryDeletion": "no route; a compaction without merged_into clears any route for that source",
+      "wire": false,
+      "resurrectionAfterCompaction": "a live or newer record is refused/quarantined as for every compacted entity; an old tombstone replay drains without materializing (Mobile additionally requires the same merged_into)"
+    },
+    "compatibility": {
+      "wireModelVersion": 3,
+      "additive": true,
+      "fieldGroupsCatalogueChanged": false,
+      "readersWithoutField": "ignore it and apply the existing deletion re-homing (ADR 0012 R6)",
+      "vectors": "field merge in fixtures/sync-conformance/merge_v3.json; projection in workspace_merge_projection_v3.json; a post-compaction routing vector is still owed by Crest-hardening"
+    }
+  },
+  "workspaceTheme": {
+    "contract": "V8 Space themes (#38-#40); design docs/design/2026-11-16-space-verlaeufe.md section 3",
+    "dataClass": "workspace",
+    "payloadField": "theme",
+    "type": "object {\"v\": int, \"stops\": [ARGB as signed int32, 1-3], \"grain\": int 0-100}",
+    "fieldGroup": "accent_argb",
+    "newFieldGroup": false,
+    "presence": "optional; written only for a gradient (two or more stops) or grain, and only next to accent_argb",
+    "invariant": "stops[0] equals accent_argb; a writer of theme writes accent_argb as its first stop",
+    "readers": "tolerant: unknown keys ignored, more than three stops cut to three, a higher v read by its known keys, integral doubles accepted as for accent_argb; a malformed theme counts as absent and the Space shows its accent",
+    "reconcile": "after reading, accent_argb wins stops[0] (an older client changed only the accent); without accent_argb the theme is dropped",
+    "merge": "travels with the accent_argb field clock as one last-writer-wins unit; FieldEqual compares accent_argb and theme together; under an equal accent_argb clock with equal accent_argb and theme absent on exactly one side (an older client re-uploading the group it cannot fully read), the side that carries theme keeps it instead of a conflict",
+    "compatibility": {
+      "wireModelVersion": 3,
+      "additive": true,
+      "fieldGroupsCatalogueChanged": false,
+      "readersWithoutField": "ignore it and show accent_argb, the first colour (V8-AK3); they do not carry the unknown key, so an older client that changes the accent stamps the group without theme and the gradient is dropped",
+      "vectors": "desktop sync_workspace_theme_unittest.cc and Mobile UnifiedSyncWireContractTests.swift share one themed payload; conformance fixtures are owed by Crest-hardening"
+    }
+  }
+}

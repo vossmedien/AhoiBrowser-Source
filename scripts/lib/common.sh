@@ -48,7 +48,7 @@ ahoi_require_command() {
 # start gn/ninja. It is detected by the local machine name, never by a file
 # that exists on both machines.
 AHOI_CHROMIUM_BUILD_HOST="build-host"
-AHOI_CHROMIUM_BUILD_HOST_REMOTE="build-host.example.invalid"
+AHOI_CHROMIUM_BUILD_HOST_REMOTE="build-host.local"
 # A single, named exception carries its date and reason and appears in the log.
 AHOI_CHROMIUM_BUILD_HOST_EXCEPTION_VARIABLE="AHOI_CHROMIUM_BUILD_HOST_EXCEPTION"
 
@@ -88,7 +88,7 @@ PY
     ahoi_note "one-off Chromium build host exception on ${actual_host}: ${exception}"
     return 0
   fi
-  ahoi_die "refusing to start a Chromium build on host '${actual_host}': AhoiBrowser/Chromium is never built on the development Mac (user rule 2026-11-04). Run this build on ${AHOI_CHROMIUM_BUILD_HOST} (${AHOI_CHROMIUM_BUILD_HOST_REMOTE}, for example through your approved build runner). A one-off exception is only possible through ${AHOI_CHROMIUM_BUILD_HOST_EXCEPTION_VARIABLE}=\"YYYY-MM-DD <reason>\" for the single invocation that needs it."
+  ahoi_die "refusing to start a Chromium build on host '${actual_host}': AhoiBrowser/Chromium is never built on the development Mac (user rule 2026-11-04). Run this build on ${AHOI_CHROMIUM_BUILD_HOST} (${AHOI_CHROMIUM_BUILD_HOST_REMOTE}, for example through inhouse-run). A one-off exception is only possible through ${AHOI_CHROMIUM_BUILD_HOST_EXCEPTION_VARIABLE}=\"YYYY-MM-DD <reason>\" for the single invocation that needs it."
 }
 
 ahoi_json_get() {

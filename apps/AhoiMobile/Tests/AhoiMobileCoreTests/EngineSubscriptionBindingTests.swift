@@ -45,7 +45,7 @@ private final class TestEngineState: NSObject, NSSecureCoding {
 @available(iOS 17.0, macOS 14.0, *)
 final class EngineSubscriptionBindingTests: XCTestCase {
     private let foreign =
-        "example.ahoibrowser.AhoiBrowser.cloudkit-e2e.7e6bb1c73e544812ad24e816b486bc25"
+        "app.ahoibrowser.AhoiBrowser.cloudkit-e2e.7e6bb1c73e544812ad24e816b486bc25"
     private let configured =
         "AhoiSyncAcceptanceSubscription-23855a90-ee61-499e-abed-bfdc52a881d7"
 

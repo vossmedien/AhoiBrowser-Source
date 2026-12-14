@@ -40,7 +40,7 @@ from .sparkle import (
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BASE_URL = "https://updates.ahoi-testbed.invalid/nightly/"
 FEED_URL = BASE_URL + "appcast.xml"
-BUNDLE_ID = "example.ahoibrowser.update-testbed"
+BUNDLE_ID = "app.ahoibrowser.update-testbed"
 PREVIOUS_BUILD = 12
 CANDIDATE_BUILD = 13
 # Mirrors AllowedSparkleChannels() in

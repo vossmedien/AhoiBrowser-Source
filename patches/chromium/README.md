@@ -4096,7 +4096,7 @@ their upstream behavior (#143). This desktop change has no iOS Blink target.
 - **Why a new patch:** Chromium's `AppController` continues only
   `NSUserActivityTypeBrowsingWeb`, and `app-Info.plist` declares only that
   type, so macOS would open Ahoi Mobile's tab in the default browser.
-- **Change:** `app-Info.plist` also declares `example.ahoibrowser.handoff.tab`;
+- **Change:** `app-Info.plist` also declares `app.ahoibrowser.handoff.tab`;
   `-application:willContinueUserActivityWithType:` accepts it and
   `-application:continueUserActivity:restorationHandler:` hands it to
   `ahoi::handoff::ContinueTabActivity()` (`overlay/.../ui/shell/

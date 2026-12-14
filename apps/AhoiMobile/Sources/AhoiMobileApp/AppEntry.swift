@@ -494,7 +494,7 @@ private final class AhoiMobileBootstrap: ObservableObject {
     private func makePerformanceRuntime(
         _ request: MobilePerformanceLaunchRequest
     ) throws -> Runtime {
-        let defaultsSuite = "example.ahoibrowser.AhoiBrowser.performance.\(request.nonce)"
+        let defaultsSuite = "app.ahoibrowser.AhoiBrowser.performance.\(request.nonce)"
         guard let isolatedDefaults = UserDefaults(suiteName: defaultsSuite) else {
             throw AhoiMobileBootstrapError.performanceIsolationUnavailable
         }

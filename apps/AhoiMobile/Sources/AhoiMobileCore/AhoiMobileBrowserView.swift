@@ -37,6 +37,7 @@ public struct AhoiMobileBrowserView: View {
     /// its state while a sheet covers the page (unchanged behaviour).
     @State var findNavigatorPresented = false
     @State var columnVisibility: NavigationSplitViewVisibility = .all
+    @State var toolbarIsNarrow = false
     /// Session and companion state loaded; system requests may open tabs (#69, #76).
     @State var systemIntegrationReady = false
     @AppStorage(CompanionSyncPreferences.enabledKey) var syncEnabled = false
@@ -244,6 +245,7 @@ public struct AhoiMobileBrowserView: View {
             for: UIApplication.didReceiveMemoryWarningNotification
         )) { _ in
             browser.discardInactivePages(keeping: 1)
+            browser.tabPreviews.removeAll()
         }
     }
 

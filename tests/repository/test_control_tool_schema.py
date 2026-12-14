@@ -27,7 +27,7 @@ NODE = shutil.which("node")
 # 43 characters, above the contract's minLength of 32.
 TOKEN = "contract-test-token-0123456789abcdefghij"
 KEYCHAIN_TOKEN = "keychain-token-0123456789abcdefghijklmn"
-KEYCHAIN_SERVICE = "example.ahoibrowser.control"
+KEYCHAIN_SERVICE = "app.ahoibrowser.control"
 READ_ONLY_SCOPES = {"read_structure", "read_content", "read_private"}
 
 HELLO_RESULT = {

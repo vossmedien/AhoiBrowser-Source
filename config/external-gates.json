@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-12T12:00:00+01:00",
+  "gates": [
+    {
+      "id": "xcode-27-reference",
+      "state": "ready",
+      "owner": "engineering",
+      "condition": "The user decision of 16 October 2026 requires only the latest stable Xcode, currently 27.1 build 27A9275 with measured macOS SDK 27.0 build 26A425 and iOS SDK 27.1 build 24A94232, for development, upstream reference and release. Exact per-mode checks and provenance remain distinct; Chromium official macOS SDK metadata remains 27.0/26A425. Older Xcode installations are not a prerequisite. Affected build and runtime evidence must be renewed after the toolchain change."
+    },
+    {
+      "id": "disk-headroom",
+      "state": "ready-with-explicit-local-override",
+      "owner": "engineering",
+      "condition": "A fresh Chromium checkout retains a 150 GiB recommendation and 120 GiB hard floor. Builds with an existing checkout use a profile-specific 64 GiB recommendation and 32 GiB hard floor, so incremental builds are not blocked by checkout-sized headroom. AHOI_ALLOW_LOW_DISK=1 is still required below the applicable recommendation, available space is measured again at each command start, and the override is local authorization only rather than release evidence."
+    },
+    {
+      "id": "widevine-mla",
+      "state": "blocked-entitlement",
+      "owner": "product-legal",
+      "condition": "Widevine MLA, partner access and redistributable ARM64 CDM are not yet available."
+    },
+    {
+      "id": "proprietary-codecs",
+      "state": "blocked-legal-review",
+      "owner": "product-legal",
+      "condition": "Open license review for public distribution, part of G-LEGAL (issue #46). By user decision of 12 November 2026 the Ahoi build profiles enable H.264/AAC (proprietary_codecs = true, ffmpeg_branding = \"Chrome\"; ADR 0014) and, by the same user decision and not as a result of this review, internal candidates may contain the codecs. The build switches grant no patent rights: a written H.264/AAC patent and distribution assessment is required before public binaries are published."
+    },
+    {
+      "id": "cloudkit-identifiers",
+      "state": "distribution-and-development-runtime-verified-production-roundtrip-required",
+      "owner": "apple-team-admin",
+      "condition": "The exported and internally distributed TestFlightBootstrap 0.1 (10), source ab2e709d9cf77c4e73d548bb8d2869090940c0a0, binds Team ABCDE12345 and app.ahoibrowser.AhoiBrowser to the dedicated iCloud.app.ahoibrowser.AhoiBrowser container with Production CloudKit/APNs in the signed app. DisplayPilot was not reused. The same Mobile sources passed a real encrypted active-record and tombstone Development-container roundtrip plus cleanup on a physical iPhone; Production schema deployment and a real Mac-Mobile Production roundtrip remain separate runtime gates."
+    },
+    {
+      "id": "ios-final-bundle-team-profile",
+      "state": "testflight-bootstrap-profile-verified",
+      "owner": "apple-team-admin",
+      "condition": "Source ab2e709d9cf77c4e73d548bb8d2869090940c0a0 was archived and exported as TestFlightBootstrap 0.1 (10), signed by Apple Distribution: Christian Voss (ABCDE12345) with the cloud-managed App Store profile for app.ahoibrowser.AhoiBrowser. App Store Connect processed build 84cf0b2e-c1b9-4ff7-b104-8d99cce8ae9f and reports it as Im Test in the internal group; physical TestFlight installation and a fresh post-grant profile/build remain open."
+    },
+    {
+      "id": "ios-managed-default-browser-entitlement",
+      "state": "blocked-entitlement",
+      "owner": "apple-team-admin",
+      "condition": "Live Apple Developer readback reports Default Web Browser and Browser App Installation as No Requests. First produce an approved public TestFlight bootstrap and active public link, then separately confirm and submit the managed-entitlement request; after Apple's grant, refresh post-grant profiles and validate system default-browser selection plus external HTTP(S) callbacks on physical iPhone and iPad."
+    },
+    {
+      "id": "ios-cloudkit-keychain-capabilities",
+      "state": "distribution-and-development-transport-verified-cross-device-required",
+      "owner": "apple-team-admin",
+      "condition": "The processed TestFlightBootstrap 0.1 (10) carries Production CloudKit/APNs, iCloud.app.ahoibrowser.AhoiBrowser and the dedicated sync and command Keychain groups with get-task-allow=false. A physical iPhone Development-container E2E passed encrypted active-record and tombstone transport, privacy-field exclusion and cleanup; a real TestFlight/Mac Production AES-256-GCM and per-device Ed25519 roundtrip, rotation, recovery, revocation and cross-device private-data exclusion remain required before sync is called fully release-verified."
+    },
+    {
+      "id": "ios-physical-device-journeys",
+      "state": "required-user-assistance",
+      "owner": "compatibility-testing",
+      "condition": "A bounded development smoke on iPhone 16 Pro Max/iOS 26.6 now proves install, launch, HTTPS example.com, Browser Actions, a private tab and normal restore with the private tab excluded. A supported iPad and the complete exact-release-candidate MOB-USER-01 through MOB-USER-15 plus IOS-01 through IOS-15 matrix are still required; every registry journey remains NOT_RUN."
+    },
+    {
+      "id": "ios-app-store-connect-testflight",
+      "state": "internal-testflight-ready",
+      "owner": "apple-team-admin",
+      "condition": "App Store Connect app 6808754773 contains processed iOS build 0.1 (10), build ID 84cf0b2e-c1b9-4ff7-b104-8d99cce8ae9f, from source ab2e709d9cf77c4e73d548bb8d2869090940c0a0. Internal group AhoiBrowser Intern (eecba011-68ca-4fe2-9c3a-12dd859ee78f) contains builds 0.1 (8) and 0.1 (10), has christian@vossmedien.de invited and reports build 10 as Im Test. Physical installation, external Beta Review/public link, truthful public metadata/privacy/trader inputs and the later default-browser request remain open."
+    },
+    {
+      "id": "signed-release-provenance",
+      "state": "implemented-external-evidence-required",
+      "owner": "release-engineering",
+      "condition": "The fail-closed attested chain and independent live-bundle validator are implemented and tested. No exact candidate has yet been bound to the available Developer ID identity, Apple notarization and stapling, a production-key-signed manifest and DMG-installed bundle receipts; CU_E2E and ASSISTED_E2E PASS therefore remain disabled."
+    },
+    {
+      "id": "apple-release-signing-notary",
+      "state": "blocked-credential",
+      "owner": "apple-team-admin",
+      "condition": "A valid Developer ID Application identity is locally available. Release remains blocked until the reviewed release environment binds that identity and Team ID, a Keychain-backed notarytool profile is provided, and the exact app and DMG are submitted, accepted, stapled and validated. The locally verified Apple Development signature is not release evidence."
+    },
+    {
+      "id": "release-manifest-and-update-keys",
+      "state": "blocked-credential",
+      "owner": "release-engineering",
+      "condition": "Provision and independently pin one Ed25519 release-manifest public key plus distinct nightly, beta and stable Sparkle signing keys. Private keys must remain outside the repository."
+    },
+    {
+      "id": "sparkle-feed-hosting",
+      "state": "blocked-external-service",
+      "owner": "release-engineering",
+      "condition": "Provide reviewed HTTPS artifact and appcast endpoints for every enabled channel, publish signed metadata and complete N-2/N-1, interruption, disk-full, fallback and rollback-prevention journeys."
+    },
+    {
+      "id": "chrome-web-store",
+      "state": "required-external-validation",
+      "owner": "engineering",
+      "condition": "Verify that Google still permits install, update and removal of ordinary MV3 Chrome Web Store extensions in the signed installed AhoiBrowser build."
+    },
+    {
+      "id": "google-api-services",
+      "state": "required-external-configuration",
+      "owner": "engineering",
+      "condition": "Configure only permitted Google API services and keys; Chrome Sync, private Chrome APIs and chrome.identity.getAuthToken are not inherited by this fork."
+    },
+    {
+      "id": "safe-browsing-service",
+      "state": "required-external-configuration",
+      "owner": "security-engineering",
+      "condition": "Confirm permitted Safe Browsing credentials, terms, endpoint set and privacy behavior for a third-party Chromium distribution."
+    },
+    {
+      "id": "onepassword-additional-browser",
+      "state": "required-user-assistance",
+      "owner": "compatibility-testing",
+      "condition": "Add the signed app through 1Password's Additional Browsers flow and verify extension, Native Messaging and Touch ID with a synthetic test vault."
+    },
+    {
+      "id": "password-manager-test-access",
+      "state": "required-user-assistance",
+      "owner": "compatibility-testing",
+      "condition": "Provide synthetic 1Password and Bitwarden test vaults plus a synthetic passkey account, and approve Touch ID/System Authentication prompts on the test Mac for PASS-03, NAV-07 and AUTH-24; no real credentials may be used or recorded."
+    },
+    {
+      "id": "physical-input-and-tcc",
+      "state": "required-user-assistance",
+      "owner": "compatibility-testing",
+      "condition": "Complete physical Magic Mouse/trackpad and media-key journeys plus macOS camera, microphone and screen-capture TCC prompts on the signed installed build."
+    },
+    {
+      "id": "cloudkit-device-validation",
+      "state": "required-cross-device-runtime",
+      "owner": "apple-team-admin",
+      "condition": "Final identifiers and Production entitlements now exist in internally distributed TestFlight build 0.1 (10), and the same Mobile sources passed a real encrypted Development-container transport journey on physical iPhone. The remaining gate is a Production CloudKit roundtrip with two Macs and one real iPhone or supported iPad. PASS-07 and AUTH-23 additionally require candidate-bound negative proof that browser, Autofill, passkey and HTTP-Auth secrets never arrive on the second Mac, in device tabs or on iOS; simulator, provider-free tests and a local redaction scan are not substitutes."
+    },
+    {
+      "id": "ubo-catalog-hosting-and-signing",
+      "state": "blocked-external-service",
+      "owner": "release-engineering",
+      "condition": "Required for later uBlock Origin Classic updates only: provision an owned and reviewed HTTPS catalog/artifact origin, immutable hash-addressed publishing, an offline or HSM-backed Ed25519 catalog key with only its public key checked in, retained rollback artifacts, and real signed-catalog runtime evidence. The initial Official GitHub release bootstrap performs no catalog request. Private signing material must remain outside the repository."
+    },
+    {
+      "id": "ubo-official-github-release-bootstrap-provenance",
+      "state": "verified-static-bootstrap",
+      "owner": "security-engineering",
+      "condition": "The signed browser pins Official GitHub release 1.74.0, release commit 6dd2d95e50d134a477a4e183343c0b26e9147123, CRX SHA-256 b6be71ed3e3e85eaad8f02710b9071d06428e141d942c43d5f65d4526e82dc3e, CRX public-key SHA-256 5a6a81097514fb940453d5d46329eca78100e3cc0c5fca508e1a413f77f567bf and derived ID fkgkibajhfbepljeaefdnfnegdcjomkh. This is an explicit identity migration and never claims a different publisher identity."
+    },
+    {
+      "id": "ubo-redistribution",
+      "state": "blocked-legal-review",
+      "owner": "product-legal",
+      "condition": "Provide independent approval and retained inputs for source and license compliance, GPL obligations and corresponding-source offer, name/logo use, redistribution rights, reproducible-build and signing attestations, release QA, and operational rollback evidence for the exact uBlock Origin Classic candidate."
+    },
+    {
+      "id": "trademark-and-distribution-policy",
+      "state": "blocked-legal-review",
+      "owner": "product-legal",
+      "condition": "Approve the AhoiBrowser trademark/name/logo policy, Chromium and third-party notices, corresponding-source offer and all public distribution channels before a public candidate is published."
+    }
+  ]
+}

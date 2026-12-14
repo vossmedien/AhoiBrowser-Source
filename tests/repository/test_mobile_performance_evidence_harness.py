@@ -384,7 +384,7 @@ class MobilePerformanceEvidenceHarnessTests(unittest.TestCase):
         optimization: str | None = "-Onone",
     ):
         payload = {
-            "CFBundleIdentifier": "example.ahoibrowser.AhoiBrowser",
+            "CFBundleIdentifier": "app.ahoibrowser.AhoiBrowser",
             "CFBundleExecutable": executable_name,
             "CFBundlePackageType": "APPL",
             "CFBundleShortVersionString": "1.0",

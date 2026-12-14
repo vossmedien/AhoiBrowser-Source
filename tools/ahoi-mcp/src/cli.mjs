@@ -20,7 +20,7 @@ export const EXIT_TOKEN = 3;
 
 const DEFAULT_TIMEOUT_MS = 30000;
 const DEFAULT_PROFILE = 'Default';
-const KEYCHAIN_SERVICE = 'example.ahoibrowser.control';
+const KEYCHAIN_SERVICE = 'app.ahoibrowser.control';
 const KEYCHAIN_TIMEOUT_MS = 5000;
 const TOKEN_FILE_MAX_BYTES = 4096;
 const PACKAGE = JSON.parse(

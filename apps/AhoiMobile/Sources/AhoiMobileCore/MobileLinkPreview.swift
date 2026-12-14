@@ -219,9 +219,12 @@ struct MobileLinkPreviewView: View {
         NavigationStack {
             Group {
                 if let failure = preview.failure {
-                    MobilePageFailureView(failure: failure) {
-                        browser.retryLinkPreview(id: preview.id)
-                    }
+                    // A preview has no earlier page, so going back closes it.
+                    MobilePageFailureView(
+                        failure: failure,
+                        onRetry: { browser.retryLinkPreview(id: preview.id) },
+                        onGoBack: { dismiss() }
+                    )
                 } else {
                     WebView(preview.page)
                         .webViewLinkPreviews(.disabled)

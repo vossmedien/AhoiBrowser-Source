@@ -535,7 +535,7 @@ class RepositoryContractTests(unittest.TestCase):
         self.assertEqual(1, upstream.count('ffmpeg_branding = "Chromium"'))
         branding = (ROOT / "overlay/chromium/src/ahoi/branding/BRANDING").read_text(encoding="utf-8")
         self.assertIn("PRODUCT_FULLNAME=AhoiBrowser", branding)
-        self.assertIn("MAC_BUNDLE_ID=example.ahoibrowser.AhoiBrowser", branding)
+        self.assertIn("MAC_BUNDLE_ID=app.ahoibrowser.AhoiBrowser", branding)
         self.assertNotIn("Google Chrome", branding)
 
     def test_patch_series_references_existing_files(self):

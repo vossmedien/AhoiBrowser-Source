@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "AhoiBrowser",
-  "bundleId": "example.ahoibrowser.AhoiBrowser",
+  "bundleId": "app.ahoibrowser.AhoiBrowser",
   "bundleIdStatus": "registered-explicit",
   "updateChannels": ["nightly", "beta", "stable"],
   "platforms": {

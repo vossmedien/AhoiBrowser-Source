@@ -85,7 +85,7 @@ TEST(CommandBarTypesTest, KeepsRichestSuggestionForDuplicateTypedUrl) {
 }
 
 TEST(CommandBarTypesTest, TypedHostPrecedesUnrelatedFuzzyHistoryMatches) {
-  const GURL typed_destination("https://example.test/");
+  const GURL typed_destination("https://fpn-dichtstoffe.de/");
   std::vector<CommandBarSuggestion> suggestions = {
       {.kind = CommandBarSuggestionKind::kLocalItem,
        .title = u"WinFuture",
@@ -99,7 +99,7 @@ TEST(CommandBarTypesTest, TypedHostPrecedesUnrelatedFuzzyHistoryMatches) {
       std::move(suggestions),
       CommandBarSuggestion{
           .kind = CommandBarSuggestionKind::kInputFallback,
-          .title = u"example.test",
+          .title = u"fpn-dichtstoffe.de",
           .destination_url = typed_destination,
       },
       5u);
@@ -110,7 +110,7 @@ TEST(CommandBarTypesTest, TypedHostPrecedesUnrelatedFuzzyHistoryMatches) {
 }
 
 TEST(CommandBarTypesTest, ExactLocalDestinationRepresentsTypedHostFirst) {
-  const GURL typed_destination("https://example.test/");
+  const GURL typed_destination("https://fpn-dichtstoffe.de/");
   std::vector<CommandBarSuggestion> suggestions = {
       {.kind = CommandBarSuggestionKind::kLocalItem,
        .title = u"WinFuture",
@@ -128,7 +128,7 @@ TEST(CommandBarTypesTest, ExactLocalDestinationRepresentsTypedHostFirst) {
       std::move(suggestions),
       CommandBarSuggestion{
           .kind = CommandBarSuggestionKind::kInputFallback,
-          .title = u"example.test",
+          .title = u"fpn-dichtstoffe.de",
           .destination_url = typed_destination,
       },
       5u);

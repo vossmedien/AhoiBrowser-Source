@@ -45,9 +45,7 @@ final class MobileBrowserRealE2EUITests: MobileBrowserRealE2ETestCase {
         back.tap()
         XCTAssertTrue(navigationTitle.waitForExistence(timeout: 8))
 
-        let forward = app.buttons["browser.forward"]
-        XCTAssertTrue(forward.isEnabled)
-        forward.tap()
+        goForward(in: app)
         XCTAssertTrue(popupTitle.waitForExistence(timeout: 8))
 
         let reload = app.buttons["browser.reload-stop"]

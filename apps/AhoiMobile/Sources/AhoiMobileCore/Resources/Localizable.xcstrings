@@ -1,6 +1,21 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "action.share": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Teilen"}},"en":{"stringUnit":{"state":"translated","value":"Share"}}}},
+    "browser.actions.site.secure": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"%@ · sichere Verbindung"}},"en":{"stringUnit":{"state":"translated","value":"%@ · secure connection"}}}},
+    "browser.actions.site.insecure": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"%@ · nicht sicher"}},"en":{"stringUnit":{"state":"translated","value":"%@ · not secure"}}}},
+    "browser.text_size": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Textgröße"}},"en":{"stringUnit":{"state":"translated","value":"Text Size"}}}},
+    "browser.send_to_mac": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"An Mac senden"}},"en":{"stringUnit":{"state":"translated","value":"Send to Mac"}}}},
+    "browser.tabs.active": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Aktiv"}},"en":{"stringUnit":{"state":"translated","value":"Active"}}}},
+    "settings.advanced.title": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Erweitert"}},"en":{"stringUnit":{"state":"translated","value":"Advanced"}}}},
+    "settings.advanced.detail": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Fernsteuerung, Schlüssel und geteilte App-Daten"}},"en":{"stringUnit":{"state":"translated","value":"Remote control, keys and shared app data"}}}},
+    "settings.content_blocker.title": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Inhaltsblocker"}},"en":{"stringUnit":{"state":"translated","value":"Content Blocker"}}}},
+    "settings.content_blocker.on": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"An"}},"en":{"stringUnit":{"state":"translated","value":"On"}}}},
+    "settings.content_blocker.exceptions.one": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"An · 1 Ausnahme"}},"en":{"stringUnit":{"state":"translated","value":"On · 1 exception"}}}},
+    "settings.content_blocker.exceptions": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"An · %d Ausnahmen"}},"en":{"stringUnit":{"state":"translated","value":"On · %d exceptions"}}}},
+    "settings.content_blocker.list": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Websites ohne Inhaltsblocker"}},"en":{"stringUnit":{"state":"translated","value":"Allowed Websites"}}}},
+    "settings.content_blocker.empty": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Keine Ausnahmen. Im Seitenmenü kannst du den Blocker für eine Website ausschalten."}},"en":{"stringUnit":{"state":"translated","value":"No exceptions. You can allow a website in the page menu."}}}},
+    "settings.content_blocker.footer": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Nach dem Entfernen wirkt der Blocker dort beim nächsten Laden wieder. Ausnahmen aus privaten Tabs werden weder angezeigt noch gespeichert."}},"en":{"stringUnit":{"state":"translated","value":"The blocker works again on a removed website the next time it loads. Exceptions in private tabs are not listed or saved."}}}},
     "browser.ipad.toolbar.sidebar": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Seitenleiste ein- oder ausblenden"}},"en":{"stringUnit":{"state":"translated","value":"Show or hide sidebar"}}}},
     "browser.ipad.toolbar.address": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Adresse und Suche öffnen"}},"en":{"stringUnit":{"state":"translated","value":"Open address and search"}}}},
     "browser.tabs": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Tabübersicht"}},"en":{"stringUnit":{"state":"translated","value":"Tab overview"}}}},
@@ -506,7 +521,7 @@
     "browser.save_to_workspace": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"In Workspace sichern"}},"en":{"stringUnit":{"state":"translated","value":"Save to workspace"}}}},
     "browser.search.library": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Ahoi-Mediathek"}},"en":{"stringUnit":{"state":"translated","value":"Ahoi Library"}}}},
     "browser.search.open_tabs": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Offene Tabs"}},"en":{"stringUnit":{"state":"translated","value":"Open Tabs"}}}},
-    "browser.search_or_address": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Suchen oder Adresse eingeben"}},"en":{"stringUnit":{"state":"translated","value":"Search or enter address"}}}},
+    "browser.search_or_address": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Suchen oder Adresse"}},"en":{"stringUnit":{"state":"translated","value":"Search or address"}}}},
     "browser.share": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Seite teilen"}},"en":{"stringUnit":{"state":"translated","value":"Share Page"}}}},
     "browser.tab_name": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Tab-Name"}},"en":{"stringUnit":{"state":"translated","value":"Tab name"}}}},
     "browser.tabs.count": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"%d Tabs"}},"en":{"stringUnit":{"state":"translated","value":"%d tabs"}}}},
@@ -1608,7 +1623,7 @@
         }
       }
     },
-    "settings.product.section": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Geteilte App-Daten"}},"en":{"stringUnit":{"state":"translated","value":"Advanced: shared app data"}}}},
+    "settings.product.section": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Geteilte App-Daten"}},"en":{"stringUnit":{"state":"translated","value":"Shared app data"}}}},
     "settings.product.unknown_device": {
       "extractionState": "manual",
       "localizations": {
@@ -1728,20 +1743,20 @@
         }
       }
     },
-    "settings.recovery.section": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Synchronisierung reparieren"}},"en":{"stringUnit":{"state":"translated","value":"Advanced: repair sync"}}}},
+    "settings.recovery.section": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Sync reparieren"}},"en":{"stringUnit":{"state":"translated","value":"Repair sync"}}}},
     "settings.recovery.zone": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sync-Zone neu erstellen"
+            "value": "Sync neu einrichten"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recreate sync zone"
+            "value": "Set up sync again"
           }
         }
       }
@@ -1752,13 +1767,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neu erstellen und hochladen"
+            "value": "Neu einrichten und hochladen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recreate and upload"
+            "value": "Set up and upload"
           }
         }
       }
@@ -1769,13 +1784,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "CloudKit-Zone neu erstellen und den erhaltenen lokalen Stand hochladen?"
+            "value": "Sync neu einrichten und die gesicherten Daten dieses Geräts hochladen?"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recreate the CloudKit zone and upload the retained local snapshot?"
+            "value": "Set up sync again and upload this device's saved data?"
           }
         }
       }
@@ -1814,7 +1829,7 @@
         }
       }
     },
-    "settings.remote.section": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Fernsteuerung"}},"en":{"stringUnit":{"state":"translated","value":"Advanced: remote control"}}}},
+    "settings.remote.section": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Fernsteuerung"}},"en":{"stringUnit":{"state":"translated","value":"Remote control"}}}},
     "settings.remote.unavailable": {
       "extractionState": "manual",
       "localizations": {
@@ -1991,13 +2006,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "CloudKit-Sync"
+            "value": "Mit iCloud synchronisieren"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "CloudKit sync"
+            "value": "Sync with iCloud"
           }
         }
       }
@@ -2957,7 +2972,7 @@
     "sync.status.state_persistence_failed": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"CloudKit-Fortschritt wurde nicht gespeichert; ein vollständiger Neuabgleich ist erforderlich"}},"en":{"stringUnit":{"state":"translated","value":"CloudKit progress was not committed; a full refetch is required"}}}},
     "sync.status.account_upload_not_approved": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Lokale Daten bleiben isoliert, bis der Upload freigegeben wird"}},"en":{"stringUnit":{"state":"translated","value":"Local data remains isolated until upload is approved"}}}},
     "sync.status.domain_merge_failed": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Der lokale Sync-Abgleich wurde nicht abgeschlossen"}},"en":{"stringUnit":{"state":"translated","value":"The local sync merge did not complete"}}}},
-    "settings.sync.retry_quarantine": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Quarantänisierte Datensätze erneut prüfen"}},"en":{"stringUnit":{"state":"translated","value":"Retry quarantined records"}}}},
+    "settings.sync.retry_quarantine": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Zurückgehaltene Änderungen erneut senden"}},"en":{"stringUnit":{"state":"translated","value":"Send held-back changes again"}}}},
     "settings.sync.restore_physical_deletions": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Lokal gesicherte Cloud-Datensätze wiederherstellen"}},"en":{"stringUnit":{"state":"translated","value":"Restore retained Cloud records"}}}},
     "settings.sync.rotation_paused": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Der verschlüsselte Transport ist während des Schlüsselwechsels pausiert. Lokale Änderungen bleiben verfügbar und werden erst hochgeladen, wenn alle Sicherheitsbestätigungen erfolgreich sind."}},"en":{"stringUnit":{"state":"translated","value":"Encrypted transport is paused during key rotation. Local changes remain available and are uploaded only after every safety acknowledgement succeeds."}}}},
     "settings.recovery.physical_delete.prompt": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Lokal gesicherte Datensätze in CloudKit wiederherstellen?"}},"en":{"stringUnit":{"state":"translated","value":"Restore retained local records to CloudKit?"}}}},
@@ -3012,7 +3027,7 @@
     "settings.search_engine.reset": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Standard dieses Geräts verwenden"}},"en":{"stringUnit":{"state":"translated","value":"Use this device's default"}}}},
     "settings.sync.browser_settings": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Browsereinstellungen synchronisieren"}},"en":{"stringUnit":{"state":"translated","value":"Sync browser settings"}}}},
     "settings.sync.browser_settings.detail": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Teilt unterstützte Einstellungen. iOS übernimmt die Suchmaschine; reine Desktop-Einstellungen bleiben als Metadaten erhalten."}},"en":{"stringUnit":{"state":"translated","value":"Shares supported settings. On iOS, the search engine is applied; desktop-only settings stay as metadata."}}}},
-    "settings.sync.browser_settings.requires_link": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Aktiviere CloudKit-Sync, um Browsereinstellungen zu teilen. Die lokale Suche funktioniert auch ohne Sync."}},"en":{"stringUnit":{"state":"translated","value":"Enable CloudKit sync to share browser settings. Local search works without it."}}}},
+    "settings.sync.browser_settings.requires_link": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Schalte die iCloud-Synchronisierung ein, um Browsereinstellungen zu teilen. Die lokale Suche funktioniert auch ohne Sync."}},"en":{"stringUnit":{"state":"translated","value":"Turn on iCloud sync to share browser settings. Local search works without it."}}}},
     "settings.search_engine.footer": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Suchbegriffe werden erst gesendet, wenn du die Navigation bestätigst."}},"en":{"stringUnit":{"state":"translated","value":"Search terms are sent only when you choose to navigate."}}}},
     "browser.actions.title": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Browseraktionen"}},"en":{"stringUnit":{"state":"translated","value":"Browser Actions"}}}},
     "browser.actions.page": {"extractionState":"manual","localizations":{"de":{"stringUnit":{"state":"translated","value":"Seite"}},"en":{"stringUnit":{"state":"translated","value":"Page"}}}},

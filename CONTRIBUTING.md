@@ -23,12 +23,13 @@ the Chromium delta small enough to rebase quickly after security releases.
    the frozen baseline only shrinks, so a resolved deviation has to be removed
    from the list. The linter runs inside `./scripts/test-repository.sh`.
 7. Use `git commit -s` so every commit contains a DCO sign-off.
-8. Include evidence for user-visible behavior. A screenshot alone is not proof
+7. Include evidence for user-visible behavior. A screenshot alone is not proof
    of process, sandbox, persistence, sync, or security behavior.
 
 Do not commit credentials, cookies, profiles, browser databases, certificate
 exports, provisioning profiles, notarization tokens, or real customer data.
-This snapshot includes no CI workflows. Check your diff locally for secrets.
+CI independently enforces ShellCheck, actionlint, secret scanning, and a DCO
+trailer matching each non-merge commit author.
 
 ## Developer Certificate of Origin
 

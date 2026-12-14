@@ -74,7 +74,7 @@ class ControlBridgeContractTests(unittest.TestCase):
         self.assertIn("TOKEN_FILE_MAX_BYTES = 4096", self.cli)
 
         # The keychain is read through execFile, never through a shell string.
-        self.assertIn("KEYCHAIN_SERVICE = 'example.ahoibrowser.control'", self.cli)
+        self.assertIn("KEYCHAIN_SERVICE = 'app.ahoibrowser.control'", self.cli)
         self.assertIn("'find-generic-password'", self.cli)
         self.assertIn("execFileAsync(", self.cli)
         self.assertNotIn("execSync(", self.cli)

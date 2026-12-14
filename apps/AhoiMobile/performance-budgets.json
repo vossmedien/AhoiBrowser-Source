@@ -2,7 +2,7 @@
   "amendmentPolicy": "Create a reviewed new budgetVersion before measuring a new feature-freeze candidate; never edit thresholds to make an observed candidate pass.",
   "budgetVersion": "2026-09-01-pre-freeze-v2",
   "candidatePolicy": {
-    "bundleId": "example.ahoibrowser.AhoiBrowser",
+    "bundleId": "app.ahoibrowser.AhoiBrowser",
     "captureMode": "record",
     "captureStatus": "CAPTURED_RAW_EVIDENCE",
     "cleanHostRequired": true,

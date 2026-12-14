@@ -1,0 +1,45 @@
+# Ahoi unit test targets of the standard integration test run (issue #88).
+# Build: ./scripts/build-ahoi.sh dev $(grep -v '^#' config/build/ahoi-integration-unittests.txt)
+# Run:   ./scripts/run-ahoi-unittests.sh <out-dir>
+ahoi_appearance_unittests
+ahoi_arc_import_unittests
+ahoi_chromium_import_unittests
+ahoi_command_bar_unittests
+ahoi_control_unittests
+ahoi_developer_profile_editor_unittests
+ahoi_developer_toolkit_ui_unittests
+ahoi_developer_toolkit_unittests
+ahoi_extension_policy_unittests
+ahoi_extension_setup_types_unittest
+ahoi_extension_ui_unittests
+ahoi_first_run_unittests
+ahoi_http_auth_unittests
+ahoi_media_handoff_unittests
+ahoi_media_mini_player_ui_unittests
+ahoi_media_unittests
+ahoi_navigation_surface_state_unittests
+ahoi_navigation_unittests
+ahoi_os_crypt_unittests
+ahoi_popup_ui_unittests
+ahoi_popup_unittests
+ahoi_privacy_mode_ui_unittests
+ahoi_privacy_mode_unittests
+ahoi_privacy_policy_unittests
+ahoi_resource_policy_unittests
+ahoi_sail_scene_unittests
+ahoi_session_unittests
+ahoi_settings_private_unittests
+ahoi_sidebar_search_unittests
+ahoi_sidebar_tree_unittests
+ahoi_site_groups_unittests
+ahoi_split_drop_unittests
+ahoi_startup_policy_unittests
+ahoi_sync_unittests
+ahoi_tab_organization_unittests
+ahoi_tab_switcher_unittests
+ahoi_tab_tree_unittests
+ahoi_toast_unittests
+ahoi_translate_ui_unittests
+ahoi_translate_unittests
+ahoi_updater_unittests
+ahoi_zen_profile_discovery_unittests

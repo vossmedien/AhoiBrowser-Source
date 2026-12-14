@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Callable, FrozenSet, Sequence
 
 
-BUNDLE_ID = "example.ahoibrowser.fixture.custom-protocol"
+BUNDLE_ID = "app.ahoibrowser.fixture.custom-protocol"
 SCHEME = "ahoi-e2e-safe"
 COMMAND_TIMEOUT_SECONDS = 8.0
 MAX_COMMAND_OUTPUT_BYTES = 4 * 1024 * 1024

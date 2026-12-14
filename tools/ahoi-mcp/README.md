@@ -16,7 +16,7 @@ ACP-Tools erscheinen nach einer Schema-Änderung ohne Code-Anpassung.
 - AhoiBrowser mit **eingeschalteter Steuerung** (Einstellungen → Steuerung).
   Solange sie aus ist, existiert kein Socket; die Bridge startet dann nicht.
 - Das Steuerungs-Token in der **Keychain** (der Browser legt es beim Aktivieren
-  unter `example.ahoibrowser.control` / Profilkennung ab) oder in einer Datei mit
+  unter `app.ahoibrowser.control` / Profilkennung ab) oder in einer Datei mit
   Modus `0600`.
 
 ## Start
@@ -91,13 +91,13 @@ eine Warnung.
 
 Das Token wird beim Aktivieren der Steuerung im Browser erzeugt und einmalig
 angezeigt (32 Byte, base64url). Der Browser legt es als generisches Passwort in
-der Keychain ab (`service` `example.ahoibrowser.control`, `account` = Profilkennung);
+der Keychain ab (`service` `app.ahoibrowser.control`, `account` = Profilkennung);
 die Bridge liest es mit `security find-generic-password -s
-example.ahoibrowser.control -a <account> -w` über `execFile` — ohne Shell, ohne
+app.ahoibrowser.control -a <account> -w` über `execFile` — ohne Shell, ohne
 Ausgabe auf stdout. Fehlt der Eintrag, hilft:
 
 ```sh
-security add-generic-password -s example.ahoibrowser.control -a Default -w
+security add-generic-password -s app.ahoibrowser.control -a Default -w
 ```
 
 Alternativ `--token-file` mit Modus `0600`. Die Bridge liest das Token **nicht**

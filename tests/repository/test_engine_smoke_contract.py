@@ -28,7 +28,7 @@ def fake_bundle(
         plistlib.dumps(
             {
                 "CFBundleExecutable": name,
-                "CFBundleIdentifier": "example.ahoibrowser.AhoiBrowser",
+                "CFBundleIdentifier": "app.ahoibrowser.AhoiBrowser",
                 "CFBundleShortVersionString": product_version,
             }
         )

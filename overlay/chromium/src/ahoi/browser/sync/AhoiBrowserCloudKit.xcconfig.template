@@ -2,17 +2,17 @@
 // and provisioning profiles remain outside the repository.
 AHOI_APPLE_TEAM_ID = ABCDE12345
 AHOI_APP_IDENTIFIER_PREFIX = ABCDE12345
-AHOI_MACOS_BUNDLE_ID = example.ahoibrowser.AhoiBrowser
-AHOI_CLOUDKIT_CONTAINER_ID = iCloud.example.ahoibrowser.AhoiBrowser
+AHOI_MACOS_BUNDLE_ID = app.ahoibrowser.AhoiBrowser
+AHOI_CLOUDKIT_CONTAINER_ID = iCloud.app.ahoibrowser.AhoiBrowser
 AHOI_CLOUDKIT_ZONE_NAME = AhoiBrowserSyncZone
 AHOI_CLOUDKIT_SUBSCRIPTION_ID = AhoiBrowserSyncSubscription
-AHOI_SYNC_KEYCHAIN_SERVICE = example.ahoibrowser.sync.payload-key
+AHOI_SYNC_KEYCHAIN_SERVICE = app.ahoibrowser.sync.payload-key
 AHOI_SYNC_KEYCHAIN_ACCOUNT = payload-key
-AHOI_SYNC_KEYCHAIN_ACCESS_GROUP = ABCDE12345.example.ahoibrowser.sync
+AHOI_SYNC_KEYCHAIN_ACCESS_GROUP = ABCDE12345.app.ahoibrowser.sync
 AHOI_SYNC_KEY_VERSION = 1
-AHOI_COMMAND_KEYCHAIN_SERVICE = example.ahoibrowser.remote-command.signing-key
+AHOI_COMMAND_KEYCHAIN_SERVICE = app.ahoibrowser.remote-command.signing-key
 AHOI_COMMAND_KEYCHAIN_ACCOUNT = device-signing-key
-AHOI_COMMAND_KEYCHAIN_ACCESS_GROUP = ABCDE12345.example.ahoibrowser.commands
+AHOI_COMMAND_KEYCHAIN_ACCESS_GROUP = ABCDE12345.app.ahoibrowser.commands
 AHOI_CLOUDKIT_DEVELOPMENT_CONTAINER_ENVIRONMENT = Development
 AHOI_CLOUDKIT_DEVELOPMENT_APS_ENVIRONMENT = development
 AHOI_CLOUDKIT_PRODUCTION_CONTAINER_ENVIRONMENT = Production

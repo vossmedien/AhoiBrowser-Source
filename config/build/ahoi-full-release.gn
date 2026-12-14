@@ -1,0 +1,26 @@
+target_os = "mac"
+target_cpu = "arm64"
+is_debug = false
+is_component_build = false
+is_official_build = true
+is_chrome_branded = false
+branding_path_component = "chromium"
+branding_path_product = "chromium"
+branding_file_path = "//ahoi/branding/BRANDING"
+symbol_level = 1
+blink_symbol_level = 0
+v8_symbol_level = 0
+use_system_xcode = true
+mac_sdk_min = "26.5"
+mac_deployment_target = "13.0"
+use_siso = false
+use_lld = true
+use_remoteexec = false
+
+# H.264/AAC playback (user decision 12 November 2026, ADR 0014). Public
+# distribution stays gated on the `proprietary-codecs` legal review in
+# config/external-gates.json. Widevine is a separate decision and stays off.
+proprietary_codecs = true
+ffmpeg_branding = "Chrome"
+mac_min_system_version = "26.0"
+enable_ahoi_ubo_classic = true

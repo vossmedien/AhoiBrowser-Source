@@ -367,6 +367,7 @@ struct MobileTabSwitcherSheet: View {
                 .onMove(perform: reorder(tabs.map(\.id)))
         } else {
             MobileTabSwitcherGrid(
+                previews: browser.tabPreviews,
                 tabs: tabs,
                 selectedTabID: browser.selectedTabID,
                 unreadTabBadgeEnabled: unreadTabBadgeEnabled,

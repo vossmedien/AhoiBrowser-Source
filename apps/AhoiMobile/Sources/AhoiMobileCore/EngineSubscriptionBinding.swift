@@ -59,7 +59,7 @@ enum EngineSubscriptionBinding {
     }
 
     private static let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "example.ahoibrowser.AhoiBrowser",
+        subsystem: Bundle.main.bundleIdentifier ?? "app.ahoibrowser.AhoiBrowser",
         category: "AhoiSyncSubscription"
     )
 

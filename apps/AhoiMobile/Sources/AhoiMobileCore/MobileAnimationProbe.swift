@@ -19,7 +19,7 @@ import UIKit
 public final class MobileAnimationProbe: @unchecked Sendable {
     public static let launchArgument = "-AhoiDebugAnimationProbe"
     static let logger = Logger(
-        subsystem: "example.ahoibrowser.AhoiBrowser",
+        subsystem: "app.ahoibrowser.AhoiBrowser",
         category: "AnimationProbe"
     )
     private static let shared = MobileAnimationProbe()

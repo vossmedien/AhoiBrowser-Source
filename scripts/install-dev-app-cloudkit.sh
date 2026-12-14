@@ -27,9 +27,11 @@ ahoi_require_command codesign
 ahoi_require_command security
 
 export AHOI_TEAM_ID="${AHOI_TEAM_ID:-ABCDE12345}"
-profile="${AHOI_CLOUDKIT_PROVISIONING_PROFILE:-}"
-[ -n "${profile}" ] || ahoi_die "set AHOI_CLOUDKIT_PROVISIONING_PROFILE to your CloudKit Development .provisionprofile"
-[ -f "${profile}" ] || ahoi_die "CloudKit Development profile missing: ${profile}"
+# Xcode-managed "Mac Team Provisioning Profile: app.ahoibrowser.AhoiBrowser"
+# with the iCloud.app.ahoibrowser.AhoiBrowser container (expires 2027-11-07).
+default_profile="${HOME}/Library/Developer/Xcode/UserData/Provisioning Profiles/0faa0217-19ab-4a02-8952-8aee9c626b5d.provisionprofile"
+profile="${AHOI_CLOUDKIT_PROVISIONING_PROFILE:-${default_profile}}"
+[ -f "${profile}" ] || ahoi_die "CloudKit Development profile missing: ${profile} (set AHOI_CLOUDKIT_PROVISIONING_PROFILE to an existing .provisionprofile)"
 if [ -z "${AHOI_CODESIGN_IDENTITY:-}" ]; then
   AHOI_CODESIGN_IDENTITY="$(security find-identity -v -p codesigning |
     sed -n 's/.*"\(Apple Development: .*\)"$/\1/p' | head -n 1)"

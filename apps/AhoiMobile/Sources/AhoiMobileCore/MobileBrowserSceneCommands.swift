@@ -5,7 +5,7 @@ import OSLog
 
 private enum MobileBrowserCommandDiagnostics {
     static let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "example.ahoibrowser.AhoiBrowser",
+        subsystem: Bundle.main.bundleIdentifier ?? "app.ahoibrowser.AhoiBrowser",
         category: "MobileBrowserCommands"
     )
 }
@@ -417,7 +417,7 @@ extension Notification.Name {
     /// Posted with the window as object by a responder that gives up the
     /// chain without handing it to a successor.
     static let mobileBrowserResponderChainReleased = Notification.Name(
-        "example.ahoibrowser.AhoiBrowser.responder-chain-released"
+        "app.ahoibrowser.AhoiBrowser.responder-chain-released"
     )
 }
 

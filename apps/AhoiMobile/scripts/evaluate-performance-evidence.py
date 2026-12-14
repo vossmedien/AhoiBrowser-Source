@@ -143,7 +143,7 @@ def validate_budgets(payload: Any, errors: list[str]) -> dict[str, dict[str, Any
     }
     if exact_keys(policy, policy_keys, "budgets.candidatePolicy", errors):
         expected = {
-            "bundleId": "example.ahoibrowser.AhoiBrowser", "captureMode": "record",
+            "bundleId": "app.ahoibrowser.AhoiBrowser", "captureMode": "record",
             "captureStatus": CAPTURE_STATUS, "cleanHostRequired": True,
             "deviceKind": "physical", "platform": "iOS",
             "requiredBuildMode": "PerformanceDevelopment", "requiredOptimizationLevel": "-O",

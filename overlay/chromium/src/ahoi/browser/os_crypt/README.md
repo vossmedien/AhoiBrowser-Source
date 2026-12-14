@@ -143,7 +143,7 @@ Only after #56 has landed, and by the owner of the patch series:
    without the item, need `--use-mock-keychain`; every other unattended start
    should pass `--ahoi-safe-storage-no-dialog` so that it fails instead of
    waiting.
-6. Build on the approved build host through the guarded script, run the unit tests, then the
+6. Build on Inhouse through the guarded script, run the unit tests, then the
    E2E plan.
 
 Until steps 1 and 2 are done, two repository checks fail on a branch that

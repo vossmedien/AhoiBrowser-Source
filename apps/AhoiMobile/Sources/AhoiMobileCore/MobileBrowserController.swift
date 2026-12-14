@@ -28,6 +28,7 @@ public final class MobileBrowserController: ObservableObject {
     @Published public var selectedTabID: UUID? {
         didSet {
             guard oldValue != selectedTabID else { return }
+            captureTabPreview(oldValue)
             permissionCoordinator.cancelPending(unlessTabID: selectedTabID)
             httpAuthenticationCoordinator.cancelPending(unlessTabID: selectedTabID)
             if pendingExternalOpen?.sourceTabID != selectedTabID {
@@ -51,7 +52,7 @@ public final class MobileBrowserController: ObservableObject {
     var recentTabCycler: MobileRecentTabCycler?
     @Published public internal(set) var pendingExternalOpen: MobilePendingExternalOpen?
     @Published public internal(set) var pendingLink: MobilePendingLink?
-    @Published internal(set) var linkPreview: MobileLinkPreviewSession?
+    @Published var linkPreview: MobileLinkPreviewSession?
     var stagedLinkPreview: MobilePendingLink?
     var stagedLinkPreviewAdoption: MobileLinkPreviewSession?
     var linkPreviewNavigationTask: Task<Void, Never>?
@@ -80,6 +81,7 @@ public final class MobileBrowserController: ObservableObject {
     public private(set) var privateSessionGeneration: UInt64 = 0
     let normalWebsiteDataStore: WKWebsiteDataStore
     let contentBlocker: MobileContentBlocker
+    let tabPreviews = MobileTabPreviewStore()
     /// ADR 0011 step 4: pages of a fully separated Workspace use its own
     /// `WKWebsiteDataStore(forIdentifier:)`, never the normal store.
     public let separatedWorkspaceDataStores: MobileSeparatedWorkspaceDataStores?
@@ -365,6 +367,7 @@ public final class MobileBrowserController: ObservableObject {
         permissionCoordinator.cancelPending(forTabID: id)
         httpAuthenticationCoordinator.cancelPending(forTabID: id)
         pages.removeValue(forKey: id)
+        tabPreviews.remove(id)
         dropPageTranslation(for: id)
         dialogPresenters.removeValue(forKey: id)?.cancelPending()
         linkInteractionCoordinators.removeValue(forKey: id)?.invalidate()
@@ -420,6 +423,8 @@ public final class MobileBrowserController: ObservableObject {
         for id in tabs.filter({ $0.workspaceID?.rawValue == workspaceID }).map(\.id) {
             close(id, feedback: false)
         }
+        // The store goes with its sign-ins; other sites just ask once more.
+        httpAuthenticationCoordinator.forgetSignIns()
     }
 
     public func closeSelectedTab() {
@@ -445,18 +450,21 @@ public final class MobileBrowserController: ObservableObject {
         selectedTabID.map(desktopSiteTabIDs.contains) ?? false
     }
 
-    public func adjustTextScale(by delta: Int) {
-        guard let page = selectedPage else { return }
-        Task {
-            let current = (try? await page.callJavaScript(
-                "parseInt(document.documentElement.style.webkitTextSizeAdjust) || 100"
-            ) as? Int) ?? 100
-            let next = min(200, max(50, current + delta))
-            _ = try? await page.callJavaScript(
-                "document.documentElement.style.webkitTextSizeAdjust = value + '%'",
-                arguments: ["value": next]
-            )
-        }
+    static let textScaleRange = 50...200
+
+    /// Returns the scale the open page has afterwards; 0 only reads it.
+    func adjustTextScale(by delta: Int) async -> Int {
+        guard let page = selectedPage else { return 100 }
+        let current = (try? await page.callJavaScript(
+            "return parseInt(document.documentElement.style.webkitTextSizeAdjust) || 100"
+        ) as? Int) ?? 100
+        let next = min(Self.textScaleRange.upperBound, max(Self.textScaleRange.lowerBound, current + delta))
+        guard next != current else { return current }
+        _ = try? await page.callJavaScript(
+            "document.documentElement.style.webkitTextSizeAdjust = value + '%'",
+            arguments: ["value": next]
+        )
+        return next
     }
 
     public func searchOpenTabs(_ query: String) -> [MobileTabRecord] {

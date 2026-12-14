@@ -190,7 +190,7 @@ final class MobileKeyboardDismissal {
                 refocus()
                 return
             }
-            weak var presentation = presentedSheetController(in: window)?.presentationController
+            weak let presentation = presentedSheetController(in: window)?.presentationController
             // The iPad overlay has no presentation controller; its content
             // leaves the hierarchy when the app's own transition has ended.
             let isOverlay = presentation == nil
@@ -412,7 +412,7 @@ private struct MobileAddressCommandEditor: View {
                     TextField(
                         CompanionL10n.string(
                             "browser.search_or_address",
-                            fallback: "Search or enter address"
+                            fallback: "Search or address"
                         ),
                         text: $addressText,
                         selection: $addressSelection

@@ -49,7 +49,7 @@ final class CompanionEncryptedPersistenceRoundTripTests: XCTestCase {
         )
 
         let keyConfiguration = CompanionSyncKeyConfiguration(
-            service: "example.ahoibrowser.tests.sync",
+            service: "app.ahoibrowser.tests.sync",
             account: "encrypted-persistence-roundtrip",
             keyVersion: 7
         )

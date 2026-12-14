@@ -16,7 +16,13 @@ extension LocalFirstRepository {
             + snapshot.productRecords.permittedSettings.map(\.version.modifiedAt)
             + snapshot.productRecords.extensionInventory.map(\.version.modifiedAt)
             + snapshot.productRecords.developerAssets.map(\.version.modifiedAt)
-        guard let newest = clocks.max(), newest >= clock else { return }
+        if let newest = clocks.max() { observe(newest) }
+    }
+
+    /// A record of another device may be ahead of this clock. Every later
+    /// local change has to sort after it, or its version is invalid.
+    func observe(_ newest: HybridLogicalClock) {
+        guard newest >= clock else { return }
         clock = HybridLogicalClock(
             physicalMilliseconds: newest.physicalMilliseconds,
             submillisecondMicroseconds: newest.submillisecondMicroseconds,

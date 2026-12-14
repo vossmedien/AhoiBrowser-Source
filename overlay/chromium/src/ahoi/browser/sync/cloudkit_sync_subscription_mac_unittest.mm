@@ -70,7 +70,7 @@ namespace ahoi::sync {
 namespace {
 
 constexpr char kForeign[] =
-    "example.ahoibrowser.AhoiBrowser.cloudkit-e2e.7e6bb1c73e544812ad24e816b486bc25";
+    "app.ahoibrowser.AhoiBrowser.cloudkit-e2e.7e6bb1c73e544812ad24e816b486bc25";
 constexpr char kConfigured[] =
     "AhoiSyncAcceptanceSubscription-23855a90-ee61-499e-abed-bfdc52a881d7";
 

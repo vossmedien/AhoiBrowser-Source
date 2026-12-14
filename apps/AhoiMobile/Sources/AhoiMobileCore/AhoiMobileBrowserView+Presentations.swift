@@ -220,7 +220,8 @@ extension AhoiMobileBrowserView {
         case .settings:
             CompanionSettingsView(
                 model: companionModel,
-                syncEnabled: $syncEnabled
+                syncEnabled: $syncEnabled,
+                contentBlocker: browser.contentBlocker
             )
         case .firstRun:
             MobileFirstRunView(
@@ -373,6 +374,7 @@ extension AhoiMobileBrowserView {
 
     func presentTabs() {
         expandHarborDeck()
+        browser.captureTabPreview(browser.selectedTabID)
         tabSwitcherMode = browser.selectedTab?.mode ?? .normal
         presentationRouter.present(.tabs)
     }

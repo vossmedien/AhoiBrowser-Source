@@ -9,7 +9,7 @@
 # The wrapper copies PATH and AHOI_* variables, writes <logdir>/gui.log and
 # <logdir>/gui-exit-code, and returns the command's exit code.
 set -u
-LABEL=org.example.ahoi.gui.$1; LOGDIR=$2; shift 2
+LABEL=de.vossmedien.ahoi.gui.$1; LOGDIR=$2; shift 2
 mkdir -p "$LOGDIR"; rm -f "$LOGDIR/gui-exit-code"
 INNER="$LOGDIR/gui-command.sh"
 {

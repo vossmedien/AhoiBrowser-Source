@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Self-test for the Chromium build-host guard (example/AhoiBrowser#49).
+# Self-test for the Chromium build-host guard (vossmedien/AhoiBrowser#49).
 # The host name is faked through a `scutil` shim on PATH, so the test runs on
 # either Mac and never starts gn, ninja, hooks or a Sparkle download.
 
@@ -71,7 +71,7 @@ esac
 echo "next gate after the guard: $(printf '%s\n' "${output}" | grep -m1 '^error:' || echo none)"
 
 scenario "foreign host is refused before any build step"
-if output="$(run_guard "${shim_dir}" development-host "" "${work_root}" 2>&1)"; then
+if output="$(run_guard "${shim_dir}" Vossmedien "" "${work_root}" 2>&1)"; then
   status=0
   fail "foreign host was not refused"
 else
@@ -82,7 +82,7 @@ case "${output}" in
   *"${REFUSAL}"*) ;;
   *) fail "refusal message is missing" ;;
 esac
-for expected in "'development-host'" "2026-11-04" build-host.example.invalid "${GUARD_VARIABLE}"; do
+for expected in "'Vossmedien'" "2026-11-04" build-host.local "${GUARD_VARIABLE}"; do
   case "${output}" in
     *"${expected}"*) ;;
     *) fail "refusal message does not name ${expected}" ;;
@@ -94,7 +94,7 @@ done
 
 scenario "a malformed exception stays refused"
 for exception in "Board-5 Sonderfall" "2026-11-09" "2026-11-09 " "2026-02-31 Board-5" ""; do
-  if output="$(run_guard "${shim_dir}" development-host "${exception}" "${work_root}" 2>&1)"; then
+  if output="$(run_guard "${shim_dir}" Vossmedien "${exception}" "${work_root}" 2>&1)"; then
     status=0
     fail "malformed exception accepted: '${exception}'"
   else
@@ -108,7 +108,7 @@ for exception in "Board-5 Sonderfall" "2026-11-09" "2026-11-09 " "2026-02-31 Boa
 done
 
 scenario "a dated exception passes the guard once and is logged"
-if output="$(run_guard "${shim_dir}" development-host "2026-11-09 Board 5 candidate" "${work_root}" 2>&1)"; then
+if output="$(run_guard "${shim_dir}" Vossmedien "2026-11-09 Board 5 candidate" "${work_root}" 2>&1)"; then
   status=0
 else
   status=$?
@@ -117,7 +117,7 @@ case "${output}" in
   *"${REFUSAL}"*) fail "dated exception was still refused" ;;
 esac
 case "${output}" in
-  *"one-off Chromium build host exception on development-host: 2026-11-09 Board 5 candidate"*) ;;
+  *"one-off Chromium build host exception on Vossmedien: 2026-11-09 Board 5 candidate"*) ;;
   *) fail "dated exception was not logged with host, date and reason" ;;
 esac
 case "${output}" in

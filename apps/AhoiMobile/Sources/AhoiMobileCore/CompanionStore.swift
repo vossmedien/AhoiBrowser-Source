@@ -97,6 +97,7 @@ public actor LocalFirstRepository {
             merged = workspace
             snapshot.workspaces.append(workspace)
         }
+        observe(merged.version.modifiedAt)
         try await persist()
         return merged
     }
@@ -114,6 +115,7 @@ public actor LocalFirstRepository {
             merged = node
             snapshot.treeNodes.append(node)
         }
+        observe(merged.version.modifiedAt)
         try await persist()
         return merged
     }

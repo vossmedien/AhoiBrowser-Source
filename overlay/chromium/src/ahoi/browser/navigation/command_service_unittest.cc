@@ -64,9 +64,9 @@ TEST(CommandServiceTest, ParsesSearchShortcutAndUrlsLocally) {
   EXPECT_EQ(parsed.kind, CommandInputKind::kUrl);
   EXPECT_EQ(parsed.url, GURL("https://example.com/a"));
 
-  parsed = service.ParseInput(u"example.test", scheme_classifier);
+  parsed = service.ParseInput(u"fpn-dichtstoffe.de", scheme_classifier);
   EXPECT_EQ(parsed.kind, CommandInputKind::kUrl);
-  EXPECT_EQ(parsed.url, GURL("https://example.test/"));
+  EXPECT_EQ(parsed.url, GURL("https://fpn-dichtstoffe.de/"));
 
   parsed = service.ParseInput(u"localhost:8443/path", scheme_classifier);
   EXPECT_EQ(parsed.kind, CommandInputKind::kUrl);

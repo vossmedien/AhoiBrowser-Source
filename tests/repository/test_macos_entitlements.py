@@ -75,7 +75,7 @@ class MacOSEntitlementPolicyTests(unittest.TestCase):
         )
 
     def test_development_acceptance_scope_preserves_rights_and_binds_runtime(self):
-        scope = ROOT / "tests/repository/example-development-scope.json"
+        scope = ROOT / "artifacts/e2e/shared-sync-development-scope-20260908.json"
         scoped = development_acceptance_policy(self.policy, scope, "cloudkit-development")
         self.assertEqual(self.policy["rules"], scoped["rules"])
         self.assertEqual(self.policy["publicIdentity"], scoped["publicIdentity"])
@@ -91,7 +91,7 @@ class MacOSEntitlementPolicyTests(unittest.TestCase):
             runtime_build_settings(scoped, "cloudkit-production")
 
     def test_development_acceptance_scope_rejects_cross_scope_and_privilege_changes(self):
-        source = ROOT / "tests/repository/example-development-scope.json"
+        source = ROOT / "artifacts/e2e/shared-sync-development-scope-20260908.json"
         scope = json.loads(source.read_text())
         with tempfile.TemporaryDirectory() as directory:
             candidate = pathlib.Path(directory) / "scope.json"
@@ -211,13 +211,13 @@ class MacOSEntitlementPolicyTests(unittest.TestCase):
                     ),
                 )
                 self.assertEqual(
-                    ["iCloud.example.ahoibrowser.AhoiBrowser"],
+                    ["iCloud.app.ahoibrowser.AhoiBrowser"],
                     expected["com.apple.developer.icloud-container-identifiers"],
                 )
                 self.assertEqual(
                     [
-                        "ABCDE12345.example.ahoibrowser.sync",
-                        "ABCDE12345.example.ahoibrowser.commands",
+                        "ABCDE12345.app.ahoibrowser.sync",
+                        "ABCDE12345.app.ahoibrowser.commands",
                     ],
                     expected["keychain-access-groups"],
                 )
@@ -240,12 +240,12 @@ class MacOSEntitlementPolicyTests(unittest.TestCase):
         for key, value in (
             (
                 "com.apple.developer.icloud-container-identifiers",
-                ["iCloud.example.UnrelatedApp"],
+                ["iCloud.de.vossmedien.DisplayPilot"],
             ),
             ("keychain-access-groups", ["ABCDE12345.*"]),
             (
                 "keychain-access-groups",
-                ["ABCDE12345.example.ahoibrowser.sync", "ABCDE12345.foreign"],
+                ["ABCDE12345.app.ahoibrowser.sync", "ABCDE12345.foreign"],
             ),
         ):
             with self.subTest(key=key, value=value):
@@ -273,7 +273,7 @@ class MacOSEntitlementPolicyTests(unittest.TestCase):
                     metadata["cloudKitEnvironment"],
                 )
                 self.assertEqual(
-                    "iCloud.example.ahoibrowser.AhoiBrowser",
+                    "iCloud.app.ahoibrowser.AhoiBrowser",
                     metadata["cloudKitContainerIdentifier"],
                 )
 
@@ -368,10 +368,10 @@ class MacOSEntitlementPolicyTests(unittest.TestCase):
         self.assertNotIn("DisplayPilot", xcconfig)
         for value in (
             "ABCDE12345",
-            "example.ahoibrowser.AhoiBrowser",
-            "iCloud.example.ahoibrowser.AhoiBrowser",
-            "ABCDE12345.example.ahoibrowser.sync",
-            "ABCDE12345.example.ahoibrowser.commands",
+            "app.ahoibrowser.AhoiBrowser",
+            "iCloud.app.ahoibrowser.AhoiBrowser",
+            "ABCDE12345.app.ahoibrowser.sync",
+            "ABCDE12345.app.ahoibrowser.commands",
             "Development",
             "Production",
         ):
@@ -385,7 +385,7 @@ class MacOSEntitlementPolicyTests(unittest.TestCase):
             info_path.parent.mkdir(parents=True)
             info_path.write_bytes(
                 plistlib.dumps(
-                    {"CFBundleIdentifier": "example.ahoibrowser.AhoiBrowser"}
+                    {"CFBundleIdentifier": "app.ahoibrowser.AhoiBrowser"}
                 )
             )
             profile = root / "AhoiBrowser.provisionprofile"
@@ -396,11 +396,11 @@ class MacOSEntitlementPolicyTests(unittest.TestCase):
                 "name": "AhoiBrowser cloudkit-development",
                 "teamIdentifier": "ABCDE12345",
                 "appIdentifierPrefix": "ABCDE12345",
-                "bundleIdentifier": "example.ahoibrowser.AhoiBrowser",
-                "cloudKitContainerIdentifier": "iCloud.example.ahoibrowser.AhoiBrowser",
+                "bundleIdentifier": "app.ahoibrowser.AhoiBrowser",
+                "cloudKitContainerIdentifier": "iCloud.app.ahoibrowser.AhoiBrowser",
                 "keychainAccessGroups": [
-                    "ABCDE12345.example.ahoibrowser.sync",
-                    "ABCDE12345.example.ahoibrowser.commands",
+                    "ABCDE12345.app.ahoibrowser.sync",
+                    "ABCDE12345.app.ahoibrowser.commands",
                 ],
                 "cloudKitEnvironment": "Development",
                 "apsEnvironment": "development",
@@ -418,7 +418,7 @@ class MacOSEntitlementPolicyTests(unittest.TestCase):
                 )
             stamped = plistlib.loads(info_path.read_bytes())
             self.assertEqual(
-                "iCloud.example.ahoibrowser.AhoiBrowser",
+                "iCloud.app.ahoibrowser.AhoiBrowser",
                 stamped["AHOI_CLOUDKIT_CONTAINER_ID"],
             )
             self.assertEqual("Development", stamped["AHOI_CLOUDKIT_CONTAINER_ENVIRONMENT"])

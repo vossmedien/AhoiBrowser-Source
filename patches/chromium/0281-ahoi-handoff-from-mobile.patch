@@ -6,7 +6,7 @@ index 50437cea64e769eee7690df2eca2e8fa30113cb6..e2a6365c40cfd0f0522359197fe46cfc
  	<key>NSUserActivityTypes</key>
  	<array>
  		<string>NSUserActivityTypeBrowsingWeb</string>
-+		<string>example.ahoibrowser.handoff.tab</string>
++		<string>app.ahoibrowser.handoff.tab</string>
  	</array>
  	<key>UTExportedTypeDeclarations</key>
  	<array>

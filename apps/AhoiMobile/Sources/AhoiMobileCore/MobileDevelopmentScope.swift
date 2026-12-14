@@ -5,7 +5,7 @@ import Foundation
 public struct MobileDevelopmentScope: Equatable, Sendable {
     public let id: UUID
     public var name: String { id.uuidString.lowercased() }
-    public var defaultsSuite: String { "example.ahoibrowser.AhoiBrowser.acceptance.\(name)" }
+    public var defaultsSuite: String { "app.ahoibrowser.AhoiBrowser.acceptance.\(name)" }
 
     public static func resolve(info: [String: Any]) throws -> Self? {
         let zone = info["AHOI_CLOUDKIT_ZONE_NAME"] as? String ?? ""
@@ -22,11 +22,11 @@ public struct MobileDevelopmentScope: Equatable, Sendable {
               raw.split(separator: "-").dropFirst(2).first?.first == "4",
               ["8", "9", "a", "b"].contains(String(raw.split(separator: "-")[3].prefix(1))),
               info["AhoiBuildMode"] as? String == "CloudKitDevelopment",
-              info["AHOI_CLOUDKIT_CONTAINER_ID"] as? String == "iCloud.example.ahoibrowser.AhoiBrowser",
+              info["AHOI_CLOUDKIT_CONTAINER_ID"] as? String == "iCloud.app.ahoibrowser.AhoiBrowser",
               subscription == "AhoiSyncAcceptanceSubscription-\(raw)",
               account == "payload-key.acceptance-\(raw)",
-              info["AHOI_SYNC_KEYCHAIN_SERVICE"] as? String == "example.ahoibrowser.sync.payload-key",
-              info["AHOI_SYNC_KEYCHAIN_ACCESS_GROUP"] as? String == "ABCDE12345.example.ahoibrowser.sync",
+              info["AHOI_SYNC_KEYCHAIN_SERVICE"] as? String == "app.ahoibrowser.sync.payload-key",
+              info["AHOI_SYNC_KEYCHAIN_ACCESS_GROUP"] as? String == "ABCDE12345.app.ahoibrowser.sync",
               info["AHOI_SYNC_KEY_VERSION"] as? String == "1" else {
             throw ScopeError.invalidConfiguration
         }

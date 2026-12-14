@@ -97,7 +97,7 @@ struct CompanionBrowserSettingsSection: View {
                         "settings.sync.browser_settings.requires_link",
                     fallback: model.isSyncConfigured ?
                         "Shares supported settings. On iOS, the search engine is applied; desktop-only settings stay as metadata." :
-                        "Enable CloudKit sync to share browser settings. Local search works without it."
+                        "Turn on iCloud sync to share browser settings. Local search works without it."
                 ))
             }
         }

@@ -37,7 +37,7 @@ public struct AhoiSystemExcerpt: Codable, Equatable, Sendable {
     static let directoryName = "SystemExcerpt"
     static let fileName = "excerpt-v1.json"
     /// WidgetKit `kind` of the favorites widget; the app reloads it by name.
-    public static let favoritesWidgetKind = "example.ahoibrowser.widget.favorites"
+    public static let favoritesWidgetKind = "app.ahoibrowser.widget.favorites"
 
     public let version: Int
     public let favorites: [Favorite]

@@ -78,7 +78,7 @@ public final class MobileBrowserPerformanceRecorder {
     public private(set) var snapshot = MobileBrowserPerformanceSnapshot()
 
     private static let logger = Logger(
-        subsystem: "example.ahoibrowser.AhoiBrowser",
+        subsystem: "app.ahoibrowser.AhoiBrowser",
         category: "MobileBrowserPerformance"
     )
     private let nowNanoseconds: MonotonicClock

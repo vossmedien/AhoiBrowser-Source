@@ -56,7 +56,7 @@ final class MobileBrowserFailureRecoveryTests: XCTestCase {
                 userInfo: [NSLocalizedDescriptionKey: "secret internal resolver detail"]
             )
             let wrapped = NSError(
-                domain: "example.ahoibrowser.test-wrapper",
+                domain: "app.ahoibrowser.test-wrapper",
                 code: 2,
                 userInfo: [NSUnderlyingErrorKey: underlying]
             )
@@ -79,7 +79,7 @@ final class MobileBrowserFailureRecoveryTests: XCTestCase {
     @MainActor
     func testWrappedTransportAndCancellationFailuresAreRecognized() {
         let wrappedTLS = NSError(
-            domain: "example.ahoibrowser.test-wrapper",
+            domain: "app.ahoibrowser.test-wrapper",
             code: 1,
             userInfo: [
                 NSUnderlyingErrorKey: URLError(.serverCertificateUntrusted),
@@ -259,7 +259,7 @@ final class MobileBrowserFailureRecoveryTests: XCTestCase {
             userInfo: [NSURLErrorFailingURLErrorKey: failedDestination]
         )
         let wrapper = NSError(
-            domain: "example.ahoibrowser.test-wrapper",
+            domain: "app.ahoibrowser.test-wrapper",
             code: 9,
             userInfo: [
                 NSURLErrorFailingURLErrorKey: redirectSource,

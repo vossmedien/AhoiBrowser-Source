@@ -149,8 +149,8 @@ def _validate_policy_contract(value: dict[str, Any]) -> None:
     if container != f"iCloud.{bundle}":
         raise SystemExit("macOS CloudKit container must be dedicated to the Ahoi bundle")
     if groups != [
-        f"{prefix}.example.ahoibrowser.sync",
-        f"{prefix}.example.ahoibrowser.commands",
+        f"{prefix}.app.ahoibrowser.sync",
+        f"{prefix}.app.ahoibrowser.commands",
     ]:
         raise SystemExit("macOS Keychain groups must be the two exact Ahoi groups")
     for name, item in (

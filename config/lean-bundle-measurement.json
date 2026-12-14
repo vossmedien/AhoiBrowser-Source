@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "measurementId": "lean-chromium-wave-1-release-bundles",
+  "matrixPath": "config/lean-chromium-components.json",
+  "chromium": {
+    "milestone": 160,
+    "version": "160.0.8195.19",
+    "commit": "5a8465c2f0d8a642643ed08b19b7070c354b5cad"
+  },
+  "byteBasis": "sum-of-regular-file-logical-bytes",
+  "treeDigest": "sha256-v1-canonical-path-type-mode-size-content-records",
+  "profiles": [
+    {
+      "id": "upstream-control",
+      "argsPath": "config/build/upstream-release.gn",
+      "expectedArgsSha256": "0202d8c0ded3f5baef04875bca5dd074ab3d32f8f890cfcd0d10aa1cf8f63417",
+      "bundlePath": "chromium/src/out/AhoiUpstreamRelease/Chromium.app",
+      "generatedArgsPath": "chromium/src/out/AhoiUpstreamRelease/args.gn",
+      "receiptPath": "artifacts/build/upstream-build.json",
+      "expectedReceiptKind": "unmodified-upstream-control",
+      "expectedBundleName": "Chromium",
+      "expectedBundleIdentifier": "org.chromium.Chromium",
+      "expectedBuildProfile": null
+    },
+    {
+      "id": "ahoi-full-release",
+      "argsPath": "config/build/ahoi-full-release.gn",
+      "expectedArgsSha256": "8d0128a56a65b7a32348f0b723a8e4d5a0bf88b52abc1e6e2f9bbdff7e984d26",
+      "bundlePath": "chromium/src/out/AhoiFullRelease/AhoiBrowser.app",
+      "generatedArgsPath": "chromium/src/out/AhoiFullRelease/args.gn",
+      "receiptPath": "artifacts/build/ahoi-full-release-build.json",
+      "expectedReceiptKind": "ahoi-full-release",
+      "expectedBundleName": "AhoiBrowser",
+      "expectedBundleIdentifier": "app.ahoibrowser.AhoiBrowser",
+      "expectedBuildProfile": "full-release"
+    },
+    {
+      "id": "ahoi-release",
+      "argsPath": "config/build/ahoi-release.gn",
+      "expectedArgsSha256": "93c68a89a0a5872a56eb3332c9a5a9d10cc32e3a18d1c3b3670203a826730ed6",
+      "bundlePath": "chromium/src/out/AhoiRelease/AhoiBrowser.app",
+      "generatedArgsPath": "chromium/src/out/AhoiRelease/args.gn",
+      "receiptPath": "artifacts/build/ahoi-release-build.json",
+      "expectedReceiptKind": "ahoi-release",
+      "expectedBundleName": "AhoiBrowser",
+      "expectedBundleIdentifier": "app.ahoibrowser.AhoiBrowser",
+      "expectedBuildProfile": "release"
+    }
+  ],
+  "categories": [
+    {
+      "id": "resources",
+      "rule": "path-component-equals-Resources"
+    },
+    {
+      "id": "frameworks-and-libraries",
+      "rule": "path-component-equals-Frameworks-or-suffix-dylib"
+    },
+    {
+      "id": "mach-o",
+      "rule": "recognized-thin-or-fat-mach-o-magic"
+    }
+  ],
+  "comparisons": [
+    {
+      "id": "lean-over-upstream",
+      "operation": "overhead",
+      "subjectProfile": "ahoi-release",
+      "referenceProfile": "upstream-control",
+      "maximumBasisPoints": 300,
+      "testIds": [
+        "LEAN-01",
+        "LEAN-06"
+      ]
+    },
+    {
+      "id": "lean-savings-versus-full",
+      "operation": "savings",
+      "subjectProfile": "ahoi-release",
+      "referenceProfile": "ahoi-full-release",
+      "minimumBasisPoints": 1000,
+      "testIds": [
+        "LEAN-01",
+        "LEAN-04",
+        "LEAN-06",
+        "LEAN-10"
+      ]
+    }
+  ],
+  "gate": {
+    "passWhen": "all-comparisons-pass",
+    "otherwise": "product-decision-required",
+    "testIds": [
+      "LEAN-06"
+    ]
+  },
+  "outputPath": "artifacts/build/lean-wave-1-bundle-measurement.json"
+}

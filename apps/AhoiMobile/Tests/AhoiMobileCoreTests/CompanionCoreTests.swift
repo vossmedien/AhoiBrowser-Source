@@ -694,7 +694,7 @@ final class CompanionCoreTests: XCTestCase {
         let recordStore = InMemorySyncRecordStore()
         let provider = try CloudKitSyncProvider(
             configuration: .init(
-                containerIdentifier: "iCloud.example.ahoibrowser.development.placeholder",
+                containerIdentifier: "iCloud.app.ahoibrowser.development.placeholder",
                 automaticallySync: false
             ),
             recordStore: recordStore,
@@ -717,7 +717,7 @@ final class CompanionCoreTests: XCTestCase {
         let recordStore = InMemorySyncRecordStore()
         let provider = try CloudKitSyncProvider(
             configuration: .init(
-                containerIdentifier: "iCloud.example.ahoibrowser.development.placeholder",
+                containerIdentifier: "iCloud.app.ahoibrowser.development.placeholder",
                 automaticallySync: false
             ),
             recordStore: recordStore,

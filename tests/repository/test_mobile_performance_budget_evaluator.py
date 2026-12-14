@@ -307,7 +307,7 @@ class RawCaptureFixture:
             "mode": "record",
             "request": {"expectedSourceCommit": SOURCE_COMMIT},
             "candidate": {
-                "bundleId": "example.ahoibrowser.AhoiBrowser",
+                "bundleId": "app.ahoibrowser.AhoiBrowser",
                 "sourceCommit": SOURCE_COMMIT,
                 "buildMode": "PerformanceDevelopment",
                 "optimizationLevel": "-O",

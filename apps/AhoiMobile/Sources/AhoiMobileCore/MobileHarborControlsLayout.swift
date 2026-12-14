@@ -6,27 +6,23 @@ import SwiftUI
 struct MobileHarborControlsLayout: Layout {
     private enum Control: Int {
         case back
-        case forward
         case address
-        case reload
         case tabs
         case more
     }
 
     private enum Arrangement {
-        case collapsed
-        case expandedRow
+        case row
         case stacked
     }
 
-    let isCollapsed: Bool
     let usesAccessibilityLayout: Bool
     private let itemSpacing: CGFloat = 6
     private let rowSpacing: CGFloat = 6
     // The native actions keep 44pt hit targets. Reserve a readable short host
     // instead of accepting a 96pt capsule whose icons/padding leave only "exa…".
-    // Narrow expanded chrome uses our existing stacked arrangement; compact
-    // chrome already has fewer buttons and normally keeps its single row.
+    // Back, address, Tabs and More (board V01) then share one row down to a
+    // 375pt iPhone; anything narrower uses the stacked arrangement.
     private let minimumAddressWidth: CGFloat = 180
     private let minimumHitSize: CGFloat = 44
 
@@ -58,10 +54,8 @@ struct MobileHarborControlsLayout: Layout {
         guard subviews.count == Control.more.rawValue + 1 else { return }
         let sizes = measuredSizes(subviews)
         switch arrangement(for: bounds.width, sizes: sizes) {
-        case .collapsed:
-            placeCollapsed(in: bounds, sizes: sizes, subviews: subviews)
-        case .expandedRow:
-            placeExpandedRow(in: bounds, sizes: sizes, subviews: subviews)
+        case .row:
+            placeSingleRow(in: bounds, sizes: sizes, subviews: subviews)
         case .stacked:
             placeStacked(in: bounds, sizes: sizes, subviews: subviews)
         }
@@ -78,10 +72,9 @@ struct MobileHarborControlsLayout: Layout {
     }
 
     private func resolvedWidth(_ proposedWidth: CGFloat?, sizes: [CGSize]) -> CGFloat {
-        let controls = isCollapsed ? collapsedControls : expandedRowControls
-        let naturalWidth = controls.reduce(minimumAddressWidth) {
+        let naturalWidth = buttons.reduce(minimumAddressWidth) {
             $0 + sizes[$1.rawValue].width
-        } + itemSpacing * CGFloat(controls.count)
+        } + itemSpacing * CGFloat(buttons.count)
         return MobileHarborLayoutPolicy.resolvedWidth(
             proposedWidth: proposedWidth,
             naturalWidth: naturalWidth
@@ -90,14 +83,12 @@ struct MobileHarborControlsLayout: Layout {
 
     private func arrangement(for width: CGFloat, sizes: [CGSize]) -> Arrangement {
         if usesAccessibilityLayout { return .stacked }
-        let controls = isCollapsed ? collapsedControls : expandedRowControls
-        let fixedWidth = controls.reduce(CGFloat.zero) { result, control in
+        let fixedWidth = buttons.reduce(CGFloat.zero) { result, control in
             result + sizes[control.rawValue].width
         }
         let requiredWidth = fixedWidth + minimumAddressWidth +
-            itemSpacing * CGFloat(controls.count)
-        guard width >= requiredWidth else { return .stacked }
-        return isCollapsed ? .collapsed : .expandedRow
+            itemSpacing * CGFloat(buttons.count)
+        return width >= requiredWidth ? .row : .stacked
     }
 
     private func layoutHeight(
@@ -107,33 +98,16 @@ struct MobileHarborControlsLayout: Layout {
         subviews: Subviews
     ) -> CGFloat {
         switch arrangement {
-        case .collapsed:
+        case .row:
             return max(
                 addressHeight(
-                    width: addressWidth(
-                        totalWidth: width,
-                        controls: collapsedControls,
-                        sizes: sizes
-                    ),
+                    width: addressWidth(totalWidth: width, sizes: sizes),
                     subviews: subviews
                 ),
-                maximumHeight(of: collapsedControls, sizes: sizes)
-            )
-        case .expandedRow:
-            return max(
-                addressHeight(
-                    width: addressWidth(
-                        totalWidth: width,
-                        controls: expandedRowControls,
-                        sizes: sizes
-                    ),
-                    subviews: subviews
-                ),
-                maximumHeight(of: expandedRowControls, sizes: sizes)
+                maximumHeight(of: buttons, sizes: sizes)
             )
         case .stacked:
-            let controls = isCollapsed ? collapsedControls : expandedStackControls
-            let rows = controlRows(controls, width: width, sizes: sizes)
+            let rows = controlRows(buttons, width: width, sizes: sizes)
             return addressHeight(width: width, subviews: subviews) + rowSpacing +
                 rows.enumerated().reduce(CGFloat.zero) { result, item in
                     result + maximumHeight(of: item.element, sizes: sizes) +
@@ -142,70 +116,18 @@ struct MobileHarborControlsLayout: Layout {
         }
     }
 
-    private func placeCollapsed(
+    private func placeSingleRow(
         in bounds: CGRect,
         sizes: [CGSize],
         subviews: Subviews
     ) {
-        let addressWidth = addressWidth(
-            totalWidth: bounds.width,
-            controls: collapsedControls,
-            sizes: sizes
-        )
+        let addressWidth = addressWidth(totalWidth: bounds.width, sizes: sizes)
         let rowHeight = max(
             addressHeight(width: addressWidth, subviews: subviews),
-            maximumHeight(of: collapsedControls, sizes: sizes)
+            maximumHeight(of: buttons, sizes: sizes)
         )
         placeRow(
             [.back, .address, .tabs, .more],
-            in: bounds,
-            rowHeight: rowHeight,
-            addressWidth: addressWidth,
-            sizes: sizes,
-            subviews: subviews
-        )
-
-        // Hidden controls keep their identity and fade at their logical edge;
-        // they remain outside hit testing and the accessibility projection.
-        place(
-            .forward,
-            atX: bounds.minX + sizes[Control.back.rawValue].width + itemSpacing,
-            rowY: bounds.minY,
-            rowHeight: rowHeight,
-            width: sizes[Control.forward.rawValue].width,
-            sizes: sizes,
-            subviews: subviews
-        )
-        let trailingWidth = sizes[Control.more.rawValue].width + itemSpacing +
-            sizes[Control.tabs.rawValue].width
-        place(
-            .reload,
-            atX: bounds.maxX - trailingWidth - itemSpacing -
-                sizes[Control.reload.rawValue].width,
-            rowY: bounds.minY,
-            rowHeight: rowHeight,
-            width: sizes[Control.reload.rawValue].width,
-            sizes: sizes,
-            subviews: subviews
-        )
-    }
-
-    private func placeExpandedRow(
-        in bounds: CGRect,
-        sizes: [CGSize],
-        subviews: Subviews
-    ) {
-        let addressWidth = addressWidth(
-            totalWidth: bounds.width,
-            controls: expandedRowControls,
-            sizes: sizes
-        )
-        let rowHeight = max(
-            addressHeight(width: addressWidth, subviews: subviews),
-            maximumHeight(of: expandedRowControls, sizes: sizes)
-        )
-        placeRow(
-            [.back, .forward, .address, .reload, .tabs, .more],
             in: bounds,
             rowHeight: rowHeight,
             addressWidth: addressWidth,
@@ -230,9 +152,8 @@ struct MobileHarborControlsLayout: Layout {
             subviews: subviews
         )
 
-        let controls = isCollapsed ? collapsedControls : expandedStackControls
         var rowY = bounds.minY + addressHeight + rowSpacing
-        for row in controlRows(controls, width: bounds.width, sizes: sizes) {
+        for row in controlRows(buttons, width: bounds.width, sizes: sizes) {
             let widths = row.map {
                 min(sizes[$0.rawValue].width, max(0, bounds.width))
             }
@@ -257,19 +178,6 @@ struct MobileHarborControlsLayout: Layout {
                 x += width + spacing
             }
             rowY += rowHeight + rowSpacing
-        }
-        if isCollapsed {
-            for control in [Control.forward, .reload] {
-                place(
-                    control,
-                    atX: bounds.minX,
-                    rowY: bounds.minY + addressHeight + rowSpacing,
-                    rowHeight: minimumHitSize,
-                    width: min(sizes[control.rawValue].width, max(0, bounds.width)),
-                    sizes: sizes,
-                    subviews: subviews
-                )
-            }
         }
     }
     private func controlRows(
@@ -332,15 +240,14 @@ struct MobileHarborControlsLayout: Layout {
 
     private func addressWidth(
         totalWidth: CGFloat,
-        controls: [Control],
         sizes: [CGSize]
     ) -> CGFloat {
-        let fixedWidth = controls.reduce(CGFloat.zero) { result, control in
+        let fixedWidth = buttons.reduce(CGFloat.zero) { result, control in
             result + sizes[control.rawValue].width
         }
         return max(
             minimumAddressWidth,
-            totalWidth - fixedWidth - itemSpacing * CGFloat(controls.count)
+            totalWidth - fixedWidth - itemSpacing * CGFloat(buttons.count)
         )
     }
 
@@ -361,15 +268,6 @@ struct MobileHarborControlsLayout: Layout {
         value.isFinite ? value : fallback
     }
 
-    private var collapsedControls: [Control] {
-        [.back, .tabs, .more]
-    }
-
-    private var expandedRowControls: [Control] {
-        [.back, .forward, .reload, .tabs, .more]
-    }
-
-    private var expandedStackControls: [Control] {
-        expandedRowControls
-    }
+    /// Everything beside the address, in reading order.
+    private var buttons: [Control] { [.back, .tabs, .more] }
 }

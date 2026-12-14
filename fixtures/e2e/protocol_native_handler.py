@@ -20,7 +20,7 @@ from protocol_state import FileStamp, ProtocolState, read_at, stamp, write_new_a
 
 SCHEME = "ahoi-e2e-safe"
 ACCEPTED_URL = "ahoi-e2e-safe://open/fixture"
-BUNDLE_ID = "example.ahoibrowser.fixture.custom-protocol"
+BUNDLE_ID = "app.ahoibrowser.fixture.custom-protocol"
 APP_NAME = "AhoiBrowser E2E Protocol Handler.app"
 EXECUTABLE_NAME = "AhoiProtocolHandler"
 MARKER_NAME = "ahoi-fixture-handler.json"

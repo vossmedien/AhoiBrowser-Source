@@ -139,8 +139,6 @@ final class MobileBrowserLayoutUITests: MobileBrowserUITestCase {
         )
         XCTAssertTrue(app.buttons["browser.focus-voyage.search"].exists)
         XCTAssertTrue(app.buttons["browser.back"].exists)
-        XCTAssertTrue(app.buttons["browser.forward"].exists)
-        XCTAssertTrue(app.buttons["browser.reload-stop"].exists)
         XCTAssertTrue(app.buttons["browser.tabs"].exists)
         XCTAssertTrue(app.buttons["browser.more"].exists)
     }

@@ -103,9 +103,12 @@ final class MobileRecentTabFlickUITests: MobileBrowserUITestCase {
             ),
             "Back must reach page A; got \(currentAddress(in: app))."
         )
-        XCTAssertTrue(app.buttons["browser.forward"].isEnabled)
         XCTAssertEqual(visibleTabCount(in: app), 3)
         attachEvidence(app, "flick-01-history-intact")
+        goForward(in: app)
+        XCTAssertTrue(waitForAddressValue(
+            containing: "ahoi-flick-b", in: app, timeout: Self.adr0012NetworkTimeout
+        ))
     }
 
     /// MOB-FLICK-01, second half: the web view's own edge swipe still goes

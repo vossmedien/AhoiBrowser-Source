@@ -18,7 +18,7 @@ from release import cli, common, install_filesystem, installation  # noqa: E402
 
 EXPECTED_BUNDLE = {
     "name": "AhoiBrowser",
-    "identifier": "example.ahoibrowser.AhoiBrowser",
+    "identifier": "app.ahoibrowser.AhoiBrowser",
     "architecture": "arm64",
     "buildProfile": "release",
 }
@@ -40,7 +40,7 @@ def make_app(
     executable.chmod(0o755)
     plist = {
         "CFBundleName": "AhoiBrowser",
-        "CFBundleIdentifier": "example.ahoibrowser.AhoiBrowser",
+        "CFBundleIdentifier": "app.ahoibrowser.AhoiBrowser",
         "CFBundleExecutable": "AhoiBrowser",
         "CFBundleShortVersionString": version,
         "CFBundleVersion": build,
@@ -485,7 +485,7 @@ class DevelopmentInstallationTests(unittest.TestCase):
             (cloudkit / "Contents/embedded.provisionprofile").write_bytes(b"profile")
             plist = plistlib.loads((cloudkit / "Contents/Info.plist").read_bytes())
             plist["AhoiMacCloudKitSigningProfile"] = "cloudkit-development"
-            plist["AHOI_CLOUDKIT_CONTAINER_ID"] = "iCloud.example.ahoibrowser.AhoiBrowser"
+            plist["AHOI_CLOUDKIT_CONTAINER_ID"] = "iCloud.app.ahoibrowser.AhoiBrowser"
             (cloudkit / "Contents/Info.plist").write_bytes(plistlib.dumps(plist))
             receipt = self.install(
                 cloudkit,

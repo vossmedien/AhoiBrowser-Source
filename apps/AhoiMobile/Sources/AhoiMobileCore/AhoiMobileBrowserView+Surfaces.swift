@@ -27,6 +27,10 @@ extension AhoiMobileBrowserView {
         )
     }
 
+    /// Below this width, such as an upright iPad with its sidebar open, the
+    /// address keeps the room of Share (page menu) and New tab (sidebar).
+    private static let fullToolbarWidth: CGFloat = 640
+
     @ToolbarContentBuilder
     var regularToolbar: some ToolbarContent {
         if !privatePrivacyCoverPresented {
@@ -73,7 +77,8 @@ extension AhoiMobileBrowserView {
             }
 
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if browser.selectedPageFailure == nil, !browser.selectedPageIsRetrying,
+                if !toolbarIsNarrow,
+                   browser.selectedPageFailure == nil, !browser.selectedPageIsRetrying,
                    let page = browser.selectedPage, !page.isLoading,
                    let url = MobilePageLink.safeURL(page.backForwardList.currentItem?.url) {
                     ShareLink(item: MobilePageLink.withoutTrackingParameters(url)) {
@@ -88,19 +93,21 @@ extension AhoiMobileBrowserView {
                     ))
                 }
 
-                Button {
-                    _ = browser.createTab(
-                        workspaceID: selectedWorkspace?.id,
-                        mode: selectedMode
-                    )
-                    reconcileSidebarTabs()
-                } label: {
-                    Image(systemName: "plus")
+                if !toolbarIsNarrow {
+                    Button {
+                        _ = browser.createTab(
+                            workspaceID: selectedWorkspace?.id,
+                            mode: selectedMode
+                        )
+                        reconcileSidebarTabs()
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .hoverEffect(.highlight)
+                    .help(newTabLabel + (isPrivateBrowsing ? " (⇧⌘N)" : " (⌘T)"))
+                    .accessibilityIdentifier("browser.ipad.toolbar.new-tab")
+                    .accessibilityLabel(newTabLabel)
                 }
-                .hoverEffect(.highlight)
-                .help(newTabLabel + (isPrivateBrowsing ? " (⇧⌘N)" : " (⌘T)"))
-                .accessibilityIdentifier("browser.ipad.toolbar.new-tab")
-                .accessibilityLabel(newTabLabel)
 
                 MobileTabCountButton(count: visibleTabCount, onPresentTabs: presentTabs)
                     .help(CompanionL10n.string("browser.tabs", fallback: "Tab overview") + " (⇧⌘\\)")
@@ -189,6 +196,16 @@ extension AhoiMobileBrowserView {
             }
         }
         .background(Color(uiColor: .systemBackground))
+        .onGeometryChange(for: [CGFloat].self) { proxy in
+            [proxy.size.width, proxy.safeAreaInsets.leading, proxy.safeAreaInsets.trailing,
+             proxy.safeAreaInsets.top]
+        } action: { values in
+            toolbarIsNarrow = values[0] < Self.fullToolbarWidth
+            // The web view reaches below the status bar and the sidebar.
+            let pageWidth = values[0] + values[1] + values[2]
+            browser.tabPreviews.visibleOrigin = pageWidth > 0
+                ? CGPoint(x: values[1] / pageWidth, y: values[3] / pageWidth) : .zero
+        }
         .tint(chromeTintColor)
         .animation(
             effectiveReduceMotion ? nil : AhoiMotion.contentCrossfade(),
@@ -260,8 +277,11 @@ extension AhoiMobileBrowserView {
                 browser.backReturnTarget != nil,
             canGoForward: browser.selectedPage?.backForwardList.forwardList.isEmpty == false,
             isLoading: browser.selectedPage?.isLoading == true,
+            hasPage: browser.selectedTab?.url != nil,
             canSwitchWorkspace: selectedMode == .normal &&
                 companionModel.snapshot.visibleWorkspaces.count > 1,
+            workspaces: companionModel.snapshot.visibleWorkspaces,
+            selectedWorkspaceID: selectedWorkspace?.id,
             onGoBack: goBackOrReturnToOpener,
             onGoForward: browser.goForward,
             onPresentAddress: presentAddress,
@@ -272,6 +292,7 @@ extension AhoiMobileBrowserView {
                 presentationRouter.present(.browserActions)
             },
             onSwitchWorkspace: switchWorkspace,
+            onSelectWorkspace: selectWorkspace,
             onSwitchRecentTab: { browser.switchRecentTab(direction: $0) },
             recentTabPreview: { browser.recentTabPreview(direction: $0) }
         )

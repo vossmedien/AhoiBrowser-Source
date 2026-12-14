@@ -8,20 +8,20 @@
   "publicIdentity": {
     "teamIdentifier": "ABCDE12345",
     "appIdentifierPrefix": "ABCDE12345",
-    "bundleIdentifier": "example.ahoibrowser.AhoiBrowser",
-    "cloudKitContainerIdentifier": "iCloud.example.ahoibrowser.AhoiBrowser",
+    "bundleIdentifier": "app.ahoibrowser.AhoiBrowser",
+    "cloudKitContainerIdentifier": "iCloud.app.ahoibrowser.AhoiBrowser",
     "keychainAccessGroups": [
-      "ABCDE12345.example.ahoibrowser.sync",
-      "ABCDE12345.example.ahoibrowser.commands"
+      "ABCDE12345.app.ahoibrowser.sync",
+      "ABCDE12345.app.ahoibrowser.commands"
     ]
   },
   "runtimeConfiguration": {
     "zoneName": "AhoiBrowserSyncV3",
     "subscriptionIdentifier": "AhoiBrowserSyncSubscription",
-    "syncKeychainService": "example.ahoibrowser.sync.payload-key",
+    "syncKeychainService": "app.ahoibrowser.sync.payload-key",
     "syncKeychainAccount": "payload-key",
     "syncKeyVersion": "1",
-    "commandKeychainService": "example.ahoibrowser.remote-command.signing-key",
+    "commandKeychainService": "app.ahoibrowser.remote-command.signing-key",
     "commandKeychainAccount": "device-signing-key"
   },
   "signingProfiles": {

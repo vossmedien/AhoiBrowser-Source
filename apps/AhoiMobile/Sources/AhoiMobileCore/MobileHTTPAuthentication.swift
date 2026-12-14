@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-public struct MobileHTTPAuthenticationRequest: Identifiable, Equatable {
+public struct MobileHTTPAuthenticationRequest: Identifiable, Equatable, Sendable {
     public let id: UUID
     public let tabID: UUID
     public let host: String
@@ -9,10 +9,14 @@ public struct MobileHTTPAuthenticationRequest: Identifiable, Equatable {
     public let isPrivate: Bool
     public let isSecure: Bool
     public let previousFailureCount: Int
+    public let port: Int
+    /// `WKWebsiteDataStore.identifier`; nil for the default store.
+    public let dataStoreID: UUID?
 
     public init(
         id: UUID = UUID(), tabID: UUID, host: String, realm: String?,
-        isPrivate: Bool, isSecure: Bool, previousFailureCount: Int
+        isPrivate: Bool, isSecure: Bool, previousFailureCount: Int,
+        port: Int = 0, dataStoreID: UUID? = nil
     ) {
         self.id = id
         self.tabID = tabID
@@ -21,6 +25,24 @@ public struct MobileHTTPAuthenticationRequest: Identifiable, Equatable {
         self.isPrivate = isPrivate
         self.isSecure = isSecure
         self.previousFailureCount = previousFailureCount
+        self.port = port
+        self.dataStoreID = dataStoreID
+    }
+
+    /// Where one sign-in is valid: never for another website data store.
+    fileprivate struct SignInPlace: Hashable {
+        let dataStoreID: UUID?
+        let isSecure: Bool
+        let host: String
+        let port: Int
+        let realm: String?
+    }
+
+    fileprivate var signInPlace: SignInPlace {
+        SignInPlace(
+            dataStoreID: dataStoreID, isSecure: isSecure,
+            host: host.lowercased(), port: port, realm: realm
+        )
     }
 }
 
@@ -29,11 +51,27 @@ public final class MobileHTTPAuthenticationCoordinator: ObservableObject {
     @Published public private(set) var pendingRequest: MobileHTTPAuthenticationRequest?
     private var continuation: CheckedContinuation<(URLSession.AuthChallengeDisposition, URLCredential?), Never>?
 
+    /// Sign-ins of normal tabs, in memory only. WebKit asks again for every
+    /// image and script of a protected page; its own session storage would
+    /// avoid that but cannot be emptied with the website data.
+    private var signIns: [MobileHTTPAuthenticationRequest.SignInPlace: URLCredential] = [:]
+
     public init() {}
 
-    public func request(_ request: MobileHTTPAuthenticationRequest) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+    /// `mayPrompt` is false for a tab that is not on screen: it can use a
+    /// known sign-in but never shows the form.
+    public func request(
+        _ request: MobileHTTPAuthenticationRequest, mayPrompt: Bool = true
+    ) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        if !request.isPrivate {
+            if request.previousFailureCount > 0 {
+                signIns[request.signInPlace] = nil
+            } else if let known = signIns[request.signInPlace] {
+                return (.useCredential, known)
+            }
+        }
         // Never reuse a visible credential form for a different host.
-        guard pendingRequest == nil, !Task.isCancelled else {
+        guard mayPrompt, pendingRequest == nil, !Task.isCancelled else {
             return (.cancelAuthenticationChallenge, nil)
         }
         pendingRequest = request
@@ -47,8 +85,17 @@ public final class MobileHTTPAuthenticationCoordinator: ObservableObject {
     }
 
     public func submit(requestID: UUID, username: String, password: String) {
-        guard pendingRequest?.id == requestID else { return }
-        resolve(.useCredential, URLCredential(user: username, password: password, persistence: .none))
+        guard let pendingRequest, pendingRequest.id == requestID else { return }
+        let credential = URLCredential(user: username, password: password, persistence: .none)
+        if !pendingRequest.isPrivate {
+            signIns[pendingRequest.signInPlace] = credential
+        }
+        resolve(.useCredential, credential)
+    }
+
+    /// Signs every site out, together with its website data.
+    public func forgetSignIns() {
+        signIns.removeAll()
     }
 
     public func cancel(requestID: UUID) {

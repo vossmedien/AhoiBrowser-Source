@@ -103,6 +103,9 @@ final class MobileContentBlocker: ObservableObject {
         return candidate.count <= maximumExceptions ? candidate : nil
     }
 
+    /// Exceptions of the normal tabs, for the settings. Private ones stay unlisted.
+    var normalExceptionHosts: [String] { normalExceptions.sorted() }
+
     func endPrivateSession() {
         privateExceptions.removeAll()
         revision &+= 1

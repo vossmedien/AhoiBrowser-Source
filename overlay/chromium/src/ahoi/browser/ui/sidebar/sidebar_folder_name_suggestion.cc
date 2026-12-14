@@ -111,7 +111,7 @@ bool IsUsableName(std::u16string_view name) {
          });
 }
 
-// The parts of "Issues · example/ahoi · GitHub": a mark only separates
+// The parts of "Issues · vossmedien/ahoi · GitHub": a mark only separates
 // when spaces surround it, so "Re: plan" and "T-Shirt" stay whole.
 std::vector<std::u16string_view> TitleParts(std::u16string_view title) {
   std::vector<std::u16string_view> parts;

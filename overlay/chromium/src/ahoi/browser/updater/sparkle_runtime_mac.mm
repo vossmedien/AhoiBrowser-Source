@@ -294,7 +294,7 @@ NSString* const kAhoiUpdateCheckMenuMarker = @"AhoiUpdateCheckMenu";
   }
   if (error) {
     *error = [NSError
-        errorWithDomain:@"example.ahoibrowser.updater"
+        errorWithDomain:@"app.ahoibrowser.updater"
                    code:1
                userInfo:@{
                  NSLocalizedDescriptionKey : Local(UpdateString::kUnavailable)

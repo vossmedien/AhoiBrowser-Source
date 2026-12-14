@@ -164,7 +164,7 @@ unload_prompt() { # <page url substring> <accept|cancel>
 }
 activate_page() { # <url substring>; sticky user activation for before-unload
   for attempt in 1 2 3; do
-    osascript -e 'tell application id "example.ahoibrowser.AhoiBrowser" to activate' >/dev/null 2>&1
+    osascript -e 'tell application id "app.ahoibrowser.AhoiBrowser" to activate' >/dev/null 2>&1
     CDP "$1" Page.bringToFront '{}' >/dev/null; sleep 1
     CDP "$1" Input.dispatchMouseEvent '{"type":"mousePressed","x":100,"y":100,"button":"left","clickCount":1}' >/dev/null
     CDP "$1" Input.dispatchMouseEvent '{"type":"mouseReleased","x":100,"y":100,"button":"left","clickCount":1}' >/dev/null

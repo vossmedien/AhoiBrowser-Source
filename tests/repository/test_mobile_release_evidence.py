@@ -183,7 +183,7 @@ class MobileReleaseEvidenceTests(unittest.TestCase):
     def identity():
         return {
             "sourceCommit": COMMIT,
-            "bundleId": "example.ahoibrowser.AhoiBrowser",
+            "bundleId": "app.ahoibrowser.AhoiBrowser",
             "teamId": "ABCDE12345",
             "marketingVersion": "0.1",
             "buildNumber": "42",
@@ -445,7 +445,7 @@ class MobileReleaseEvidenceTests(unittest.TestCase):
         with (app / "Info.plist").open("wb") as handle:
             plistlib.dump(
                 {
-                    "CFBundleIdentifier": "example.ahoibrowser.AhoiBrowser",
+                    "CFBundleIdentifier": "app.ahoibrowser.AhoiBrowser",
                     "CFBundleShortVersionString": "0.1",
                     "CFBundleVersion": "42",
                     "AhoiSourceCommit": COMMIT,

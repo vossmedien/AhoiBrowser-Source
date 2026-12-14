@@ -8,7 +8,7 @@ import AhoiCloudKitSpike
 /// Mac opens `webpageURL` in its default browser.
 ///
 /// Contract, version 1:
-/// - `activityType`: `example.ahoibrowser.handoff.tab`
+/// - `activityType`: `app.ahoibrowser.handoff.tab`
 /// - `webpageURL`: the tab's HTTP(S) URL
 /// - `userInfo`: `v` (Int, 1), `url` (String, same as `webpageURL`),
 ///   `title` (String, at most 200 characters), and `workspaceID`
@@ -16,7 +16,7 @@ import AhoiCloudKitSpike
 /// - Only the selected normal tab outside fully separated Workspaces;
 ///   private tabs are never advertised. Not eligible for search or prediction.
 public enum MobileSystemHandoff {
-    public static let activityType = "example.ahoibrowser.handoff.tab"
+    public static let activityType = "app.ahoibrowser.handoff.tab"
     public static let contractVersion = 1
 
     static func configure(_ activity: NSUserActivity, tab: MobileTabRecord, url: URL) {

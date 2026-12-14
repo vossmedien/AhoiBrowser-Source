@@ -42,7 +42,7 @@ inline constexpr char kControlSilentExtensionInstallPref[] =
 // Generic-password service under which clients find their token. The token
 // itself never reaches prefs or a configuration file; only the hash is stored
 // here, the plaintext lives in the login keychain.
-inline constexpr char kControlKeychainService[] = "example.ahoibrowser.control";
+inline constexpr char kControlKeychainService[] = "app.ahoibrowser.control";
 
 inline constexpr char kTokenLabelKey[] = "label";
 inline constexpr char kTokenHashKey[] = "hash";

@@ -378,6 +378,8 @@ extension MobileBrowserController {
                 continuation.resume()
             }
         }
+        httpAuthenticationCoordinator.forgetSignIns()
+        tabPreviews.removeAll()
     }
 
 }
