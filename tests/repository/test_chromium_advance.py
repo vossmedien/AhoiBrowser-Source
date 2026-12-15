@@ -78,7 +78,13 @@ class AdvanceTests(unittest.TestCase):
         (self.checkout / "chrome/build/mac-arm.pgo.txt").write_text("profile-2\n", encoding="utf-8")
         self.target = commit(self.checkout, "target")
         run("git", "checkout", "-q", "--detach", self.base, cwd=self.checkout)
-        version = "160.0.8195.40"
+        prefix, patch_number = PIN["version"].rsplit(".", 1)
+        version = f"{prefix}.{int(patch_number) + 1}"
+        self.next_major = PIN["milestone"] + 1
+        self.next_version = f"{self.next_major}.0.9000.1"
+        self.write_config("dependency-build-workarounds.json", {
+            "schemaVersion": 3, "chromiumRustDepfileSpacePaths": {"targetPath": "keep.txt"},
+        })
         self.write_config("chromium.json", {**PIN, "commit": self.base})
         self.write_config(
             "upstream-roll-candidate.json",
@@ -107,7 +113,13 @@ class AdvanceTests(unittest.TestCase):
         (self.repository / "patches/chromium/series").write_text("".join(f"{n}\n" for n in names), encoding="utf-8")
 
     def args(self, **extra):
-        values = dict(repository=self.repository, checkout=self.checkout, target=self.target, dry_run=False)
+        values = dict(
+            repository=self.repository,
+            checkout=self.checkout,
+            target=self.target,
+            dry_run=False,
+            compatible_dev_xcode=False,
+        )
         return argparse.Namespace(**{**values, **extra})
 
     def snapshot(self):
@@ -116,10 +128,16 @@ class AdvanceTests(unittest.TestCase):
     def test_dry_run_reports_every_disposition_and_changes_nothing(self):
         self.series(*self.patches)
         before = self.snapshot()
-        result = run(sys.executable, str(ROLL), "advance", "--dry-run", "--repository", str(self.repository),
-                     "--checkout", str(self.checkout), "--target", self.target)
+        output = pathlib.Path(self.temporary.name) / "advance-report.json"
+        result = run(
+            sys.executable, str(ROLL), "advance", "--dry-run",
+            "--repository", str(self.repository),
+            "--checkout", str(self.checkout),
+            "--target", self.target,
+            "--output", str(output),
+        )
         self.assertEqual(result.returncode, 2, result.stderr)  # conflict/missing/upstream need review
-        report = json.loads(result.stdout)
+        report = json.loads(output.read_text(encoding="utf-8"))
         got = {item["path"]: item["disposition"] for item in report["patches"]}
         self.assertEqual(got, {
             "keep.patch": "unchanged", "far.patch": "applies", "shift.patch": "rebased",
@@ -131,36 +149,42 @@ class AdvanceTests(unittest.TestCase):
         self.assertEqual((self.repository / "config/chromium.json").read_bytes(), self.config_before)
         self.assertEqual(self.snapshot(), before)
 
-    def test_execute_replaces_only_changed_files_and_pins_after_success(self):
+    def test_execute_replaces_only_changed_files_runs_hooks_and_pins_after_success(self):
         self.series("keep.patch", "far.patch", "shift.patch")
         calls = []
 
         def runner(argv, env, cwd):
             step = pathlib.Path(argv[0]).name if argv[0] != sys.executable else "anchors"
-            calls.append(step)
+            calls.append((step, list(argv[1:])))
             self.assertEqual(env["AHOI_WORK_ROOT"], str(self.work))
             if step == "fetch-chromium.sh":
                 self.assertTrue(advance.marker_path(self.checkout, os.environ).exists())
                 self.assertEqual(run("git", "checkout", "-q", "--detach", self.target, cwd=self.checkout).returncode, 0)
             return 0
 
-        report, code = advance.execute(self.args(), runner)
+        report, code = advance.execute(self.args(compatible_dev_xcode=True), runner)
         self.assertEqual(code, 0, report)
-        self.assertEqual(calls, ["restore-overlay.sh", "fetch-chromium.sh", "anchors", "apply-overlay.sh"])
+        self.assertEqual(
+            [name for name, _ in calls],
+            ["restore-overlay.sh", "fetch-chromium.sh", "run-chromium-hooks.sh", "anchors", "apply-overlay.sh"],
+        )
+        args_by_step = dict(calls)
+        self.assertIn("--compatible-dev-xcode", args_by_step["run-chromium-hooks.sh"])
+        self.assertIn("--compatible-dev-xcode", args_by_step["apply-overlay.sh"])
         self.assertEqual(json.loads((self.repository / "config/chromium.json").read_text())["commit"], self.target)
         self.assertFalse(advance.marker_path(self.checkout, os.environ).exists())
         self.assertEqual((self.checkout / "keep.txt").stat().st_mtime_ns, self.keep_mtime)
-        for step in ("restore-overlay", "pin", "fetch", "anchors", "apply-overlay"):
+        for step in ("restore-overlay", "pin", "fetch", "run-hooks", "anchors", "apply-overlay"):
             self.assertIn(step, report["durationsSeconds"])
 
     def test_failed_step_keeps_config_and_leaves_a_marker_that_blocks_everything(self):
         self.series("keep.patch")
 
         def runner(argv, env, cwd):
-            return 1 if pathlib.Path(argv[0]).name == "fetch-chromium.sh" else 0
+            return 1 if pathlib.Path(argv[0]).name == "run-chromium-hooks.sh" else 0
 
         report, code = advance.execute(self.args(), runner)
-        self.assertEqual((code, report["failedStep"]), (1, "fetch"))
+        self.assertEqual((code, report["failedStep"]), (1, "run-hooks"))
         self.assertEqual((self.repository / "config/chromium.json").read_bytes(), self.config_before)
         with self.assertRaises(RollError):
             advance.require_no_marker(self.checkout)
@@ -172,6 +196,21 @@ class AdvanceTests(unittest.TestCase):
         guard = run(sys.executable, str(ROOT / "tools/chromium_roll_advance.py"), "guard",
                     "--checkout", str(self.checkout))
         self.assertEqual(guard.returncode, 1)
+        # Real shell scripts must also refuse the marked tree via AHOI_WORK_ROOT.
+        shell_env = {**os.environ, "AHOI_WORK_ROOT": str(self.work)}
+        for script_name in (
+            "restore-overlay.sh",
+            "fetch-chromium.sh",
+            "run-chromium-hooks.sh",
+            "verify-upstream.sh",
+            "apply-overlay.sh",
+        ):
+            res = run("/bin/bash", str(ROOT / "scripts" / script_name), cwd=ROOT, env=shell_env)
+            self.assertNotEqual(res.returncode, 0, script_name)
+            self.assertIn("did not finish", res.stderr + res.stdout, script_name)
+        for guarded in ("build-ahoi.sh", "build-upstream.sh", "build-chromium-with-dependency-workarounds.sh"):
+            text = (ROOT / "scripts" / guarded).read_text(encoding="utf-8")
+            self.assertIn("ahoi_require_no_advance_marker", text, guarded)
         # Cleared only after the overlay state verifies against the pin.
         with self.assertRaises(RollError):
             advance.clear_marker(self.args(), lambda *a: 1)
@@ -179,18 +218,152 @@ class AdvanceTests(unittest.TestCase):
         advance.clear_marker(self.args(), lambda *a: 0)
         advance.require_no_marker(self.checkout)
 
-    def test_blocked_plan_never_mutates_and_cross_milestone_is_refused(self):
+    def test_blocked_plan_never_mutates_and_invalid_targets_are_refused(self):
         self.series("clash.patch")
         before = self.snapshot()
         report, code = advance.execute(self.args(), lambda *a: self.fail("no step may run"))
         self.assertEqual((code, report["ready"]), (2, False))
         self.assertEqual(self.snapshot(), before)
         self.assertFalse(advance.marker_path(self.checkout, os.environ).exists())
-        candidate = json.loads((self.repository / "config/upstream-roll-candidate.json").read_text())
-        self.write_config("upstream-roll-candidate.json", {**candidate, "milestone": 161, "version": "161.0.8195.40",
-                                                           "tag": "refs/tags/161.0.8195.40"})
+        # Same commit is refused.
+        self.write_config("upstream-roll-candidate.json", {**PIN, "commit": self.base})
         with self.assertRaises(RollError):
+            advance.plan(self.args(target=self.base, dry_run=True))
+        # Older or equal version within same milestone is refused.
+        self.write_config("upstream-roll-candidate.json", {**PIN, "commit": self.target})
+        with self.assertRaisesRegex(RollError, "must be newer"):
             advance.plan(self.args(dry_run=True))
+        # Pass manifest validation so the milestone guard itself is exercised.
+        self.write_config("upstream-roll-candidate.json", {
+            **PIN, "commit": self.target, "milestone": self.next_major,
+            "version": self.next_version, "branchHead": 9000,
+            "tag": f"refs/tags/{self.next_version}",
+        })
+        with self.assertRaisesRegex(RollError, "stays within one milestone"):
+            advance.plan(self.args(dry_run=True))
+
+    def test_missing_or_invalid_workaround_config_stops_before_mutation(self):
+        self.series("keep.patch")
+        name = "dependency-build-workarounds.json"
+        (self.repository / "config" / name).unlink()
+        for config in (None, {}, {"schemaVersion": 3, "chromiumRustDepfileSpacePaths": {"targetPath": "../x"}}):
+            with self.subTest(config=config):
+                if config is not None:
+                    self.write_config(name, config)
+                with self.assertRaisesRegex(RollError, "dependency-build-workarounds"):
+                    advance.execute(self.args(), lambda *a: self.fail("unexpected mutation"))
+                self.assertEqual((self.repository / "config/chromium.json").read_bytes(), self.config_before)
+
+    def test_changed_dependency_workaround_target_blocks_advance(self):
+        self.series("keep.patch")
+        self.write_config(
+            "dependency-build-workarounds.json",
+            {"schemaVersion": 3, "chromiumRustDepfileSpacePaths": {"targetPath": "far.txt"}},
+        )
+        report, code = advance.execute(self.args(dry_run=True), lambda *a: self.fail("dry-run"))
+        self.assertEqual(code, 2)
+        self.assertFalse(report["ready"])
+        self.assertTrue(report["dependencyWorkarounds"]["chromiumTargetChanged"])
+        self.assertEqual((self.repository / "config/chromium.json").read_bytes(), self.config_before)
+
+    def test_cli_clear_marker_verifies_real_overlay_state(self):
+        self.series("keep.patch")
+        (self.repository / "tools").symlink_to(ROOT / "tools")
+        anchors = run(
+            sys.executable, str(ROOT / "tools/patch_anchors.py"), "generate",
+            "--repository", str(self.repository), "--checkout", str(self.checkout), "--revision", self.base,
+        )
+        self.assertEqual(anchors.returncode, 0, anchors.stderr)
+        marker = advance.marker_path(self.checkout, os.environ)
+        marker.write_text(json.dumps({"token": "deadbeef"}) + "\n", encoding="utf-8")
+        # Without overlay state, --clear-marker must keep the marker.
+        denied = run(
+            sys.executable, str(ROLL), "advance", "--clear-marker",
+            "--repository", str(self.repository), "--checkout", str(self.checkout),
+        )
+        self.assertEqual(denied.returncode, 1)
+        self.assertTrue(marker.exists())
+        # Apply overlay against the pinned commit, then --clear-marker succeeds via real overlay_state.py verify.
+        state_file = self.work / f"state/overlay-{self.base}.json"
+        state_file.parent.mkdir(parents=True, exist_ok=True)
+        applied = run(
+            sys.executable, str(ROOT / "tools/overlay_state.py"), "apply",
+            "--repository", str(self.repository), "--checkout", str(self.checkout),
+            "--state", str(state_file), "--expected-commit", self.base,
+        )
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        cleared = run(
+            sys.executable, str(ROLL), "advance", "--clear-marker",
+            "--repository", str(self.repository), "--checkout", str(self.checkout),
+        )
+        self.assertEqual(cleared.returncode, 0, cleared.stderr)
+        self.assertFalse(marker.exists())
+        self.assertTrue(json.loads(cleared.stdout)["markerCleared"])
+
+    def test_second_tree_preflight_leaves_primary_tree_and_out_untouched(self):
+        self.series("keep.patch", "far.patch")
+        anchors = run(
+            sys.executable, str(ROOT / "tools/patch_anchors.py"), "generate",
+            "--repository", str(self.repository), "--checkout", str(self.checkout), "--revision", self.base,
+        )
+        self.assertEqual(anchors.returncode, 0, anchors.stderr)
+        # Create a built primary tree under repository/.work/chromium/src + out/AhoiDev.
+        primary = self.repository / ".work/chromium/src"
+        primary_out = primary / "out/AhoiDev"
+        cloned = run("git", "clone", "-q", str(self.checkout), str(primary))
+        self.assertEqual(cloned.returncode, 0, cloned.stderr)
+        self.assertEqual(run("git", "rev-parse", "HEAD", cwd=primary).stdout.strip(), self.base)
+        primary_out.mkdir(parents=True)
+        sentinel = primary_out / "build.ninja"
+        sentinel.write_text("built-primary-tree\n", encoding="utf-8")
+        primary_before = (
+            run("git", "rev-parse", "HEAD", cwd=primary).stdout,
+            run("git", "status", "--porcelain", cwd=primary).stdout,
+            sentinel.stat().st_mtime_ns,
+            sentinel.read_text(encoding="utf-8"),
+        )
+        # Prepare a separate second tree with a next-milestone candidate commit.
+        second = pathlib.Path(self.temporary.name).resolve() / "second-tree/chromium/src"
+        second.parent.mkdir(parents=True)
+        run("git", "clone", "-q", str(self.checkout), str(second))
+        run("git", "config", "user.name", "Ahoi Test", cwd=second)
+        run("git", "config", "user.email", "test@example.invalid", cwd=second)
+        (second / "far.txt").write_text(lines(30, {28: "next-milestone"}), encoding="utf-8")
+        next_commit = commit(second, "next-milestone")
+        run("git", "checkout", "-q", "--detach", self.base, cwd=second)
+        self.write_config(
+            "upstream-roll-candidate.json",
+            {
+                **PIN,
+                "milestone": self.next_major,
+                "version": self.next_version,
+                "tag": f"refs/tags/{self.next_version}",
+                "branchHead": 9000,
+                "commit": next_commit,
+            },
+        )
+        preflight_out = pathlib.Path(self.temporary.name) / "second-tree-preflight.json"
+        res = run(
+            sys.executable, str(ROLL), "preflight",
+            "--repository", str(self.repository),
+            "--checkout", str(second),
+            "--target", next_commit,
+            "--output", str(preflight_out),
+        )
+        self.assertEqual(res.returncode, 2, res.stderr)  # far.txt changed in next milestone -> anchor drift reported
+        report = json.loads(preflight_out.read_text(encoding="utf-8"))
+        self.assertEqual(report["command"], "preflight")
+        self.assertEqual(report["target"]["commit"], next_commit)
+        self.assertEqual(
+            (
+                run("git", "rev-parse", "HEAD", cwd=primary).stdout,
+                run("git", "status", "--porcelain", cwd=primary).stdout,
+                sentinel.stat().st_mtime_ns,
+                sentinel.read_text(encoding="utf-8"),
+            ),
+            primary_before,
+        )
+        self.assertEqual((self.repository / "config/chromium.json").read_bytes(), self.config_before)
 
 
 if __name__ == "__main__":

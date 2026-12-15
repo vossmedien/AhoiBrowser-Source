@@ -6,6 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "${SCRIPT_DIR}/lib/common.sh"
 
 [ -d "${AHOI_CHROMIUM_SRC}/.git" ] || ahoi_die "Chromium checkout is missing"
+ahoi_require_no_advance_marker
 ahoi_enable_depot_tools
 ahoi_require_gclient_config
 expected="$(ahoi_json_get "${AHOI_REPO_ROOT}/config/chromium.json" commit)"

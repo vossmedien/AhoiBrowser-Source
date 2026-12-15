@@ -6,7 +6,7 @@
       "id": "xcode-27-reference",
       "state": "ready",
       "owner": "engineering",
-      "condition": "The user decision of 16 October 2026 requires only the latest stable Xcode, currently 27.1 build 27A9275 with measured macOS SDK 27.0 build 26A425 and iOS SDK 27.1 build 24A94232, for development, upstream reference and release. Exact per-mode checks and provenance remain distinct; Chromium official macOS SDK metadata remains 27.0/26A425. Older Xcode installations are not a prerequisite. Affected build and runtime evidence must be renewed after the toolchain change."
+      "condition": "The user decision of 16 October 2026 requires only the latest stable Xcode, currently 27.2 build 27B52 with measured macOS SDK 27.2 build 26B118 and iOS SDK 27.2 build 24B8118, for development, upstream reference and release. Exact per-mode checks and provenance remain distinct; Chromium official macOS SDK metadata remains 27.0/26A425. Older Xcode installations are not a prerequisite. Affected build and runtime evidence must be renewed after the toolchain change."
     },
     {
       "id": "disk-headroom",

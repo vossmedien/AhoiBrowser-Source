@@ -407,12 +407,12 @@ class ChromiumDependencyContractTests(unittest.TestCase):
         self.assertEqual(dev, full_dev)
         # The 2026-10-16 policy selects the latest stable Xcode in both modes.
         self.assertEqual("pinned-reference", release["mode"])
-        self.assertEqual("27.1", release["version"])
-        self.assertEqual("27A9275", release["build"])
-        self.assertEqual("27.0", release["macOSSDKVersion"])
-        self.assertEqual("26A425", release["macOSSDKBuild"])
-        self.assertEqual("27.1", release["iOSSDKVersion"])
-        self.assertEqual("24A94232", release["iOSSDKBuild"])
+        self.assertEqual("27.2", release["version"])
+        self.assertEqual("27B52", release["build"])
+        self.assertEqual("27.2", release["macOSSDKVersion"])
+        self.assertEqual("26B118", release["macOSSDKBuild"])
+        self.assertEqual("27.2", release["iOSSDKVersion"])
+        self.assertEqual("24B8118", release["iOSSDKBuild"])
         self.assertEqual(release, upstream)
         self.assertEqual(release, full_release)
         with self.assertRaisesRegex(SystemExit, "unsupported build provenance kind"):

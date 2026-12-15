@@ -55,6 +55,15 @@ def load(path: pathlib.Path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def reference_sdk_build(macos: dict) -> str:
+    # Old receipts used Chromium's SDK as the reference. Never infer that
+    # value when the reference SDK has diverged from Chromium's version.
+    if ("pinnedReferenceBuild" not in macos
+            and macos.get("testedVersion") == macos.get("chromiumOfficialVersion")):
+        return macos["chromiumOfficialBuild"]
+    return macos["pinnedReferenceBuild"]
+
+
 def expected_toolchain(root: pathlib.Path, mode: str) -> dict:
     pins = load(root / "config/toolchain.json")
     # Older pins had no separate compatible-development toolchain; that mode
@@ -66,7 +75,7 @@ def expected_toolchain(root: pathlib.Path, mode: str) -> dict:
         sdk = pins["sdks"]["macOS"]["compatibleDevelopmentBuild"]
     else:
         xcode = pins["xcode"]["requiredBuild"]
-        sdk = pins["sdks"]["macOS"]["chromiumOfficialBuild"]
+        sdk = reference_sdk_build(pins["sdks"]["macOS"])
     return {"mode": mode, "xcodeBuild": xcode, "macOSSDKBuild": sdk}
 
 

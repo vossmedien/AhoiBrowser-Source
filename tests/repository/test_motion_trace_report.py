@@ -47,6 +47,15 @@ class MotionTraceReportTest(unittest.TestCase):
                 "expected_frames=10 delivered_frames=9 longest_gap_us=16000\n")
         self.assertEqual(1, report([line]))
 
+    def test_empty_compositor_sample_is_not_a_measured_zero(self):
+        for expected, delivered, ratio in [(0, 0, None), (9, 0, 0.0), (9, 10, 1.111)]:
+            with self.subTest(expected=expected, delivered=delivered):
+                line = sidebar("open", 180, 180, expected=expected, delivered=delivered)
+                run, = mtr.runs(mtr.parse([line]))
+                result = mtr.judge(run, 16.667, mtr.load_spec())
+                self.assertFalse(result["ok"])
+                self.assertEqual(result["delivered"], ratio)
+
     def test_opening_and_closing_are_judged_by_their_own_duration(self):
         self.assertEqual(0, report([sidebar("open", 180, 180), sidebar("close", 135, 135)]))
         # A closing as slow as the opening, and the opening cut to the closing's time.

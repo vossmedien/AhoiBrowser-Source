@@ -448,6 +448,11 @@ def _parser() -> argparse.ArgumentParser:
     advance.add_argument("--target")
     advance.add_argument("--dry-run", action="store_true")
     advance.add_argument(
+        "--compatible-dev-xcode",
+        action="store_true",
+        help="pass --compatible-dev-xcode to run-chromium-hooks.sh and apply-overlay.sh",
+    )
+    advance.add_argument(
         "--clear-marker",
         action="store_true",
         help="drop the incomplete-advance marker after the tree verifies against the pin",

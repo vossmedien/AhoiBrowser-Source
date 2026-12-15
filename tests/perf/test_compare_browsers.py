@@ -293,6 +293,18 @@ class RunLoop(unittest.TestCase):
         self.assertNotIn("secret page text", text)  # the class name only
         self.assertIsNotNone(spawned[0].poll())
 
+    def test_host_timeout_drops_function_sample_and_aborts_measurement(self):
+        error = subprocess.TimeoutExpired("private arguments", 10)
+        values = {"tab_switch_ms": 14.0}
+        with mock.patch.object(runner, "runtime_host_state", side_effect=error), \
+                mock.patch.dict(cb.ITEMS, {"session": lambda *_: (values, {}, {})}):
+            record = cb.run_item("session", {"name": "ahoi"}, 2, False)
+            self.assertEqual(record["failed"], "HostProbeTimeout")
+            self.assertNotIn("private arguments", json.dumps(record))
+            self.assertEqual(table.row_samples({"items": [record]}, "tab_switch_ms", "ahoi"), [])
+            with self.assertRaisesRegex(cb.Disturbed, "host probe timed out"):
+                cb.run_item("session", {"name": "ahoi"}, 2, True)
+
     def test_build_activity_aborts_a_measurement_without_a_result(self):
         state = {"hidIdleSeconds": 900.0, "busyProcesses": ["ninja"], "powerSource": "ac"}
         awake = {"screenLocked": False, "displayAsleep": False}

@@ -99,8 +99,8 @@ def judge(run, vsync_ms, spec):
     if run["kind"] == "throughput":
         duration_ms = (run["end_us"] - run["start_us"]) / 1000.0
         gap_ms = run["longest_gap_us"] / 1000.0
-        delivered = run["delivered"] / run["expected"] if run["expected"] else 0.0
-        frame_ms = duration_ms / run["expected"] if run["expected"] else 0.0
+        delivered = run["delivered"] / run["expected"] if run["expected"] > 0 else None
+        frame_ms = duration_ms / run["expected"] if run["expected"] > 0 else 0.0
     else:
         pts = run["points"]
         duration_ms = (pts[-1][0] - pts[0][0]) / 1000.0
@@ -113,6 +113,11 @@ def judge(run, vsync_ms, spec):
     # of the display, and only ever makes it longer.
     frame_ms = min(frame_ms, vsync_ms)
     problems = []
+    if run["kind"] == "throughput":
+        if delivered is None:
+            problems.append("no expected compositor frames, delivery unmeasurable")
+        elif not 0 <= run["delivered"] <= run["expected"]:
+            problems.append("invalid compositor frame counts")
     if delivered is not None and delivered < MIN_DELIVERED:
         problems.append(f"delivered {delivered:.0%} < {MIN_DELIVERED:.0%}")
     if gap_ms > MAX_GAP_VSYNC * vsync_ms:
@@ -155,7 +160,12 @@ def main(argv=None):
         print(json.dumps(results, indent=1))
     else:
         for r in results:
-            frames = "callbacks only" if r["delivered"] is None else f"delivered {r['delivered']:.0%}"
+            if r["kind"] == "progress":
+                frames = "callbacks only"
+            elif r["delivered"] is None:
+                frames = "delivery unavailable"
+            else:
+                frames = f"delivered {r['delivered']:.0%}"
             print(f"{'ok  ' if r['ok'] else 'FAIL'} {r['transition']:<22} {r['token']:<10} "
                   f"{r['duration_ms']:>6.1f} ms  gap {r['longest_gap_ms']:>5.1f} ms  {frames}"
                   + ("  " + "; ".join(r["problems"]) if r["problems"] else ""))

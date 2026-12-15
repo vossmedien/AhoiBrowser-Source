@@ -15,6 +15,7 @@ for option in "$@"; do
   esac
 done
 
+ahoi_require_no_advance_marker
 ahoi_require_build_free_space
 ahoi_select_xcode "${toolchain_mode}"
 if [ "${toolchain_mode}" = "compatible-development" ]; then

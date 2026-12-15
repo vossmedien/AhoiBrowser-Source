@@ -17,7 +17,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from engine_input_key import key_of, receipt_components  # noqa: E402
+from engine_input_key import key_of, receipt_components, reference_sdk_build  # noqa: E402
 from release.common import ReleaseError, tree_sha256  # noqa: E402
 
 
@@ -145,7 +145,7 @@ def verify(identity: dict, receipt_path: pathlib.Path,
         expected_tools = {
             "mode": "pinned-reference", "xcodeVersion": pins["xcode"]["requiredVersion"],
             "xcodeBuild": pins["xcode"]["requiredBuild"],
-            "macOSSDKBuild": pins["sdks"]["macOS"]["chromiumOfficialBuild"],
+            "macOSSDKBuild": reference_sdk_build(pins["sdks"]["macOS"]),
         }
         if not str(expected_tools["xcodeVersion"]).startswith("27."):
             raise EvidenceError("H3 reference requires Xcode 27")

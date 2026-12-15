@@ -37,7 +37,6 @@ import statistics
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import urllib.parse
 from typing import Optional
@@ -48,6 +47,7 @@ import background_load  # noqa: E402
 from bench_pages import PAGE_SCRIPT, Pages, bench_page, tiny_page  # noqa: E402,F401
 import cdp  # noqa: E402
 import host_probe  # noqa: E402
+from host_probe import WindowWatch  # noqa: E402
 import many_tabs  # noqa: E402
 import owned_process  # noqa: E402
 import perf_stats  # noqa: E402
@@ -133,40 +133,6 @@ def idle_window(root: int, seconds: float) -> dict:
     before = snapshot(root)
     runner.measurement_sleep(seconds)
     return usage_delta(before, snapshot(root))
-
-
-class WindowWatch:
-    """Epoch ms at which a spawned browser first has a window on screen."""
-
-    def __init__(self):
-        self.epoch_ms, self.available = None, True
-        self._stop, self._thread = threading.Event(), None
-
-    def start(self, process) -> None:
-        self._thread = threading.Thread(target=self._poll, args=(process,), daemon=True)
-        self._thread.start()
-
-    def _poll(self, process) -> None:
-        deadline = time.monotonic() + 60
-        # Ends with the browser, so a failed launch leaves no poller behind
-        # that would run into the next browser's item.
-        while (not self._stop.is_set() and time.monotonic() < deadline
-               and process.poll() is None):
-            seen = host_probe.window_on_screen(process.pid)
-            if seen is None:
-                self.available = False
-                return
-            if seen:
-                self.epoch_ms = time.time() * 1000
-                return
-            time.sleep(0.01)
-
-    def result(self, patience: float = 10) -> Optional[float]:
-        if self._thread:
-            self._thread.join(patience)
-            self._stop.set()
-            self._thread.join(5)
-        return self.epoch_ms
 
 
 # --------------------------------------------------------------------------- items
@@ -382,7 +348,16 @@ def run_item(kind: str, browser: dict, round_index: int, strict: bool, *args) ->
     except ITEM_FAILURES as error:
         # Class name only: an exception text can carry paths or page content.
         record["failed"] = type(error).__name__
-    state, display = runner.runtime_host_state(), host_probe.display_state()
+    try:
+        state, display = runner.runtime_host_state(), host_probe.display_state()
+    except subprocess.TimeoutExpired as error:
+        # A failed probe cannot establish that the sample was undisturbed.
+        # Keep the real measurement fail-closed and omit command arguments.
+        if strict:
+            raise Disturbed("host probe timed out after comparison item") from error
+        record.setdefault("failed", "HostProbeTimeout")
+        record["host"] = {"unavailable": "timeout"}
+        return record
     background = background_load.sample()
     seconds = time.monotonic() - started
     record["host"] = {"seconds": round(seconds, 1), "hidIdleSeconds": state["hidIdleSeconds"],

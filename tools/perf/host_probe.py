@@ -10,6 +10,8 @@ guessed one.
 from __future__ import annotations
 
 import ctypes
+import threading
+import time
 from typing import Optional
 
 RUSAGE_INFO_V4 = 4
@@ -165,3 +167,37 @@ def display_state() -> dict:
         cf.CFRelease(session)
     state["displayAsleep"] = bool(cg.CGDisplayIsAsleep(cg.CGMainDisplayID()))
     return state
+
+
+class WindowWatch:
+    """Epoch ms at which a spawned browser first has a window on screen."""
+
+    def __init__(self):
+        self.epoch_ms, self.available = None, True
+        self._stop, self._thread = threading.Event(), None
+
+    def start(self, process) -> None:
+        self._thread = threading.Thread(target=self._poll, args=(process,), daemon=True)
+        self._thread.start()
+
+    def _poll(self, process) -> None:
+        deadline = time.monotonic() + 60
+        # Ends with the browser, so a failed launch leaves no poller behind
+        # that would run into the next browser's item.
+        while (not self._stop.is_set() and time.monotonic() < deadline
+               and process.poll() is None):
+            seen = window_on_screen(process.pid)
+            if seen is None:
+                self.available = False
+                return
+            if seen:
+                self.epoch_ms = time.time() * 1000
+                return
+            time.sleep(0.01)
+
+    def result(self, patience: float = 10) -> Optional[float]:
+        if self._thread:
+            self._thread.join(patience)
+            self._stop.set()
+            self._thread.join(5)
+        return self.epoch_ms

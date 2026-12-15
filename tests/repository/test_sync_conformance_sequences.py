@@ -68,6 +68,27 @@ class MergeSequencesTest(unittest.TestCase):
         self.assertIs(archive["expect"]["merged"]["tombstone"], True)
         self.assertEqual(archive["steps"][2]["expect"]["decision"], "keepExisting")
 
+    def test_offline_archive_restore_and_final_delete_converge(self):
+        case = next(c for c in self.document()["cases"]
+                    if c["name"] == "sequence.tabArchiveEntry.terminal_delete")
+        groups = gen.gen.contract()[14][1]
+        restore, delete, revival, original = [s["incoming"] for s in case["steps"]]
+        # Independent devices see the same offline edits in opposite orders.
+        # Replay the stale records after both deliveries, including a newer
+        # attempt to clear the deletion flag.
+        peers = []
+        for local, remote in ((restore, delete), (delete, restore)):
+            state = local
+            for update in (remote, original, revival, local, remote):
+                decision, state = model.merge(14, groups, state, update)
+                self.assertNotEqual(decision, "invalid")
+                self.assertTrue(state["tombstone"])
+                self.assertTrue(state["restored"])
+                self.assertEqual(state["field_versions"]["tombstone"],
+                                 delete["field_versions"]["tombstone"])
+            peers.append(state)
+        self.assertEqual(peers[0], peers[1])
+
     def test_sequence_counterexample_is_not_just_a_last_pair(self):
         case = self.document()["cases"][0]
         expected = case["expect"]["merged"]

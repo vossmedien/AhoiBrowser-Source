@@ -30,6 +30,7 @@ def make_repository(root: pathlib.Path, compatible: bool = True) -> None:
     xcode = {"requiredBuild": "17F113"}
     macos = {"chromiumOfficialBuild": "25F70"}
     if compatible:
+        macos.update(chromiumOfficialBuild="different", pinnedReferenceBuild="25F70")
         xcode["compatibleDevelopment"] = {"build": "27A266a"}
         macos["compatibleDevelopmentBuild"] = "26A425"
     write(root / "config/toolchain.json", {"xcode": xcode, "sdks": {"macOS": macos}})

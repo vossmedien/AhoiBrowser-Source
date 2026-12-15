@@ -4,12 +4,11 @@
 
 Phase 0 targets Apple Silicon with macOS 26, Git and APFS. Disk admission uses estimated phase growth plus a safety
 reserve, as described below. The [toolchain file](../config/toolchain.json)
-pins the development tools to Xcode 27.2 (27B52), macOS SDK 27.2
+pins the development and reference tools to Xcode 27.2 (27B52), macOS SDK 27.2
 (26B118) and iOS SDK 27.2 (24B8118). Use `--compatible-dev-xcode` for
 standalone development checks. The `dev` and `full-dev` scripts select this
-mode themselves. Upstream and release still require the older
-`pinned-reference` inputs. Those jobs remain blocked until the reference
-pins and provenance checks are updated together for the current Xcode.
+mode themselves. Upstream and release require the separately bound
+`pinned-reference` inputs with identical installed SDK builds.
 Keep development and release evidence separate.
 The global Xcode selection is not changed.
 Repository/build tooling requires Python 3.9 or newer.
@@ -152,7 +151,7 @@ DEPS-declared revisions with the actual installed revisions. Fetch deliberately
 uses `--nohooks` and creates/revalidates the byte-exact, reviewable
 `config/gclient.py`; local solutions, `custom_vars`, or target overrides are
 rejected before sync and by all later provenance gates. The default hook step
-fails closed unless exact Xcode 27.1/27A9275, its SDK builds, dependency closure, clean
+fails closed unless exact Xcode 27.2/27B52, its SDK builds, dependency closure, clean
 checkout, and build disk headroom all match. For local iteration,
 `--compatible-dev-xcode` selects the separately labeled development entry,
 which now resolves to the development Xcode 27.2/27B52 and its
@@ -218,12 +217,14 @@ reserved for release. No certificate or private key needs to be copied.
 
 ## Ahoi build
 
-Build on `build-host.local`. Since 6 October, allocate large outputs on the
-internal disk with the existing Inhouse helper, once per active output tree:
-
-```sh
-export AHOI_CHROMIUM_OUT_ROOT="$(~/inhouse/toolchains/bin/inhouse-scratch ahoi-chromium)"
-```
+For managed builds on `build-host.local`, check the active output binding
+in the private checkout's `AGENTS.md`. Confirm its owner, source pin, `AhoiDev/build.ninja`, `AhoiDev/.ninja_log`
+and cleanup registration. Reuse that `AHOI_CHROMIUM_OUT_ROOT` across releases.
+The shared build entry point reserves `AhoiDev` for `config/build/ahoi-dev.gn`,
+including case variants of the directory name. Use the separate release profile
+directory for an approved release. Never point release arguments at the warm
+development output. Only when provisioning a new output root on internal storage
+does the Inhouse helper allocate one with `inhouse-scratch ahoi-chromium`.
 
 Keep that exact root for subsequent incremental builds. The guarded builders
 select its fixed profile child (`AhoiDev`, `AhoiRelease`, etc.); source checkout,
@@ -621,7 +622,7 @@ macOS-26 AppKit APIs belong in narrow Objective-C++ adapters guarded with
 `@available(macOS 26.0, *)` (or `__builtin_available`), with no AppKit-26 types
 leaking into generic Chromium headers. Do not use the deployment-target
 preprocessor macro to remove the new code: the shared compiler target remains
-13 by design; the linked SDK is 27.0 and `mac_sdk_min` stays 26.5 as a floor.
+13 by design; the linked SDK is 27.2 and `mac_sdk_min` stays 26.5 as a floor.
 
 No supported profile uses `--no-sandbox`, `--ignore-certificate-errors`, or a
 disabled site-isolation mode.

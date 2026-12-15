@@ -412,8 +412,8 @@ class RepositoryBuildContractTests(unittest.TestCase):
     def test_xcode27_is_development_and_release_reference(self):
         toolchain = load_json("config/toolchain.json")
         compatible = toolchain["xcode"]["compatibleDevelopment"]
-        self.assertEqual("27.1", toolchain["xcode"]["requiredVersion"])
-        self.assertEqual("27A9275", toolchain["xcode"]["requiredBuild"])
+        self.assertEqual("27.2", toolchain["xcode"]["requiredVersion"])
+        self.assertEqual("27B52", toolchain["xcode"]["requiredBuild"])
         self.assertEqual("27.2", compatible["version"])
         self.assertEqual("27B52", compatible["build"])
         self.assertEqual(
@@ -422,13 +422,15 @@ class RepositoryBuildContractTests(unittest.TestCase):
         )
         self.assertIn("latest stable Xcode", compatible["scope"])
         macos_sdk = toolchain["sdks"]["macOS"]
-        self.assertEqual("27.0", macos_sdk["testedVersion"])
+        self.assertEqual("27.2", macos_sdk["testedVersion"])
+        self.assertEqual("26B118", macos_sdk["pinnedReferenceBuild"])
+        self.assertEqual("27.0", macos_sdk["chromiumOfficialVersion"])
         self.assertEqual("26A425", macos_sdk["chromiumOfficialBuild"])
         self.assertEqual("27.2", macos_sdk["compatibleDevelopmentVersion"])
         self.assertEqual("26B118", macos_sdk["compatibleDevelopmentBuild"])
         ios_sdk = toolchain["sdks"]["iOS"]
-        self.assertEqual("27.1", ios_sdk["testedVersion"])
-        self.assertEqual("24A94232", ios_sdk["pinnedReferenceBuild"])
+        self.assertEqual("27.2", ios_sdk["testedVersion"])
+        self.assertEqual("24B8118", ios_sdk["pinnedReferenceBuild"])
         self.assertEqual("27.2", ios_sdk["compatibleDevelopmentVersion"])
         self.assertEqual("24B8118", ios_sdk["compatibleDevelopmentBuild"])
         self.assertNotIn("testedBuild", ios_sdk)
@@ -456,7 +458,7 @@ class RepositoryBuildContractTests(unittest.TestCase):
 
         helper_script = ROOT / "scripts/lib/common.sh"
         for mode, expected in (
-            ("pinned-reference", ("27.0", "26A425", "27.1", "24A94232")),
+            ("pinned-reference", ("27.2", "26B118", "27.2", "24B8118")),
             ("compatible-development", ("27.2", "26B118", "27.2", "24B8118")),
         ):
             with self.subTest(toolchain_mode=mode):

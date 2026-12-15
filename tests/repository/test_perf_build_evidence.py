@@ -29,7 +29,7 @@ class BuildEvidenceTest(unittest.TestCase):
         self.toolchain = {"mode": "pinned-reference", "xcodeVersion": "27.0",
                           "xcodeBuild": "27A266a", "macOSSDKBuild": "26A425"}
         self.pins = {"xcode": {"requiredVersion": "27.0", "requiredBuild": "27A266a"},
-                     "sdks": {"macOS": {"chromiumOfficialBuild": "26A425"}},
+                     "sdks": {"macOS": {"chromiumOfficialBuild": "different", "pinnedReferenceBuild": "26A425"}},
                      "buildTools": {"clangBinarySha256": "e" * 64,
                                     "lldBinarySha256": "f" * 64}}
         self.identity = {"path": str(self.app), "binarySha256": "a" * 64,
@@ -76,6 +76,15 @@ class BuildEvidenceTest(unittest.TestCase):
         self.assertTrue(proof["budgetEligible"])
         self.assertEqual(proof["receiptSha256"], be.sha(self.path.read_bytes()))
         self.assertEqual(proof["comparison"]["toolchain"], self.toolchain)
+
+    def test_historical_sdk_only_when_the_reference_matches_chromium(self):
+        macos = {"chromiumOfficialBuild": "26A425", "chromiumOfficialVersion": "27.0",
+                 "testedVersion": "27.0"}
+        self.pins["sdks"]["macOS"] = macos
+        self.assertTrue(self.verify()["verified"])
+        macos["testedVersion"] = "27.2"
+        with self.assertRaises(be.EvidenceError):
+            self.verify()
 
     def test_framework_change_is_not_hidden_by_unchanged_launcher(self):
         (self.app / "framework").write_bytes(b"a different engine")

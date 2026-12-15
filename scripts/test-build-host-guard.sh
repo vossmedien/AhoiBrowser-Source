@@ -138,6 +138,24 @@ case "${output}" in
   *) fail "missing host name produced an unclear message: ${output}" ;;
 esac
 
+scenario "release arguments cannot repurpose the live incremental development output"
+for name in AhoiDev ahoidev; do
+  cache="${work_root}/chromium/src/out/${name}"
+  mkdir -p "${cache}"
+  printf 'retained\n' > "${cache}/.ninja_log"
+  if output="$(PATH="${shim_dir}:${PATH}" AHOI_TEST_LOCAL_HOSTNAME=build-host \
+    AHOI_WORK_ROOT="${work_root}" AHOI_CHROMIUM_OUT_ROOT="$(cd "${cache}/.." && pwd -P)" \
+    bash "${SCRIPT_DIR}/build-chromium-with-dependency-workarounds.sh" \
+      "$(cd "${cache}" && pwd -P)" "${SCRIPT_DIR}/../config/build/ahoi-release.gn" chrome 2>&1)"; then
+    fail "release allowed to replace development output"
+  fi
+  case "${output}" in
+    *"AhoiDev is reserved for ahoi-dev.gn"*) ;;
+    *) fail "unexpected output protection result: ${output}" ;;
+  esac
+  [ "$(cat "${cache}/.ninja_log")" = retained ] || fail "build history changed"
+done
+
 scenario "every gn/ninja entry point calls the guard first"
 for entry in build-ahoi.sh build-upstream.sh build-chromium-with-dependency-workarounds.sh; do
   file="${SCRIPT_DIR}/${entry}"

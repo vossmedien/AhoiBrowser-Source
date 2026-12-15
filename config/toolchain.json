@@ -15,8 +15,8 @@
     }
   },
   "xcode": {
-    "requiredVersion": "27.1",
-    "requiredBuild": "27A9275",
+    "requiredVersion": "27.2",
+    "requiredBuild": "27B52",
     "developerDirectory": "/Applications/Xcode.app/Contents/Developer",
     "compatibleDevelopment": {
       "version": "27.2",
@@ -30,7 +30,8 @@
   },
   "sdks": {
     "macOS": {
-      "testedVersion": "27.0",
+      "testedVersion": "27.2",
+      "pinnedReferenceBuild": "26B118",
       "chromiumOfficialVersion": "27.0",
       "chromiumOfficialBuild": "26A425",
       "compatibleDevelopmentVersion": "27.2",
@@ -38,8 +39,8 @@
       "scope": ""
     },
     "iOS": {
-      "testedVersion": "27.1",
-      "pinnedReferenceBuild": "24A94232",
+      "testedVersion": "27.2",
+      "pinnedReferenceBuild": "24B8118",
       "compatibleDevelopmentVersion": "27.2",
       "compatibleDevelopmentBuild": "24B8118"
     }

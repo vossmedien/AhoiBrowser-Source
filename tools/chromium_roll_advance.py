@@ -24,6 +24,7 @@ import time
 from typing import Any, Callable, Mapping, Sequence
 
 from chromium_roll_candidate import load_baseline, target_binding
+from chromium_roll_discovery import version_tuple
 from chromium_roll_git import (
     RollError,
     add_overlay,
@@ -93,6 +94,35 @@ def _verbose_offsets(checkout, environment, payload: bytes) -> bool:
     return b"offset" in result.stderr
 
 
+def _dependency_workaround_status(
+    repository: pathlib.Path, changed: set[str]
+) -> dict[str, Any]:
+    path = repository / "config/dependency-build-workarounds.json"
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise RollError(f"invalid dependency-build-workarounds.json: {error}") from error
+    entry = payload.get("chromiumRustDepfileSpacePaths") if isinstance(payload, dict) else None
+    target_path = entry.get("targetPath") if isinstance(entry, dict) else None
+    if (
+        not isinstance(target_path, str)
+        or not target_path.strip()
+        or target_path.startswith("/")
+        or any(part in {"", ".", ".."} for part in target_path.split("/"))
+        or payload.get("schemaVersion") != 3
+    ):
+        raise RollError("invalid dependency-build-workarounds.json schema or Chromium targetPath")
+    return {
+        "configured": True,
+        "chromiumTargetPath": target_path,
+        "chromiumTargetChanged": target_path in changed,
+        "followUpConfigFiles": [
+            "config/dependency-build-workarounds.json",
+            "config/macos-entitlements.json",
+        ],
+    }
+
+
 def plan(args: argparse.Namespace) -> dict[str, Any]:
     """Read-only report: per-patch disposition and PGO change for the delta."""
 
@@ -113,8 +143,14 @@ def plan(args: argparse.Namespace) -> dict[str, Any]:
     candidate = load_baseline(repository / "config/upstream-roll-candidate.json")
     if candidate["commit"] != target:
         raise RollError("advance target must be the promoted candidate binding")
+    if base == target:
+        raise RollError(f"tree is already at target commit {target}")
     if candidate["milestone"] != baseline["milestone"]:
         raise RollError("advance stays within one milestone; use roll/preflight for a new milestone")
+    if version_tuple(candidate["version"]) <= version_tuple(baseline["version"]):
+        raise RollError(
+            f"advance candidate {candidate['version']} must be newer than {baseline['version']}"
+        )
     timings = {"resolve": round(time.monotonic() - started, 3)}
 
     step = time.monotonic()
@@ -131,6 +167,7 @@ def plan(args: argparse.Namespace) -> dict[str, Any]:
     overlay_paths = {relative for _, relative in entries}
     pgo_before = _blob_ids(checkout, environment, base, PGO_FILES)
     pgo_after = _blob_ids(checkout, environment, target, PGO_FILES)
+    workarounds = _dependency_workaround_status(repository, changed)
     timings["delta"] = round(time.monotonic() - step, 3)
 
     step = time.monotonic()
@@ -181,7 +218,10 @@ def plan(args: argparse.Namespace) -> dict[str, Any]:
         "schemaVersion": 1,
         "command": "advance",
         "mode": "dry-run" if args.dry_run else "execute",
-        "ready": counts["upstream"] + counts["conflict"] + counts["missing"] == 0,
+        "ready": (
+            counts["upstream"] + counts["conflict"] + counts["missing"] == 0
+            and not workarounds["chromiumTargetChanged"]
+        ),
         "from": {"version": baseline["version"], "commit": base},
         "to": {"version": candidate["version"], "commit": target, "binding": binding},
         "upstreamChangedFileCount": len(changed),
@@ -190,6 +230,7 @@ def plan(args: argparse.Namespace) -> dict[str, Any]:
             "before": pgo_before,
             "after": pgo_after,
         },
+        "dependencyWorkarounds": workarounds,
         "overlayOverridesChangedPaths": sorted(overlay_paths & changed),
         "patches": reports,
         "summary": counts,
@@ -243,12 +284,14 @@ def execute(args: argparse.Namespace, runner: Runner = _default_runner) -> tuple
     )
     run_environment = {**os.environ, "AHOI_WORK_ROOT": str(work_root), TOKEN_ENVIRONMENT: token}
     scripts = repository / "scripts"
+    xcode_args = ["--compatible-dev-xcode"] if getattr(args, "compatible_dev_xcode", False) else []
     steps: list[tuple[str, Callable[[], int]]] = [
         ("restore-overlay", lambda: runner([str(scripts / "restore-overlay.sh")], run_environment, repository)),
         ("pin", lambda: (_atomic_write(config, candidate_bytes), 0)[1]),
         ("fetch", lambda: runner([str(scripts / "fetch-chromium.sh"), "--prehydrate-target"], run_environment, repository)),
+        ("run-hooks", lambda: runner([str(scripts / "run-chromium-hooks.sh"), *xcode_args], run_environment, repository)),
         ("anchors", lambda: runner([sys.executable, str(repository / "tools/patch_anchors.py"), "generate", "--repository", str(repository), "--checkout", str(checkout), "--revision", target], run_environment, repository)),
-        ("apply-overlay", lambda: runner([str(scripts / "apply-overlay.sh")], run_environment, repository)),
+        ("apply-overlay", lambda: runner([str(scripts / "apply-overlay.sh"), *xcode_args], run_environment, repository)),
     ]
     durations: dict[str, float] = {}
     failed = None

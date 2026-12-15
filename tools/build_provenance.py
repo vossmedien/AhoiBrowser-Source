@@ -182,7 +182,7 @@ def expected_xcode_for_kind(kind: str, toolchain: dict) -> dict[str, str]:
         "build": toolchain["xcode"]["requiredBuild"],
         "developerDirectory": toolchain["xcode"]["developerDirectory"],
         "macOSSDKVersion": macos_sdk["testedVersion"],
-        "macOSSDKBuild": macos_sdk["chromiumOfficialBuild"],
+        "macOSSDKBuild": macos_sdk["pinnedReferenceBuild"],
         "iOSSDKVersion": ios_sdk["testedVersion"],
         "iOSSDKBuild": ios_sdk["pinnedReferenceBuild"],
     }

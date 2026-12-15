@@ -307,7 +307,7 @@ ahoi_expected_macos_sdk_version() {
 ahoi_expected_macos_sdk_build() {
   case "$1" in
     pinned-reference)
-      ahoi_json_get "${AHOI_REPO_ROOT}/config/toolchain.json" "sdks.macOS.chromiumOfficialBuild" ;;
+      ahoi_json_get "${AHOI_REPO_ROOT}/config/toolchain.json" "sdks.macOS.pinnedReferenceBuild" ;;
     compatible-development)
       ahoi_json_get "${AHOI_REPO_ROOT}/config/toolchain.json" "sdks.macOS.compatibleDevelopmentBuild" ;;
     *) ahoi_die "unsupported Xcode toolchain mode: $1" ;;

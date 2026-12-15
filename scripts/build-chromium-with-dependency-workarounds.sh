@@ -8,6 +8,7 @@ source "${SCRIPT_DIR}/lib/common.sh"
 # The wrapper is the shared gn/ninja entry point: refuse a foreign host here
 # too, so no caller can reach ninja by bypassing build-ahoi.sh.
 ahoi_require_chromium_build_host
+ahoi_require_no_advance_marker
 
 [ "$#" -ge 3 ] || \
   ahoi_die "usage: $0 /absolute/out-dir /absolute/args.gn target [target ...]"
@@ -20,6 +21,12 @@ if ! out_dir="$(ahoi_validate_chromium_output_dir "${out_dir}")"; then
   ahoi_die "unsafe Chromium output directory"
 fi
 [ -f "${args_file}" ] || ahoi_die "GN args file is missing: ${args_file}"
+# Reconfiguring the warm component build as a release discards its incremental
+# value. Check before touching even the last successful workaround receipt.
+if [[ "${out_dir##*/}" = [Aa][Hh][Oo][Ii][Dd][Ee][Vv] ]] &&
+   ! cmp -s "${args_file}" "${AHOI_REPO_ROOT}/config/build/ahoi-dev.gn"; then
+  ahoi_die "AhoiDev is reserved for ahoi-dev.gn. Use a separate release output."
+fi
 for target in "${targets[@]}"; do
   case "${target}" in
     ""|-*|*[!A-Za-z0-9_./:+-]*)
