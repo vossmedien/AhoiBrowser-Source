@@ -48,7 +48,7 @@ class SidebarBookmarkContextMenu final : public BookmarkContextMenuObserver {
   // BookmarkContextMenuObserver:
   void WillRemoveBookmarks(
       const std::vector<raw_ptr<const bookmarks::BookmarkNode,
-                                VectorExperimental>>& nodes) override;
+                                DanglingUntriaged>>& nodes) override;
   void DidRemoveBookmarks() override;
   void OnContextMenuClosed() override;
 

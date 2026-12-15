@@ -1,0 +1,14 @@
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index 4942569a0e5cc53fe5a4a9cc72863277e21c57cd..bafc7fa2f00794b414567f34dd7a58b2c9a79fd6 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -592,7 +592,8 @@ void VerticalTabStripRegionView::ApplyAhoiSidebarPresentation() {
+     ahoi_sidebar_presentation_initialized_ = true;
+     ahoi_sidebar_presentation_animator_.Reset(target_visible);
+   } else {
+-    ahoi_sidebar_presentation_animator_.SetVisible(target_visible);
++    ahoi_sidebar_presentation_animator_.SetVisible(target_visible,
++                                                   layer()->GetCompositor());
+   }
+   ApplyAhoiSidebarAnimationState();
+   PreferredSizeChanged();

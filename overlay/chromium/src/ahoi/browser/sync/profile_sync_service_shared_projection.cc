@@ -4,6 +4,7 @@
 #include <set>
 #include <utility>
 
+#include "ahoi/browser/sync/linked_workspace_membership.h"
 #include "ahoi/browser/sync/profile_sync_backend.h"
 #include "ahoi/browser/sync/profile_sync_service.h"
 #include "ahoi/browser/sync/sync_merge.h"
@@ -158,6 +159,8 @@ void ProfileSyncService::OnSharedTabProjectionApplied(
         known_devices.insert(device.id);
       }
     }
+    linked_workspace_claims_ = LinkedWorkspaceClaims(
+        sync_namespace_.profile_id(), projection.workspaces);
     shared_tab_provenance_.clear();
     for (const auto& node : projection.tree_nodes) {
       if (node.tombstone || node.kind != TreeNodeKind::kPage) {

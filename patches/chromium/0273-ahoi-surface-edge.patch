@@ -1,4 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 2a11ad0d5b9aa960a1018d5979859e59a4eef99f..5a1cc3403f2fbd71e76d4e095401520411dccdb1 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -26,6 +26,7 @@
@@ -9,8 +10,8 @@ diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/v
  #include "ahoi/browser/ui/developer_toolkit/developer_toolkit_controller.h"
  #include "ahoi/browser/ui/drag/sidebar_tab_drag_payload.h"
  #include "ahoi/browser/ui/modal_overlay_controller.h"
-@@ -1337,13 +1338,19 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
-         contents_container(), ahoi::visual_style::kContentCardShadowElevation);
+@@ -1120,14 +1121,19 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+         ahoi::visual_style::kContentCardShadowElevation);
      ahoi_contents_shadow_->SetRoundedCornerRadius(
          ahoi::visual_style::kContentCardCornerRadius);
 +    // A fine edge frames the card instead of a heavy shadow (#112).
@@ -22,8 +23,9 @@ diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/v
  
      toolbar_->SetPaintToLayer();
      toolbar_->layer()->SetFillsBoundsOpaquely(false);
--    ahoi_toolbar_shadow_ = std::make_unique<views::ViewShadow>(
--        toolbar_, ahoi::visual_style::kNavigationSurfaceShadowElevation);
+-    ahoi_toolbar_shadow_ = std::make_unique<views::ViewDecoration>(toolbar_);
+-    ahoi_toolbar_shadow_->SetShadow(
+-        ahoi::visual_style::kNavigationSurfaceShadowElevation);
 -    ahoi_toolbar_shadow_->SetRoundedCornerRadius(
 -        ahoi::visual_style::kNavigationSurfaceCornerRadius);
 +    // The floating row casts no shadow, only its fine edge shows (#112).

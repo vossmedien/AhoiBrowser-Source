@@ -222,6 +222,7 @@ source_set("browser_tests") {
   defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
   sources = [
     "arc_import_service_browsertest.cc",
+    "arc_import_service_browsertest_support.cc",
     "arc_import_service_browsertest_support.h",
     "arc_split_runtime_browsertest.cc",
   ]
@@ -235,7 +236,6 @@ source_set("browser_tests") {
     "//chrome/browser/sessions",
     "//chrome/browser/ui/tabs:tab_strip",
     "//chrome/test:test_support",
-    "//chrome/test:test_support_ui",
     "//components/sessions",
     "//components/split_tabs",
     "//components/tabs:public",

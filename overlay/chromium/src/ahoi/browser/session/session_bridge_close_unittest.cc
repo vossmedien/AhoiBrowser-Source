@@ -13,6 +13,7 @@
 #include "base/files/file_util.h"
 #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/test/base/test_browser_window.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace ahoi {

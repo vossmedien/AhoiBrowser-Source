@@ -20,6 +20,7 @@
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
 #include "base/location.h"
+#include "base/one_shot_event.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
@@ -118,9 +119,12 @@ void UboService::MaybeStartBundledPreinstall() {
   }
   // Test binaries carry the same app bundle; a silent real install there
   // would change every test profile. A test names its package explicitly.
+  // Browser tests carry --test-type; unit tests do not, but their profiles
+  // are TestingProfiles.
   if (!bundled_package_path_for_testing_ &&
-      base::CommandLine::ForCurrentProcess()->HasSwitch(
-          ::switches::kTestType)) {
+      (profile_->AsTestingProfile() ||
+       base::CommandLine::ForCurrentProcess()->HasSwitch(
+           ::switches::kTestType))) {
     return;
   }
   // The registry is complete only once the extension system is ready;

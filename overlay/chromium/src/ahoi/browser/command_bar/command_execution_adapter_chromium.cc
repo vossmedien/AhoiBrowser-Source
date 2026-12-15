@@ -471,7 +471,8 @@ class BrowserCommandExecutionDelegate final : public CommandExecutionDelegate {
     const shortcuts::ShortcutCommand* command =
         shortcuts::FindCommand(catalog_id);
     BrowserView* const view = BrowserView::GetBrowserViewForBrowser(browser_);
-    if (catalog_id == shortcuts::kRevealActiveTab ||
+    if (catalog_id == shortcuts::kToggleFullscreenAddressBar ||
+        catalog_id == shortcuts::kRevealActiveTab ||
         catalog_id == shortcuts::kSplitToggleMaximize) {
       return view && view->CanExecuteAhoiShortcutCommand(catalog_id);
     }

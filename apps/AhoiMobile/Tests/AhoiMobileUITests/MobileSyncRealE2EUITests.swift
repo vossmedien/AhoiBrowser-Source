@@ -79,6 +79,14 @@ final class MobileSyncRealE2EUITests: MobileBrowserRealE2ETestCase {
             app.descendants(matching: .any)["settings.form"]
                 .waitForExistence(timeout: 4)
         )
+        // Board V08: the evidence rows live on the Sync screen.
+        let link = app.buttons["settings.sync.link"]
+        reveal(link, in: app.descendants(matching: .any)["settings.form"])
+        link.tap()
+        XCTAssertTrue(
+            app.descendants(matching: .any)["settings.sync.form"]
+                .waitForExistence(timeout: 4)
+        )
     }
 
     @MainActor
@@ -136,7 +144,7 @@ final class MobileSyncRealE2EUITests: MobileBrowserRealE2ETestCase {
         in app: XCUIApplication
     ) -> XCUIElement {
         let element = app.descendants(matching: .any)[identifier]
-        let form = app.descendants(matching: .any)["settings.form"]
+        let form = app.descendants(matching: .any)["settings.sync.form"]
         XCTAssertTrue(form.waitForExistence(timeout: 4))
         reveal(element, in: form)
         return element

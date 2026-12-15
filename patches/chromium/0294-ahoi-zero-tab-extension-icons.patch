@@ -1,0 +1,52 @@
+diff --git a/chrome/browser/ui/extensions/extension_action_view_model.cc b/chrome/browser/ui/extensions/extension_action_view_model.cc
+--- a/chrome/browser/ui/extensions/extension_action_view_model.cc
++++ b/chrome/browser/ui/extensions/extension_action_view_model.cc
+@@ -812,6 +812,14 @@
+   auto image_source = std::make_unique<IconWithBadgeImageSource>(
+       size, std::move(get_color_provider_callback));
+ 
++  // An empty Ahoi workspace has no site or tab. Use the extension's
++  // default artwork without badges or permissions from another workspace.
++  if (!web_contents) {
++    image_source->SetIcon(
++        icon_factory_.GetIcon(extensions::ExtensionAction::kDefaultTabId));
++    return image_source;
++  }
++
+   int tab_id = sessions::SessionTabHelper::IdForTab(web_contents).id();
+   image_source->SetIcon(icon_factory_.GetIcon(tab_id));
+ 
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_action_view.cc b/chrome/browser/ui/views/toolbar/toolbar_action_view.cc
+--- a/chrome/browser/ui/views/toolbar/toolbar_action_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_action_view.cc
+@@ -201,17 +201,19 @@
+   base::WeakPtr<content::WebContents> weak_contents =
+       web_contents ? web_contents->GetWeakPtr() : nullptr;
+   std::u16string accessible_name = view_model_->GetAccessibleName(web_contents);
+-  if (sessions::SessionTabHelper::IdForTab(web_contents).is_valid()) {
+-    ui::ImageModel icon =
+-        view_model_->GetIcon(web_contents, GetPreferredSize());
+-    if (!icon.IsEmpty()) {
+-      SetImageModel(views::Button::STATE_NORMAL, icon);
+-      SetImageModel(views::Button::STATE_DISABLED,
+-                    ui::GetDefaultDisabledIconFromImageModel(icon));
+-    }
+-
+-    SchedulePaint();
+-
++  const bool has_tab =
++      sessions::SessionTabHelper::IdForTab(web_contents).is_valid();
++  // Pinned actions may arrive after the last tab has already closed.
++  ui::ImageModel icon = view_model_->GetIcon(
++      has_tab ? web_contents : nullptr, GetPreferredSize());
++  if (!icon.IsEmpty()) {
++    SetImageModel(views::Button::STATE_NORMAL, icon);
++    SetImageModel(views::Button::STATE_DISABLED,
++                  ui::GetDefaultDisabledIconFromImageModel(icon));
++  }
++  SchedulePaint();
++
++  if (has_tab) {
+     if (!base::FeatureList::IsEnabled(
+             extensions_features::kExtensionsMenuAccessControl)) {
+       base::WeakPtr<ToolbarActionView> weak_this = weak_factory_.GetWeakPtr();

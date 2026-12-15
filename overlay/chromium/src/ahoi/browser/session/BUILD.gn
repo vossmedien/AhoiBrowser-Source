@@ -359,6 +359,7 @@ source_set("unit_tests") {
     ":workspace_session_metadata",
     "//ahoi/browser/hooks",
     "//ahoi/browser/navigation:navigation_preferences",
+    "//ahoi/test:source_root",
     "//base/test:test_support",
     "//chrome/browser",
     "//chrome/browser/ui/tabs:tab_model",

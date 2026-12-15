@@ -57,27 +57,19 @@ index 728f1ed50165c4ef399ac0ff1ffbc46c13ecdf68..c4c6a9285be6e9c38b802d94fcb4fcbe
    (*s_allowlist)[::prefs::kURLsToRestoreOnStartup] =
        settings_api::PrefType::kList;
 diff --git a/chrome/browser/resources/history/app.ts b/chrome/browser/resources/history/app.ts
-index bc0b967d0206585c12173436f0a5c820b3a3f8a7..3b30b9a8a7c26279b693de29f3325e2dda66536c 100644
+index bc0b967d0206585c12173436f0a5c820b3a3f8a7..9d3d335624fbc969f839ef926a098ea57f3f5565 100644
 --- a/chrome/browser/resources/history/app.ts
 +++ b/chrome/browser/resources/history/app.ts
-@@ -156,6 +156,7 @@ export class HistoryAppElement extends HistoryAppElementBase {
-         reflect: true,
-       },
-       showTabs_: {type: Boolean},
-+      showChromeSyncedTabs_: {type: Boolean},
-       // The index of the currently selected tab.
-       selectedTab_: {type: Number},
-       tabsIcons_: {type: Array},
-@@ -222,6 +223,8 @@ export class HistoryAppElement extends HistoryAppElementBase {
+@@ -222,6 +222,8 @@ export class HistoryAppElement extends HistoryAppElementBase {
    protected accessor selectedTab_: number =
        loadTimeData.getInteger('lastSelectedTab') || 0;
    protected accessor showTabs_: boolean = false;
-+  protected accessor showChromeSyncedTabs_: boolean =
++  private readonly showChromeSyncedTabs_: boolean =
 +      loadTimeData.getBoolean('showChromeSyncedTabs');
    protected accessor showHistoryClusters_: boolean = false;
    protected accessor tabsIcons_: string[] = [
      (document.documentElement.hasAttribute('webui-rounded-icons') ?
-@@ -420,8 +423,13 @@ export class HistoryAppElement extends HistoryAppElementBase {
+@@ -420,8 +422,13 @@ export class HistoryAppElement extends HistoryAppElementBase {
      }
  
      if (changedPrivateProperties.has('selectedPage_')) {
@@ -93,7 +85,7 @@ index bc0b967d0206585c12173436f0a5c820b3a3f8a7..3b30b9a8a7c26279b693de29f3325e2d
      }
  
      if (changedPrivateProperties.has('hasDrawer_')) {
-@@ -636,7 +644,8 @@ export class HistoryAppElement extends HistoryAppElementBase {
+@@ -636,7 +643,8 @@ export class HistoryAppElement extends HistoryAppElementBase {
    }
  
    protected syncedTabsSelected_(): boolean {
@@ -103,7 +95,7 @@ index bc0b967d0206585c12173436f0a5c820b3a3f8a7..3b30b9a8a7c26279b693de29f3325e2d
    }
  
    /**
-@@ -651,7 +660,8 @@ export class HistoryAppElement extends HistoryAppElementBase {
+@@ -651,7 +659,8 @@ export class HistoryAppElement extends HistoryAppElementBase {
    private updateContentPage_() {
      switch (this.selectedPage_) {
        case Page.SYNCED_TABS:
@@ -130,41 +122,20 @@ index f2384bffe54f9c2f78e7d7415434faa37a425e81..5d9918a2b3b1448d46cb2a3196290071
      $i18n{openTabsMenuItem}
      <cr-ripple></cr-ripple>
 diff --git a/chrome/browser/resources/history/side_bar.ts b/chrome/browser/resources/history/side_bar.ts
-index e74a5d0e13827478b9b78d6d60fc7d8608ff1f81..04f5a54acab909d54e07a50e6fb325fbdd75123a 100644
+index e74a5d0e13827478b9b78d6d60fc7d8608ff1f81..1d91c549ac90537d627be2496438abc3fac4ac0b 100644
 --- a/chrome/browser/resources/history/side_bar.ts
 +++ b/chrome/browser/resources/history/side_bar.ts
-@@ -72,6 +72,7 @@ export class HistorySideBarElement extends CrLitElement {
-         notify: true,
-       },
- 
-+      showChromeSyncedTabs_: {type: Boolean},
-       /**
-        * Used to display notices for profile sign-in status and managed status.
-        */
-@@ -110,6 +111,8 @@ export class HistorySideBarElement extends CrLitElement {
+@@ -110,6 +110,8 @@ export class HistorySideBarElement extends CrLitElement {
    accessor historyClustersVisible: boolean = false;
    accessor selectedPage: string = '';
    accessor selectedTab: number = -1;
-+  protected accessor showChromeSyncedTabs_: boolean =
++  protected readonly showChromeSyncedTabs_: boolean =
 +      loadTimeData.getBoolean('showChromeSyncedTabs');
    protected accessor showFooter_: boolean = false;
    protected accessor showGoogleAccountFooter_: boolean = false;
    protected accessor showGMAOnly_: boolean = false;
-diff --git a/chrome/browser/resources/history/synced_device_manager.ts b/chrome/browser/resources/history/synced_device_manager.ts
-index 17289d9e7b196827ab39967ff2053532dd9c4fbc..a899ca89dda316d8791cb6471947208dc16dd320 100644
---- a/chrome/browser/resources/history/synced_device_manager.ts
-+++ b/chrome/browser/resources/history/synced_device_manager.ts
-@@ -347,7 +347,7 @@ export class HistorySyncedDeviceManagerElement extends CrLitElement {
-   }
- 
-   protected shouldShowHistorySyncOptIn_(): boolean {
--    return !this.guestSession_ && this.signInAllowed_ &&
-+    return this.signInAllowed_ && this.replaceSyncPromosWithSignInPromos_ &&
-         !this.isTabsSyncDisabled_() &&
-         !(this.isSignInState_(HistorySignInState.kSignedIn) &&
-           this.isTabsSyncTurnedOn_());
 diff --git a/chrome/browser/resources/settings/BUILD.gn b/chrome/browser/resources/settings/BUILD.gn
-index f5de261917172019a5a4bb09f39320df6e954da9..159b4b59a9b99a0d6baa4785607089dfc2aa5ec4 100644
+index f5de261917172019a5a4bb09f39320df6e954da9..b3c7da26e88aa99bf93a60dd97699c1d2d3429b6 100644
 --- a/chrome/browser/resources/settings/BUILD.gn
 +++ b/chrome/browser/resources/settings/BUILD.gn
 @@ -127,6 +127,17 @@ build_webui("build") {
@@ -185,11 +156,12 @@ index f5de261917172019a5a4bb09f39320df6e954da9..159b4b59a9b99a0d6baa4785607089df
      "a11y_page/a11y_browser_proxy.ts",
      "a11y_page/a11y_page.html.ts",
      "a11y_page/a11y_page.ts",
-@@ -627,6 +638,7 @@ build_webui("build") {
+@@ -627,6 +638,8 @@ build_webui("build") {
    }
  
    css_files = [
 +    "ahoi_page/ahoi_page.css",
++    "ahoi_page/ahoi_shortcuts.css",
      "settings_columned_section_lit.css",
      "settings_shared.css",
      "settings_shared_lit.css",
@@ -305,7 +277,7 @@ index e9a019104695dca31d6caf5293550a3b6096ea2c..2a2bb2da9417c56a4e6e762b1819a639
  <if expr="is_win">
    ${this.isForegroundLaunchFeatureEnabled_ ? html`
 diff --git a/chrome/browser/resources/settings/on_startup_page/on_startup_page.ts b/chrome/browser/resources/settings/on_startup_page/on_startup_page.ts
-index c9f480c19b4b1ac1d5e0424ebfa5f672e7d5f6a5..2e7350879364abe24e8a3ef157e4f3a7c8ebac0e 100644
+index c9f480c19b4b1ac1d5e0424ebfa5f672e7d5f6a5..00bfa562568ab1143d367697718d675074d9cef7 100644
 --- a/chrome/browser/resources/settings/on_startup_page/on_startup_page.ts
 +++ b/chrome/browser/resources/settings/on_startup_page/on_startup_page.ts
 @@ -38,6 +38,13 @@ export enum PrefValues {
@@ -334,7 +306,7 @@ index c9f480c19b4b1ac1d5e0424ebfa5f672e7d5f6a5..2e7350879364abe24e8a3ef157e4f3a7
      };
    }
  
-+  protected accessor ahoiStartupModePref_:
++  private accessor ahoiStartupModePref_:
 +      chrome.settingsPrivate.PrefObject<AhoiStartupMode>|undefined;
    private accessor restoreOnStartupPref_:
        chrome.settingsPrivate.PrefObject<PrefValues>|undefined;
@@ -363,15 +335,16 @@ index c9f480c19b4b1ac1d5e0424ebfa5f672e7d5f6a5..2e7350879364abe24e8a3ef157e4f3a7
     * Determine whether to show the user defined startup pages.
     * @return Whether the "open specific pages" or "continue and open specific
 diff --git a/chrome/browser/resources/settings/route.ts b/chrome/browser/resources/settings/route.ts
-index 6fc01d20aa44c72e34b6d7a73c554c2bdbb66d14..329257ae02fdc225e0f7c06f063e14f513f33ee9 100644
+index 6fc01d20aa44c72e34b6d7a73c554c2bdbb66d14..316ad7193413d1ba61ed7a4efc7bc3282069444b 100644
 --- a/chrome/browser/resources/settings/route.ts
 +++ b/chrome/browser/resources/settings/route.ts
-@@ -238,6 +238,9 @@ function createRoutes(): SettingsRoutes {
+@@ -238,6 +238,10 @@ function createRoutes(): SettingsRoutes {
  
    const visibility = pageVisibility || {};
  
 +  r.AHOI = r.BASIC.createSection(
-+      '/ahoi', 'ahoi', loadTimeData.getString('ahoiPageTitle'));
++      '/ahoi', 'ahoi', loadTimeData.getString('ahoiPageTitle'),
++      'settings:ahoi-sail');
 +
    if (isSettingsRefresh2026Enabled) {
      if (visibility.home !== false) {
@@ -736,7 +709,7 @@ index b1dde1d79adbe7c849cde24909eb169e122e6943..f6e90126c70465837186c35935ba1f8d
                                  const std::string& query,
                                  std::optional<base::Time> begin_time,
 diff --git a/chrome/browser/ui/webui/history/browsing_history_handler_unittest.cc b/chrome/browser/ui/webui/history/browsing_history_handler_unittest.cc
-index 594edc8aeffa1eb4b4329d180e1e4031e446ec70..80aa8e842482fbe83c9fddeac606b7e394f39b35 100644
+index 594edc8aeffa1eb4b4329d180e1e4031e446ec70..1ac9e5a7e3899f45093359d3b64429fa07cc6ada 100644
 --- a/chrome/browser/ui/webui/history/browsing_history_handler_unittest.cc
 +++ b/chrome/browser/ui/webui/history/browsing_history_handler_unittest.cc
 @@ -171,9 +171,18 @@ class BrowsingHistoryHandlerWithWebUIForTesting
@@ -769,7 +742,7 @@ index 594edc8aeffa1eb4b4329d180e1e4031e446ec70..80aa8e842482fbe83c9fddeac606b7e3
 +      callback;
 +  EXPECT_CALL(callback, Run(false));
 +  handler()->ShouldShowHistoryPageHistorySyncPromo(callback.Get());
-+  handler()->TurnOnHistorySync();
++  handler()->TurnOnHistorySync(history::mojom::AccessPoint::kHistoryPage);
 +}
 +
  TEST_F(BrowsingHistoryHandlerTest, ObservesIdentityManagerOnlyAfterRequest) {

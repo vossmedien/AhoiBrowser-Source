@@ -4,7 +4,6 @@
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view.h"
 
 #include <algorithm>
-#include <cstdint>
 #include <limits>
 #include <set>
 #include <tuple>
@@ -17,6 +16,7 @@
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/i18n/rtl.h"
 #include "base/location.h"
 #include "base/no_destructor.h"
@@ -357,7 +357,7 @@ gfx::Size SidebarTreeView::CalculatePreferredSize(
   height = base::saturated_cast<int>(static_cast<int64_t>(height) +
                                      kRootAppendDropHeight +
                                      (UsesDropGhostPresentation()
-                                          ? kDropGhostHeight
+                                          ? DropGhostHeight()
                                           : 0));
   // The host owns the sidebar width. Advertising the design-time default here
   // makes ScrollView keep a wider contents layer after the native resize strip
@@ -575,7 +575,7 @@ void SidebarTreeView::OnPaintBackground(gfx::Canvas* canvas) {
     gfx::Rect hint = GetLocalBounds();
     hint.Inset(gfx::Insets::VH(0, visual_style::kSidebarSectionSpacing));
     canvas->DrawStringRectWithFlags(
-        base::i18n::GetConfiguredLocale().starts_with("de")
+        base::i18n::GetDefaultIcuLocale().language_subtag() == "de"
             ? u"Tabs zum Speichern hierherziehen"
             : u"Drag tabs here to save",
         gfx::FontList().DeriveWithSizeDelta(-1),

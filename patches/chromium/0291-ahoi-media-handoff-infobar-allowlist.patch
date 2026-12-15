@@ -1,0 +1,25 @@
+diff --git a/chrome/browser/infobars/confirm_infobar_creation_allowlist.h b/chrome/browser/infobars/confirm_infobar_creation_allowlist.h
+index 045ea12b40baef38e3c61ebf3af6dc5cfa9ed270..b6b213d0581c700d6347b81663458fe55b3efbf9 100644
+--- a/chrome/browser/infobars/confirm_infobar_creation_allowlist.h
++++ b/chrome/browser/infobars/confirm_infobar_creation_allowlist.h
+@@ -10,6 +10,10 @@
+ #include "base/types/pass_key.h"
+ #include "net/cert/cert_status_flags.h"
+ 
++namespace ahoi::media_handoff {
++class MediaHandoffNotice;
++}
++
+ namespace content {
+ class WebContents;
+ }
+@@ -96,6 +100,9 @@ class ConfirmInfoBarCreationAllowlist {
+   friend class web_app::WebAppBlockedMigrationInfoBarDelegate;
+   friend class web_app::WebAppUiManagerImpl;
+ 
++  // AhoiBrowser: notices that predate the centralized framework.
++  friend class ahoi::media_handoff::MediaHandoffNotice;
++
+   // Burndown List (SimpleAlert callers):
+   friend class ChromeSelectFilePolicy;
+   friend class FlagsUI;

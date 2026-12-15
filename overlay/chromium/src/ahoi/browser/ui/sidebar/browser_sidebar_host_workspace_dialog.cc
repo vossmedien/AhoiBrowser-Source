@@ -12,15 +12,16 @@
 #include <vector>
 
 #include "ahoi/browser/navigation/workspace_service.h"
-#include "ahoi/browser/session/session_bridge.h"
-#include "ahoi/browser/themes/space_theme.h"
 #include "ahoi/browser/session/isolated_profile_creation.h"
 #include "ahoi/browser/session/isolated_workspace_directory.h"
+#include "ahoi/browser/session/linked_profile.h"
 #include "ahoi/browser/session/linked_profile_runtime.h"
-#include "ahoi/browser/session/workspace_directory_order.h"
+#include "ahoi/browser/session/session_bridge.h"
 #include "ahoi/browser/session/session_bridge_factory.h"
 #include "ahoi/browser/session/session_prefs.h"
+#include "ahoi/browser/session/workspace_directory_order.h"
 #include "ahoi/browser/session/workspace_service_factory.h"
+#include "ahoi/browser/themes/space_theme.h"
 #include "ahoi/browser/ui/dialog_style.h"
 #include "ahoi/browser/ui/modal_overlay_controller.h"
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_view.h"
@@ -42,7 +43,6 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/i18n/case_conversion.h"
-#include "base/i18n/rtl.h"
 #include "base/logging.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
@@ -99,11 +99,11 @@
 #include "ui/events/event.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/geometry/insets.h"
-#include "ui/gfx/text_utils.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/geometry/vector2d.h"
 #include "ui/gfx/image/image_skia.h"
+#include "ui/gfx/text_utils.h"
 #include "ui/menus/simple_menu_model.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/background.h"
@@ -162,6 +162,8 @@ void BrowserSidebarHostView::ShowWorkspaceDialog(
   }
   workspace_dialog_.action = action;
   workspace_dialog_.workspace_id = workspace_id;
+  workspace_dialog_.confirmed_deletion =
+      session::LinkedWorkspaceDeletion::kStructureOnly;
 
   auto contents = std::make_unique<views::View>();
   contents->SetLayoutManager(std::make_unique<views::BoxLayout>(
@@ -173,17 +175,10 @@ void BrowserSidebarHostView::ShowWorkspaceDialog(
     warning->SetSubpixelRenderingEnabled(false);
     warning->SetMultiLine(true);
     warning->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    if (const std::optional<session::IsolatedProfileEntry> profile =
-            session::FindIsolatedWorkspaceProfile(browser_->GetProfile())) {
+    if (session::IsIsolatedWorkspaceProfile(browser_->GetProfile())) {
       // ADR 0015 (V6.2): only the last linked Workspace takes the Profile.
-      auto* isolated = contents->AddChildView(std::make_unique<views::Label>(
-          session::LinkedWorkspaceDeletionText(
-              session::PlanLinkedWorkspaceDeletion(profile, *workspace_id),
-              session::IsolatedProfileName(*profile),
-              base::i18n::GetConfiguredLocale().starts_with("de"))));
-      isolated->SetSubpixelRenderingEnabled(false);
-      isolated->SetMultiLine(true);
-      isolated->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+      workspace_dialog_.confirmed_deletion = AddWorkspaceDeletionBody(
+          contents.get(), browser_->GetProfile(), *workspace_id);
     } else if (workspace_id.has_value() && session_bridge_ &&
                session_bridge_->HasOwnWebsiteSessions(*workspace_id)) {
       // Handoff 003: say what happens to the Workspace's own accounts.
@@ -220,7 +215,7 @@ void BrowserSidebarHostView::ShowWorkspaceDialog(
     body->SetHorizontalAlignment(gfx::ALIGN_LEFT);
   } else if (action == PendingWorkspaceAction::kLinkToProfile ||
              action == PendingWorkspaceAction::kUnlinkFromProfile) {
-    AddWorkspaceLinkBody(
+    workspace_dialog_.confirmed_deletion = AddWorkspaceLinkBody(
         contents.get(), browser_->GetProfile(), *workspace_id,
         action == PendingWorkspaceAction::kLinkToProfile
             ? workspace_dialog_.link_target_dir
@@ -506,7 +501,7 @@ bool BrowserSidebarHostView::AcceptWorkspaceDialog() {
         workspace_dialog_.action == PendingWorkspaceAction::kLinkToProfile
             ? workspace_dialog_.link_target_dir
             : std::string(),
-        browser_,
+        workspace_dialog_.confirmed_deletion, browser_,
         base::BindOnce(
             [](base::WeakPtr<BrowserSidebarHostView> view,
                SessionBridge::WorkspaceConversionResult result) {
@@ -523,15 +518,9 @@ bool BrowserSidebarHostView::AcceptWorkspaceDialog() {
   }
   if (workspace_dialog_.action == PendingWorkspaceAction::kDelete &&
       workspace_dialog_.workspace_id.has_value() &&
-      session::PlanLinkedWorkspaceDeletion(
-          session::FindIsolatedWorkspaceProfile(browser_->GetProfile()),
-          *workspace_dialog_.workspace_id) ==
-          session::LinkedWorkspaceDeletion::kDeleteProfile) {
-    // The Profile's last Workspace: Chromium deletes both after the pages
-    // agreed. A veto keeps everything. Any other linked Workspace leaves
-    // with its structure below; the registry follows the tree.
-    session::DeleteIsolatedWorkspaceProfile(browser_->GetProfile(),
-                                            base::DoNothing());
+      DeleteConfirmedWorkspaceProfile(browser_->GetProfile(),
+                                      *workspace_dialog_.workspace_id,
+                                      workspace_dialog_.confirmed_deletion)) {
     return true;
   }
   if (workspace_dialog_.action == PendingWorkspaceAction::kDelete) {

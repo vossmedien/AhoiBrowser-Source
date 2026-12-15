@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 6aa9b1b1684c25222917e2031c7b1ccca14b84fe..8ee334b73fe40ba098e9f159fd918cbb5194c131 100644
+index 4599dd918c12a4af72ecbc003dabffce31d0a88c..a344479f067638b273499f78ae584d3141efb0dc 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -4846,28 +4846,38 @@ void BrowserView::ShowSplitView(bool focus_active_view) {
+@@ -4757,28 +4757,38 @@ void BrowserView::ShowSplitView(bool focus_active_view) {
  
    const auto& pane_containers =
        multi_contents_view_->contents_container_views();

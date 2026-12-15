@@ -7,7 +7,7 @@ import type {SettingsAhoiPageElement} from './ahoi_page.js';
 
 // Kept separately because export/import has its own asynchronous state and is
 // deliberately independent of the surrounding advanced-settings composition.
-export function getPortableWorkspaceHtml(this: SettingsAhoiPageElement) {
+export function getHtml(this: SettingsAhoiPageElement) {
   return html`
     <settings-section ?hidden="${!this.portableExportOptions_}"
         page-title="${this.portableExportOptions_?.labels.title || ''}">
@@ -23,13 +23,13 @@ export function getPortableWorkspaceHtml(this: SettingsAhoiPageElement) {
           aria-busy="${this.portableExportPending_}"
           ?hidden="${!this.portableExportOptions_}">
         <div class="portable-workspace-list">
-          ${this.portableExportOptions_?.workspaces.map(workspace => html`
+          ${this.portableExportOptions_?.workspaces.map(item => html`
             <label class="portable-workspace-option">
-              <input type="checkbox" data-workspace-id="${workspace.id}"
-                  .checked="${this.portableSelectedWorkspaceIds_.includes(workspace.id)}"
+              <input type="checkbox" data-workspace-id="${item.id}"
+                  .checked="${this.portableSelectedWorkspaceIds_.includes(item.id)}"
                   ?disabled="${this.portableExportPending_}"
                   @change="${this.onPortableWorkspaceChange_}">
-              <span>${workspace.name}</span>
+              <span>${item.name}</span>
             </label>`)}
         </div>
         <div class="portable-export-categories">
@@ -98,16 +98,16 @@ export function getPortableWorkspaceHtml(this: SettingsAhoiPageElement) {
               <p class="secondary">
                 ${this.portableExportOptions_?.labels.importSelectionHint}
               </p>
-              ${this.portableImportPreview_.workspaces?.map(workspace => html`
+              ${this.portableImportPreview_.workspaces?.map(item => html`
                 <label class="portable-workspace-option">
-                  <input type="checkbox" data-workspace-id="${workspace.id}"
-                      .checked="${this.portableImportSelectedWorkspaceIds_.includes(workspace.id)}"
+                  <input type="checkbox" data-workspace-id="${item.id}"
+                      .checked="${this.portableImportSelectedWorkspaceIds_.includes(item.id)}"
                       ?disabled="${this.portableImportPending_}"
                       @change="${this.onPortableImportWorkspaceChange_}">
-                  <span>${workspace.name} ·
-                    ${workspace.destination === 'new' ?
+                  <span>${item.name} ·
+                    ${item.destination === 'new' ?
                         this.portableExportOptions_?.labels.importNew :
-                        workspace.destination === 'identical' ?
+                        item.destination === 'identical' ?
                         this.portableExportOptions_?.labels.importIdentical :
                         this.portableExportOptions_?.labels.importConflict}</span>
                 </label>`)}

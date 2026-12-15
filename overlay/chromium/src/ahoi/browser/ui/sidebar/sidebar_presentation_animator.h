@@ -4,9 +4,14 @@
 #ifndef AHOI_BROWSER_UI_SIDEBAR_SIDEBAR_PRESENTATION_ANIMATOR_H_
 #define AHOI_BROWSER_UI_SIDEBAR_SIDEBAR_PRESENTATION_ANIMATOR_H_
 
+#include "ahoi/browser/ui/motion/motion_trace.h"
 #include "base/memory/raw_ptr.h"
 #include "ui/gfx/animation/animation_delegate.h"
 #include "ui/gfx/animation/slide_animation.h"
+
+namespace ui {
+class Compositor;
+}  // namespace ui
 
 namespace ahoi::sidebar {
 
@@ -46,8 +51,10 @@ class SidebarPresentationAnimator final : public gfx::AnimationDelegate {
   void Reset(bool visible);
 
   // Reverses cleanly from the current fraction when the user toggles again
-  // before the previous transition has completed.
-  void SetVisible(bool visible);
+  // before the previous transition has completed. `compositor` is the host
+  // layer's; only the opt-in motion trace uses it, to count the frames it
+  // delivered during the transition.
+  void SetVisible(bool visible, ui::Compositor* compositor = nullptr);
 
   bool target_visible() const { return target_visible_; }
   bool is_animating() const { return animation_.is_animating(); }
@@ -63,9 +70,14 @@ class SidebarPresentationAnimator final : public gfx::AnimationDelegate {
   void AnimationEnded(const gfx::Animation* animation) override;
   void AnimationCanceled(const gfx::Animation* animation) override;
 
+  // Opening and closing are separate transitions of the motion trace; each has
+  // its own planned duration.
+  const char* TransitionName() const;
+  void RecordFrame(double progress) const;
   void NotifyObserver();
 
   const raw_ptr<Observer> observer_;
+  motion::CompositorTransitionTrace throughput_trace_;
   gfx::SlideAnimation animation_{this};
   bool target_visible_ = false;
 };

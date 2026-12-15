@@ -20,9 +20,10 @@ namespace ahoi::appearance {
 // sidebar, the floating navigation row) in place of a heavy shadow (#112):
 // one ring in the edge colour hugging the surface from outside, as macOS 26
 // frames its cards. Floating row and sidebar cast no shadow (user decision
-// 22 Nov); the content card keeps its elevation-1 ViewShadow. ui::Decoration
-// draws the edge in a layer below the view's own, so it never covers the page
-// or the controls and follows the view's layer bounds and corners.
+// 22 Nov); the content card keeps its elevation-1 ViewDecoration.
+// ui::Decoration draws the edge in a layer below the view's own, so it never
+// covers the page or the controls and follows the view's layer bounds and
+// corners.
 //
 // The view owns its edge; attaching again replaces it. The colours follow the
 // view's theme (light or dark surface). Fullscreen keeps the window's

@@ -9,6 +9,10 @@
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+# The output directory lies outside the source tree, so test data needs its root.
+# shellcheck source=scripts/lib/common.sh
+source "${SCRIPT_DIR}/lib/common.sh"
+export AHOI_TEST_SOURCE_ROOT="${AHOI_TEST_SOURCE_ROOT:-${AHOI_CHROMIUM_SRC}}"
 
 if [ "$#" -lt 1 ] || [ ! -d "$1" ]; then
   echo "usage: $0 <out-dir> [target ...]" >&2

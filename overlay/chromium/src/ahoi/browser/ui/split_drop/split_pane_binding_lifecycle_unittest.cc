@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/memory/raw_ptr.h"
 #include "base/strings/stringprintf.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
@@ -19,10 +20,11 @@ struct FakeContents {
   int id = 0;
 };
 
+using Bindings = std::vector<raw_ptr<FakeContents>>;
+
 class FakePaneHost {
  public:
-  explicit FakePaneHost(std::vector<FakeContents*> bindings)
-      : bindings_(std::move(bindings)) {
+  explicit FakePaneHost(Bindings bindings) : bindings_(std::move(bindings)) {
     for (FakeContents* contents : bindings_) {
       if (contents) {
         ++observer_counts_[contents->id];
@@ -54,10 +56,8 @@ class FakePaneHost {
     bindings_at_prepare_ = bindings_;
   }
 
-  const std::vector<FakeContents*>& bindings() const { return bindings_; }
-  const std::vector<FakeContents*>& bindings_at_prepare() const {
-    return bindings_at_prepare_;
-  }
+  const Bindings& bindings() const { return bindings_; }
+  const Bindings& bindings_at_prepare() const { return bindings_at_prepare_; }
   const std::vector<std::string>& events() const { return events_; }
   int maximum_observer_count() const { return maximum_observer_count_; }
 
@@ -68,15 +68,14 @@ class FakePaneHost {
     }
   }
 
-  std::vector<FakeContents*> bindings_;
-  std::vector<FakeContents*> bindings_at_prepare_;
+  Bindings bindings_;
+  Bindings bindings_at_prepare_;
   std::vector<std::string> events_;
   std::array<int, 8> observer_counts_{};
   int maximum_observer_count_ = 0;
 };
 
-void Rebind(FakePaneHost* host,
-            const std::vector<FakeContents*>& desired_bindings) {
+void Rebind(FakePaneHost* host, const Bindings& desired_bindings) {
   RebindSplitPanesWithoutOverlap(
       desired_bindings, [host](size_t index) { return host->Get(index); },
       [host](size_t index, FakeContents* contents) {
@@ -95,9 +94,8 @@ TEST(SplitPaneBindingLifecycleTest, TwoPaneSwapDetachesBeforeEitherAttach) {
   EXPECT_EQ((std::vector<std::string>{"detach:0", "detach:1", "prepare",
                                       "attach:0", "attach:1"}),
             host.events());
-  EXPECT_EQ((std::vector<FakeContents*>{nullptr, nullptr}),
-            host.bindings_at_prepare());
-  EXPECT_EQ((std::vector<FakeContents*>{&second, &first}), host.bindings());
+  EXPECT_EQ((Bindings{nullptr, nullptr}), host.bindings_at_prepare());
+  EXPECT_EQ((Bindings{&second, &first}), host.bindings());
   EXPECT_EQ(1, host.maximum_observer_count());
 }
 
@@ -109,10 +107,8 @@ TEST(SplitPaneBindingLifecycleTest, ThreePaneRotationNeverDoubleSubscribes) {
 
   Rebind(&host, {&third, &first, &second});
 
-  EXPECT_EQ((std::vector<FakeContents*>{nullptr, nullptr, nullptr}),
-            host.bindings_at_prepare());
-  EXPECT_EQ((std::vector<FakeContents*>{&third, &first, &second}),
-            host.bindings());
+  EXPECT_EQ((Bindings{nullptr, nullptr, nullptr}), host.bindings_at_prepare());
+  EXPECT_EQ((Bindings{&third, &first, &second}), host.bindings());
   EXPECT_EQ(1, host.maximum_observer_count());
 }
 
@@ -126,10 +122,9 @@ TEST(SplitPaneBindingLifecycleTest,
 
   Rebind(&host, {&fourth, &second, &first, &third});
 
-  EXPECT_EQ((std::vector<FakeContents*>{nullptr, &second, nullptr, nullptr}),
+  EXPECT_EQ((Bindings{nullptr, &second, nullptr, nullptr}),
             host.bindings_at_prepare());
-  EXPECT_EQ((std::vector<FakeContents*>{&fourth, &second, &first, &third}),
-            host.bindings());
+  EXPECT_EQ((Bindings{&fourth, &second, &first, &third}), host.bindings());
   EXPECT_EQ(1, host.maximum_observer_count());
 }
 
@@ -142,13 +137,11 @@ TEST(SplitPaneBindingLifecycleTest,
   FakePaneHost host({&first, &second, &third, &fourth});
 
   Rebind(&host, {&second, &third, &fourth, nullptr});
-  EXPECT_EQ((std::vector<FakeContents*>{&second, &third, &fourth, nullptr}),
-            host.bindings());
+  EXPECT_EQ((Bindings{&second, &third, &fourth, nullptr}), host.bindings());
   EXPECT_EQ(1, host.maximum_observer_count());
 
   Rebind(&host, {&third, &fourth, nullptr, nullptr});
-  EXPECT_EQ((std::vector<FakeContents*>{&third, &fourth, nullptr, nullptr}),
-            host.bindings());
+  EXPECT_EQ((Bindings{&third, &fourth, nullptr, nullptr}), host.bindings());
   EXPECT_EQ(1, host.maximum_observer_count());
 }
 
@@ -160,10 +153,9 @@ TEST(SplitPaneBindingLifecycleTest, UnsplitMovesRetainedPaneOnlyAfterDetach) {
 
   Rebind(&host, {&third, nullptr, nullptr, nullptr});
 
-  EXPECT_EQ((std::vector<FakeContents*>{nullptr, nullptr, nullptr, nullptr}),
+  EXPECT_EQ((Bindings{nullptr, nullptr, nullptr, nullptr}),
             host.bindings_at_prepare());
-  EXPECT_EQ((std::vector<FakeContents*>{&third, nullptr, nullptr, nullptr}),
-            host.bindings());
+  EXPECT_EQ((Bindings{&third, nullptr, nullptr, nullptr}), host.bindings());
   EXPECT_EQ(1, host.maximum_observer_count());
 }
 

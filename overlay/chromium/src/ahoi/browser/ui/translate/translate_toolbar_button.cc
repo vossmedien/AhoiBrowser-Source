@@ -11,7 +11,7 @@
 #include "ahoi/browser/ui/translate/translate_strings.h"
 #include "ahoi/browser/ui/translate/translation_notice.h"
 #include "base/functional/bind.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/memory/raw_ptr.h"
 #include "chrome/app/vector_icons/vector_icons.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -132,7 +132,8 @@ void TranslateToolbarButton::OnPressed() {
   notice_.Close();
   PageTranslator& translator = tab_->translator();
   if (translator.state() == PageTranslator::State::kIdle) {
-    translator.Translate(base::i18n::GetConfiguredLocale());
+    translator.Translate(
+        std::string(base::i18n::GetDefaultIcuLocale().tag_string()));
   } else {
     translator.ShowOriginal();
   }

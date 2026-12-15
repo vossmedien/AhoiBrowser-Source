@@ -139,7 +139,8 @@ void SidebarTreeView::StartPreferredHeightAnimation(int from_height,
     preferred_height_animation_.Reset(*hold);
     // Keep measuring the held height without scheduling animation ticks.
     preferred_height_animation_active_ = true;
-    motion::RecordFrame("sidebar-tree", motion::Token::kNormal, *hold);
+    motion::RecordFrame("sidebar-tree", motion::Token::kNormal,
+                        preferred_height_animation_.GetSlideDuration(), *hold);
     PreferredSizeChanged();
     InvalidateLayout();
     return;
@@ -154,13 +155,14 @@ void SidebarTreeView::StartPreferredHeightAnimation(int from_height,
   preferred_height_animation_active_ = true;
   preferred_height_throughput_trace_.Start(
       GetWidget() ? GetWidget()->GetCompositor() : nullptr, "sidebar-tree",
-      motion::Token::kNormal);
+      motion::Token::kNormal, preferred_height_animation_.GetSlideDuration());
   preferred_height_animation_.Show();
 }
 
 void SidebarTreeView::AnimationProgressed(const gfx::Animation* animation) {
   if (animation == &preferred_height_animation_) {
     motion::RecordFrame("sidebar-tree", motion::Token::kNormal,
+                        preferred_height_animation_.GetSlideDuration(),
                         animation->GetCurrentValue());
     PreferredSizeChanged();
     InvalidateLayout();

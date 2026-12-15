@@ -7,6 +7,8 @@
 
 #include <string>
 
+#include "ahoi/browser/ui/appearance/appearance_prefs.h"
+#include "base/test/run_until.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
@@ -15,8 +17,11 @@
 #include "chrome/browser/ui/views/omnibox/omnibox_view_views.h"
 #include "chrome/grit/generated_resources.h"
 #include "chrome/test/base/in_process_browser_test.h"
+#include "chrome/test/base/interactive_test_utils.h"
+#include "chrome/test/base/ui_test_utils.h"
 #include "components/prefs/pref_service.h"
 #include "content/public/test/browser_test.h"
+#include "net/test/embedded_test_server/embedded_test_server.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/compositor/layer.h"
@@ -53,18 +58,24 @@ IN_PROC_BROWSER_TEST_F(LocationBarViewBrowserTest,
   auto* top = browser_view->top_container();
   ASSERT_TRUE(top->layer());
 
+  // The row hides through Ahoi's auto-hide, as for the user: since #122 the
+  // reveal follows NavigationSurfaceController's state, so a row hidden by
+  // hand behind its back would never be revealed.
+  PrefService *const prefs = browser()->GetProfile()->GetPrefs();
+  prefs->SetInteger(
+      ahoi::appearance::kFloatingNavigationAutoHideDelayMsPref,
+      ahoi::appearance::kMinimumFloatingNavigationAutoHideDelayMs);
+  prefs->SetBoolean(ahoi::appearance::kFloatingNavigationAutoHideEnabledPref,
+                    true);
+  ASSERT_TRUE(ui_test_utils::BringBrowserWindowToFront(browser()));
+
   // Exercise both the LocationBar entry point and native callers that bypass
   // it. A hidden/translated ancestor used to reject RequestFocus() while the
   // subsequent zero-suggest request could still open the separate popup.
   for (bool through_location_bar : {true, false}) {
     SCOPED_TRACE(through_location_bar);
     omnibox->GetFocusManager()->ClearFocus();
-    top->SetVisible(false);
-    top->layer()->SetOpacity(0.0f);
-    gfx::Transform hidden_transform;
-    hidden_transform.Translate(0, -6);
-    top->layer()->SetTransform(hidden_transform);
-    top->SetCanProcessEventsWithinSubtree(false);
+    ASSERT_TRUE(base::test::RunUntil([&] { return !top->GetVisible(); }));
 
     if (through_location_bar) {
       location_bar->FocusLocation(true, false);
@@ -73,9 +84,14 @@ IN_PROC_BROWSER_TEST_F(LocationBarViewBrowserTest,
     }
     EXPECT_TRUE(omnibox->HasFocus());
     EXPECT_TRUE(location_bar->IsDrawn());
-    EXPECT_FLOAT_EQ(1.0f, top->layer()->opacity());
-    EXPECT_TRUE(top->layer()->transform().IsIdentity());
-    EXPECT_TRUE(top->GetCanProcessEventsWithinSubtree());
+    // Since #122 the focus lease starts the usual slide-in instead of a jump
+    // (NavigationSurfaceController::RevealForOmniboxFocus); the field has
+    // focus at once and the row comes to rest when the motion ends.
+    EXPECT_TRUE(base::test::RunUntil([&] {
+      return top->layer()->opacity() == 1.0f &&
+             top->layer()->transform().IsIdentity() &&
+             top->GetCanProcessEventsWithinSubtree();
+    }));
     omnibox->RevertAll();
   }
 }
@@ -95,6 +111,11 @@ IN_PROC_BROWSER_TEST_F(LocationBarViewBrowserTest,
 
 IN_PROC_BROWSER_TEST_F(LocationBarViewBrowserTest,
                        AhoiDeveloperMasterPrefUpdatesButtonsLive) {
+  // The site actions name themselves only on an http(s) page; on about:blank
+  // their tooltip says the page is unsupported (UpdateAhoiDeveloperButtons).
+  ASSERT_TRUE(embedded_test_server()->Start());
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(
+      browser(), embedded_test_server()->GetURL("/title1.html")));
   LocationBarView* const location_bar = GetLocationBarView();
   ASSERT_TRUE(location_bar);
   const auto find_button = [location_bar](int tooltip_id) -> views::View* {

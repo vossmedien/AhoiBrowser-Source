@@ -269,7 +269,7 @@ class EventBridge : public TabStripModelObserver,
       override;
   void OnSplitTabChanged(const SplitTabChange& change) override;
   void OnTabStripModelDestroyed(TabStripModel* tab_strip) override;
-  void OnTabPinnedStateChanged(tabs::TabInterface* tab, int index) override;
+  void OnTabPinnedStateChanged(tabs::TabHandle tab_handle) override;
 
   // BrowserCollectionObserver: windows of this profile (regular windows are
   // observed from now on) and of its off-the-record child (private).
@@ -318,9 +318,9 @@ class EventBridge : public TabStripModelObserver,
   void EmitWindowEvent(std::string_view event, BrowserWindowInterface* browser);
 
   // Called by TabContentsObserver when the tab starts or stops playing audio.
-  void OnTabAudioChanged(tabs::TabHandle tab_handle,
-                         const std::optional<base::Uuid>& window_id,
-                         bool audible);
+  void OnTabAudibleChanged(tabs::TabHandle tab_handle,
+                           const std::optional<base::Uuid>& window_id,
+                           bool audible);
   // Called by TabContentsObserver for an error-level console line of the
   // top frame's origin (uncaught exceptions arrive the same way).
   void OnTabPageError(tabs::TabHandle tab_handle,

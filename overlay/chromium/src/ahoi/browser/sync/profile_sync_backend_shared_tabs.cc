@@ -455,6 +455,7 @@ ProfileSyncBackend::PrepareSharedTabProjection(NativeTreeSyncSnapshot native,
   return PreparedSharedTabProjection{
       .tree = std::move(*tree),
       .baseline_receipt = std::move(*receipt),
+      .workspaces = std::move(current->workspaces),
       .tree_nodes = std::move(current->tree_nodes),
       .devices = std::move(projection.devices),
       .readiness = std::move(current->shared_tabs),

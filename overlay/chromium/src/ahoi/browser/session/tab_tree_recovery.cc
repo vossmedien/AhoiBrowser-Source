@@ -107,7 +107,7 @@ std::vector<base::FilePath> TabTreeRecoveryPoints(
 FailedTreeInspection InspectFailedTree(const base::FilePath& copy) {
   using Result = FailedTreeInspection;
   Result diagnosis = Result::kIndeterminate;
-  sql::Database database(sql::DatabaseOptions(), "AhoiTabTreeRecovery");
+  sql::Database database(sql::DatabaseOptions(), "AhoiTabTree");
   database.set_error_callback(base::BindRepeating(
       [](Result* result, int error, sql::Statement*) {
         const auto code = sql::ToPrimaryResultCode(sql::ToSqliteResultCode(error));

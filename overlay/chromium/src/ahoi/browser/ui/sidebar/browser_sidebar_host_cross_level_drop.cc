@@ -24,7 +24,7 @@
 #include "ahoi/browser/ui/sidebar/sidebar_presentation_state.h"
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/functional/bind.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/no_destructor.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
@@ -62,11 +62,11 @@ constexpr int kCardInset = 8;
 constexpr float kCardRadius = 12.0f;
 
 std::u16string Text(std::u16string_view german, std::u16string_view english) {
-  return std::u16string(base::StartsWith(base::i18n::GetConfiguredLocale(),
-                                         "de",
-                                         base::CompareCase::INSENSITIVE_ASCII)
-                            ? german
-                            : english);
+  return std::u16string(
+      base::StartsWith(base::i18n::GetDefaultIcuLocale().tag_string(), "de",
+                       base::CompareCase::INSENSITIVE_ASCII)
+          ? german
+          : english);
 }
 
 std::set<BrowserSidebarHostView*>& LiveHosts() {

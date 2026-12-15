@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 60364205a6b82513ec7d3f64b5d93f79259cd83f..d1ae27f992b3545e0ad2d4bdd45aa899d7088562 100644
+index 6c3b7353011325f57ab1106a623132be4708c26b..579cf2efd61db201c084001cae721335be9384f2 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -191,6 +191,7 @@
@@ -10,7 +10,7 @@ index 60364205a6b82513ec7d3f64b5d93f79259cd83f..d1ae27f992b3545e0ad2d4bdd45aa899
  #include "chrome/browser/ui/views/frame/custom_floating_corner.h"
  #include "chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.h"
  #include "chrome/browser/ui/views/frame/layout/browser_view_layout.h"
-@@ -1306,7 +1307,45 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+@@ -1090,7 +1091,45 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
          std::make_unique<ahoi::NavigationSurfaceController>(
              this, top_container_, toolbar_,
              l10n_util::GetStringUTF16(IDS_AHOI_REVEAL_NAVIGATION),

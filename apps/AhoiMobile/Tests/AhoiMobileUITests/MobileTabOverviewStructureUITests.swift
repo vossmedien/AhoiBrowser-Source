@@ -7,6 +7,12 @@ import XCTest
 /// two pages, as the Mac would sync them); no real profile or sync zone.
 final class MobileTabOverviewStructureUITests: MobileBrowserUITestCase {
     private let stateTimeout: TimeInterval = 10
+    /// The overview shows tabs as cards, or as rows while editing, with
+    /// VoiceOver or at accessibility text sizes.
+    /// The seeded title of the archived page and the title of the page it loads.
+    private static let archiveTabTitles = ["Archivtest", "Example Domain"]
+    private static let tabEntryPattern = "browser\\.tab-(card|row)\\..*"
+    private static var tabEntry: NSPredicate { NSPredicate(format: "identifier MATCHES %@", tabEntryPattern) }
 
     /// #35: an unused temporary tab moves into the archive by its Workspace's
     /// rule (shortened to 4 s for the test) and "Restore" brings it back.
@@ -20,10 +26,11 @@ final class MobileTabOverviewStructureUITests: MobileBrowserUITestCase {
         let restore = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH %@", "browser.archive.restore.")).firstMatch
         // The foreground pass runs every 2 s with the 4 s test age.
-        XCTAssertTrue(restore.waitForExistence(timeout: 20), "The unused temporary tab is archived.")
+        // The archive lies below the cards; the list builds it lazily.
+        XCTAssertTrue(scrollUntilExists(restore, in: app, timeout: 20), "The unused temporary tab is archived.")
         XCTAssertTrue(revealInList(restore, in: app), "The archive lists the unused temporary tab.")
-        // Rows are matched by URL: a loaded page replaces the seeded title.
-        XCTAssertEqual(tabRows(containing: "ahoi-archive", in: app).count, 0,
+        // A card shows the title and host; a loaded page replaces the seeded title.
+        XCTAssertEqual(tabRows(containingAny: Self.archiveTabTitles, in: app).count, 0,
                        "An archived tab leaves the open tabs.")
         XCTAssertGreaterThan(tabRows(containing: "Split links", in: app).count, 0,
                              "A split member stays open; the rule never archives a live split.")
@@ -34,7 +41,7 @@ final class MobileTabOverviewStructureUITests: MobileBrowserUITestCase {
                       "Restore opens the tab and closes the overview.")
         attach(app, "archive-restored-page")
         openOverview(in: app)
-        let restored = tabRows(containing: "ahoi-archive", in: app).firstMatch
+        let restored = tabRows(containingAny: Self.archiveTabTitles, in: app).firstMatch
         XCTAssertTrue(revealInList(restored, in: app), "The restored tab is open again.")
         XCTAssertFalse(app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH %@", "browser.archive.restore.")).firstMatch.exists,
@@ -49,7 +56,7 @@ final class MobileTabOverviewStructureUITests: MobileBrowserUITestCase {
         XCUIDevice.shared.orientation = .portrait
         let app = launchExactCandidate(arguments: ["-AhoiUITestFixture", "-AhoiUITestNormalTabCount", "3"])
         openOverview(in: app)
-        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "browser.tab-row."))
+        let rows = app.buttons.matching(Self.tabEntry)
         XCTAssertTrue(waitUntil { rows.count == 3 }, "Three fixture tabs: \(rows.count)")
         let closeAll = app.buttons["browser.tabs.close-all"]
         XCTAssertTrue(waitForHittable(closeAll, timeout: stateTimeout))
@@ -75,6 +82,19 @@ final class MobileTabOverviewStructureUITests: MobileBrowserUITestCase {
         reopen.tap()
         openOverview(in: app)
         XCTAssertTrue(waitUntil { rows.count >= 3 }, "Reopen brings the three tabs back: \(rows.count)")
+        // The footer counts the open tabs: the three reopened ones and the
+        // blank tab Close All left, which lies in its own section below the fold.
+        let expectedTabs = 4
+        let footer = app.descendants(matching: .any)["browser.tabs.close-all-bar"].staticTexts.firstMatch
+        XCTAssertTrue(footer.waitForExistence(timeout: stateTimeout), "The overview shows its footer.")
+        let counted = waitUntil { footer.label.hasPrefix("\(expectedTabs) ") }
+        if !counted {
+            let record = XCTAttachment(string: "footer: \(footer.label)\n\(app.debugDescription)")
+            record.name = "close-all-reopened-hierarchy"
+            record.lifetime = .keepAlways
+            add(record)
+        }
+        XCTAssertTrue(counted, "The footer counts \(expectedTabs) open tabs: \(footer.label)")
         attach(app, "close-all-reopened")
     }
 
@@ -97,9 +117,10 @@ final class MobileTabOverviewStructureUITests: MobileBrowserUITestCase {
             add(record)
         }
         openOverview(in: app)
-        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "browser.tab-row.")).firstMatch
+        let row = app.buttons.matching(Self.tabEntry).firstMatch
         XCTAssertTrue(waitForHittable(row, timeout: stateTimeout))
-        let tabID = row.identifier.replacingOccurrences(of: "browser.tab-row.", with: "")
+        let tabID = row.identifier.replacingOccurrences(
+            of: "browser.tab-(card|row).", with: "", options: .regularExpression)
         row.press(forDuration: 1.2)
         let mute = app.buttons.matching(NSPredicate(
             format: "identifier == %@ OR label == %@ OR label == %@",
@@ -224,8 +245,7 @@ final class MobileTabOverviewStructureUITests: MobileBrowserUITestCase {
     @MainActor
     private func overviewTabCount(in app: XCUIApplication) -> Int {
         openOverview(in: app)
-        let rows = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH %@", "browser.tab-row."))
+        let rows = app.buttons.matching(Self.tabEntry)
         _ = rows.firstMatch.waitForExistence(timeout: stateTimeout)
         let count = rows.count
         closeOverview(in: app)
@@ -250,7 +270,25 @@ final class MobileTabOverviewStructureUITests: MobileBrowserUITestCase {
     @MainActor
     private func tabRows(containing title: String, in app: XCUIApplication) -> XCUIElementQuery {
         app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "browser.tab-row.", title))
+            format: "identifier MATCHES %@ AND label CONTAINS %@", Self.tabEntryPattern, title))
+    }
+
+    @MainActor
+    private func tabRows(containingAny titles: [String], in app: XCUIApplication) -> XCUIElementQuery {
+        app.buttons.matching(NSPredicate(
+            format: "identifier MATCHES %@ AND label CONTAINS[c] %@ OR identifier MATCHES %@ AND label CONTAINS[c] %@",
+            Self.tabEntryPattern, titles[0], Self.tabEntryPattern, titles[1]))
+    }
+
+    /// Swipes the overview up until the element exists; the list is lazy.
+    @MainActor
+    private func scrollUntilExists(_ element: XCUIElement, in app: XCUIApplication, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        let list = app.descendants(matching: .any)["browser.tabs.list"]
+        while !element.exists && Date() < deadline {
+            if !element.waitForExistence(timeout: 2) { list.swipeUp() }
+        }
+        return element.exists
     }
 
     @MainActor

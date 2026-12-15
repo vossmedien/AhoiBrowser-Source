@@ -2,13 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "ahoi/browser/session/shared_tab_target_policy.h"
+#include "ahoi/test/source_root.h"
 
 #include <string>
 
-#include "base/base_paths.h"
 #include "base/files/file_util.h"
 #include "base/json/json_reader.h"
-#include "base/path_service.h"
 #include "base/values.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
@@ -28,8 +27,7 @@ class SharedTabTargetPolicyTest : public testing::Test {
 };
 
 TEST_F(SharedTabTargetPolicyTest, ConsumesCanonicalV3TargetCases) {
-  base::FilePath root;
-  ASSERT_TRUE(base::PathService::Get(base::DIR_SRC_TEST_DATA_ROOT, &root));
+  const base::FilePath root = ahoi::test::SourceRoot();
   std::string bytes;
   ASSERT_TRUE(base::ReadFileToString(
       root.AppendASCII(

@@ -11,7 +11,7 @@
 #include "ahoi/browser/ui/sidebar/sidebar_edge_hint_style.h"
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/functional/bind.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "cc/paint/paint_canvas.h"
 #include "cc/paint/paint_flags.h"
 #include "components/vector_icons/vector_icons.h"
@@ -50,7 +50,7 @@ constexpr int kSeamGlowMargin = 8;
 constexpr int kSeamGlowBlur = 6;
 
 bool UsesGerman() {
-  return base::i18n::GetConfiguredLocale().starts_with("de");
+  return base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
 }
 
 float Lerp(float from, float to, double k) {

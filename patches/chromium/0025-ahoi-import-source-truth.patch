@@ -405,7 +405,7 @@ index 859ff3e5d08073e80426e40d793f4ab161af3a59..9a76aa11d1e847b898cd6ed9bc3ed20b
            <div ?hidden="${this.shouldHideStandardCategories_()}">
              <div class="description">$i18n{importDescription}</div>
 diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.ts b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
-index 451b15789a434f918224c564353a60c3747904aa..b36936deac532ad8707ff49221014fc4c1ccf716 100644
+index 4cda7e020e52543c0ae015d312f0cf2f74762151..5c99f7536b6b6e7e84891c8ddfa73ec25991971d 100644
 --- a/chrome/browser/resources/settings/people_page/import_data_dialog.ts
 +++ b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
 @@ -25,7 +25,7 @@ import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
@@ -428,7 +428,7 @@ index 451b15789a434f918224c564353a60c3747904aa..b36936deac532ad8707ff49221014fc4
 @@ -91,12 +92,22 @@ export class SettingsImportDataDialogElement extends
    protected accessor arcImportSelected_: boolean = false;
    protected accessor arcImportBusy_: boolean = false;
-   protected accessor arcImportComplete_: boolean = false;
+   private accessor arcImportComplete_: boolean = false;
 +  protected accessor sourceStates_: ImportSourceStates = {
 +    arc: 'notInstalled',
 +    zen: 'notInstalled',

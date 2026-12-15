@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "base/functional/callback.h"
+#include "base/memory/raw_ptr.h"
 #include "base/no_destructor.h"
 #include "base/scoped_multi_source_observation.h"
 #include "base/scoped_observation.h"
@@ -47,7 +48,7 @@ class Registry final : public views::ViewObserver,
     }
   }
 
-  const std::set<views::View*>& covers() const { return covers_; }
+  const std::set<raw_ptr<views::View>>& covers() const { return covers_; }
 
   base::CallbackListSubscription Subscribe(base::RepeatingClosure changed) {
     return changed_.Add(std::move(changed));
@@ -83,7 +84,7 @@ class Registry final : public views::ViewObserver,
   }
 
  private:
-  std::set<views::View*> covers_;
+  std::set<raw_ptr<views::View>> covers_;
   base::RepeatingClosureList changed_;
   base::ScopedMultiSourceObservation<views::View, views::ViewObserver>
       view_observations_{this};

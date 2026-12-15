@@ -10,7 +10,6 @@ struct MobileFocusVoyageView: View {
     let workspaceSystemImage: String
     let content: MobileFocusVoyageContent
     let accentTint: Color
-    let onSearch: () -> Void
     let onOpen: (MobileFocusVoyageItem) -> Void
 
     private var reduceMotion: Bool {
@@ -21,7 +20,6 @@ struct MobileFocusVoyageView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
                 voyageHeader
-                searchButton
 
                 if mode == .privateBrowsing {
                     privateExplanation
@@ -94,48 +92,6 @@ struct MobileFocusVoyageView: View {
         .accessibilityIdentifier(mode == .privateBrowsing
                                  ? "browser.focus-voyage.private"
                                  : "browser.focus-voyage.header")
-    }
-
-    private var searchButton: some View {
-        Button(action: onSearch) {
-            HStack(spacing: 13) {
-                Image(systemName: "magnifyingglass")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(accentTint)
-                    .accessibilityHidden(true)
-                Text(CompanionL10n.string(
-                    "browser.focus.search",
-                    fallback: "Search, address or command"
-                ))
-                .font(.body.weight(.medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, minHeight: 58)
-            .padding(.horizontal, 18)
-            .background(cardBackground, in: RoundedRectangle(
-                cornerRadius: 22,
-                style: .continuous
-            ))
-            .overlay {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(accentTint.opacity(0.20), lineWidth: 1)
-                    .allowsHitTesting(false)
-            }
-            .shadow(color: accentTint.opacity(0.10), radius: 16, y: 7)
-        }
-        .buttonStyle(.plain)
-        .keyboardShortcut("l", modifiers: .command)
-        .accessibilityIdentifier("browser.focus-voyage.search")
-        .accessibilityLabel(CompanionL10n.string(
-            mode == .privateBrowsing
-                ? "browser.private.address.accessibility"
-                : "browser.address.accessibility",
-            fallback: mode == .privateBrowsing
-                ? "Private address and search"
-                : "Address and search"
-        ))
     }
 
     private func itemSection(

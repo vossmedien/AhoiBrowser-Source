@@ -7,7 +7,7 @@
 #import <AppKit/AppKit.h>
 
 #include "base/check.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/strings/sys_string_conversions.h"
 
 namespace ahoi::media_handoff {
@@ -16,7 +16,7 @@ namespace {
 NSString* const kSafariBundleIdentifier = @"com.apple.Safari";
 
 NSString* Text(NSString* de, NSString* en) {
-  return base::i18n::GetConfiguredLocale().starts_with("de") ? de : en;
+  return base::i18n::GetDefaultIcuLocale().language_subtag() == "de" ? de : en;
 }
 
 NSURL* SafariApplication() {

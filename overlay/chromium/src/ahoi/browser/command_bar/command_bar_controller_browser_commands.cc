@@ -17,12 +17,12 @@
 #include "ahoi/browser/session/isolated_workspace_directory.h"
 #include "ahoi/browser/session/session_bridge.h"
 #include "ahoi/browser/session/session_bridge_factory.h"
-#include "build/build_config.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/location.h"
 #include "base/task/single_thread_task_runner.h"
+#include "build/build_config.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser.h"
 #include "chrome/grit/generated_resources.h"
@@ -187,7 +187,7 @@ void CommandBarController::PublishBrowserCommands() {
   commands.push_back({
       .type = CommandItemType::kBrowserCommand,
       .stable_id = "page.open-in-browser",
-      .title = base::i18n::GetConfiguredLocale().starts_with("de")
+      .title = base::i18n::GetDefaultIcuLocale().language_subtag() == "de"
                    ? u"In anderem Browser öffnen …"
                    : u"Open in another browser…",
       .keywords = {u"external browser", u"open in browser", u"media", u"video",
@@ -228,7 +228,8 @@ void CommandBarController::PublishBrowserCommands() {
                            .name = other.name,
                            .separate_sign_ins = true});
       }
-      const bool german = base::i18n::GetConfiguredLocale().starts_with("de");
+      const bool german =
+          base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
       for (CommandItem& item :
            internal::BuildMoveToWorkspaceCommands(targets, german)) {
         commands.push_back(std::move(item));

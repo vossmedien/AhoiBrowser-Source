@@ -10,7 +10,8 @@
 
 #include "ahoi/browser/media_handoff/media_handoff.h"
 #include "ahoi/browser/media_handoff/media_handoff_prefs.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
+#include "chrome/browser/infobars/confirm_infobar_creation_allowlist.h"
 #include "chrome/browser/infobars/confirm_infobar_creator.h"
 #include "chrome/browser/profiles/profile.h"
 #include "components/infobars/content/content_infobar_manager.h"
@@ -27,7 +28,7 @@ namespace ahoi::media_handoff {
 namespace {
 
 std::u16string Text(const char16_t* de, const char16_t* en) {
-  return base::i18n::GetConfiguredLocale().starts_with("de") ? de : en;
+  return base::i18n::GetDefaultIcuLocale().language_subtag() == "de" ? de : en;
 }
 
 PrefService* PrefsFor(content::WebContents* contents) {
@@ -211,8 +212,9 @@ void MediaHandoffNotice::DidFinishNavigation(
   if (IsAppleCheckoutNavigation(*handle)) {
     if (infobars::ContentInfoBarManager* manager =
             NoticeManager(web_contents())) {
-      manager->AddInfoBar(
-          CreateConfirmInfoBar(std::make_unique<AppleCheckoutInfoBarDelegate>(
+      manager->AddInfoBar(CreateConfirmInfoBar(
+          ConfirmInfoBarCreationAllowlist::GetPassKeyForMigration(),
+          std::make_unique<AppleCheckoutInfoBarDelegate>(
               AppleStoreBagURL(handle->GetURL()),
               web_contents()->GetBrowserContext()->IsOffTheRecord())));
     }
@@ -240,8 +242,9 @@ void MediaHandoffNotice::MaybeShow() {
     return;
   }
   // An equal notice already in this tab is kept (EqualsDelegate).
-  manager->AddInfoBar(
-      CreateConfirmInfoBar(std::make_unique<MediaHandoffInfoBarDelegate>(
+  manager->AddInfoBar(CreateConfirmInfoBar(
+      ConfirmInfoBarCreationAllowlist::GetPassKeyForMigration(),
+      std::make_unique<MediaHandoffInfoBarDelegate>(
           web_contents()->GetBrowserContext()->IsOffTheRecord())));
 }
 

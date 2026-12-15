@@ -51,6 +51,18 @@ estimated additional bytes; it never removes the safety reserve.
 `AHOI_ALLOW_LOW_DISK=1` cannot bypass that reserve or the growth budget.
 Do not count anticipated cleanup as available space or delete foreign candidates.
 
+Space per Chromium tree (issue #116): the measured source checkout without
+outputs is about 51 GiB (budget 60 GiB, `diskSpace.estimatedGrowthBytes.checkout`)
+and one build output tree is about 13 GiB measured, budgeted 20 GiB
+(`build`). A built tree therefore holds roughly 64 to 80 GiB. A second tree for
+the next milestone (`docs/UPSTREAM.md`, "Fast security advance and second tree")
+adds a full checkout of its own, about 51 to 60 GiB, plus a build output tree of
+13 to 20 GiB once it is built; ARDIA and Crest report 32 GB and 50 GiB free for a
+fresh source clone without build output. An in-place patch-level advance needs
+only the `update` budget (24 GiB). Check free space on the volume of each
+`AHOI_WORK_ROOT` before starting a second tree; the disk guards apply per work
+root.
+
 Existing-checkout updates retain official origin, valid HEAD, DEPS/VERSION,
 clean source and exact managed `.gclient` checks before the update budget gate.
 The budget is rechecked after prehydration and sync. A capacity question about

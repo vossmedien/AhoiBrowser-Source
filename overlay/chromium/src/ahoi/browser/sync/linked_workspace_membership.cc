@@ -5,6 +5,8 @@
 
 #include <string>
 
+#include "ahoi/browser/sync/sync_merge.h"
+
 namespace ahoi::sync {
 
 namespace {
@@ -42,6 +44,23 @@ std::map<base::Uuid, base::Uuid> ResolveLinkedWorkspaceMembership(
     result.emplace(workspace_id, claim->profile_id);
   }
   return result;
+}
+
+std::vector<LinkedWorkspaceClaim> LinkedWorkspaceClaims(
+    const base::Uuid& profile_id,
+    const std::vector<WorkspaceRecord>& workspaces) {
+  std::vector<LinkedWorkspaceClaim> claims;
+  for (const WorkspaceRecord& workspace : workspaces) {
+    const auto clock = workspace.field_versions.find("tombstone");
+    if (clock != workspace.field_versions.end() &&
+        IsValidSyncClock(clock->second)) {
+      claims.push_back({.workspace_id = workspace.id,
+                        .profile_id = profile_id,
+                        .tombstone_clock = clock->second,
+                        .tombstone = workspace.tombstone});
+    }
+  }
+  return claims;
 }
 
 }  // namespace ahoi::sync

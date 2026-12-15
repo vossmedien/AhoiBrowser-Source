@@ -16,7 +16,7 @@
 #include "ahoi/browser/ui/sidebar/sidebar_tree_row_view.h"
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/functional/bind.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/memory/raw_ptr.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -49,7 +49,7 @@ enum RemoteTabMenuCommand {
 };
 
 bool UsesGermanUi() {
-  return base::StartsWith(base::i18n::GetConfiguredLocale(), "de",
+  return base::StartsWith(base::i18n::GetDefaultIcuLocale().tag_string(), "de",
                           base::CompareCase::INSENSITIVE_ASCII);
 }
 

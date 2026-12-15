@@ -18,10 +18,10 @@ index f7eafa2a71bb895a69b9a711c7cff82890da24ee..180e2da2670125e9ee2cd9aa00db4be2
      for (auto& divider : resize_areas_) {
        divider->SetVisible(false);
 diff --git a/chrome/browser/ui/views/frame/multi_contents_view_browsertest.cc b/chrome/browser/ui/views/frame/multi_contents_view_browsertest.cc
-index a52010cefdf8ec360f382340b083b66c24a1e232..340af82968c3e02cfa9f0ef7d827539df5d065e2 100644
+index 48c3ec966874cdd30db06feb46da0bb2c0258f02..8d6025f63082d419474cd0d85e3e5e78ef0b71b5 100644
 --- a/chrome/browser/ui/views/frame/multi_contents_view_browsertest.cc
 +++ b/chrome/browser/ui/views/frame/multi_contents_view_browsertest.cc
-@@ -1143,7 +1143,29 @@ IN_PROC_BROWSER_TEST_F(MultiContentsViewBrowserTest,
+@@ -1275,7 +1275,29 @@ IN_PROC_BROWSER_TEST_F(AhoiMultiContentsViewBrowserTest,
  // pane exercises non-zero active indices in each supported split size.
  class AhoiSplitMaximizeBrowserTest
      : public MultiContentsViewBrowserTest,
@@ -52,7 +52,7 @@ index a52010cefdf8ec360f382340b083b66c24a1e232..340af82968c3e02cfa9f0ef7d827539d
  
  IN_PROC_BROWSER_TEST_P(AhoiSplitMaximizeBrowserTest,
                         PreservesPagesAndRestoresBeforeMembershipChanges) {
-@@ -1155,11 +1177,15 @@ IN_PROC_BROWSER_TEST_P(AhoiSplitMaximizeBrowserTest,
+@@ -1287,11 +1309,15 @@ IN_PROC_BROWSER_TEST_P(AhoiSplitMaximizeBrowserTest,
    namespace shortcuts = ahoi::shortcuts;
    TabStripModel* const model = browser()->tab_strip_model();
    const size_t count = GetParam();
@@ -71,7 +71,7 @@ index a52010cefdf8ec360f382340b083b66c24a1e232..340af82968c3e02cfa9f0ef7d827539d
      indices.push_back(static_cast<int>(index));
    }
    model->ActivateTabAt(0);
-@@ -1213,7 +1239,8 @@ IN_PROC_BROWSER_TEST_P(AhoiSplitMaximizeBrowserTest,
+@@ -1345,7 +1371,8 @@ IN_PROC_BROWSER_TEST_P(AhoiSplitMaximizeBrowserTest,
        EXPECT_FALSE(view->resize_area_for_testing(index)->GetVisible());
      }
    }
@@ -81,7 +81,7 @@ index a52010cefdf8ec360f382340b083b66c24a1e232..340af82968c3e02cfa9f0ef7d827539d
    ASSERT_TRUE(browser_view->HandleAhoiShortcutCommand(
        shortcuts::kSplitToggleMaximize));
    RunScheduledLayouts();
-@@ -1235,7 +1262,8 @@ IN_PROC_BROWSER_TEST_P(AhoiSplitMaximizeBrowserTest,
+@@ -1367,7 +1394,8 @@ IN_PROC_BROWSER_TEST_P(AhoiSplitMaximizeBrowserTest,
    RunScheduledLayouts();
    EXPECT_FALSE(view->IsActivePaneMaximized());
    EXPECT_EQ(contents[0], view->GetActiveContentsView()->web_contents());
@@ -91,7 +91,7 @@ index a52010cefdf8ec360f382340b083b66c24a1e232..340af82968c3e02cfa9f0ef7d827539d
  
    // A direct reorder/Swap must also restore before inspecting visible hosts.
    ASSERT_TRUE(view->ToggleActivePaneMaximized());
-@@ -1249,7 +1277,8 @@ IN_PROC_BROWSER_TEST_P(AhoiSplitMaximizeBrowserTest,
+@@ -1381,7 +1409,8 @@ IN_PROC_BROWSER_TEST_P(AhoiSplitMaximizeBrowserTest,
    EXPECT_EQ(count - 1u, view->GetVisiblePaneCount());
    EXPECT_EQ(model->GetActiveWebContents(),
              view->GetActiveContentsView()->web_contents());

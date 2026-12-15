@@ -3,11 +3,19 @@
 
 #include "ahoi/browser/ui/sidebar/sidebar_presentation_animator.h"
 
+#include <memory>
+
+#include "ahoi/browser/ui/motion/motion_trace.h"
+#include "base/files/file_path.h"
+#include "base/files/scoped_temp_dir.h"
 #include "base/test/gtest_util.h"
 #include "base/test/task_environment.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "ui/compositor/compositor.h"
 #include "ui/gfx/animation/animation_test_api.h"
 #include "ui/gfx/scoped_animation_duration_scale_mode.h"
+#include "ui/views/test/views_test_base.h"
+#include "ui/views/widget/widget.h"
 
 namespace ahoi::sidebar {
 
@@ -125,6 +133,56 @@ TEST(SidebarPresentationAnimatorTest,
   EXPECT_FALSE(animator.is_animating());
   EXPECT_FALSE(animator.ShouldKeepSurfaceMounted());
   EXPECT_DOUBLE_EQ(0.0, animator.visibility_fraction());
+}
+
+using SidebarPresentationThroughputTest = views::ViewsTestBase;
+
+// #121: a running transition counts the host compositor's frames, and only
+// while tracing is on. A settled or reduced-motion change counts nothing.
+TEST_F(SidebarPresentationThroughputTest, TracksOnlyRunningTracedTransitions) {
+  gfx::ScopedAnimationDurationScaleMode duration_mode(
+      gfx::ScopedAnimationDurationScaleMode::NON_ZERO_DURATION);
+  auto render_mode = gfx::AnimationTestApi::SetRichAnimationRenderMode(
+      gfx::Animation::RichAnimationRenderMode::FORCE_ENABLED);
+  ASSERT_TRUE(render_mode);
+  std::unique_ptr<views::Widget> widget =
+      CreateTestWidget(views::Widget::InitParams::CLIENT_OWNS_WIDGET);
+  ui::Compositor* const compositor = widget->GetCompositor();
+  ASSERT_TRUE(compositor);
+  TestObserver observer;
+
+  motion::SetTracePathForTesting(base::FilePath());
+  {
+    SidebarPresentationAnimator animator(&observer);
+    animator.SetVisible(true, compositor);
+    EXPECT_TRUE(animator.is_animating());
+    EXPECT_FALSE(compositor->has_compositor_metrics_trackers_for_testing());
+  }
+
+  base::ScopedTempDir directory;
+  ASSERT_TRUE(directory.CreateUniqueTempDir());
+  motion::SetTracePathForTesting(
+      directory.GetPath().AppendASCII("motion.trace"));
+  {
+    SidebarPresentationAnimator animator(&observer);
+    animator.Reset(true);
+    animator.SetVisible(true, compositor);
+    EXPECT_FALSE(compositor->has_compositor_metrics_trackers_for_testing());
+
+    render_mode.reset();
+    render_mode = gfx::AnimationTestApi::SetRichAnimationRenderMode(
+        gfx::Animation::RichAnimationRenderMode::FORCE_DISABLED);
+    animator.SetVisible(false, compositor);
+    EXPECT_FALSE(compositor->has_compositor_metrics_trackers_for_testing());
+
+    render_mode.reset();
+    render_mode = gfx::AnimationTestApi::SetRichAnimationRenderMode(
+        gfx::Animation::RichAnimationRenderMode::FORCE_ENABLED);
+    animator.SetVisible(true, compositor);
+    EXPECT_TRUE(animator.is_animating());
+    EXPECT_TRUE(compositor->has_compositor_metrics_trackers_for_testing());
+  }
+  motion::SetTracePathForTesting(base::FilePath());
 }
 
 TEST(SidebarPresentationAnimatorTest, RejectsMissingObserver) {

@@ -45,6 +45,8 @@ class NavigationSurfaceState final {
     kCommandHeld,
     // A tap of the Command key left the surface open; the next tap ends this.
     kCommandToggled,
+    // The full-screen shortcut expires on return to a normal window.
+    kFullscreenShortcut,
     kCount,
   };
 

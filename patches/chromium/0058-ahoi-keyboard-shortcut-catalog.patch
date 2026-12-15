@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 6e4c2714c52392f8bd708326037fd9d809efa172..e5f5c898f347560fda37f9d652153a1e57add0db 100644
+index 394eb0d474c97f94f162c5c3af32a1b27e88536f..cc410ebaf9f56ac68f1ff6706892f91424f868be 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -17,6 +17,8 @@
@@ -19,7 +19,7 @@ index 6e4c2714c52392f8bd708326037fd9d809efa172..e5f5c898f347560fda37f9d652153a1e
  #include "base/functional/callback_helpers.h"
  #include "base/i18n/rtl.h"
  #include "base/location.h"
-@@ -6309,8 +6312,18 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
+@@ -6120,8 +6123,18 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #endif
  
  #if BUILDFLAG(IS_MAC)
@@ -40,7 +40,7 @@ index 6e4c2714c52392f8bd708326037fd9d809efa172..e5f5c898f347560fda37f9d652153a1e
    }
    if (browser_->GetProfile() && browser_->GetProfile()->IsRegularProfile() &&
        !browser_->GetProfile()->IsOffTheRecord() &&
-@@ -6319,56 +6332,6 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
+@@ -6130,56 +6143,6 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
        AhoiQuickWindowGlobalShortcut::GetInstance()->Activate()) {
      return true;
    }
@@ -97,16 +97,18 @@ index 6e4c2714c52392f8bd708326037fd9d809efa172..e5f5c898f347560fda37f9d652153a1e
    const bool is_ahoi_sidebar_undo =
        accelerator.IsCmdDown() && !accelerator.IsCtrlDown() &&
        !accelerator.IsAltDown() && !accelerator.IsShiftDown() &&
-@@ -6434,13 +6397,127 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
+@@ -6249,13 +6212,127 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
        browser_.get(), command_id, std::move(context), accelerator.time_stamp());
  }
  
 -bool BrowserView::HandleAhoiSplitAccelerator(
 -    const ui::Accelerator& accelerator) {
 +bool BrowserView::CanExecuteAhoiShortcutCommand(std::string_view command_id) {
-+#if !BUILDFLAG(IS_MAC)
-+  return false;
-+#else
+ #if !BUILDFLAG(IS_MAC)
+   return false;
+ #else
+-  if (!accelerator.IsCmdDown() || !accelerator.IsCtrlDown() ||
+-      accelerator.IsAltDown() || !browser_ || !multi_contents_view_) {
 +  namespace shortcuts = ahoi::shortcuts;
 +  const auto* command = shortcuts::FindCommand(command_id);
 +  if (!command || !command->rebindable || !browser_) {
@@ -219,17 +221,15 @@ index 6e4c2714c52392f8bd708326037fd9d809efa172..e5f5c898f347560fda37f9d652153a1e
 +}
 +
 +bool BrowserView::HandleAhoiSplitCommand(std::string_view command_id) {
- #if !BUILDFLAG(IS_MAC)
-   return false;
- #else
--  if (!accelerator.IsCmdDown() || !accelerator.IsCtrlDown() ||
--      accelerator.IsAltDown() || !browser_ || !multi_contents_view_) {
++#if !BUILDFLAG(IS_MAC)
++  return false;
++#else
 +  namespace shortcuts = ahoi::shortcuts;
 +  if (!browser_ || !multi_contents_view_) {
      return false;
    }
  
-@@ -6478,16 +6555,35 @@ bool BrowserView::HandleAhoiSplitAccelerator(
+@@ -6293,16 +6370,35 @@ bool BrowserView::HandleAhoiSplitAccelerator(
      return true;
    };
  
@@ -272,7 +272,7 @@ index 6e4c2714c52392f8bd708326037fd9d809efa172..e5f5c898f347560fda37f9d652153a1e
      const auto target_index = ahoi::split_drop::ResolveReorderTarget(
          active_index, panes.size(), direction);
      if (!target_index.has_value()) {
-@@ -6496,7 +6592,7 @@ bool BrowserView::HandleAhoiSplitAccelerator(
+@@ -6311,7 +6407,7 @@ bool BrowserView::HandleAhoiSplitAccelerator(
      return model->ReorderTabInSplit(active_tab, panes[*target_index]);
    }
  
@@ -281,7 +281,7 @@ index 6e4c2714c52392f8bd708326037fd9d809efa172..e5f5c898f347560fda37f9d652153a1e
      const split_tabs::SplitTabVisualData next =
          ahoi::split_drop::NextKeyboardLayout(*split_data->visual_data(),
                                               panes.size());
-@@ -6505,21 +6601,20 @@ bool BrowserView::HandleAhoiSplitAccelerator(
+@@ -6320,21 +6416,20 @@ bool BrowserView::HandleAhoiSplitAccelerator(
      return true;
    }
  
@@ -308,7 +308,7 @@ index 6e4c2714c52392f8bd708326037fd9d809efa172..e5f5c898f347560fda37f9d652153a1e
      active_tab->Close();
      return true;
    }
-@@ -7101,50 +7196,26 @@ void BrowserView::LoadAccelerators() {
+@@ -6988,50 +7083,26 @@ void BrowserView::LoadAccelerators() {
          ui::Accelerator(ui::VKEY_SPACE, ui::EF_ALT_DOWN),
          kAhoiFallthroughPriority, this);
    }

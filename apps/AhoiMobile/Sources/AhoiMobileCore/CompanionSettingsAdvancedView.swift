@@ -1,61 +1,55 @@
 import SwiftUI
 import AhoiCloudKitSpike
 
-/// The technical half of the settings (board V08): shared app data and the
-/// signing key for remote control. Everything here asks before it acts.
-struct CompanionAdvancedSettingsView: View {
+/// Board V08, "Erweitert": maintenance and technical records in everyday
+/// wording. Every action asks first. Rows keep their former conditions.
+struct CompanionSettingsAdvancedView: View {
     @ObservedObject var model: CompanionAppModel
+    @State private var accountRecoveryPresented = false
+    @State private var zoneRecoveryPresented = false
     @State private var signingKeyDeletionPresented = false
     @State private var signingKeyRotationPresented = false
 
     var body: some View {
         Form {
-            if !visibleExtensions.isEmpty || !visibleDeveloperAssets.isEmpty ||
-                !model.snapshot.productRecords.appearance.isEmpty ||
-                !model.snapshot.productRecords.permittedSettings.isEmpty {
+            if model.syncSafetyState.accountTransitionPending ||
+                model.syncSafetyState.zoneRecoveryPending {
                 Section {
-                    if let appearance = model.snapshot.productRecords.appearance
-                        .filter({ !$0.isDeleted })
-                        .max(by: { $0.version < $1.version }) {
-                        LabeledContent(
-                            CompanionL10n.string(
-                                "settings.product.appearance",
-                                fallback: "Appearance"
-                            ),
-                            value: appearance.colorMode.rawValue.capitalized
-                        )
-                    }
-                    ForEach(visibleExtensions) { item in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.name.isEmpty ? item.extensionID : item.name)
-                            Text(CompanionL10n.format(
-                                "settings.product.extension_detail",
-                                fallback: "%@ · version %@",
-                                deviceName(item.deviceID),
-                                item.extensionVersion
-                            ))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    if model.syncSafetyState.accountTransitionPending {
+                        Button {
+                            accountRecoveryPresented = true
+                        } label: {
+                            Label(
+                                CompanionL10n.string(
+                                    "settings.recovery.account",
+                                    fallback: "Resolve iCloud account change"
+                                ),
+                                systemImage: "person.crop.circle.badge.exclamationmark"
+                            )
                         }
                     }
-                    ForEach(visibleDeveloperAssets) { item in
-                        LabeledContent(
-                            item.name,
-                            value: CompanionL10n.string(
-                                "settings.product.opted_in",
-                                fallback: "Opted in"
+                    if model.syncSafetyState.zoneRecoveryPending {
+                        Button {
+                            zoneRecoveryPresented = true
+                        } label: {
+                            Label(
+                                CompanionL10n.string(
+                                    "settings.recovery.zone",
+                                    fallback: "Set up sync again"
+                                ),
+                                systemImage: "externaldrive.badge.exclamationmark"
                             )
-                        )
+                        }
                     }
                 } header: {
                     Text(CompanionL10n.string(
-                        "settings.product.section",
-                        fallback: "Shared app data"
+                        "settings.recovery.section",
+                        fallback: "Repair sync"
                     ))
                 } footer: {
                     Text(CompanionL10n.string(
-                        "settings.product.footer",
-                        fallback: "Extension inventory is advisory only. It never installs or enables an extension. Developer assets appear only after explicit per-asset opt-in."
+                        "settings.recovery.footer",
+                        fallback: "Recovery never deletes the local snapshot automatically."
                     ))
                 }
             }
@@ -144,10 +138,109 @@ struct CompanionAdvancedSettingsView: View {
                     fallback: "The Ed25519 signing key is local to this device. Deleting it blocks new remote-command authentication; rotating it requires fresh approval on every Mac."
                 ))
             }
+
+            if !visibleExtensions.isEmpty || !visibleDeveloperAssets.isEmpty ||
+                !model.snapshot.productRecords.appearance.isEmpty ||
+                !model.snapshot.productRecords.permittedSettings.isEmpty {
+                Section {
+                    if let appearance = model.snapshot.productRecords.appearance
+                        .filter({ !$0.isDeleted })
+                        .max(by: { $0.version < $1.version }) {
+                        LabeledContent(
+                            CompanionL10n.string(
+                                "settings.product.appearance",
+                                fallback: "Appearance"
+                            ),
+                            value: appearance.colorMode.rawValue.capitalized
+                        )
+                    }
+                    ForEach(visibleExtensions) { item in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.name.isEmpty ? item.extensionID : item.name)
+                            Text(CompanionL10n.format(
+                                "settings.product.extension_detail",
+                                fallback: "%@ · version %@",
+                                deviceName(item.deviceID),
+                                item.extensionVersion
+                            ))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        }
+                    }
+                    ForEach(visibleDeveloperAssets) { item in
+                        LabeledContent(
+                            item.name,
+                            value: CompanionL10n.string(
+                                "settings.product.opted_in",
+                                fallback: "Opted in"
+                            )
+                        )
+                    }
+                } header: {
+                    Text(CompanionL10n.string(
+                        "settings.product.section",
+                        fallback: "Shared app data"
+                    ))
+                } footer: {
+                    Text(CompanionL10n.string(
+                        "settings.product.footer",
+                        fallback: "Extension inventory is advisory only. It never installs or enables an extension. Developer assets appear only after explicit per-asset opt-in."
+                    ))
+                }
+            }
         }
         .accessibilityIdentifier("settings.advanced.form")
         .navigationTitle(CompanionL10n.string("settings.advanced.title", fallback: "Advanced"))
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog(
+            CompanionL10n.string(
+                "settings.recovery.account.prompt",
+                fallback: "Use the local snapshot with the new iCloud account?"
+            ),
+            isPresented: $accountRecoveryPresented,
+            titleVisibility: .visible
+        ) {
+            Button(CompanionL10n.string(
+                "settings.recovery.account.upload",
+                fallback: "Upload local data"
+            )) {
+                Task { await model.confirmAccountTransition(allowLocalUpload: true) }
+            }
+            Button(CompanionL10n.string(
+                "settings.recovery.account.keep_local",
+                fallback: "Keep local only"
+            )) {
+                Task { await model.confirmAccountTransition(allowLocalUpload: false) }
+            }
+            Button(CompanionL10n.string(
+                "action.cancel",
+                fallback: "Cancel"
+            ), role: .cancel) {}
+        } message: {
+            Text(CompanionL10n.string(
+                "settings.recovery.account.message",
+                fallback: "Nothing is uploaded until you choose. Local data is retained in both cases."
+            ))
+        }
+        .confirmationDialog(
+            CompanionL10n.string(
+                "settings.recovery.zone.prompt",
+                fallback: "Set up sync again and upload this device's saved data?"
+            ),
+            isPresented: $zoneRecoveryPresented,
+            titleVisibility: .visible
+        ) {
+            Button(CompanionL10n.string(
+                "settings.recovery.zone.confirm",
+                fallback: "Set up and upload"
+            )) {
+                Task { await model.confirmZoneRecovery() }
+            }
+            Button(CompanionL10n.string(
+                "action.cancel",
+                fallback: "Cancel"
+            ), role: .cancel) {}
+        }
         .confirmationDialog(
             CompanionL10n.string(
                 "settings.remote.delete.prompt",

@@ -21,6 +21,7 @@ void ProfileSyncService::CancelSharedTabCapture() {
 void ProfileSyncService::StopSharedTabs() {
   CancelSharedTabCapture();
   shared_tab_provenance_.clear();
+  linked_workspace_claims_.clear();
   registered_window_keys_.clear();
   shared_projection_pending_ = false;
   shared_projection_requested_ = false;
@@ -46,6 +47,7 @@ void ProfileSyncService::SetSharedTabState(SharedTabSyncState state) {
   }
   if (!shared_tab_state_.projection_ready) {
     shared_tab_provenance_.clear();
+    linked_workspace_claims_.clear();
   }
   for (Observer& observer : observers_) {
     observer.OnAhoiSharedTabSyncStateChanged(shared_tab_state_);

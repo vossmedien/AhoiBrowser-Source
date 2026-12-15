@@ -284,7 +284,12 @@ TEST(ArcImportTransactionTest, NewArcSpaceWithAMovedTabIsStillCreated) {
   ASSERT_TRUE(merged.applied_plan);
   ASSERT_EQ(current.workspaces.size() + 1,
             merged.merged_tree->workspaces.size());
-  EXPECT_EQ(space_id, merged.merged_tree->workspaces.back().id);
+  // The merged tree is in the store's export order (sort key, then id).
+  EXPECT_TRUE(std::ranges::any_of(merged.merged_tree->workspaces,
+                                  [&](const tab_tree::Workspace &workspace) {
+                                    return workspace.id == space_id &&
+                                           !workspace.tombstone;
+                                  }));
   EXPECT_EQ(space_id,
             NodeById(*merged.merged_tree, plan.tree.nodes.back().id)
                 .workspace_id);

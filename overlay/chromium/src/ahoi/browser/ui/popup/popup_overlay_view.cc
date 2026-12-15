@@ -49,7 +49,7 @@
 #include "ui/views/controls/webview/webview.h"
 #include "ui/views/layout/box_layout.h"
 #include "ui/views/vector_icons.h"
-#include "ui/views/view_shadow.h"
+#include "ui/views/view_decoration.h"
 #include "url/url_constants.h"
 
 namespace ahoi::popup_ui {
@@ -197,8 +197,8 @@ PopupOverlayView::PopupOverlayView(content::BrowserContext* browser_context,
   card_layout->SetFlexForView(web_view_, 1);
 
   card_ = AddChildView(std::move(card));
-  card_shadow_ = std::make_unique<views::ViewShadow>(
-      card_, visual_style::kPanelShadowElevation);
+  card_shadow_ = std::make_unique<views::ViewDecoration>(card_);
+  card_shadow_->SetShadow(visual_style::kPanelShadowElevation);
   card_shadow_->SetRoundedCornerRadius(surface_appearance.corner_radius);
 
   auto action_rail = std::make_unique<views::View>();

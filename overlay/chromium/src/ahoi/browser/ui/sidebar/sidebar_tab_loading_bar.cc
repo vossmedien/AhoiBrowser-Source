@@ -6,7 +6,7 @@
 #include <algorithm>
 
 #include "ahoi/browser/ui/visual_style.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/gfx/animation/animation.h"
 #include "ui/gfx/geometry/rect.h"
@@ -56,7 +56,8 @@ void UpdateSidebarTabLoadingBar(views::ProgressBar* bar,
 std::u16string SidebarTabListText(std::u16string_view german,
                                   std::u16string_view english) {
   return std::u16string(
-      base::i18n::GetConfiguredLocale().starts_with("de") ? german : english);
+      base::i18n::GetDefaultIcuLocale().language_subtag() == "de" ? german
+                                                                  : english);
 }
 
 }  // namespace ahoi::sidebar

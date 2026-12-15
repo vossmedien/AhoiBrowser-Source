@@ -471,24 +471,14 @@ final class MobileBrowserDownloadRealE2EUITests: MobileBrowserRealE2ETestCase {
         let newPrivateTab = app.buttons["browser.new-private-tab"]
         XCTAssertTrue(newPrivateTab.waitForExistence(timeout: 3))
         newPrivateTab.tap()
-        XCTAssertTrue(
-            app.buttons["browser.address.private"].waitForExistence(timeout: 3)
-                || app.buttons["browser.focus-voyage.search"].waitForExistence(timeout: 3)
-        )
+        XCTAssertTrue(app.buttons["browser.address.private"].waitForExistence(timeout: 3))
     }
 
     @MainActor
     private func navigatePrivately(to url: URL, in app: XCUIApplication) {
         let privateAddress = app.buttons["browser.address.private"]
-        let focusSearch = app.buttons["browser.focus-voyage.search"]
-        let editorControl: XCUIElement
-        if privateAddress.waitForExistence(timeout: 2) {
-            editorControl = privateAddress
-        } else {
-            XCTAssertTrue(focusSearch.waitForExistence(timeout: 3))
-            editorControl = focusSearch
-        }
-        editorControl.tap()
+        XCTAssertTrue(privateAddress.waitForExistence(timeout: 3))
+        privateAddress.tap()
 
         let field = app.textFields["browser.address.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 3))

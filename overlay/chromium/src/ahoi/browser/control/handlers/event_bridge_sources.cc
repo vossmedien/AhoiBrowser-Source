@@ -200,17 +200,17 @@ void EventBridge::OnResume() {
 
 // --- Tab sources ---------------------------------------------------------------
 
-void EventBridge::OnTabPinnedStateChanged(tabs::TabInterface* tab,
-                                          int index) {
+void EventBridge::OnTabPinnedStateChanged(tabs::TabHandle tab_handle) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  tabs::TabInterface* const tab = tab_handle.Get();
   if (!tab || !session_bridge_) {
     return;
   }
-  // M157 no longer names the strip; the observed strip holding `tab` at
-  // `index` is the one that changed.
+  // The event names only the tab; the observed strip holding it is the one
+  // that changed.
   for (auto& [tab_strip, state] : windows_) {
-    if (!tab_strip->ContainsIndex(index) ||
-        tab_strip->GetTabAtIndex(index) != tab) {
+    const int index = tab_strip->GetIndexOfTab(tab);
+    if (index == TabStripModel::kNoTab) {
       continue;
     }
     base::DictValue payload;
@@ -223,9 +223,10 @@ void EventBridge::OnTabPinnedStateChanged(tabs::TabInterface* tab,
   }
 }
 
-void EventBridge::OnTabAudioChanged(tabs::TabHandle tab_handle,
-                                    const std::optional<base::Uuid>& window_id,
-                                    bool audible) {
+void EventBridge::OnTabAudibleChanged(
+    tabs::TabHandle tab_handle,
+    const std::optional<base::Uuid>& window_id,
+    bool audible) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   tabs::TabInterface* tab = tab_handle.Get();
   if (!tab || !session_bridge_) {

@@ -61,6 +61,8 @@ std::string_view NavigationSurfaceReasonName(
       return "command-held";
     case Reason::kCommandToggled:
       return "command-toggled";
+    case Reason::kFullscreenShortcut:
+      return "fullscreen-shortcut";
     case Reason::kCount:
       break;
   }

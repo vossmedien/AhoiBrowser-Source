@@ -256,7 +256,7 @@ class TabOrganizationDialog final : public views::BubbleDialogDelegate,
       name_->SetController(nullptr);
     }
     if (table_) {
-      table_->SetModel(nullptr);
+      table_->ClearModel();
     }
     table_ = nullptr;
     rule_ = nullptr;

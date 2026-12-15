@@ -19,7 +19,7 @@
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/i18n/case_conversion.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/location.h"
 #include "base/task/single_thread_task_runner.h"
 #include "chrome/app/chrome_command_ids.h"
@@ -65,7 +65,8 @@ PrivateBrowserSidebarHostView::PrivateBrowserSidebarHostView(
     BrowserWindowInterface* browser)
     : browser_(browser) {
   CHECK(browser_ && browser_->GetProfile()->IsOffTheRecord());
-  const bool german = base::i18n::GetConfiguredLocale().starts_with("de");
+  const bool german =
+      base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
   const auto weak = weak_ptr_factory_.GetWeakPtr();
   SetBackground(nullptr);
   GetViewAccessibility().SetRole(ax::mojom::Role::kGenericContainer);
@@ -282,7 +283,7 @@ std::u16string PrivateBrowserSidebarHostView::VisibilityActionName() const {
   if (!IsRevealedWhileHidden()) {
     return l10n_util::GetStringUTF16(IDS_AHOI_CONTEXT_HIDE_SIDEBAR);
   }
-  return base::i18n::GetConfiguredLocale().starts_with("de")
+  return base::i18n::GetDefaultIcuLocale().language_subtag() == "de"
              ? u"Seitenleiste anheften"
              : u"Pin sidebar";
 }

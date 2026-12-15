@@ -51,6 +51,8 @@ ahoi_note "running Chromium hooks with ${toolchain_mode} Xcode/SDK (${checkout_m
   cd "${AHOI_CHROMIUM_ROOT}"
   gclient runhooks
 )
+[ "$(cat "${AHOI_CHROMIUM_SRC}/build/util/LASTCHANGE.committime")" -gt 0 ] || \
+  ahoi_die "Chromium hooks recorded no commit time; rerun scripts/fetch-chromium.sh"
 verify_hook_checkout
 
 deps_hash="$(ahoi_sha256 "${AHOI_CHROMIUM_SRC}/DEPS")"

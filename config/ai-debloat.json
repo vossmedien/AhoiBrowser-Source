@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "description": "Reviewed AI/Google-bloat surface of the pinned Chromium. tools/check_ai_debloat.py fails when a roll adds an AI-related settings value, an AI entry point command in a menu or context menu, or a component updater installer policy, renames a disabled feature, or drops an Ahoi guard. Extend a reviewed list only after deciding the new entry is not an AI entry point, or after disabling it; `--print-inventory` prints the current lists. The full-* GN profiles are the pre-lean controls (wave-1 baseline plus the H.264/AAC switches, ADR 0014) and are deliberately not checked.",
-  "chromiumMilestone": 159,
+  "chromiumMilestone": 160,
   "startupPolicy": "overlay/chromium/src/ahoi/app/startup_policy.cc",
   "requiredDisabledFeatures": [
     "AimEnabled",
@@ -129,13 +129,14 @@
     }
   },
   "reviewedAiSettingsValues": [
+    "autofillAiReauthOnViewingSensitiveDataEnabled",
+    "canEnableOrDisableAutofillAi",
     "enableAiModeSearchSetting",
     "enableAutofillAiWalletPrivatePasses",
     "enableComposeProactiveNudge",
+    "enableGlicSelectionOverlayPromptBox",
     "enableInlineCueMenuContentSetting",
-    "isAtMemoryDoubleCtrlEnabled",
-    "isAtMemoryEnabled",
-    "isAtMemoryTriggerCustomizationAllowed",
+    "isAutofillAiWalletPassBranding2026Enabled",
     "showAiPage",
     "showAiPageAiFeatureSection",
     "showAiSuggestionsControl",
@@ -149,12 +150,14 @@
     "showInlineCueMenuControl",
     "showOnDeviceAiAdvancedSettings",
     "showSkillsSettingPage",
-    "showSuggestionsFromGeminiSettings"
+    "showSuggestionsFromGeminiSettings",
+    "userEligibleForAutofillAi"
   ],
   "reviewedComponentInstallerPolicies": [
     "AIEmbeddingsComponentInstallerPolicy",
     "ActorSafetyListsComponentInstallerPolicy",
     "AmountExtractionHeuristicRegexesInstallerPolicy",
+    "AutofillCustomFormControlScriptsComponentInstallerPolicy",
     "CRLSetPolicy",
     "CaptchaProviderComponentInstallerPolicy",
     "ChromeAppsDeprecationAllowlistComponentInstallerPolicy",

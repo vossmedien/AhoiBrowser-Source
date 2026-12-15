@@ -12,11 +12,12 @@ import 'chrome://resources/cr_elements/cr_button/cr_button.js';
 import 'chrome://resources/cr_elements/cr_dialog/cr_dialog.js';
 
 import type {CrDialogElement} from 'chrome://resources/cr_elements/cr_dialog/cr_dialog.js';
-import {css, CrLitElement, html} from 'chrome://resources/lit/v3_0/lit.rollup.js';
-import type {PropertyValues} from 'chrome://resources/lit/v3_0/lit.rollup.js';
+import {css, CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
+import type {CSSResultGroup, PropertyValues} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 
 import {loadTimeData} from '../i18n_setup.js';
 
+import {getHtml} from './ahoi_arc_import_conflict.html.js';
 import type {ArcImportStats} from './ahoi_arc_import_section.js';
 
 declare module './ahoi_arc_import_section.js' {
@@ -119,7 +120,7 @@ export class SettingsAhoiArcImportConflictElement extends CrLitElement {
     return 'settings-ahoi-arc-import-conflict';
   }
 
-  static override get styles() {
+  static override get styles(): CSSResultGroup {
     return css`
       :host {
         display: block;
@@ -135,6 +136,10 @@ export class SettingsAhoiArcImportConflictElement extends CrLitElement {
         margin-block-end: 8px;
       }
     `;
+  }
+
+  override render() {
+    return getHtml.bind(this)();
   }
 
   static override get properties() {
@@ -164,49 +169,8 @@ export class SettingsAhoiArcImportConflictElement extends CrLitElement {
     }
   }
 
-  override render() {
-    if (this.preservedItems === 0) {
-      return html``;
-    }
-    const replacing = this.value === ARC_REPLACE_POLICY;
-    return html`
-      <div id="ahoiArcConflictNotice" class="notice" role="note">
-        ${
-        arcConflictText(
-            replacing ? 'ahoiArcImportReplaceSelected' :
-                        'ahoiArcImportPreservedNotice',
-            this.preservedItems)}
-      </div>
-      ${
-        replacing ? html`
-        <cr-button id="ahoiArcMergeAgain" ?disabled="${this.disabled}"
-            @click="${this.onMergeClick_}">
-          ${arcConflictText('ahoiArcImportMergeButton')}
-        </cr-button>
-      ` :
-                    html`
-        <cr-button id="ahoiArcReplace" ?disabled="${this.disabled}"
-            @click="${this.onReplaceClick_}">
-          ${arcConflictText('ahoiArcImportReplaceButton')}
-        </cr-button>
-      `}
-      <cr-dialog id="ahoiArcReplaceDialog">
-        <div slot="title">${arcConflictText('ahoiArcImportReplaceTitle')}</div>
-        <div slot="body">
-          ${arcConflictText('ahoiArcImportReplaceBody', this.preservedItems)}
-        </div>
-        <div slot="button-container">
-          <cr-button id="ahoiArcReplaceCancel" class="cancel-button"
-              @click="${this.onCancelClick_}">
-            ${arcConflictText('ahoiArcImportReplaceCancel')}
-          </cr-button>
-          <cr-button id="ahoiArcReplaceConfirm" class="action-button"
-              @click="${this.onConfirmClick_}">
-            ${arcConflictText('ahoiArcImportReplaceConfirm')}
-          </cr-button>
-        </div>
-      </cr-dialog>
-    `;
+  protected isReplacing_(): boolean {
+    return this.value === ARC_REPLACE_POLICY;
   }
 
   private getDialog_(): CrDialogElement {

@@ -4,16 +4,16 @@
 #include <array>
 #include <set>
 #include <string>
+#include <utility>
 
 #include "ahoi/browser/sync/extension_setup_setting.h"
 #include "ahoi/browser/sync/extension_storage_setting.h"
 #include "ahoi/browser/sync/sync_merge.h"
 #include "ahoi/browser/sync/sync_serialization.h"
-#include "base/base_paths.h"
+#include "ahoi/test/source_root.h"
 #include "base/files/file_util.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
-#include "base/path_service.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "crypto/sha2.h"
@@ -25,8 +25,7 @@ namespace {
 class UnifiedSyncGoldenTest : public testing::Test {
  protected:
   void SetUp() override {
-    base::FilePath root;
-    ASSERT_TRUE(base::PathService::Get(base::DIR_SRC_TEST_DATA_ROOT, &root));
+    const base::FilePath root = ahoi::test::SourceRoot();
     std::string bytes;
     ASSERT_TRUE(base::ReadFileToString(
         root.AppendASCII("ahoi/browser/sync/testdata/sync_wire_v3.json"),
@@ -56,6 +55,26 @@ class UnifiedSyncGoldenTest : public testing::Test {
     EXPECT_TRUE(base::JSONWriter::Write(base::Value(payload.Clone()), &bytes));
     SyncRecord result;
     return DeserializeRecord(type, bytes, &result);
+  }
+
+  // The first golden case of `type`, or null (with a failure) when absent.
+  const base::DictValue* Golden(EntityType type) {
+    for (const auto& value : cases()) {
+      const auto& item = value.GetDict();
+      if (item.FindInt("entity_type") == static_cast<int>(type)) {
+        return &item;
+      }
+    }
+    ADD_FAILURE() << "no golden case for entity type "
+                  << static_cast<int>(type);
+    return nullptr;
+  }
+
+  base::DictValue Payload(const base::DictValue& golden) {
+    auto payload = base::JSONReader::ReadDict(*golden.FindString("payload"),
+                                              base::JSON_PARSE_RFC);
+    EXPECT_TRUE(payload);
+    return payload ? std::move(*payload) : base::DictValue();
   }
 
   std::optional<base::DictValue> document_;
@@ -176,6 +195,51 @@ TEST_F(UnifiedSyncGoldenTest,
     EXPECT_FALSE(Decodes(EntityType::kRemoteTab, *payload));
     payload->Remove("tree_node_id");
     EXPECT_FALSE(Decodes(EntityType::kRemoteTab, *payload));
+  }
+}
+
+// The tests below pin the Mac side of "Compatibility with older apps" in
+// docs/SYNC.md (#73 points 1, 3, 4; follow-up on #21). The writer rule there
+// depends on them: the Mac reader, too, keeps no value it does not know.
+TEST_F(UnifiedSyncGoldenTest,
+       WorkspaceReadsAnAdditionalValueButDoesNotKeepIt) {
+  const base::DictValue* golden = Golden(EntityType::kWorkspace);
+  ASSERT_TRUE(golden);
+  auto payload = Payload(*golden);
+  payload.Set("accent_secondary_argb", 1);
+  std::string bytes;
+  ASSERT_TRUE(base::JSONWriter::Write(base::Value(std::move(payload)), &bytes));
+  SyncRecord decoded;
+  ASSERT_TRUE(DeserializeRecord(EntityType::kWorkspace, bytes, &decoded));
+  std::string encoded;
+  ASSERT_TRUE(SerializeRecord(decoded, &encoded));
+  // The additional value is gone and every field clock is unchanged: the
+  // bytes equal the golden payload, so a peer would see equal clocks with
+  // different bytes if this record were written back after a merge.
+  EXPECT_EQ(*golden->FindString("payload"), encoded);
+}
+
+TEST_F(UnifiedSyncGoldenTest, SplitAndArchivePayloadsRejectAdditionalValues) {
+  for (EntityType type :
+       {EntityType::kSplitGroup, EntityType::kTabArchiveEntry}) {
+    const base::DictValue* golden = Golden(type);
+    ASSERT_TRUE(golden);
+    SCOPED_TRACE(*golden->FindString("name"));
+    auto payload = Payload(*golden);
+    ASSERT_TRUE(Decodes(type, payload));
+    payload.Set("additional_value", 1);
+    EXPECT_FALSE(Decodes(type, payload));
+  }
+}
+
+TEST_F(UnifiedSyncGoldenTest, ArchivePolicyOutOfRangeRejectsTheWorkspace) {
+  const base::DictValue* golden = Golden(EntityType::kWorkspace);
+  ASSERT_TRUE(golden);
+  auto payload = Payload(*golden);
+  ASSERT_TRUE(Decodes(EntityType::kWorkspace, payload));
+  for (int policy : {-1, 5}) {
+    payload.Set("archive_policy", policy);
+    EXPECT_FALSE(Decodes(EntityType::kWorkspace, payload)) << policy;
   }
 }
 

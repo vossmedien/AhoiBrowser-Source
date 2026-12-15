@@ -127,18 +127,16 @@ TEST_F(SidebarTreeViewTest, DropZonesValidateAndPaintBeforeInsideAfter) {
   EXPECT_EQ(SidebarTreeController::DropPosition::kAfter, after->position);
 
   view->SetDropIndicatorForTesting(before);
-  ASSERT_TRUE(view->insertion_marker_visible_for_testing());
-  const gfx::Rect stable_before_edge =
-      view->insertion_marker_bounds_for_testing();
+  ASSERT_TRUE(view->drop_ghost_visible_for_testing());
+  const gfx::Rect stable_before_edge = view->drop_ghost_bounds_for_testing();
   const auto same_before_zone = view->CalculateDropIndicatorForTesting(
       source.id, gfx::Point(12, target_y + 6),
       SidebarTreeController::DropOperation::kCopy);
   ASSERT_TRUE(same_before_zone.has_value());
   view->SetDropIndicatorForTesting(same_before_zone);
-  EXPECT_EQ(stable_before_edge, view->insertion_marker_bounds_for_testing());
+  EXPECT_EQ(stable_before_edge, view->drop_ghost_bounds_for_testing());
   view->SetDropIndicatorForTesting(after);
-  EXPECT_GT(view->insertion_marker_bounds_for_testing().y(),
-            stable_before_edge.y());
+  EXPECT_GT(view->drop_ghost_bounds_for_testing().y(), stable_before_edge.y());
 
   view->SetDropIndicatorForTesting(inside);
   SidebarTreeRowView* target = view->GetMaterializedRowForTesting(folder.id);
@@ -175,9 +173,9 @@ TEST_F(SidebarTreeViewTest, DropZonesValidateAndPaintBeforeInsideAfter) {
   EXPECT_EQ(folder.id, moved_source.parent_id);
 }
 
-// #99: before/after paints exactly one ring-and-stroke marker, indented to
+// #99, #101: before/after opens exactly one gap whose ghost is indented to
 // the level the dragged tab lands on; the target rows paint no edge zone.
-TEST_F(SidebarTreeViewTest, InsertionMarkerIndentsToTargetLevel) {
+TEST_F(SidebarTreeViewTest, DropGhostIndentsToTargetLevel) {
   const auto workspace = MakeWorkspace();
   const auto source =
       MakeNode(workspace, std::nullopt, tab_tree::TreeNodeType::kSavedPage,
@@ -230,32 +228,31 @@ TEST_F(SidebarTreeViewTest, InsertionMarkerIndentsToTargetLevel) {
             after_child->position);
 
   const int inset = visual_style::kSidebarTabRowHorizontalInset;
-  const int ring = SidebarTreeView::kInsertionRingDiameter;
 
   view->SetDropIndicatorForTesting(before_folder);
-  ASSERT_TRUE(view->insertion_marker_visible_for_testing());
-  EXPECT_EQ(gfx::Rect(inset, row_height - ring / 2, kWidth - 2 * inset, ring),
-            view->insertion_marker_bounds_for_testing());
+  ASSERT_TRUE(view->drop_ghost_visible_for_testing());
+  EXPECT_EQ(gfx::Rect(inset, row_height, kWidth - 2 * inset, row_height),
+            view->drop_ghost_bounds_for_testing());
   SidebarTreeRowView* folder_row = view->GetMaterializedRowForTesting(folder.id);
   ASSERT_NE(nullptr, folder_row);
   EXPECT_EQ(SidebarTreeController::DropPosition::kBefore,
             folder_row->drop_position_for_testing());
 
   view->SetDropIndicatorForTesting(before_child);
-  ASSERT_TRUE(view->insertion_marker_visible_for_testing());
+  ASSERT_TRUE(view->drop_ghost_visible_for_testing());
   const int nested_x = inset + SidebarTreeRowView::kIndentWidth;
-  EXPECT_EQ(gfx::Rect(nested_x, 2 * row_height - ring / 2,
-                      kWidth - inset - nested_x, ring),
-            view->insertion_marker_bounds_for_testing());
+  EXPECT_EQ(gfx::Rect(nested_x, 2 * row_height, kWidth - inset - nested_x,
+                      row_height),
+            view->drop_ghost_bounds_for_testing());
 
   view->SetDropIndicatorForTesting(after_child);
-  ASSERT_TRUE(view->insertion_marker_visible_for_testing());
-  EXPECT_EQ(gfx::Rect(nested_x, 3 * row_height - ring / 2,
-                      kWidth - inset - nested_x, ring),
-            view->insertion_marker_bounds_for_testing());
+  ASSERT_TRUE(view->drop_ghost_visible_for_testing());
+  EXPECT_EQ(gfx::Rect(nested_x, 3 * row_height, kWidth - inset - nested_x,
+                      row_height),
+            view->drop_ghost_bounds_for_testing());
 
   view->SetDropIndicatorForTesting(std::nullopt);
-  EXPECT_FALSE(view->insertion_marker_visible_for_testing());
+  EXPECT_FALSE(view->drop_ghost_visible_for_testing());
 }
 
 TEST_F(SidebarTreeViewTest, DropGhostReservesAStableSlotWithoutChangingModelGeometry) {

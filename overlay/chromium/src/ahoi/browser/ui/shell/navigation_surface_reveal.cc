@@ -19,13 +19,98 @@
 
 namespace ahoi {
 
+bool NavigationSurfaceController::CommandKeyRevealAllowed() const {
+  return navigation_preferences_.reveal_notch_enabled &&
+         navigation_preferences_.auto_hide_enabled;
+}
+
+void NavigationSurfaceController::OnCommandKeyHeldChanged(bool held) {
+  // Local AppKit events arrive on the browser's main thread, which also owns
+  // this state machine. The Command lease mirrors the reveal notch's
+  // preferences, but releasing it always applies so a preference change
+  // during the key press cannot pin the surface.
+  if (TracesCommandKey()) {
+    LOG(WARNING) << "ahoi-command-key held=" << held
+                 << " allowed=" << CommandKeyRevealAllowed();
+  }
+  if (held && !CommandKeyRevealAllowed()) {
+    return;
+  }
+  if (held &&
+      !state_.IsReasonActive(NavigationSurfaceState::Reason::kCommandHeld)) {
+    visible_before_command_press_ =
+        state_.state() != NavigationSurfaceState::State::kHidden;
+  }
+  state_.SetReasonActive(NavigationSurfaceState::Reason::kCommandHeld, held);
+}
+
+void NavigationSurfaceController::UpdateAutoHide() {
+  if (!navigation_preferences_.auto_hide_enabled) {
+    ReleaseFullscreenShortcut();
+  }
+  state_.SetAutoHideEnabled(navigation_preferences_.auto_hide_enabled);
+}
+
+bool NavigationSurfaceController::ToggleAddressBarFromShortcut() {
+  if (!CanToggleAddressBar()) {
+    return false;
+  }
+  using Reason = NavigationSurfaceState::Reason;
+  // Holding Command can reveal the row before dispatch. A rebound shortcut
+  // without Command must instead use the current visibility.
+  const bool visible = state_.IsReasonActive(Reason::kCommandHeld)
+                           ? visible_before_command_press_
+                           : state_.state() != NavigationSurfaceState::State::kHidden;
+  ToggleCommandReveal(visible, Reason::kFullscreenShortcut);
+  return true;
+}
+
+void NavigationSurfaceController::ReleaseFullscreenShortcut() {
+  state_.SetReasonActive(NavigationSurfaceState::Reason::kFullscreenShortcut,
+                         false);
+}
+
+void NavigationSurfaceController::OnCommandKeyTapped() {
+  if (TracesCommandKey()) {
+    LOG(WARNING) << "ahoi-command-key tap allowed=" << CommandKeyRevealAllowed()
+                 << " toggled="
+                 << state_.IsReasonActive(
+                        NavigationSurfaceState::Reason::kCommandToggled)
+                 << " visible_before=" << visible_before_command_press_;
+  }
+  if (!CommandKeyRevealAllowed()) {
+    return;
+  }
+  ToggleCommandReveal(visible_before_command_press_,
+                      NavigationSurfaceState::Reason::kCommandToggled);
+}
+
+void NavigationSurfaceController::ToggleCommandReveal(
+    bool already_visible,
+    NavigationSurfaceState::Reason reason) {
+  using Reason = NavigationSurfaceState::Reason;
+  if (already_visible || state_.IsReasonActive(Reason::kCommandToggled) ||
+      state_.IsReasonActive(Reason::kFullscreenShortcut)) {
+    ReleaseFullscreenShortcut();
+    state_.SetReasonActive(Reason::kCommandToggled, false);
+    state_.SetReasonActive(Reason::kCommandHeld, false);
+    // Keep focus and prompt leases intact.
+    state_.RequestHide();
+    return;
+  }
+  state_.SetReasonActive(reason, true);
+}
+
 void NavigationSurfaceController::ApplyVisibilityFraction(double value) {
   if (!top_container_ || !domain_pill_) {
     return;
   }
   const double traced_value = std::clamp(value, 0.0, 1.0);
-  motion::RecordFrame("navigation-surface", motion::Token::kNormal,
-                      traced_value);
+  motion::RecordFrame(visibility_animation_.IsShowing()
+                          ? "navigation-surface-open"
+                          : "navigation-surface-close",
+                      motion::Token::kNormal,
+                      visibility_animation_.GetSlideDuration(), traced_value);
   const double clamped_value = motion::HoldProgress(traced_value);
   const float opacity = static_cast<float>(clamped_value);
   top_container_->layer()->SetOpacity(opacity);
@@ -81,6 +166,11 @@ void NavigationSurfaceController::OnStateChanged(
     motion_hold_active_ = true;
     top_container_->SetVisible(true);
     domain_pill_->SetVisible(true);
+    visibility_animation_.SetSlideDuration(
+        (state == NavigationSurfaceState::State::kHidden
+             ? visual_style::kNavigationSurfaceHideDuration
+             : visual_style::kNavigationSurfaceRevealDuration) *
+        NavigationMotionSlowdown());
     visibility_animation_.Reset(*hold);
     ApplyVisibilityFraction(*hold);
     return;
@@ -94,7 +184,7 @@ void NavigationSurfaceController::OnStateChanged(
     if (visibility_animation_.GetCurrentValue() > 0.0) {
       visibility_throughput_trace_.Start(
           top_container_->layer()->GetCompositor(), "navigation-surface-close",
-          motion::Token::kNormal);
+          motion::Token::kNormal, visibility_animation_.GetSlideDuration());
     }
     visibility_animation_.Hide();
     return;
@@ -115,7 +205,7 @@ void NavigationSurfaceController::OnStateChanged(
   if (visibility_animation_.GetCurrentValue() < 1.0) {
     visibility_throughput_trace_.Start(
         top_container_->layer()->GetCompositor(), "navigation-surface-open",
-        motion::Token::kNormal);
+        motion::Token::kNormal, visibility_animation_.GetSlideDuration());
   }
   visibility_animation_.Show();
 }

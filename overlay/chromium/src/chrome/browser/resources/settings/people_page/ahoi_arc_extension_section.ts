@@ -68,8 +68,8 @@ export class SettingsAhoiArcExtensionSectionElement extends CrLitElement {
   protected accessor entries_: ArcExtensionEntry[] = [];
   protected accessor selected_: string[] = [];
   protected accessor busy_: boolean = false;
-  protected accessor status_: string = '';
-  protected accessor targetReady_: boolean = false;
+  private accessor status_: string = '';
+  private accessor targetReady_: boolean = false;
   protected accessor classicAvailable_: boolean = false;
   private token_: string = '';
   private generation_: number = 0;

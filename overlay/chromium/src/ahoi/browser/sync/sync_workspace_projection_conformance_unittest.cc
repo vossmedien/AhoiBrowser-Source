@@ -12,11 +12,10 @@
 
 #include "ahoi/browser/sync/sync_serialization.h"
 #include "ahoi/browser/sync/tab_tree_sync_adapter.h"
-#include "base/base_paths.h"
+#include "ahoi/test/source_root.h"
 #include "base/files/file_util.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
-#include "base/path_service.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace ahoi::sync {
@@ -82,8 +81,7 @@ bool Decode(const base::ListValue& values,
 }
 
 void CheckFrames(const char* fixture_name) {
-  base::FilePath source_root;
-  ASSERT_TRUE(base::PathService::Get(base::DIR_SRC_TEST_DATA_ROOT, &source_root));
+  const base::FilePath source_root = ahoi::test::SourceRoot();
   std::string bytes;
   ASSERT_TRUE(base::ReadFileToString(
       source_root.AppendASCII(

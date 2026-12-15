@@ -80,10 +80,11 @@ void SidebarBookmarkMenu::RunAt(views::View* anchor, const ui::Event& event) {
         return owner && owner->PrepareContextMenu(menu);
       },
       weak_ptr_factory_.GetWeakPtr()));
-  delegate_->SetActiveMenu(*folder, 0);
+  // A new delegate has no cached submenu that could refuse to become the root.
+  CHECK(delegate_->SetActiveMenu(*folder, 0));
   auto menu = base::WrapUnique(delegate_->menu());
   const auto nodes = bookmark_service_->GetUnderlyingNodes(*folder);
-  std::vector<raw_ptr<const bookmarks::BookmarkNode, VectorExperimental>>
+  std::vector<raw_ptr<const bookmarks::BookmarkNode, DanglingUntriaged>>
       selection(nodes.begin(), nodes.end());
   if (bookmarks::HasBookmarkURLs(selection)) {
     menu->AppendSeparator();
@@ -149,7 +150,7 @@ bool SidebarBookmarkMenu::IsCommandEnabled(int id) const {
     return false;
   }
   const auto nodes = bookmark_service_->GetUnderlyingNodes(*folder);
-  std::vector<raw_ptr<const bookmarks::BookmarkNode, VectorExperimental>>
+  std::vector<raw_ptr<const bookmarks::BookmarkNode, DanglingUntriaged>>
       selection(nodes.begin(), nodes.end());
   return bookmarks::HasBookmarkURLs(selection);
 }
@@ -181,7 +182,7 @@ void SidebarBookmarkMenu::ExecuteCommand(int id, int event_flags) {
     return;
   }
   const auto nodes = bookmark_service_->GetUnderlyingNodes(*folder);
-  std::vector<raw_ptr<const bookmarks::BookmarkNode, VectorExperimental>>
+  std::vector<raw_ptr<const bookmarks::BookmarkNode, DanglingUntriaged>>
       selection(nodes.begin(), nodes.end());
   bookmarks::OpenAllIfAllowed(browser_.get(), selection,
                               WindowOpenDisposition::kNewBackgroundTab);

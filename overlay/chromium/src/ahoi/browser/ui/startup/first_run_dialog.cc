@@ -13,7 +13,7 @@
 #include "ahoi/browser/ui/startup/first_run_presets.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/location.h"
 #include "base/memory/weak_ptr.h"
 #include "base/strings/strcat.h"
@@ -39,7 +39,7 @@ namespace {
 DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kFirstRunSourceComboboxId);
 
 std::u16string Text(const char16_t* de, const char16_t* en) {
-  return base::i18n::GetConfiguredLocale().starts_with("de") ? de : en;
+  return base::i18n::GetDefaultIcuLocale().language_subtag() == "de" ? de : en;
 }
 
 // One setup run in one window. It travels from step to step inside the

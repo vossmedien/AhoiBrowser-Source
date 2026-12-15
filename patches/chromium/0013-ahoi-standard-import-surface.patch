@@ -25,15 +25,16 @@ index 392ab78b396404db504c2a50850d388d6f053f01..798eb7ce185a19a7f465d581a2f2735a
  <translation id="1323743597646662877">Geöffneter Tab</translation>
  <translation id="5052185113772701312">Schlafender Tab</translation>
 diff --git a/chrome/browser/resources/settings/BUILD.gn b/chrome/browser/resources/settings/BUILD.gn
-index 41d0fc26e9a5bb7a4bef688384d79e756b03c4ad..2934d9f87aeafb41d741c4b5e7cb9295f38ff924 100644
+index b3c7da26e88aa99bf93a60dd97699c1d2d3429b6..dc9c8e91d4cadfa184a21ad89ee70503f101eab5 100644
 --- a/chrome/browser/resources/settings/BUILD.gn
 +++ b/chrome/browser/resources/settings/BUILD.gn
-@@ -570,6 +570,12 @@ build_webui("build") {
+@@ -572,6 +572,13 @@ build_webui("build") {
        "languages_page/spell_check_page.ts",
        "languages_page/translate_page.html.ts",
        "languages_page/translate_page.ts",
 +      "people_page/ahoi_arc_extension_section.html.ts",
 +      "people_page/ahoi_arc_extension_section.ts",
++      "people_page/ahoi_arc_import_conflict.html.ts",
 +      "people_page/ahoi_arc_import_conflict.ts",
 +      "people_page/ahoi_arc_import_copy.ts",
 +      "people_page/ahoi_arc_import_section.html.ts",
@@ -41,7 +42,7 @@ index 41d0fc26e9a5bb7a4bef688384d79e756b03c4ad..2934d9f87aeafb41d741c4b5e7cb9295
        "people_page/import_data_browser_proxy.ts",
        "people_page/import_data_dialog.html.ts",
        "people_page/import_data_dialog.ts",
-@@ -832,6 +838,13 @@ build_webui("build") {
+@@ -835,6 +842,13 @@ build_webui("build") {
      ]
    }
  
@@ -257,7 +258,7 @@ index a368f7d22dab9635a5a9eba5b65f0b18ea381227..bcf2d4923546d7df5cfc8fea158a0ec4
  <!--_html_template_end_-->`;
  }
 diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.ts b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
-index 515cea435e5c09065f4be554b1627d7be243f58f..11eb5b236141acb74e81ff8293e28c50dde486b8 100644
+index 515cea435e5c09065f4be554b1627d7be243f58f..782a08c12f80ec5e918efeca5a84dcdbbb9f395e 100644
 --- a/chrome/browser/resources/settings/people_page/import_data_dialog.ts
 +++ b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
 @@ -13,6 +13,7 @@ import 'chrome://resources/cr_elements/icons.html.js';
@@ -300,7 +301,7 @@ index 515cea435e5c09065f4be554b1627d7be243f58f..11eb5b236141acb74e81ff8293e28c50
    private accessor importStatus_: ImportDataStatus = ImportDataStatus.INITIAL;
 +  protected accessor arcImportSelected_: boolean = false;
 +  protected accessor arcImportBusy_: boolean = false;
-+  protected accessor arcImportComplete_: boolean = false;
++  private accessor arcImportComplete_: boolean = false;
    private browserProxy_: ImportDataBrowserProxy =
        ImportDataBrowserProxyImpl.getInstance();
  

@@ -217,7 +217,7 @@ index a65fbd8ee40047cd4f3129cecb4a2887dd0ce039..0289e243c530552bfd1163e80ac424b8
  
  source_set("test_support") {
 diff --git a/chrome/browser/ui/side_panel/side_panel_ui_base.cc b/chrome/browser/ui/side_panel/side_panel_ui_base.cc
-index 45f3332405565414b711a113668c5bc231071cfc..ffb74471c008d747ff28bb2e5037b187e71384a4 100644
+index 45f3332405565414b711a113668c5bc231071cfc..e8fd7f484e1df9d0280f3fce18d3abf94f485f69 100644
 --- a/chrome/browser/ui/side_panel/side_panel_ui_base.cc
 +++ b/chrome/browser/ui/side_panel/side_panel_ui_base.cc
 @@ -4,6 +4,11 @@
@@ -255,6 +255,23 @@ index 45f3332405565414b711a113668c5bc231071cfc..ffb74471c008d747ff28bb2e5037b187
  }
  
  SidePanelEntry* SidePanelUIBase::GetActiveContextualEntryForKey(
+@@ -195,6 +206,16 @@ SidePanelUIBase::GetNewActiveKeyOnTabChanged() {
+   }
+ 
+   std::optional<UniqueKey> current_key = this->current_key();
++#if !BUILDFLAG(IS_ANDROID)
++  // AhoiBrowser: a tab panel whose tab left the active workspace (an empty
++  // workspace) closes. A window entry would load asynchronously and leave the
++  // hidden tab's panel on screen meanwhile; closing caches its view instead.
++  TabListInterface* const ahoi_tab_list = TabListInterface::From(browser_);
++  if (current_key && current_key->tab_handle && !active_contextual_registry &&
++      ahoi_tab_list && ahoi_tab_list->GetActiveTab()) {
++    return std::nullopt;
++  }
++#endif
+   SidePanelRegistry* const window_registry = SidePanelRegistry::From(browser_);
+   if (current_key && window_registry->GetEntryForKey(current_key->key)) {
+     return GetUniqueKeyForKey(current_key->key);
 diff --git a/chrome/browser/ui/views/extensions/BUILD.gn b/chrome/browser/ui/views/extensions/BUILD.gn
 index f306833bb33b799fbab21159e258121a4427e79b..cb2f3412ba6c3fb4a96aaa64f35fc8dc6fc21297 100644
 --- a/chrome/browser/ui/views/extensions/BUILD.gn

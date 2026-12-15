@@ -21,6 +21,7 @@
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/grit/generated_resources.h"
 #include "components/omnibox/browser/omnibox_text_util.h"
+#include "components/strings/grit/components_strings.h"
 #include "ui/base/clipboard/clipboard.h"
 #include "ui/base/clipboard/clipboard_buffer.h"
 #include "ui/base/dragdrop/drop_target_event.h"
@@ -176,7 +177,7 @@ bool CommandBarView::EnterSiteSearchMode() {
   query_before_site_search_ = textfield_->GetText();
   accept_override_.reset();
   const std::u16string mode_name = l10n_util::GetStringFUTF16(
-      IDS_OMNIBOX_KEYWORD_TEXT, site_search_provider_->name);
+      IDS_OMNIBOX_KEYWORD_TEXT_MD, site_search_provider_->name);
   site_search_label_->SetText(mode_name);
   site_search_label_->SetVisible(true);
   textfield_->SetPlaceholderText(mode_name);

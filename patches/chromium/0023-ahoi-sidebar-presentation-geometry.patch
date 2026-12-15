@@ -132,10 +132,10 @@ index a36501abf4f247233998aabe414e8d975578cf95..9bf1562cab49b3d0539df58bcf1e3a18
      CustomCornersBackground::Outline vertical_tabs_outline;
      if (!IsAhoiShell(views())) {
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
-index 87361e2f873b53c22f589da4e505bde9990d9cd8..f4af9a82e4683c764e5ae28b6c8e7923cd98671d 100644
+index 81a9ff5e1e5d272d1e8ccd38a08851c797a14498..66b471e63063be6724978f04c7f6ea7c8034d03d 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
-@@ -494,27 +494,42 @@ void VerticalTabStripRegionView::ApplyAhoiSidebarAnimationState() {
+@@ -571,27 +571,42 @@ void VerticalTabStripRegionView::ApplyAhoiSidebarAnimationState() {
      return;
    }
  
@@ -186,7 +186,7 @@ index 87361e2f873b53c22f589da4e505bde9990d9cd8..f4af9a82e4683c764e5ae28b6c8e7923
    }
    SetAhoiSidebarRoundedClip(ahoi_sidebar_visual_floating_ && keep_mounted);
    SchedulePaint();
-@@ -547,6 +562,10 @@ void VerticalTabStripRegionView::ResetAhoiSidebarAnimationForStockChrome() {
+@@ -624,6 +639,10 @@ void VerticalTabStripRegionView::ResetAhoiSidebarAnimationForStockChrome() {
    SetCanProcessEventsWithinSubtree(true);
    layer()->SetOpacity(1.0f);
    layer()->SetTransform(gfx::Transform());
@@ -197,7 +197,7 @@ index 87361e2f873b53c22f589da4e505bde9990d9cd8..f4af9a82e4683c764e5ae28b6c8e7923
    if (auto* background = this->background()->AsA<CustomCornersBackground>()) {
      background->SetVisible(true);
    }
-@@ -554,6 +573,10 @@ void VerticalTabStripRegionView::ResetAhoiSidebarAnimationForStockChrome() {
+@@ -631,6 +650,10 @@ void VerticalTabStripRegionView::ResetAhoiSidebarAnimationForStockChrome() {
  
  void VerticalTabStripRegionView::OnSidebarPresentationAnimationUpdated() {
    ApplyAhoiSidebarAnimationState();
@@ -208,7 +208,7 @@ index 87361e2f873b53c22f589da4e505bde9990d9cd8..f4af9a82e4683c764e5ae28b6c8e7923
    if (!ahoi_sidebar_presentation_animator_.is_animating()) {
      PreferredSizeChanged();
      InvalidateLayout();
-@@ -577,13 +600,61 @@ bool VerticalTabStripRegionView::ShouldKeepAhoiSidebarMountedForLayout() const {
+@@ -654,13 +677,61 @@ bool VerticalTabStripRegionView::ShouldKeepAhoiSidebarMountedForLayout() const {
           ahoi_sidebar_presentation_animator_.ShouldKeepSurfaceMounted();
  }
  
@@ -274,7 +274,7 @@ index 87361e2f873b53c22f589da4e505bde9990d9cd8..f4af9a82e4683c764e5ae28b6c8e7923
  }
  
  bool VerticalTabStripRegionView::IsAnimatingSize() const {
-@@ -913,6 +984,10 @@ void VerticalTabStripRegionView::Layout(PassKey) {
+@@ -990,6 +1061,10 @@ void VerticalTabStripRegionView::Layout(PassKey) {
                                     sidebar_bounds.y(), resize_area_width_,
                                     sidebar_bounds.height());
    }
@@ -286,7 +286,7 @@ index 87361e2f873b53c22f589da4e505bde9990d9cd8..f4af9a82e4683c764e5ae28b6c8e7923
    resize_area_->SetVisible(ShouldShowResizeArea());
    if (IsAhoiSidebarFloating() && ahoi_sidebar_tree_view_) {
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
-index ef58965576b28ebc2b2430107cfcd8322cd18cb5..920e73d08ec0244edd7b4efdf203fda33a0dd78c 100644
+index e66fb085c237dc6697a10bebcd12a667daafb519..1de9d2897c95e69aa8641f3d041597637a39fc8a 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
 @@ -111,10 +111,20 @@ class VerticalTabStripRegionView final

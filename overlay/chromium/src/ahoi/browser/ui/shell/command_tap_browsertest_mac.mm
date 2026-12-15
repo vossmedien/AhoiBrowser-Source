@@ -16,6 +16,7 @@
 #import <AppKit/AppKit.h>
 
 #include "ahoi/browser/ui/appearance/appearance_prefs.h"
+#include "ahoi/browser/ui/shell/navigation_bar_test_fixture_mac.h"
 #include "base/run_loop.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/test/run_until.h"
@@ -95,43 +96,7 @@ void Wait(base::TimeDelta delay) {
 
 }  // namespace
 
-class AhoiCommandTapBrowserTest : public InProcessBrowserTest {
- protected:
-  BrowserView* browser_view() {
-    return BrowserView::GetBrowserViewForBrowser(browser());
-  }
-
-  bool BarShown() {
-    views::View* const top = browser_view()->top_container();
-    return top->GetVisible() && top->layer() && top->layer()->opacity() == 1.0f;
-  }
-
-  bool BarHidden() { return !browser_view()->top_container()->GetVisible(); }
-
-  // The address bar auto-hides over a focused page, as for the user.
-  void HideTheBar() {
-    PrefService* const prefs = browser()->GetProfile()->GetPrefs();
-    prefs->SetInteger(
-        ahoi::appearance::kFloatingNavigationAutoHideDelayMsPref,
-        ahoi::appearance::kMinimumFloatingNavigationAutoHideDelayMs);
-    prefs->SetBoolean(ahoi::appearance::kFloatingNavigationAutoHideEnabledPref,
-                      true);
-    ASSERT_TRUE(ui_test_utils::BringBrowserWindowToFront(browser()));
-    browser_view()->GetFocusManager()->ClearFocus();
-    ASSERT_TRUE(base::test::RunUntil([&]() { return BarHidden(); }));
-  }
-
-  NSWindow* window() {
-    return browser_view()->GetWidget()->GetNativeWindow().GetNativeNSWindow();
-  }
-
-  bool AddressFieldFocused() {
-    views::View* const focused =
-        browser_view()->GetFocusManager()->GetFocusedView();
-    LocationBarView* const location_bar = browser_view()->GetLocationBarView();
-    return focused && location_bar && location_bar->Contains(focused);
-  }
-};
+using AhoiCommandTapBrowserTest = AhoiNavigationBarTestBase;
 
 IN_PROC_BROWSER_TEST_F(AhoiCommandTapBrowserTest,
                        CommandTapShowsAndHidesTheHiddenAddressBar) {

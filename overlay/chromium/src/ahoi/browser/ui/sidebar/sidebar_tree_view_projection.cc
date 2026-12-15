@@ -580,7 +580,7 @@ void SidebarTreeView::SynchronizeRows(const gfx::Rect& visible_bounds) {
                                 DropIndicator::Action::kSplit);
     gfx::Rect target_bounds = GetSegmentBounds(
         visual_rows[position.visual_row], position.segment, row_width);
-    target_bounds.Offset(0, DropGhostOffsetForRow(node_id, target_bounds));
+    target_bounds.Offset(0, DropGhostOffsetForRow(target_bounds));
     const std::optional<int> entry_origin = FolderEntryOrigin(index);
     if (row_bounds_animator_.IsAnimating(row)) {
       if (row_bounds_animator_.GetTargetBounds(row) != target_bounds) {

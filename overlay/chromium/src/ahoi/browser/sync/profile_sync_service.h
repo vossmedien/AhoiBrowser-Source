@@ -19,6 +19,7 @@
 #include "ahoi/browser/sync/browser_settings_sync_types.h"
 #include "ahoi/browser/sync/extension_storage_types.h"
 #include "ahoi/browser/sync/hybrid_logical_clock.h"
+#include "ahoi/browser/sync/linked_workspace_membership.h"
 #include "ahoi/browser/sync/profile_shared_tab_types.h"
 #include "ahoi/browser/sync/profile_sync_types.h"
 #include "ahoi/browser/sync/profile_sync_ui_bridge.h"
@@ -130,6 +131,11 @@ class ProfileSyncService final
   }
   SharedTabProvenance GetSharedTabProvenance(
       const base::Uuid& tree_node_id) const;
+  // #31: which Workspaces this Profile's zone claims, and since when, as of
+  // the last applied projection. Empty while the zone is not known.
+  const std::vector<LinkedWorkspaceClaim>& linked_workspace_claims() const {
+    return linked_workspace_claims_;
+  }
   const std::vector<ExtensionInventoryRecord>& extension_inventory() const {
     return extension_inventory_;
   }
@@ -368,6 +374,7 @@ class ProfileSyncService final
       std::make_shared<std::atomic<bool>>(true);
   SharedTabSyncState shared_tab_state_;
   std::map<base::Uuid, SharedTabProvenance> shared_tab_provenance_;
+  std::vector<LinkedWorkspaceClaim> linked_workspace_claims_;
   uint64_t native_tree_revision_ = 0;
   std::shared_ptr<std::atomic<bool>> native_tree_cancelled_ =
       std::make_shared<std::atomic<bool>>(false);

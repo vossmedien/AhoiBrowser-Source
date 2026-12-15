@@ -109,6 +109,7 @@ class AhoiSettingsPageContractTests(unittest.TestCase):
             1, payload.count('+    "ahoi_page/ahoi_page.html.ts"')
         )
         self.assertEqual(1, payload.count('+    "ahoi_page/ahoi_page.css"'))
+        self.assertEqual(1, payload.count('+    "ahoi_page/ahoi_shortcuts.css"'))
         self.assertNotIn('"ahoi_page/ahoi_page.html"', payload)
 
     def test_all_ahoi_controls_have_one_owner_outside_appearance(self):
@@ -366,14 +367,12 @@ class AhoiSettingsPageContractTests(unittest.TestCase):
         self.assertIn("separated_arc_profiles", key)
 
     def test_pref_service_imports_are_available_on_every_platform(self):
-        chromeos_guard = self.controller.index(
-            '// <if expr="not is_chromeos">'
-        )
         for marker in (
             "import {PrefService} from",
             "import {PrefServiceObserverMixinLit} from",
         ):
-            self.assertLess(self.controller.index(marker), chromeos_guard)
+            before = self.controller[: self.controller.index(marker)]
+            self.assertEqual(before.count("<if expr="), before.count("</if>"))
 
     def test_arc_preview_parses_immutable_snapshot_before_handle_scan(self):
         start = self.arc_import_service.index(

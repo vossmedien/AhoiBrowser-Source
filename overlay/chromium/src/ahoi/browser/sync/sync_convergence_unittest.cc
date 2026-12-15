@@ -8,11 +8,10 @@
 #include "ahoi/browser/sync/sync_merge.h"
 #include "ahoi/browser/sync/sync_serialization.h"
 #include "ahoi/browser/sync/sync_store.h"
-#include "base/base_paths.h"
+#include "ahoi/test/source_root.h"
 #include "base/files/file_util.h"
 #include "base/files/scoped_temp_dir.h"
 #include "base/json/json_reader.h"
-#include "base/path_service.h"
 #include "base/strings/string_util.h"
 #include "base/time/time.h"
 #include "base/uuid.h"
@@ -84,8 +83,7 @@ TEST(SyncWireV3Test, CarriesCompleteCanonicalFieldClocks) {
 }
 
 std::string SharedGoldenPayload(const char* name) {
-  base::FilePath root;
-  EXPECT_TRUE(base::PathService::Get(base::DIR_SRC_TEST_DATA_ROOT, &root));
+  const base::FilePath root = ahoi::test::SourceRoot();
   std::string bytes;
   EXPECT_TRUE(base::ReadFileToString(
       root.AppendASCII("ahoi/browser/sync/testdata/sync_wire_v3.json"),

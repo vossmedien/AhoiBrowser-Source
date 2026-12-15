@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 28d2a9a553b337ba15fa1944869f0d1e68091d54..60364205a6b82513ec7d3f64b5d93f79259cd83f 100644
+index bd325e26c681a85e86b01dc3076ebc856c99a56e..6c3b7353011325f57ab1106a623132be4708c26b 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -6914,13 +6914,19 @@ void BrowserView::LoadAccelerators() {
+@@ -6920,13 +6920,19 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)
@@ -23,7 +23,7 @@ index 28d2a9a553b337ba15fa1944869f0d1e68091d54..60364205a6b82513ec7d3f64b5d93f79
    const bool is_regular_ahoi_browser =
        browser_->GetProfile() && browser_->GetProfile()->IsRegularProfile() &&
        !browser_->GetProfile()->IsOffTheRecord();
-@@ -6931,51 +6937,51 @@ void BrowserView::LoadAccelerators() {
+@@ -6937,51 +6943,51 @@ void BrowserView::LoadAccelerators() {
        !AhoiQuickWindowGlobalShortcut::GetInstance()->registered()) {
      focus_manager->RegisterAccelerator(
          ui::Accelerator(ui::VKEY_SPACE, ui::EF_ALT_DOWN),

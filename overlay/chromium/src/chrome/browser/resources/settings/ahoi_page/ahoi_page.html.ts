@@ -5,7 +5,7 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
 
 import {loadTimeData} from '../i18n_setup.js';
 import type {SettingsAhoiPageElement} from './ahoi_page.js';
-import {getPortableWorkspaceHtml} from './ahoi_page_portability.html.js';
+import {getHtml as getPortableWorkspaceHtml} from './ahoi_page_portability.html.js';
 
 export function getHtml(this: SettingsAhoiPageElement) {
   // clang-format off
@@ -82,10 +82,10 @@ export function getHtml(this: SettingsAhoiPageElement) {
             aria-label="${this.backgroundMotion_?.label || ''}"
             ?disabled="${!this.backgroundMotion_?.canChange}"
             @change="${this.onBackgroundMotionChange_}">
-          ${(this.backgroundMotion_?.levels || []).map(level => html`
-          <option value="${level.value}"
-              ?selected="${level.value === this.backgroundMotion_?.value}">
-            ${level.label}
+          ${(this.backgroundMotion_?.levels || []).map(item => html`
+          <option value="${item.value}"
+              ?selected="${item.value === this.backgroundMotion_?.value}">
+            ${item.label}
           </option>`)}
         </select>
       </div>
@@ -424,12 +424,12 @@ export function getHtml(this: SettingsAhoiPageElement) {
           ${this.remoteControlStatus_?.approvedDeviceIds.length ? html`
             <div id="ahoiRemoteControlApprovedDevices" class="approved-devices"
                 role="list" aria-label="$i18n{ahoiRemoteControlApprovedDevices}">
-              ${this.remoteControlStatus_.approvedDeviceIds.map(deviceId =>
+              ${this.remoteControlStatus_.approvedDeviceIds.map(item =>
                   html`<div class="approved-device-row" role="listitem">
-                    <span title="${deviceId}">
-                      ${this.shortRemoteControlDeviceId_(deviceId)}
+                    <span title="${item}">
+                      ${this.shortRemoteControlDeviceId_(item)}
                     </span>
-                    <cr-button data-device-id="${deviceId}"
+                    <cr-button data-device-id="${item}"
                         ?disabled="${this.remoteControlActionPending_}"
                         @click="${this.onRemoteControlRevokeClick_}">
                       $i18n{ahoiRemoteControlRevoke}

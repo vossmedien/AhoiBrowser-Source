@@ -38,10 +38,19 @@ struct LinkedWorkspaceClaim {
 //
 // The Companion applies this rule to the zones it lists. On the desktop the
 // registry reconcile (session/linked_profile_runtime.h) still decides by the
-// Profile that settled the Workspace first; feeding it the zones' merged
-// field-group clocks is open work for the sync owner (#31).
+// Profile that settled the Workspace first;
+// ProfileSyncService::linked_workspace_claims() offers it each zone's claims,
+// and deciding by them is open work (#31).
 std::map<base::Uuid, base::Uuid> ResolveLinkedWorkspaceMembership(
     const std::vector<LinkedWorkspaceClaim>& claims);
+
+// The claims of one zone: `workspaces` are its merged records and
+// `profile_id` its Profile (invalid: the main Profile). A record without a
+// valid `tombstone` clock makes no claim: its age is unknown, and an unknown
+// claim must never move a Workspace.
+std::vector<LinkedWorkspaceClaim> LinkedWorkspaceClaims(
+    const base::Uuid& profile_id,
+    const std::vector<WorkspaceRecord>& workspaces);
 
 }  // namespace ahoi::sync
 

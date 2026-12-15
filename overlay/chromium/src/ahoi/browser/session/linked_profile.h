@@ -50,21 +50,38 @@ std::optional<LinkedWorkspace> FindOpenableMember(
 
 // V6.2 (#29): what deleting `workspace_id` in a Profile removes. Only the
 // last Workspace of a separated Profile takes the Profile with it; a pending
-// member (a Workspace still arriving) keeps the Profile. A Workspace of the
-// main Profile (`entry` nullopt) is removed with its structure only.
+// member (a Workspace still arriving) keeps the Profile. So does any other
+// live Workspace of the Profile's `tree`: the registry leaves out one that is
+// settled in another Profile, but this copy may hold edits that one lacks
+// (#31). Without a listed Workspace the Profile leaves every Workspace list
+// and stays reachable through the system's Profiles menu (kKeepProfile). A
+// Workspace of the main Profile (`entry` nullopt) is removed with its
+// structure only.
 enum class LinkedWorkspaceDeletion {
   kStructureOnly,
+  kKeepProfile,
   kDeleteProfile,
 };
 LinkedWorkspaceDeletion PlanLinkedWorkspaceDeletion(
     const std::optional<IsolatedProfileEntry>& entry,
+    const std::vector<tab_tree::Workspace>& tree,
     const base::Uuid& workspace_id);
+// What may happen after the user confirmed `confirmed` and the plan is now
+// `current`: a Profile is never deleted unless the user agreed to exactly
+// that, whatever left its tree since the question.
+LinkedWorkspaceDeletion LimitToConfirmedDeletion(
+    LinkedWorkspaceDeletion confirmed,
+    LinkedWorkspaceDeletion current);
 // The confirmation line for deleting a Workspace of the separated Profile
 // `profile_name`: the last one names every kind of data deleted with the
 // Profile, any other one says the Profile's data stay for the others.
 std::u16string LinkedWorkspaceDeletionText(LinkedWorkspaceDeletion deletion,
                                            const std::u16string& profile_name,
                                            bool german);
+// Follows any confirmation that ends in kKeepProfile: why the Profile stays
+// and where it is opened and deleted from then on. `menu_name` is its name in
+// the Profiles menu.
+std::u16string KeptProfileHint(const std::u16string& menu_name, bool german);
 
 // The Workspace a separated Profile's tree starts with: its first member,
 // pending or not (a 1:1 entry's is the Profile id itself).

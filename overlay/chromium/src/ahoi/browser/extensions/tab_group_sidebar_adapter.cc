@@ -347,8 +347,10 @@ void TabGroupSidebarAdapter::OnTabStripModelChanged(
   ScheduleReconcile();
 }
 void TabGroupSidebarAdapter::TabGroupedStateChanged(
-    TabStripModel*, std::optional<tab_groups::TabGroupId>,
-    std::optional<tab_groups::TabGroupId>, tabs::TabInterface*, int) {
+    TabStripModel*,
+    std::optional<tab_groups::TabGroupId>,
+    std::optional<tab_groups::TabGroupId>,
+    tabs::TabHandle) {
   ScheduleReconcile(true);
 }
 void TabGroupSidebarAdapter::OnTabGroupChanged(const TabGroupChange&) {

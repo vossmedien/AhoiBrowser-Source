@@ -34,15 +34,15 @@ namespace {
 constexpr char kTraceSwitch[] = "ahoi-motion-trace";
 constexpr char kHoldSwitch[] = "ahoi-motion-hold";
 
-const base::FilePath& TracePath() {
-  static const base::NoDestructor<base::FilePath> path([] {
+base::FilePath& TracePath() {
+  static base::NoDestructor<base::FilePath> path([] {
     return base::CommandLine::ForCurrentProcess()->GetSwitchValuePath(kTraceSwitch);
   }());
   return *path;
 }
 
 const std::optional<double>& ConfiguredHold() {
-  static const base::NoDestructor<std::optional<double>> hold([] {
+  static const std::optional<double> hold = [] {
     double value = 0.0;
     if (!base::StringToDouble(
             base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
@@ -52,8 +52,8 @@ const std::optional<double>& ConfiguredHold() {
       return std::optional<double>();
     }
     return std::optional<double>(value);
-  }());
-  return *hold;
+  }();
+  return hold;
 }
 
 base::SequencedTaskRunner& TraceWriter() {
@@ -82,17 +82,18 @@ void WriteLine(std::string line) {
 void RecordTrackerReport(
     const char* transition,
     Token token,
+    base::TimeDelta planned,
     base::TimeTicks started,
+    scoped_refptr<TransitionEnd> ended,
     const cc::FrameSequenceMetrics::CustomReportData& data) {
   base::TimeDelta longest_gap;
   for (const auto& jank : data.janks) {
     longest_gap = std::max(longest_gap, jank.duration);
   }
-  RecordThroughput(transition, token, started, base::TimeTicks::Now(),
+  RecordThroughput(transition, token, planned, started, ended->data,
                    data.frames_expected_v3,
-                   data.frames_expected_v3 -
-                       std::min(data.frames_expected_v3,
-                                data.frames_dropped_v3),
+                   data.frames_expected_v3 - std::min(data.frames_expected_v3,
+                                                      data.frames_dropped_v3),
                    longest_gap);
 }
 
@@ -130,18 +131,24 @@ double ApplyHold(double progress, std::optional<double> hold) {
   return *hold;
 }
 
-void RecordFrame(const char* transition, Token token, double progress) {
+void RecordFrame(const char* transition,
+                 Token token,
+                 base::TimeDelta planned,
+                 double progress) {
   if (!IsTracing()) {
     return;
   }
   WriteLine(base::StringPrintf(
-      "t_us=%" PRId64 " transition=%s token=%s progress=%.3f\n",
+      "t_us=%" PRId64 " transition=%s token=%s planned_us=%" PRId64
+      " progress=%.3f\n",
       base::TimeTicks::Now().since_origin().InMicroseconds(), transition,
-      TokenName(token), std::clamp(progress, 0.0, 1.0)));
+      TokenName(token), planned.InMicroseconds(),
+      std::clamp(progress, 0.0, 1.0)));
 }
 
 void RecordThroughput(const char* transition,
                       Token token,
+                      base::TimeDelta planned,
                       base::TimeTicks start,
                       base::TimeTicks end,
                       uint32_t expected_frames,
@@ -151,12 +158,17 @@ void RecordThroughput(const char* transition,
     return;
   }
   WriteLine(base::StringPrintf(
-      "transition=%s token=%s start_us=%" PRId64 " end_us=%" PRId64
-      " expected_frames=%u delivered_frames=%u longest_gap_us=%" PRId64
-      "\n",
-      transition, TokenName(token), start.since_origin().InMicroseconds(),
+      "transition=%s token=%s planned_us=%" PRId64 " start_us=%" PRId64
+      " end_us=%" PRId64
+      " expected_frames=%u delivered_frames=%u longest_gap_us=%" PRId64 "\n",
+      transition, TokenName(token), planned.InMicroseconds(),
+      start.since_origin().InMicroseconds(),
       end.since_origin().InMicroseconds(), expected_frames, delivered_frames,
       longest_gap.InMicroseconds()));
+}
+
+void SetTracePathForTesting(const base::FilePath& path) {
+  TracePath() = path;
 }
 
 CompositorTransitionTrace::CompositorTransitionTrace() = default;
@@ -167,19 +179,22 @@ CompositorTransitionTrace::~CompositorTransitionTrace() {
 
 void CompositorTransitionTrace::Start(ui::Compositor* compositor,
                                       const char* transition,
-                                      Token token) {
+                                      Token token,
+                                      base::TimeDelta planned) {
   Stop();
   if (!IsTracing() || !compositor) {
     return;
   }
   const base::TimeTicks started = base::TimeTicks::Now();
+  ended_ = base::MakeRefCounted<TransitionEnd>();
   tracker_.emplace(compositor->RequestNewCompositorMetricsTracker());
   tracker_->Start(base::BindOnce(&RecordTrackerReport, transition, token,
-                                 started));
+                                 planned, started, ended_));
 }
 
 void CompositorTransitionTrace::Stop() {
   if (tracker_) {
+    ended_->data = base::TimeTicks::Now();
     tracker_->Stop();
     tracker_.reset();
   }

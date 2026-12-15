@@ -15,10 +15,10 @@
 #include "ahoi/browser/control/control_server.h"
 #include "ahoi/browser/control/control_service.h"
 #include "ahoi/browser/ui/settings/ahoi_settings_handler.h"
-#include "base/files/file_util.h"
 #include "base/files/file_path.h"
+#include "base/files/file_util.h"
 #include "base/functional/bind.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/json/json_reader.h"
 #include "base/strings/string_split.h"
 #include "base/values.h"
@@ -38,7 +38,7 @@ constexpr size_t kMaxAuditRows = 25;
 // The page got this token once and nothing can read it back, so the person has
 // to know now that keeping it is up to them.
 std::string KeychainFailureText() {
-  return base::i18n::GetConfiguredLocale().starts_with("de")
+  return base::i18n::GetDefaultIcuLocale().language_subtag() == "de"
              ? "Der Schlüsselbund hat das Token nicht gespeichert. Kopiere es "
                "jetzt, es wird nicht noch einmal angezeigt."
              : "The keychain did not store this token. Copy it now, it will "

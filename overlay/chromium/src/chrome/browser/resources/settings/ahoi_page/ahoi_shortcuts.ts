@@ -14,8 +14,9 @@ import {WebUiListenerMixinLit} from 'chrome://resources/cr_elements/web_ui_liste
 import {sendWithPromise} from 'chrome://resources/js/cr.js';
 import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 
-import {getCss} from './ahoi_page.css.js';
+import {getCss as getAhoiPageCss} from './ahoi_page.css.js';
 import type {ShortcutCommandItem, ShortcutStatusResponse} from './ahoi_page_types.js';
+import {getCss} from './ahoi_shortcuts.css.js';
 import {getHtml} from './ahoi_shortcuts.html.js';
 
 const SettingsAhoiShortcutsElementBase = WebUiListenerMixinLit(CrLitElement);
@@ -27,7 +28,7 @@ export class SettingsAhoiShortcutsElement extends
   }
 
   static override get styles() {
-    return getCss();
+    return [getAhoiPageCss(), getCss()];
   }
 
   override render() {
@@ -50,9 +51,9 @@ export class SettingsAhoiShortcutsElement extends
   protected accessor shortcuts_: ShortcutStatusResponse|null = null;
   protected accessor shortcutQuery_: string = '';
   // The command whose new key is being recorded, or ''.
-  protected accessor shortcutRecordingId_: string = '';
+  private accessor shortcutRecordingId_: string = '';
   // The command the shown error belongs to ('' for the whole editor).
-  protected accessor shortcutErrorId_: string = '';
+  private accessor shortcutErrorId_: string = '';
   protected accessor shortcutPending_: boolean = false;
 
   override connectedCallback() {

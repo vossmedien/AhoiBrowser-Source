@@ -326,10 +326,10 @@ index ec09e59c943f0cf7bb51419252d51931eea13d99..d8686317a171fb9dd8177b1453161541
      return;
    }
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 33929f5925a8b4357e432685078bdfe4123dfa6f..88779549c16dfc28db9de72fa0d753722dde011b 100644
+index a344479f067638b273499f78ae584d3141efb0dc..803fccd1c7a02b67cfbf0d206de92d8fa9c3c7be 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -4898,7 +4898,8 @@ void BrowserView::MaybeUpdateStoredFocusForWebContents(
+@@ -4903,7 +4903,8 @@ void BrowserView::MaybeUpdateStoredFocusForWebContents(
    }
  }
  
@@ -339,7 +339,7 @@ index 33929f5925a8b4357e432685078bdfe4123dfa6f..88779549c16dfc28db9de72fa0d75372
    std::vector<ContentsWebView*> contents_views;
    contents_views.push_back(multi_contents_view_->GetActiveContentsView());
    for (ContentsContainerView* container :
-@@ -5469,15 +5470,7 @@ void BrowserView::AddedToWidget() {
+@@ -5474,15 +5475,7 @@ void BrowserView::AddedToWidget() {
                  },
                  base::Unretained(this)),
              base::BindRepeating(
@@ -356,7 +356,7 @@ index 33929f5925a8b4357e432685078bdfe4123dfa6f..88779549c16dfc28db9de72fa0d75372
                  base::Unretained(this)),
              base::BindRepeating(
                  [](BrowserView* browser_view) {
-@@ -5722,9 +5715,8 @@ void BrowserView::RefreshAhoiNavigationInputSettings() {
+@@ -5727,9 +5720,8 @@ void BrowserView::RefreshAhoiNavigationInputSettings() {
        workspace_settings));
    CHECK(ahoi_workspace_swipe_event_handler_->SetCmdScrollSettings(
        cmd_scroll_settings));
@@ -368,7 +368,7 @@ index 33929f5925a8b4357e432685078bdfe4123dfa6f..88779549c16dfc28db9de72fa0d75372
    }
  #endif
  }
-@@ -5733,29 +5725,32 @@ bool BrowserView::ShowAhoiTabSwitchPreview(int delta) {
+@@ -5738,29 +5730,32 @@ bool BrowserView::ShowAhoiTabSwitchPreview(int delta) {
  #if !BUILDFLAG(IS_MAC)
    return false;
  #else
@@ -416,7 +416,7 @@ index 33929f5925a8b4357e432685078bdfe4123dfa6f..88779549c16dfc28db9de72fa0d75372
  
    if (!ahoi_tab_switch_preview_label_) {
      auto label = std::make_unique<views::Label>();
-@@ -5773,9 +5768,9 @@ bool BrowserView::ShowAhoiTabSwitchPreview(int delta) {
+@@ -5778,9 +5773,9 @@ bool BrowserView::ShowAhoiTabSwitchPreview(int delta) {
          multi_contents_view_->AddChildView(std::move(label));
    }
  
@@ -428,7 +428,7 @@ index 33929f5925a8b4357e432685078bdfe4123dfa6f..88779549c16dfc28db9de72fa0d75372
    }
    const std::u16string arrow =
        (delta > 0) != base::i18n::IsRTL() ? u"→  " : u"←  ";
-@@ -5807,8 +5802,95 @@ bool BrowserView::ShowAhoiTabSwitchPreview(int delta) {
+@@ -5812,8 +5807,95 @@ bool BrowserView::ShowAhoiTabSwitchPreview(int delta) {
  #endif
  }
  

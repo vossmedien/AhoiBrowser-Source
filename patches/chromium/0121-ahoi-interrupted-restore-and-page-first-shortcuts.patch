@@ -104,7 +104,7 @@ index 56495507c6be36b80dfdfa2e7a4c09d70405fb2a..2fe62452569834a6e3166bb36dcddbe3
    const ahoi::session::StartupDisposition without_session_disposition =
        ahoi::session::ResolveStartupDisposition(startup_context);
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index d417095464535163d544e3f815cdedc499be3d19..7840bd67dc8a1bb43626aa17494b06ef3100fffe 100644
+index d0807cd4179dc156f104d1f0b2e0b029199e7383..0798baa5cbc691f458da0e2564b85ed9043991aa 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -21,6 +21,7 @@
@@ -115,7 +115,7 @@ index d417095464535163d544e3f815cdedc499be3d19..7840bd67dc8a1bb43626aa17494b06ef
  #include "ahoi/browser/navigation/workspace_swipe_event_handler.h"
  #endif
  #include "ahoi/browser/session/session_bridge.h"
-@@ -3844,6 +3845,45 @@ content::KeyboardEventProcessingResult BrowserView::PreHandleKeyboardEvent(
+@@ -3731,6 +3732,45 @@ content::KeyboardEventProcessingResult BrowserView::PreHandleKeyboardEvent(
    }
  #endif  // BUILDFLAG(IS_CHROMEOS)
  
@@ -161,7 +161,7 @@ index d417095464535163d544e3f815cdedc499be3d19..7840bd67dc8a1bb43626aa17494b06ef
    content::KeyboardEventProcessingResult result =
        browser_widget_->PreHandleKeyboardEvent(event);
    if (result != content::KeyboardEventProcessingResult::NOT_HANDLED) {
-@@ -3912,6 +3952,19 @@ void BrowserView::HandleDragEnded() {
+@@ -3800,6 +3840,19 @@ void BrowserView::HandleDragEnded() {
  }
  
  bool BrowserView::HandleKeyboardEvent(const NativeWebKeyboardEvent& event) {
@@ -181,7 +181,7 @@ index d417095464535163d544e3f815cdedc499be3d19..7840bd67dc8a1bb43626aa17494b06ef
    if (browser_widget_->HandleKeyboardEvent(event)) {
      return true;
    }
-@@ -7195,6 +7248,8 @@ void BrowserView::LoadAccelerators() {
+@@ -7219,6 +7272,8 @@ void BrowserView::LoadAccelerators() {
            base::Unretained(this)));
    ahoi_shortcuts_->SetChangedCallback(base::BindRepeating(
        &BrowserView::ApplyAhoiAppWideShortcuts, base::Unretained(this)));

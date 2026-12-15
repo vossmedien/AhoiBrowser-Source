@@ -16,6 +16,7 @@
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/notreached.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
@@ -27,7 +28,6 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/bookmarks/bookmark_utils_desktop.h"
 #include "chrome/browser/ui/browser.h"
-#include "chrome/browser/ui/chrome_pages.h"
 #include "chrome/grit/generated_resources.h"
 #include "components/bookmarks/browser/bookmark_model.h"
 #include "components/bookmarks/browser/bookmark_node.h"
@@ -41,20 +41,18 @@
 #include "ui/base/models/image_model.h"
 #include "ui/base/window_open_disposition_utils.h"
 #include "ui/color/color_id.h"
+#include "ui/compositor/compositor.h"
 #include "ui/events/event.h"
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/size.h"
-#include "ui/gfx/text_utils.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/background.h"
-#include "ui/views/border.h"
-#include "ui/views/controls/button/label_button.h"
 #include "ui/views/controls/image_view.h"
-#include "ui/views/controls/label.h"
 #include "ui/views/controls/scroll_view.h"
 #include "ui/views/focus/focus_manager.h"
 #include "ui/views/layout/box_layout.h"
 #include "ui/views/view_utils.h"
+#include "ui/views/widget/widget.h"
 
 namespace ahoi::sidebar {
 
@@ -347,9 +345,11 @@ void SidebarBookmarkShelfView::Rebuild() {
     }
   }
   if (pending_focus_reveal_key_ && scroll_view_->contents()->layer()) {
-    scroll_view_->RegisterNextSuccessfulFramePostLayoutCallback(base::BindOnce(
-        &SidebarBookmarkShelfView::RevealPendingFocusedBookmark,
-        weak_ptr_factory_.GetWeakPtr(), focus_reveal_generation_));
+    // The pending layout runs before this frame is produced.
+    GetWidget()->GetCompositor()->RequestSuccessfulPresentationTimeForNextFrame(
+        base::IgnoreArgs<const viz::FrameTimingDetails&>(base::BindOnce(
+            &SidebarBookmarkShelfView::RevealPendingFocusedBookmark,
+            weak_ptr_factory_.GetWeakPtr(), focus_reveal_generation_)));
   }
 }
 
@@ -554,7 +554,7 @@ void SidebarBookmarkShelfView::OnPermanentFolderPressed(
 
 void SidebarBookmarkShelfView::OpenFolder(const BookmarkParentFolder& folder,
                                           int event_flags) {
-  std::vector<raw_ptr<const bookmarks::BookmarkNode, VectorExperimental>> nodes;
+  std::vector<raw_ptr<const bookmarks::BookmarkNode, DanglingUntriaged>> nodes;
   for (const bookmarks::BookmarkNode* node :
        bookmark_service_->GetUnderlyingNodes(folder)) {
     nodes.emplace_back(node);

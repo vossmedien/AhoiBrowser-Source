@@ -129,9 +129,9 @@ TEST(LinkedProfileTest, OnlyTheLastWorkspaceDeletesTheProfile) {
   const base::Uuid founder = base::Uuid::GenerateRandomV4();
   const IsolatedProfileEntry legacy = Founded(founder);
   EXPECT_EQ(LinkedWorkspaceDeletion::kDeleteProfile,
-            PlanLinkedWorkspaceDeletion(legacy, founder));
+            PlanLinkedWorkspaceDeletion(legacy, {}, founder));
   EXPECT_EQ(LinkedWorkspaceDeletion::kStructureOnly,
-            PlanLinkedWorkspaceDeletion(std::nullopt, founder));
+            PlanLinkedWorkspaceDeletion(std::nullopt, {}, founder));
 
   IsolatedProfileEntry linked = legacy;
   LinkedWorkspace second = IsolatedProfileMembers(legacy)[0];
@@ -140,18 +140,74 @@ TEST(LinkedProfileTest, OnlyTheLastWorkspaceDeletesTheProfile) {
   linked.workspaces =
       std::vector<LinkedWorkspace>{IsolatedProfileMembers(legacy)[0], second};
   EXPECT_EQ(LinkedWorkspaceDeletion::kStructureOnly,
-            PlanLinkedWorkspaceDeletion(linked, founder));
+            PlanLinkedWorkspaceDeletion(linked, {}, founder));
   EXPECT_EQ(LinkedWorkspaceDeletion::kStructureOnly,
-            PlanLinkedWorkspaceDeletion(linked, second.workspace_id));
+            PlanLinkedWorkspaceDeletion(linked, {}, second.workspace_id));
 
   linked.workspaces = std::vector<LinkedWorkspace>{second};
   EXPECT_EQ(LinkedWorkspaceDeletion::kDeleteProfile,
-            PlanLinkedWorkspaceDeletion(linked, second.workspace_id));
+            PlanLinkedWorkspaceDeletion(linked, {}, second.workspace_id));
   second.pending = true;
   linked.workspaces =
       std::vector<LinkedWorkspace>{IsolatedProfileMembers(legacy)[0], second};
   EXPECT_EQ(LinkedWorkspaceDeletion::kStructureOnly,
-            PlanLinkedWorkspaceDeletion(linked, founder));
+            PlanLinkedWorkspaceDeletion(linked, {}, founder));
+}
+
+// #31: a Workspace the registry leaves out, because another Profile carries
+// it, is still in this Profile's tree. Deleting the last registered Workspace
+// must not take that hidden copy and the Profile along.
+TEST(LinkedProfileTest, HiddenTreeWorkspaceKeepsTheProfile) {
+  const base::Uuid founder = base::Uuid::GenerateRandomV4();
+  const IsolatedProfileEntry entry = Founded(founder);
+  std::vector<tab_tree::Workspace> tree(2);
+  tree[0].id = founder;
+  tree[0].name = u"Kunde A";
+  tree[1].id = base::Uuid::GenerateRandomV4();
+  tree[1].name = u"Recherche";
+  EXPECT_EQ(LinkedWorkspaceDeletion::kKeepProfile,
+            PlanLinkedWorkspaceDeletion(entry, tree, founder));
+  // With every member gone too, only the copy's own deletion takes the
+  // Profile; an unregistered Workspace never does it for the others.
+  IsolatedProfileEntry emptied = entry;
+  emptied.workspaces = std::vector<LinkedWorkspace>();
+  EXPECT_EQ(LinkedWorkspaceDeletion::kStructureOnly,
+            PlanLinkedWorkspaceDeletion(entry, tree, tree[1].id));
+  EXPECT_EQ(LinkedWorkspaceDeletion::kKeepProfile,
+            PlanLinkedWorkspaceDeletion(emptied, tree, founder));
+  EXPECT_EQ(LinkedWorkspaceDeletion::kDeleteProfile,
+            PlanLinkedWorkspaceDeletion(emptied, {tree[1]}, tree[1].id));
+  // A deleted Workspace's tombstone keeps nothing.
+  tree[1].tombstone = true;
+  EXPECT_EQ(LinkedWorkspaceDeletion::kDeleteProfile,
+            PlanLinkedWorkspaceDeletion(entry, tree, founder));
+}
+
+// The plan is made again when the user accepts. A hidden copy that left the
+// tree in between must not turn the confirmed plan into a deletion of the
+// Profile and its logins; one that arrived in between keeps the Profile.
+TEST(LinkedProfileTest, AcceptingNeverDeletesMoreThanConfirmed) {
+  const base::Uuid founder = base::Uuid::GenerateRandomV4();
+  const IsolatedProfileEntry entry = Founded(founder);
+  std::vector<tab_tree::Workspace> hidden(1);
+  hidden[0].id = base::Uuid::GenerateRandomV4();
+  hidden[0].name = u"Recherche";
+  const LinkedWorkspaceDeletion with_copy =
+      PlanLinkedWorkspaceDeletion(entry, hidden, founder);
+  hidden[0].tombstone = true;
+  const LinkedWorkspaceDeletion without_copy =
+      PlanLinkedWorkspaceDeletion(entry, hidden, founder);
+  ASSERT_EQ(LinkedWorkspaceDeletion::kDeleteProfile, without_copy);
+
+  EXPECT_EQ(LinkedWorkspaceDeletion::kKeepProfile,
+            LimitToConfirmedDeletion(with_copy, without_copy));
+  EXPECT_EQ(LinkedWorkspaceDeletion::kKeepProfile,
+            LimitToConfirmedDeletion(without_copy, with_copy));
+  EXPECT_EQ(LinkedWorkspaceDeletion::kStructureOnly,
+            LimitToConfirmedDeletion(LinkedWorkspaceDeletion::kStructureOnly,
+                                     without_copy));
+  EXPECT_EQ(LinkedWorkspaceDeletion::kDeleteProfile,
+            LimitToConfirmedDeletion(without_copy, without_copy));
 }
 
 // The confirmation names the Profile and, for the last Workspace, every
@@ -168,6 +224,18 @@ TEST(LinkedProfileTest, DeletionTextNamesProfileAndData) {
       LinkedWorkspaceDeletion::kStructureOnly, u"Kunde A", false);
   EXPECT_NE(std::u16string::npos, other.find(u"“Kunde A”"));
   EXPECT_NE(std::u16string::npos, other.find(u"stay"));
+
+  // A kept Profile is not promised to "other Workspaces"; the hint names the
+  // menu it is reached by.
+  const std::u16string kept = LinkedWorkspaceDeletionText(
+      LinkedWorkspaceDeletion::kKeepProfile, u"Kunde A", true);
+  EXPECT_EQ(u"Der Workspace wird aus dem Profil „Kunde A“ entfernt.", kept);
+  EXPECT_NE(
+      std::u16string::npos,
+      KeptProfileHint(u"Kunde A", true).find(u"unter „Profile“ › „Kunde A“"));
+  EXPECT_NE(
+      std::u16string::npos,
+      KeptProfileHint(u"Client", false).find(u"under “Profiles” › “Client”"));
 }
 
 // The Profile's tree starts with its first member; a 1:1 entry's is itself.

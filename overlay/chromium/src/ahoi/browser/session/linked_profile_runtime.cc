@@ -463,7 +463,7 @@ void LinkIntoIsolatedProfile(const std::string& profile_dir,
                                         if (window) {
                                           window->OpenGURL(
                                               url, WindowOpenDisposition::
-                                                       NEW_BACKGROUND_TAB);
+                                                       kNewBackgroundTab);
                                         }
                                       }
                                     },

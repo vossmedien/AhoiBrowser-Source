@@ -60,7 +60,7 @@ void SidebarBookmarkContextMenu::RunAt(
   widget_ = source->GetWidget()->GetWeakPtr();
   source_.SetView(source);
   std::vector<int64_t> ids;
-  std::vector<raw_ptr<const bookmarks::BookmarkNode, VectorExperimental>>
+  std::vector<raw_ptr<const bookmarks::BookmarkNode, DanglingUntriaged>>
       selection;
   for (const auto* node : nodes) {
     ids.push_back(node->id());
@@ -94,7 +94,7 @@ void SidebarBookmarkContextMenu::ClipboardChecked(
   if (source_type == ui::mojom::MenuSourceType::kKeyboard) {
     point = visible.CenterPoint();
   }
-  std::vector<raw_ptr<const bookmarks::BookmarkNode, VectorExperimental>>
+  std::vector<raw_ptr<const bookmarks::BookmarkNode, DanglingUntriaged>>
       selection;
   for (int64_t id : node_ids) {
     const auto* node =
@@ -117,7 +117,7 @@ void SidebarBookmarkContextMenu::ClipboardChecked(
 
 void SidebarBookmarkContextMenu::WillRemoveBookmarks(
     const std::vector<
-        raw_ptr<const bookmarks::BookmarkNode, VectorExperimental>>& nodes) {}
+        raw_ptr<const bookmarks::BookmarkNode, DanglingUntriaged>>& nodes) {}
 
 void SidebarBookmarkContextMenu::DidRemoveBookmarks() {}
 

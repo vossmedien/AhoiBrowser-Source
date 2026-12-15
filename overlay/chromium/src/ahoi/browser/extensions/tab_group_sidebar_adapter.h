@@ -80,9 +80,9 @@ class TabGroupSidebarAdapter final : public TabStripModelObserver {
                              const TabStripModelChange&,
                              const TabStripSelectionChange&) override;
   void TabGroupedStateChanged(TabStripModel*,
-                             std::optional<tab_groups::TabGroupId>,
-                             std::optional<tab_groups::TabGroupId>,
-                             tabs::TabInterface*, int) override;
+                              std::optional<tab_groups::TabGroupId>,
+                              std::optional<tab_groups::TabGroupId>,
+                              tabs::TabHandle) override;
   void OnTabGroupChanged(const TabGroupChange&) override;
   void OnSplitTabChanged(const SplitTabChange&) override;
   void OnTabChangedAt(tabs::TabInterface*, TabChangeType) override;

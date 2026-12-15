@@ -52,9 +52,10 @@ diff --git a/chrome/browser/ui/views/frame/browser_frame_view_mac.mm b/chrome/br
      bool always_show = fullscreen_utils::IsAlwaysShowToolbarEnabled(browser);
      new_style = GetUserPreferredToolbarStyle(always_show);
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 291fae994a517418949fbd5ee17feabdf2394734..60b68e72f61a7483d4e2639ea24f25150a2f6cba 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -3722,7 +3722,12 @@ bool BrowserView::IsToolbarVisible() const {
+@@ -3609,7 +3609,12 @@ bool BrowserView::IsToolbarVisible() const {
    // kShowFullscreenToolbar is not set.
    if (!WindowFeatureController::From(browser())
             ->UsesImmersiveFullscreenMode()) {

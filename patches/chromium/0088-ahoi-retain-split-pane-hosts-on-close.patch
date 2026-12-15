@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index e5ea88b13d3e4235f5be09e0ce89dd9c0120783a..83ad1f7560cd6bf590795e61c27a182a2c13e515 100644
+index 8d25950b7311037a3f0d11a0e27f18ccc2c13f98..6b4b3e7dcad1bd42fdaae4a2b0598307d9f372a1 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -4965,7 +4965,10 @@ void BrowserView::ShowSplitView(bool focus_active_view) {
+@@ -4880,7 +4880,10 @@ void BrowserView::ShowSplitView(bool focus_active_view) {
    // use the overlap-safe two-phase binding lifecycle below.
    if (multi_contents_view_->ReorderContentsInSplitView(
            desired_visible_bindings)) {

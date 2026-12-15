@@ -18,7 +18,7 @@
 #include "ahoi/browser/command_bar/command_bar_search_rows.h"
 #include "ahoi/browser/command_bar/command_execution_adapter.h"
 #include "ahoi/browser/navigation/command_service.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/strings/string_util.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
 #include "chrome/browser/profiles/profile.h"
@@ -38,7 +38,7 @@ constexpr size_t kMaximumBookmarkRows = 3u;
 constexpr size_t kMaximumLocalRows = 5u;
 
 bool UsesGermanLabels() {
-  return base::i18n::GetConfiguredLocale().starts_with("de");
+  return base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
 }
 
 }  // namespace

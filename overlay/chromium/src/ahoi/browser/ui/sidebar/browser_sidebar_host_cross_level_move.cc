@@ -27,7 +27,7 @@
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
@@ -103,7 +103,7 @@ std::u16string DescribeMove(bool german,
 }
 
 bool IsGerman() {
-  return base::StartsWith(base::i18n::GetConfiguredLocale(), "de",
+  return base::StartsWith(base::i18n::GetDefaultIcuLocale().tag_string(), "de",
                           base::CompareCase::INSENSITIVE_ASCII);
 }
 

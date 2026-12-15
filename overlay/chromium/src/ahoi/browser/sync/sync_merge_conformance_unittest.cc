@@ -13,14 +13,13 @@
 #include "ahoi/browser/sync/browser_setting_catalog.h"
 #include "ahoi/browser/sync/sync_merge.h"
 #include "ahoi/browser/sync/sync_serialization.h"
-#include "base/base_paths.h"
+#include "ahoi/test/source_root.h"
 #include "base/containers/span.h"
 #include "base/environment.h"
 #include "base/files/file.h"
 #include "base/files/file_util.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
-#include "base/path_service.h"
 #include "base/strings/string_number_conversions.h"
 #include "crypto/hash.h"
 #include "testing/gtest/include/gtest/gtest.h"
@@ -106,8 +105,7 @@ base::DictValue Result(const std::string& name, int type,
 }
 
 void CheckVectors(const char* filename) {
-  base::FilePath root;
-  ASSERT_TRUE(base::PathService::Get(base::DIR_SRC_TEST_DATA_ROOT, &root));
+  const base::FilePath root = ahoi::test::SourceRoot();
   base::FilePath fixture =
       root.AppendASCII("ahoi/browser/sync/testdata").AppendASCII(filename);
   base::Environment env;
@@ -181,8 +179,7 @@ void CheckVectors(const char* filename) {
 }
 
 void CheckSequences() {
-  base::FilePath root;
-  ASSERT_TRUE(base::PathService::Get(base::DIR_SRC_TEST_DATA_ROOT, &root));
+  const base::FilePath root = ahoi::test::SourceRoot();
   base::FilePath fixture = root.AppendASCII("ahoi/browser/sync/testdata")
                                .AppendASCII("merge_sequences_v3.json");
   base::Environment env;
@@ -274,8 +271,7 @@ TEST(SyncMergeConformanceTest, SeededMergeSequences) {
 // Crest 144: the catalogue's value rules are enforced by the adapters, not the
 // record merge; Swift runs the same cases through validatesValue.
 TEST(SyncMergeConformanceTest, BrowserSettingValueVectors) {
-  base::FilePath root;
-  ASSERT_TRUE(base::PathService::Get(base::DIR_SRC_TEST_DATA_ROOT, &root));
+  const base::FilePath root = ahoi::test::SourceRoot();
   std::string bytes;
   ASSERT_TRUE(base::ReadFileToString(
       root.AppendASCII("ahoi/browser/sync/testdata/setting_values_v3.json"),

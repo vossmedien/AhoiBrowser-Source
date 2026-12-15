@@ -6,6 +6,7 @@
 #include "ahoi/browser/ui/sidebar/sidebar_media_overlay_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_presentation_state.h"
 #include "ahoi/browser/ui/visual_style.h"
+#include "base/functional/callback_helpers.h"
 #include "base/run_loop.h"
 #include "base/scoped_observation.h"
 #include "chrome/browser/ui/browser.h"
@@ -16,6 +17,7 @@
 #include "chrome/test/base/in_process_browser_test.h"
 #include "content/public/test/browser_test.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "ui/compositor/compositor.h"
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
@@ -88,11 +90,14 @@ IN_PROC_BROWSER_TEST_F(AhoiSidebarLayoutInvalidationBrowserTest,
   // Layered scrolling needs the new viewport dimensions on the compositor.
   // M155 requires a presented frame after layout before changing the offset.
   base::RunLoop layout_frame;
-  scroll->RegisterNextSuccessfulFramePostLayoutCallback(
-      layout_frame.QuitClosure());
   scroll->contents()->SetPreferredSize(gfx::Size(240, 5000));
   sidebar->SetBoundsRect(gfx::Rect(0, 0, 240, 300));
   sidebar->DeprecatedLayoutImmediately();
+  sidebar->GetWidget()
+      ->GetCompositor()
+      ->RequestSuccessfulPresentationTimeForNextFrame(
+          base::IgnoreArgs<const viz::FrameTimingDetails&>(
+              layout_frame.QuitClosure()));
   layout_frame.Run();
 
   ASSERT_GT(scroll->height(), 0);

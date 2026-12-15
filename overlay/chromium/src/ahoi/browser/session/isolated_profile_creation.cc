@@ -295,8 +295,10 @@ void MarkIsolatedProfileForDeletion(const base::FilePath& path) {
   local_state->CommitPendingWrite();
 }
 
-void DeleteIsolatedWorkspaceProfile(Profile* profile,
-                                    base::OnceCallback<void(bool)> done) {
+void DeleteIsolatedWorkspaceProfile(
+    Profile* profile,
+    base::OnceCallback<void(bool)> done,
+    base::OnceCallback<bool()> still_deletable) {
   PrefService* local_state = g_browser_process->local_state();
   if (!profile || !local_state || !IsIsolatedWorkspaceProfile(profile)) {
     std::move(done).Run(false);
@@ -324,10 +326,11 @@ void DeleteIsolatedWorkspaceProfile(Profile* profile,
       base::BindOnce(
           [](std::unique_ptr<std::unique_ptr<GroupPageClose>> holder,
              base::FilePath path, base::OnceCallback<void(bool)> done,
-             bool agreed) {
+             base::OnceCallback<bool()> still_deletable, bool agreed) {
             PrefService* local_state = g_browser_process->local_state();
             ProfileManager* manager = g_browser_process->profile_manager();
-            if (!agreed || !local_state || !manager) {
+            if (!agreed || !local_state || !manager ||
+                (still_deletable && !std::move(still_deletable).Run())) {
               // Destroy the group only after this callback returned.
               base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(
                   FROM_HERE, std::move(holder));
@@ -361,7 +364,8 @@ void DeleteIsolatedWorkspaceProfile(Profile* profile,
                 base::Seconds(1));
             std::move(done).Run(true);
           },
-          std::move(holder), path, std::move(done)));
+          std::move(holder), path, std::move(done),
+          std::move(still_deletable)));
 }
 
 std::vector<IsolatedProfileEntry> GetOpenableIsolatedWorkspaces() {
@@ -379,6 +383,17 @@ std::vector<IsolatedProfileEntry> GetOpenableIsolatedWorkspaces() {
 
 std::vector<OpenableLinkedWorkspace> GetOpenableLinkedWorkspaces() {
   return FlattenOpenableMembers(GetOpenableIsolatedWorkspaces());
+}
+
+std::u16string ProfilesMenuName(const Profile* profile) {
+  ProfileManager* manager =
+      g_browser_process ? g_browser_process->profile_manager() : nullptr;
+  const ProfileAttributesEntry* entry =
+      manager && profile
+          ? manager->GetProfileAttributesStorage().GetProfileAttributesWithPath(
+                profile->GetPath())
+          : nullptr;
+  return entry ? entry->GetName() : std::u16string();
 }
 
 bool IsIsolatedWorkspaceProfile(const Profile* profile) {

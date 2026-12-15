@@ -181,6 +181,7 @@ source_set("developer_toolkit") {
     "//chrome/common:constants",
     "//components/content_settings/core/browser",
     "//components/content_settings/core/common",
+    "//components/policy/core/common:common_constants",
     "//components/pref_registry",
     "//components/prefs",
     "//content/public/browser",

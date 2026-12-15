@@ -100,5 +100,40 @@ TEST(SyncStatusPresentationTest, ReadyTransportAllowsManualSync) {
   EXPECT_TRUE(DescribeSyncStatus(status, true).can_sync_now);
 }
 
+// #131: a rejected tab-tree projection sets kStoreError while the transport
+// itself is ready; Settings must not say "ready" then, and sync-now stays
+// available as the retry.
+TEST(SyncStatusPresentationTest, SharedTabStoreErrorIsNotReady) {
+  SyncTransportStatus status = Ready();
+  EXPECT_EQ((SyncStatusPresentation{.reason = Reason::kSharedTabsStoreError,
+                                    .can_sync_now = true}),
+            DescribeSyncStatus(status, true, SharedTabSyncIssue::kStoreError));
+  // It also outranks pending changes and a scheduled retry, which would
+  // otherwise suggest the tabs are merely waiting.
+  status.pending_outbox = 2;
+  status.retry.attempt = 1;
+  EXPECT_EQ(Reason::kSharedTabsStoreError,
+            DescribeSyncStatus(status, true, SharedTabSyncIssue::kStoreError)
+                .reason);
+
+  // Other shared-tab issues are transient and keep the transport reason.
+  status = Ready();
+  for (SharedTabSyncIssue issue :
+       {SharedTabSyncIssue::kNone, SharedTabSyncIssue::kCaptureDeferred,
+        SharedTabSyncIssue::kBootstrapPending,
+        SharedTabSyncIssue::kNativeNotReady}) {
+    EXPECT_EQ(Reason::kReady, DescribeSyncStatus(status, true, issue).reason);
+  }
+
+  // A missing prerequisite still wins over the tab-tree error.
+  status.provider_available = false;
+  EXPECT_EQ(Reason::kCloudKitUnavailable,
+            DescribeSyncStatus(status, true, SharedTabSyncIssue::kStoreError)
+                .reason);
+  EXPECT_EQ(Reason::kOff, DescribeSyncStatus({}, true,
+                                             SharedTabSyncIssue::kStoreError)
+                              .reason);
+}
+
 }  // namespace
 }  // namespace ahoi::sync

@@ -1,21 +1,55 @@
 // Copyright 2026 The AhoiBrowser Authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import {PrefServiceObserverMixinLit} from '/shared/settings/prefs2/pref_service_observer_mixin_lit.js';
 import {sendWithPromise} from 'chrome://resources/js/cr.js';
 import {WebUiListenerMixinLit} from 'chrome://resources/cr_elements/web_ui_listener_mixin_lit.js';
 
 import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 
 import {loadTimeData} from '../i18n_setup.js';
+import {SearchableViewContainerMixinLit} from '../settings_page/searchable_view_container_mixin_lit.js';
+
 import type {PortableExportOptionsResponse, PortableExportPreviewResponse,
   PortableImportPreviewResponse, RemoteControlStatusResponse,
   SyncControlsStatusResponse, BrowserSettingsSyncStatusResponse} from './ahoi_page_types.js';
 
 // This base keeps the asynchronous sync and portability state out of the page
-// composition. The page owns its static property declaration so that Lit sees
-// both this state and the page-specific appearance state in one place.
-export class SettingsAhoiPageSyncElementBase extends
-    WebUiListenerMixinLit(CrLitElement) {
+// composition. Lit merges its properties with those of the page, which also
+// takes the settings mixins from here.
+const SettingsAhoiPageSyncElementBase = SearchableViewContainerMixinLit(
+    PrefServiceObserverMixinLit(WebUiListenerMixinLit(CrLitElement)));
+
+export abstract class SettingsAhoiPageSyncElement extends
+    SettingsAhoiPageSyncElementBase {
+  // Widened, so that the page can declare only its own properties.
+  static override get properties(): typeof CrLitElement.properties {
+    return {
+      cloudKitAvailable_: {type: Boolean},
+      browserSettingsSyncStatus_: {type: Object},
+      browserSettingsSyncActionPending_: {type: Boolean},
+      browserSettingsSyncActionFailed_: {type: Boolean},
+      syncControlsStatus_: {type: Object},
+      syncControlsActionPending_: {type: Boolean},
+      syncControlsActionFailed_: {type: Boolean},
+      remoteControlStatus_: {type: Object},
+      remoteControlDeviceId_: {type: String},
+      remoteControlPublicKey_: {type: String},
+      remoteControlActionPending_: {type: Boolean},
+      portableExportOptions_: {type: Object},
+      portableSelectedWorkspaceIds_: {type: Array},
+      portableIncludeTemporary_: {type: Boolean},
+      portableIncludeArchives_: {type: Boolean},
+      portableExportPreview_: {type: Object},
+      portableExportStatus_: {type: String},
+      portableExportPending_: {type: Boolean},
+      portableImportPreview_: {type: Object},
+      portableImportSelectedWorkspaceIds_: {type: Array},
+      portableImportStatus_: {type: String},
+      portableImportPending_: {type: Boolean},
+    };
+  }
+
   protected accessor cloudKitAvailable_: boolean =
       loadTimeData.getBoolean('ahoiCloudKitAvailable');
   protected accessor browserSettingsSyncStatus_:

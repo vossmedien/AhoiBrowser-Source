@@ -137,7 +137,7 @@ final class MobileBrowserLayoutUITests: MobileBrowserUITestCase {
             app.descendants(matching: .any)["browser.focus-voyage.header"]
                 .waitForExistence(timeout: stateTimeout)
         )
-        XCTAssertTrue(app.buttons["browser.focus-voyage.search"].exists)
+        XCTAssertTrue(app.buttons["browser.address"].exists)
         XCTAssertTrue(app.buttons["browser.back"].exists)
         XCTAssertTrue(app.buttons["browser.tabs"].exists)
         XCTAssertTrue(app.buttons["browser.more"].exists)

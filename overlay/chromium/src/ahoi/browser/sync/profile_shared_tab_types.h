@@ -58,6 +58,7 @@ struct NativeTreeSyncSnapshot {
 struct PreparedSharedTabProjection {
   tab_tree::TabTreeSnapshot tree;
   std::string baseline_receipt;
+  std::vector<WorkspaceRecord> workspaces;
   std::vector<TreeNodeRecord> tree_nodes;
   std::vector<DeviceRecord> devices;
   SharedTabSyncState readiness;

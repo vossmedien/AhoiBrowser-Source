@@ -53,10 +53,10 @@ index a78cbcf6f76767a2fc2c7432eb6d3598850d440f..4e39a1652398aa08526cda774f972a3b
  
    if (IsParentedTo(views().horizontal_tab_strip_region_view,
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
-index e27d9dee3de188b9f48ed36a706153c83d071cee..6f30fcd4b90f5710a8cccdc5da42d858d201e9cc 100644
+index db40bebef29d11c798e034e3dab31da62f607335..81a9ff5e1e5d272d1e8ccd38a08851c797a14498 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
-@@ -97,10 +97,15 @@ constexpr int kCollapsedResizeAreaWidth = 2;
+@@ -101,10 +101,15 @@ constexpr int kCollapsedResizeAreaWidth = 2;
  constexpr int kKeyboardResizeWidth = 50;
  constexpr int kSnapDistance = 15;
  
@@ -74,7 +74,7 @@ index e27d9dee3de188b9f48ed36a706153c83d071cee..6f30fcd4b90f5710a8cccdc5da42d858
                               ahoi::visual_style::kFloatingSidebarOuterInset,
                               ahoi::visual_style::kFloatingSidebarTrailingInset);
    }
-@@ -447,10 +452,13 @@ void VerticalTabStripRegionView::ApplyAhoiSidebarPresentation() {
+@@ -542,10 +547,13 @@ void VerticalTabStripRegionView::ApplyAhoiSidebarPresentation() {
      ahoi_sidebar_visual_floating_ =
          ahoi_sidebar_edge_revealed_ ||
          ahoi::sidebar::IsFloating(ahoi_sidebar_presentation_mode_);
@@ -90,7 +90,7 @@ index e27d9dee3de188b9f48ed36a706153c83d071cee..6f30fcd4b90f5710a8cccdc5da42d858
  
    if (!ahoi_sidebar_presentation_initialized_) {
      ahoi_sidebar_presentation_initialized_ = true;
-@@ -514,6 +522,7 @@ void VerticalTabStripRegionView::ResetAhoiSidebarAnimationForStockChrome() {
+@@ -609,6 +617,7 @@ void VerticalTabStripRegionView::ResetAhoiSidebarAnimationForStockChrome() {
    ahoi_sidebar_presentation_animator_.Reset(true);
    ahoi_sidebar_presentation_initialized_ = false;
    ahoi_sidebar_visual_floating_ = false;
@@ -98,7 +98,7 @@ index e27d9dee3de188b9f48ed36a706153c83d071cee..6f30fcd4b90f5710a8cccdc5da42d858
    resize_area_->SetVisible(!state_controller_->IsCollapsed() ||
                             !state_controller_->IsExpandOnHoverEnabled() ||
                             resize_area_->is_resizing());
-@@ -545,6 +554,20 @@ bool VerticalTabStripRegionView::IsAhoiSidebarHidden() const {
+@@ -640,6 +649,20 @@ bool VerticalTabStripRegionView::IsAhoiSidebarHidden() const {
           !ahoi::sidebar::IsVisible(ahoi_sidebar_presentation_mode_);
  }
  
@@ -119,7 +119,7 @@ index e27d9dee3de188b9f48ed36a706153c83d071cee..6f30fcd4b90f5710a8cccdc5da42d858
  bool VerticalTabStripRegionView::IsAnimatingSize() const {
    return BrowserAnimationController::From(browser_view()->browser())
        ->IsAnimating(TabStripAnimations::kVerticalTabStrip);
-@@ -665,8 +688,10 @@ void VerticalTabStripRegionView::SetToolbarHeightForLayout(int toolbar_height) {
+@@ -777,8 +800,10 @@ void VerticalTabStripRegionView::SetToolbarHeightForLayout(int toolbar_height) {
    top_button_container_->SetToolbarHeightForLayout(toolbar_height);
    if (ahoi_sidebar_tree_view_) {
      ahoi_sidebar_tree_view_->SetProperty(
@@ -133,10 +133,10 @@ index e27d9dee3de188b9f48ed36a706153c83d071cee..6f30fcd4b90f5710a8cccdc5da42d858
    }
  }
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
-index be3fbd6fd9581dc4caeb7d681c6ce866ce38c382..e9b6f73ce9f81460e3cec081d025be389ddfcb41 100644
+index eda33d0d6729a96a101fd2e5b2a7a95f82d44113..e66fb085c237dc6697a10bebcd12a667daafb519 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
-@@ -118,6 +118,14 @@ class VerticalTabStripRegionView final
+@@ -107,6 +107,14 @@ class VerticalTabStripRegionView final
    bool IsAhoiSidebarFloating() const;
    bool IsAhoiSidebarHidden() const;
    bool IsAhoiSidebarEdgeRevealed() const { return ahoi_sidebar_edge_revealed_; }
@@ -151,7 +151,7 @@ index be3fbd6fd9581dc4caeb7d681c6ce866ce38c382..e9b6f73ce9f81460e3cec081d025be38
    // Temporarily reveals a persisted hidden sidebar as an overlay. This state
    // is window-local and must never mutate the profile presentation pref.
    void SetAhoiSidebarEdgeRevealed(bool revealed);
-@@ -312,6 +320,7 @@ class VerticalTabStripRegionView final
+@@ -291,6 +299,7 @@ class VerticalTabStripRegionView final
        ahoi::sidebar::SidebarPresentationMode::kDocked;
    bool ahoi_sidebar_edge_revealed_ = false;
    bool ahoi_sidebar_visual_floating_ = false;

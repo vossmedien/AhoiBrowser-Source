@@ -29,6 +29,7 @@
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/gfx/animation/animation_delegate.h"
 #include "ui/gfx/animation/slide_animation.h"
+#include "ui/gfx/text_constants.h"
 #include "ui/views/animation/bounds_animator.h"
 #include "ui/views/animation/bounds_animator_observer.h"
 #include "ui/views/context_menu_controller.h"
@@ -81,7 +82,6 @@ class SidebarTreeView final : public views::View,
   static constexpr int kRootAppendDropHeight = SidebarTreeRowView::kRowHeight;
   // Open ring that leads the single insertion stroke (#99, direction B).
   static constexpr int kInsertionRingDiameter = 8;
-  static constexpr int kDropGhostHeight = SidebarTreeRowView::kRowHeight;
 
   struct VisibleRange {
     size_t first = 0;
@@ -195,6 +195,10 @@ class SidebarTreeView final : public views::View,
   }
   gfx::Rect drop_ghost_bounds_for_testing() const {
     return drop_ghost_ ? drop_ghost_->bounds() : gfx::Rect();
+  }
+  gfx::HorizontalAlignment drop_ghost_horizontal_alignment_for_testing() const {
+    return drop_ghost_ ? drop_ghost_->GetHorizontalAlignment()
+                       : gfx::ALIGN_CENTER;
   }
   void SynchronizeRowsForTesting(const gfx::Rect& visible_bounds);
   std::optional<DropIndicator> CalculateDropIndicatorForTesting(
@@ -427,9 +431,11 @@ class SidebarTreeView final : public views::View,
       std::optional<DropIndicator> indicator,
       const gfx::Point& point) const;
   bool UsesDropGhostPresentation() const;
-  int DropGhostOffsetForRow(const base::Uuid& node_id,
-                            const gfx::Rect& unshifted_bounds) const;
+  int DropGhostHeight() const;
+  int DropGhostOffsetForRow(const gfx::Rect& unshifted_bounds) const;
   void UpdateDropGhostPresentation();
+  // Indentation of the current drop target row; requires a target node.
+  int DropTargetLevelX() const;
   void UpdateInsertionMarker();
   void SetDropIndicator(std::optional<DropIndicator> indicator);
   void UpdateFolderAutoExpand(const std::optional<DropIndicator>& indicator);

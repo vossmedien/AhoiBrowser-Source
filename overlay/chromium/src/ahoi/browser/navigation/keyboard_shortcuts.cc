@@ -8,13 +8,13 @@
 #include <array>
 #include <utility>
 
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/no_destructor.h"
-#include "base/time/time.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/time/time.h"
 #include "base/values.h"
 #include "components/pref_registry/pref_registry_syncable.h"
 #include "components/prefs/pref_service.h"
@@ -117,7 +117,7 @@ void WriteOverride(PrefService* prefs,
 }
 
 bool German() {
-  return base::i18n::GetConfiguredLocale().starts_with("de");
+  return base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
 }
 
 std::string KeyName(ui::KeyboardCode key) {
@@ -280,7 +280,24 @@ std::vector<ui::Accelerator> EffectiveAccelerators(const Overrides& overrides,
     return it->second;
   }
   const ShortcutCommand* command = FindCommand(id);
-  return command ? command->defaults : std::vector<ui::Accelerator>();
+  if (!command) {
+    return {};
+  }
+  auto keys = command->defaults;
+  // A new default must never shadow a shortcut saved by an older build.
+  if (command->rebindable && !overrides.empty()) {
+    std::erase_if(keys, [&](const ui::Accelerator& key) {
+      for (const auto& entry : overrides) {
+        for (const auto& bound : entry.second) {
+          if (SameKey(bound, key)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    });
+  }
+  return keys;
 }
 
 std::optional<std::string> CommandForAccelerator(

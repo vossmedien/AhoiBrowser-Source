@@ -51,6 +51,7 @@ if (is_mac) {
       "ahoi_settings_portability.cc",
       "ahoi_settings_quick_answers.cc",
       "ahoi_settings_shortcuts.cc",
+      "ahoi_settings_sync_controls.cc",
       "ahoi_settings_ubo.cc",
       "ahoi_settings_view_switches.cc",
     ]

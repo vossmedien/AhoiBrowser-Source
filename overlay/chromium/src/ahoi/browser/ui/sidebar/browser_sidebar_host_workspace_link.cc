@@ -9,17 +9,24 @@
 
 #include <memory>
 #include <optional>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "ahoi/browser/navigation/workspace_service.h"
 #include "ahoi/browser/session/isolated_profile_creation.h"
 #include "ahoi/browser/session/isolated_profile_registry.h"
 #include "ahoi/browser/session/linked_profile.h"
+#include "ahoi/browser/session/workspace_service_factory.h"
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_controller.h"
-#include "base/i18n/rtl.h"
+#include "base/files/file_path.h"
+#include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "components/prefs/pref_service.h"
 #include "ui/gfx/text_constants.h"
@@ -34,24 +41,108 @@ namespace {
 constexpr size_t kMaximumLinkTargets = 89;
 
 bool IsGerman() {
-  return base::i18n::GetConfiguredLocale().starts_with("de");
+  return base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
 }
 
 PrefService* LocalState() {
   return g_browser_process ? g_browser_process->local_state() : nullptr;
 }
 
+// Adds `text`, followed for a Profile that stays without a listed Workspace by
+// the way to open and delete it.
+void AddProfileBody(views::View* contents,
+                    const Profile* profile,
+                    session::LinkedWorkspaceDeletion plan,
+                    std::u16string text) {
+  if (plan == session::LinkedWorkspaceDeletion::kKeepProfile) {
+    std::u16string menu_name = session::ProfilesMenuName(profile);
+    if (menu_name.empty()) {
+      if (const std::optional<session::IsolatedProfileEntry> own =
+              session::FindIsolatedWorkspaceProfile(profile)) {
+        menu_name = session::IsolatedProfileName(*own);
+      }
+    }
+    text += u" " + session::KeptProfileHint(menu_name, IsGerman());
+  }
+  auto* body = contents->AddChildView(std::make_unique<views::Label>(text));
+  body->SetSubpixelRenderingEnabled(false);
+  body->SetMultiLine(true);
+  body->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+}
+
 }  // namespace
 
-void AddWorkspaceLinkBody(views::View* contents,
-                          const Profile* profile,
-                          const base::Uuid& workspace_id,
-                          const std::string& target_dir) {
+session::LinkedWorkspaceDeletion PlanWorkspaceDeletion(
+    Profile* profile,
+    const base::Uuid& workspace_id) {
+  const WorkspaceService* service =
+      WorkspaceServiceFactory::GetForProfile(profile);
+  // An unknown tree may hold another Workspace, so the Profile stays.
+  return service ? session::PlanLinkedWorkspaceDeletion(
+                       session::FindIsolatedWorkspaceProfile(profile),
+                       service->ordered_workspaces(), workspace_id)
+                 : session::LinkedWorkspaceDeletion::kStructureOnly;
+}
+
+bool DeleteConfirmedWorkspaceProfile(
+    Profile* profile,
+    const base::Uuid& workspace_id,
+    session::LinkedWorkspaceDeletion confirmed) {
+  if (!profile ||
+      session::LimitToConfirmedDeletion(
+          confirmed, PlanWorkspaceDeletion(profile, workspace_id)) !=
+          session::LinkedWorkspaceDeletion::kDeleteProfile) {
+    return false;
+  }
+  const base::FilePath path = profile->GetPath();
+  session::DeleteIsolatedWorkspaceProfile(
+      profile, base::DoNothing(),
+      base::BindOnce(
+          [](base::FilePath path, base::Uuid workspace_id,
+             session::LinkedWorkspaceDeletion confirmed) {
+            ProfileManager* manager =
+                g_browser_process ? g_browser_process->profile_manager()
+                                  : nullptr;
+            Profile* live = manager ? manager->GetProfileByPath(path) : nullptr;
+            return live &&
+                   session::LimitToConfirmedDeletion(
+                       confirmed, PlanWorkspaceDeletion(live, workspace_id)) ==
+                       session::LinkedWorkspaceDeletion::kDeleteProfile;
+          },
+          path, workspace_id, confirmed));
+  return true;
+}
+
+session::LinkedWorkspaceDeletion AddWorkspaceDeletionBody(
+    views::View* contents,
+    Profile* profile,
+    const base::Uuid& workspace_id) {
+  const std::optional<session::IsolatedProfileEntry> own =
+      session::FindIsolatedWorkspaceProfile(profile);
+  const session::LinkedWorkspaceDeletion plan =
+      PlanWorkspaceDeletion(profile, workspace_id);
+  AddProfileBody(
+      contents, profile, plan,
+      session::LinkedWorkspaceDeletionText(
+          plan, own ? session::IsolatedProfileName(*own) : std::u16string(),
+          IsGerman()));
+  return plan;
+}
+
+session::LinkedWorkspaceDeletion AddWorkspaceLinkBody(
+    views::View* contents,
+    Profile* profile,
+    const base::Uuid& workspace_id,
+    const std::string& target_dir) {
   const bool german = IsGerman();
   const std::optional<session::IsolatedProfileEntry> own =
       session::FindIsolatedWorkspaceProfile(profile);
+  session::LinkedWorkspaceDeletion plan =
+      PlanWorkspaceDeletion(profile, workspace_id);
   std::u16string text;
   if (target_dir.empty()) {
+    plan = session::LimitToConfirmedDeletion(
+        session::LinkedWorkspaceDeletion::kStructureOnly, plan);
     text = own ? session::UnlinkWorkspaceConfirmation(
                      session::IsolatedProfileName(*own), german)
                : std::u16string();
@@ -61,14 +152,10 @@ void AddWorkspaceLinkBody(views::View* contents,
     text = session::LinkWorkspaceConfirmation(
         target ? session::IsolatedProfileName(*target) : std::u16string(),
         own ? session::IsolatedProfileName(*own) : std::u16string(),
-        own && session::PlanLinkedWorkspaceDeletion(own, workspace_id) ==
-                   session::LinkedWorkspaceDeletion::kDeleteProfile,
-        german);
+        plan == session::LinkedWorkspaceDeletion::kDeleteProfile, german);
   }
-  auto* body = contents->AddChildView(std::make_unique<views::Label>(text));
-  body->SetSubpixelRenderingEnabled(false);
-  body->SetMultiLine(true);
-  body->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+  AddProfileBody(contents, profile, plan, std::move(text));
+  return plan;
 }
 
 void BrowserSidebarHostView::AppendWorkspaceLinkItems(

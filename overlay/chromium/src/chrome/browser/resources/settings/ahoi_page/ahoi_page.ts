@@ -13,7 +13,6 @@ import '../settings_page/settings_section.js';
 import './ahoi_control.js';
 import './ahoi_ubo.js';
 import {PrefService} from '/shared/settings/prefs2/pref_service.js';
-import {PrefServiceObserverMixinLit} from '/shared/settings/prefs2/pref_service_observer_mixin_lit.js';
 // <if expr="not is_chromeos">
 import 'chrome://resources/cr_components/theme_color_picker/theme_color_picker.js';
 // </if>
@@ -25,24 +24,16 @@ import {loadTimeData} from '../i18n_setup.js';
 import {routes} from '../route.js';
 import {Router} from '../router.js';
 import type {Route, SettingsRoutes} from '../router.js';
-import {SearchableViewContainerMixinLit} from '../settings_page/searchable_view_container_mixin_lit.js';
 
 import {getCss} from './ahoi_page.css.js';
 import './ahoi_link_routing.js';
 import './ahoi_shortcuts.js';
 
 import {getHtml} from './ahoi_page.html.js';
-import {SettingsAhoiPageSyncElementBase} from './ahoi_page_sync.js';
+import {SettingsAhoiPageSyncElement} from './ahoi_page_sync.js';
 import type {BackgroundMotionStatusResponse} from './ahoi_page_types.js';
 
 type PrefObject<T> = chrome.settingsPrivate.PrefObject<T>;
-
-export type {RemoteControlStatusResponse, BrowserSettingsSyncStatusResponse,
-  PortableExportOptionsResponse, PortableExportPreviewResponse,
-  PortableImportPreviewResponse, SyncControlsStatusResponse, LinkRoutingMode,
-  LinkRoutingRule, LinkRoutingStatusResponse, ShortcutCommandItem,
-  ShortcutLabels, ShortcutStatusResponse, LinkRoutingExampleResponse,
-  LinkRoutingDraft} from './ahoi_page_types.js';
 
 export interface SettingsAhoiPageElement {
   $: {
@@ -50,11 +41,7 @@ export interface SettingsAhoiPageElement {
   };
 }
 
-const SettingsAhoiPageElementBase =
-    SearchableViewContainerMixinLit(
-        PrefServiceObserverMixinLit(SettingsAhoiPageSyncElementBase));
-
-export class SettingsAhoiPageElement extends SettingsAhoiPageElementBase {
+export class SettingsAhoiPageElement extends SettingsAhoiPageSyncElement {
   static get is() {
     return 'settings-ahoi-page';
   }
@@ -70,7 +57,6 @@ export class SettingsAhoiPageElement extends SettingsAhoiPageElementBase {
   static override get properties() {
     return {
       routes_: {type: Object},
-      cloudKitAvailable_: {type: Boolean},
       developerToolkitEnabledPref_: {type: Object},
       floatingNavigationAutoHideEnabledPref_: {type: Object},
       floatingNavigationDelayOptions_: {type: Array},
@@ -80,27 +66,6 @@ export class SettingsAhoiPageElement extends SettingsAhoiPageElementBase {
       backgroundMotion_: {type: Object},
       historyRetentionOptions_: {type: Array},
       syncEnabledPref_: {type: Object},
-      browserSettingsSyncStatus_: {type: Object},
-      browserSettingsSyncActionPending_: {type: Boolean},
-      browserSettingsSyncActionFailed_: {type: Boolean},
-      syncControlsStatus_: {type: Object},
-      syncControlsActionPending_: {type: Boolean},
-      syncControlsActionFailed_: {type: Boolean},
-      remoteControlStatus_: {type: Object},
-      remoteControlDeviceId_: {type: String},
-      remoteControlPublicKey_: {type: String},
-      remoteControlActionPending_: {type: Boolean},
-      portableExportOptions_: {type: Object},
-      portableSelectedWorkspaceIds_: {type: Array},
-      portableIncludeTemporary_: {type: Boolean},
-      portableIncludeArchives_: {type: Boolean},
-      portableExportPreview_: {type: Object},
-      portableExportStatus_: {type: String},
-      portableExportPending_: {type: Boolean},
-      portableImportPreview_: {type: Object},
-      portableImportSelectedWorkspaceIds_: {type: Array},
-      portableImportStatus_: {type: String},
-      portableImportPending_: {type: Boolean},
     };
   }
 

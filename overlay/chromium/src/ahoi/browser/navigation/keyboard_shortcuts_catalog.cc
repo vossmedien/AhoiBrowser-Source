@@ -49,6 +49,11 @@ std::vector<ShortcutCommand> BuildCatalog() {
   catalog.push_back(Command(kFocusAddressBar, ShortcutCategory::kBrowser,
                             u"Adresse bearbeiten", u"Edit the address",
                             {Key(ui::VKEY_T, kCmd | kAlt)}));
+  catalog.push_back(Command(kToggleFullscreenAddressBar,
+                            ShortcutCategory::kBrowser,
+                            u"Adressleiste im Vollbild ein-/ausblenden",
+                            u"Toggle the address bar in full screen",
+                            {Key(ui::VKEY_L, kCmd | kAlt | kShift)}));
   catalog.push_back(Command(kQuickWindow, ShortcutCategory::kBrowser,
                             u"Quick Window öffnen", u"Open Quick Window",
                             {Key(ui::VKEY_SPACE, kAlt)}));

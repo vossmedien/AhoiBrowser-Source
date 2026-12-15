@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "ahoi/browser/importer/arc/arc_import_parser.h"
+#include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
@@ -515,7 +516,7 @@ class ArcPlanBuilder {
   ArcImportStatus status_ = ArcImportStatus::kInvalidJson;
   ArcImportPlan plan_;
   std::set<std::string> claimed_item_ids_;
-  std::vector<const SourceItem*> top_apps_;
+  std::vector<raw_ptr<const SourceItem>> top_apps_;
   std::set<std::string> served_top_app_profiles_;
 };
 

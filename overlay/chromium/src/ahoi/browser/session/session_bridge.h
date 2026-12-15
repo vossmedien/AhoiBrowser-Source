@@ -57,6 +57,7 @@ class Extension;
 
 namespace ahoi {
 namespace session {
+enum class LinkedWorkspaceDeletion;
 struct PendingWorkspaceConversion;
 struct PortableWorkspaceStructure;
 class WorkspaceStructureController;
@@ -347,10 +348,9 @@ class SessionBridge : public KeyedService,
   bool HasOwnWebsiteSessions(const base::Uuid& workspace_id) const;
   // ADR 0012 (handoff 080): merges `source_id` into `target_id` in one tree
   // transaction. When both share one web context, open pages move along and
-  // the merge can be undone. Otherwise the source's pages are asked as one
-  // before-unload group (a veto reports kCancelled and changes nothing),
-  // close after the commit, and its own website sessions are retired as on
-  // deletion; that merge has no undo. Link routing follows to the target.
+  // the merge can be undone. Otherwise the source's pages are asked first (a
+  // veto changes nothing), its website sessions are retired as on deletion and
+  // there is no undo. Link routing follows to the target.
   void MergeWorkspace(const base::Uuid& source_id,
                       const base::Uuid& target_id,
                       bool into_folder,
@@ -367,12 +367,8 @@ class SessionBridge : public KeyedService,
   };
   // ADR 0011 step 2 (handoff 052): moves a Workspace of this (main) Profile
   // into a new fully separated Workspace with the same id and position. Its
-  // open pages are asked as one before-unload group first; a veto reports
-  // kCancelled and changes nothing. The structure (tree, splits, archives,
-  // homes) moves through the portable format; logins, passwords and site data
-  // stay behind. Open temporary pages are reopened in the new Profile. Only
-  // after the new Profile imported the structure is the source Workspace
-  // deleted here and its pages closed; any failure before that leaves it.
+  // open pages are asked first; a veto (kCancelled) changes nothing. Logins and
+  // site data stay. The source Workspace is deleted only after the import.
   void ConvertWorkspaceToIsolated(
       const base::Uuid& workspace_id,
       base::OnceCallback<void(WorkspaceConversionResult)> done);
@@ -381,10 +377,11 @@ class SessionBridge : public KeyedService,
   // separated Profile `target_profile_dir`, presented in place of `source`;
   // an empty target ("Verknüpfung lösen") moves a Workspace of this separated
   // Profile into a new one. A separated source left without Workspace is
-  // deleted afterwards (K3; the dialog said so).
+  // deleted afterwards only if the dialog's `confirmed` plan said so (K3).
   void LinkWorkspaceToProfile(
       const base::Uuid& workspace_id,
       std::string target_profile_dir,
+      session::LinkedWorkspaceDeletion confirmed,
       BrowserWindowInterface* source,
       base::OnceCallback<void(WorkspaceConversionResult)> done);
   // Receiving side of a link: imports `pending.structure` into this Profile.
@@ -587,15 +584,18 @@ class SessionBridge : public KeyedService,
   void HandOverWorkspace(
       const base::Uuid& workspace_id,
       std::string target_dir,
+      session::LinkedWorkspaceDeletion confirmed,
       base::OnceCallback<void(WorkspaceConversionResult)> done);
   void OnConversionPagesAnswered(
       base::Uuid workspace_id,
       std::string target_dir,
+      session::LinkedWorkspaceDeletion confirmed,
       std::vector<GURL> reopen_urls,
       base::OnceCallback<void(WorkspaceConversionResult)> done,
       bool all_agreed);
   void OnWorkspaceConverted(
       base::Uuid workspace_id,
+      session::LinkedWorkspaceDeletion confirmed,
       base::OnceCallback<void(WorkspaceConversionResult)> done,
       bool imported);
   // Handoff 052, receiving side (a Profile registered as `converting`).

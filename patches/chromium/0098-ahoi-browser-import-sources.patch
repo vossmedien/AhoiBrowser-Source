@@ -260,10 +260,10 @@ index 9a76aa11d1e847b898cd6ed9bc3ed20bc879c0de..38abecce0f57a35ef924634bf0214ae5
                aria-label="$i18n{importFromLabel}"
                ?disabled="${this.arcImportBusy_}"
 diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.ts b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
-index 48a63bb4e2d080cbae7008ee4726fdf5ee755153..2a419955988c9790276d9fd194c2ab6820482e60 100644
+index 5c99f7536b6b6e7e84891c8ddfa73ec25991971d..e870731746ac25ccb1851f7c3611902b4f8094cc 100644
 --- a/chrome/browser/resources/settings/people_page/import_data_dialog.ts
 +++ b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
-@@ -124,7 +124,10 @@ export class SettingsImportDataDialogElement extends
+@@ -130,7 +130,10 @@ export class SettingsImportDataDialogElement extends
        }
  
        this.browserProfiles_ = data;
@@ -275,7 +275,7 @@ index 48a63bb4e2d080cbae7008ee4726fdf5ee755153..2a419955988c9790276d9fd194c2ab68
        this.arcImportSelected_ = this.isArcImportSelected_();
  
        // Show the dialog only after the browser profiles data is populated
-@@ -170,6 +173,9 @@ export class SettingsImportDataDialogElement extends
+@@ -176,6 +179,9 @@ export class SettingsImportDataDialogElement extends
  
    protected getSourceDisabledReason_(
        kind?: 'arc'|'zen', disabledReason?: ImportSourceDisabledReason): string {
@@ -285,7 +285,7 @@ index 48a63bb4e2d080cbae7008ee4726fdf5ee755153..2a419955988c9790276d9fd194c2ab68
      if (disabledReason !== 'sourceRunning') {
        return '';
      }
-@@ -205,6 +211,17 @@ export class SettingsImportDataDialogElement extends
+@@ -211,6 +217,17 @@ export class SettingsImportDataDialogElement extends
          .join(' ');
    }
  

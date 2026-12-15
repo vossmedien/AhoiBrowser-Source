@@ -102,10 +102,10 @@ index 0662e60225aa0cdc921d1fc51bbe814acad276a0..df9356956a2a4f0b61179a4f3453a72e
    std::optional<tab_groups::TabGroupId> focused_group =
        model->GetFocusedGroup();
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 977b477747b3fae6b57ba8a73a522c9a2c712beb..3b82659f4e6a66997eb7b32fa827d2a52371b754 100644
+index d8b9df3aada9f555af8b284a249c1b870a2e83fc..b35baa1af02c4f7baa8a56a8675934645aea6aec 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -6627,6 +6627,12 @@ bool BrowserView::CanShowAhoiPrivacyMode() const {
+@@ -6548,6 +6548,12 @@ bool BrowserView::CanShowAhoiPrivacyMode() const {
                     browser_->tab_strip_model()->GetActiveWebContents();
  }
  

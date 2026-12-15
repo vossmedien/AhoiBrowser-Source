@@ -66,8 +66,8 @@ export const ARC_MIRROR_FALLBACK_TEXT:
         en: 'Arc is writing right now. Ahoi will retry shortly.',
       },
       ahoiArcMirrorRecovery: {
-        de: 'Ein früherer Import braucht zuerst eine Wiederherstellung.',
-        en: 'An earlier import needs recovery first.',
+        de: 'Ein früherer Import braucht zuerst eine Wiederherstellung. Schalte die Synchronisierung aus, wähle unten „Arc-Daten suchen“ und schließe den fehlgeschlagenen Import ab; deine aktuelle Seitenleiste bleibt dabei erhalten.',
+        en: 'An earlier import needs recovery first. Turn syncing off, choose “Find Arc data” below and dismiss the failed import; your current sidebar is kept.',
       },
       ahoiArcMirrorError: {
         de: 'Die Sidebar konnte gerade nicht abgeglichen werden.',

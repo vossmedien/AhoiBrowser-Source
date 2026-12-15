@@ -16,9 +16,12 @@
 #include "ahoi/browser/sync/sync_unified_validation.h"
 #include "ahoi/browser/sync/tab_tree_sync_adapter.h"
 #include "ahoi/browser/sync/workspace_structure_sync.h"
+#include "ahoi/browser/themes/space_theme.h"
+#include "ahoi/browser/themes/space_theme_codec.h"
 #include "base/check.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
+#include "base/logging.h"
 #include "base/strings/string_number_conversions.h"
 #include "sql/statement.h"
 #include "sql/transaction.h"
@@ -51,6 +54,58 @@ std::string Key(const SyncRecord& record) {
          GetEntityId(record).AsLowercaseString();
 }
 
+// The observed accent group of a Workspace: the accent number and behind it
+// the theme's canonical JSON, "{}" without one. What follows the number also
+// marks the baseline as one that knows themes: those from before #40 hold the
+// bare number either way.
+base::Value ObservedAccent(const WorkspaceRecord& workspace) {
+  if (!workspace.accent_argb) {
+    return base::Value();
+  }
+  const auto theme =
+      themes::StoredSpaceTheme(workspace.theme, workspace.accent_argb);
+  // A stored theme always has a stop, so it has a JSON form.
+  return base::Value(
+      base::NumberToString(*workspace.accent_argb) +
+      (theme ? *base::WriteJson(*themes::SpaceThemeToValue(*theme)) : "{}"));
+}
+
+// Whether the native accent group was edited since `observed`. Against a
+// baseline from before #40 (the bare accent number) a theme proves nothing, as
+// it may be older than the shared one or its removal. It is an edit only if the
+// native row changed since and no later remote edit gets lost: this device
+// wrote the shared group last, or only the theme changed here and the shared
+// group is not newer. Known limit, once per Workspace after the update: a theme
+// edited together with something else, or removed, falls back to the shared
+// state if another device wrote that last.
+bool AccentEdited(const Dict& observed,
+                  const Dict& fields,
+                  const SyncRecord& local,
+                  const SyncRecord& shared,
+                  const std::string& this_device) {
+  const base::Value& before = *observed.Find("accent_argb");
+  // Folders have an accent too, but never a theme.
+  const auto* row = std::get_if<WorkspaceRecord>(&local);
+  if (!row || !row->accent_argb ||
+      before != base::Value(base::NumberToString(*row->accent_argb))) {
+    return before != *fields.Find("accent_argb");
+  }
+  const auto& stored = std::get<WorkspaceRecord>(shared);
+  const auto clock = stored.field_versions.find("accent_argb");
+  const base::Value* modified_at = observed.Find("modified_at");
+  if (!modified_at || *modified_at == *fields.Find("modified_at") ||
+      clock == stored.field_versions.end()) {
+    return false;
+  }
+  Dict theme_only = observed.Clone();
+  theme_only.Set("accent_argb", fields.Find("accent_argb")->Clone());
+  theme_only.Set("modified_at", fields.Find("modified_at")->Clone());
+  return clock->second.device_tiebreak == this_device ||
+         (row->theme && theme_only == fields &&
+          clock->second.physical_time_us <=
+              row->modified_at.ToDeltaSinceWindowsEpoch().InMicroseconds());
+}
+
 // Local observation values only, not wire records. Atomic groups exactly match
 // FieldEqual/CopyField; no top-clock is invented merely to serialize a
 // baseline.
@@ -67,10 +122,7 @@ std::optional<Dict> Observation(const SyncRecord& record) {
     result.Set("name", workspace->name);
     result.Set("icon", workspace->icon);
     result.Set("sort_key", workspace->sort_key);
-    result.Set("accent_argb",
-               workspace->accent_argb
-                   ? base::Value(base::NumberToString(*workspace->accent_argb))
-                   : base::Value());
+    result.Set("accent_argb", ObservedAccent(*workspace));
     serialization_internal::SetTime(result, "created_at",
                                     workspace->created_at);
     serialization_internal::SetTime(result, "modified_at",
@@ -220,6 +272,7 @@ bool NativeTreeSyncJournal::ReconcileLocal(
     baseline = std::move(*value);
   }
   std::vector<SyncRecord> changes;
+  std::map<std::string, SyncRecord> previous_by_key;
   Dict current_observation;
   std::set<std::string> identities;
   const std::set<base::Uuid> conflicting_live_parents =
@@ -299,8 +352,12 @@ bool NativeTreeSyncJournal::ReconcileLocal(
         if (!original) {
           return false;
         }
-        if (*original != value &&
-            !field_internal::FieldEqual(local, previous, field)) {
+        const bool edited =
+            field == "accent_argb"
+                ? AccentEdited(*observed, *fields, local, previous,
+                               clock->device_tiebreak())
+                : *original != value;
+        if (edited && !field_internal::FieldEqual(local, previous, field)) {
           // A native title edit must not author a stale URL/location that was
           // merely still visible while a remote field changed in the store.
           field_internal::CopyField(local, field, &changed);
@@ -346,6 +403,9 @@ bool NativeTreeSyncJournal::ReconcileLocal(
             }
           },
           changed);
+    }
+    if (found == SyncStore::Result::kOk) {
+      previous_by_key.insert_or_assign(Key(changed), std::move(previous));
     }
     changes.push_back(std::move(changed));
   }
@@ -396,6 +456,56 @@ bool NativeTreeSyncJournal::ReconcileLocal(
         },
         current);
     changes.push_back(std::move(current));
+  }
+  // One child whose shared parent cannot hold it (other Workspace, not a
+  // folder, or gone) would make the strict graph check reject the whole batch
+  // and keep every tab of the profile from syncing (#131). Nothing is
+  // dropped: the child is shared at the root of its own Workspace and the
+  // native tree keeps its place until a later edit.
+  std::map<base::Uuid, size_t> batch_index;
+  for (size_t i = 0; i < changes.size(); ++i) {
+    if (const auto* node = std::get_if<TreeNodeRecord>(&changes[i])) {
+      batch_index.emplace(node->id, i);
+    }
+  }
+  size_t detached = 0;
+  for (auto& record : changes) {
+    auto* node = std::get_if<TreeNodeRecord>(&record);
+    if (!node || node->tombstone || !node->parent_id) {
+      continue;
+    }
+    std::optional<TreeNodeRecord> parent;
+    if (const auto in_batch = batch_index.find(*node->parent_id);
+        in_batch != batch_index.end()) {
+      parent = std::get<TreeNodeRecord>(changes[in_batch->second]);
+    } else {
+      SyncRecord stored;
+      const auto found =
+          store_->GetRecord(EntityType::kTreeNode, *node->parent_id, &stored);
+      if (found != SyncStore::Result::kOk &&
+          found != SyncStore::Result::kNotFound) {
+        return false;
+      }
+      if (found == SyncStore::Result::kOk) {
+        parent = std::get<TreeNodeRecord>(stored);
+      }
+    }
+    // A deleted folder stays a valid parent, as in ValidateTreeGraph.
+    if (parent && parent->workspace_id == node->workspace_id &&
+        parent->kind == TreeNodeKind::kFolder) {
+      continue;
+    }
+    node->parent_id = std::nullopt;
+    const auto earlier = previous_by_key.find(Key(record));
+    if (earlier != previous_by_key.end() &&
+        !StampLocalMutation(&earlier->second, &record)) {
+      return false;
+    }
+    ++detached;
+  }
+  if (detached) {
+    LOG(WARNING) << "Ahoi sync shared " << detached
+                 << " tree node(s) without their parent folder";
   }
   if (!Authorized(read_authorization)) {
     return false;

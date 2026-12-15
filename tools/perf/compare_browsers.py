@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import datetime as dt
+import functools
 import json
 import math
 import os
@@ -43,8 +44,11 @@ from typing import Optional
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
+import background_load  # noqa: E402
+from bench_pages import PAGE_SCRIPT, Pages, bench_page, tiny_page  # noqa: E402,F401
 import cdp  # noqa: E402
 import host_probe  # noqa: E402
+import many_tabs  # noqa: E402
 import owned_process  # noqa: E402
 import perf_stats  # noqa: E402
 import run_desktop_perf as runner  # noqa: E402
@@ -54,108 +58,14 @@ from comparison_table import SCHEMA_VERSION, UNSUPPORTED, evaluate, markdown  # 
 RUN_FILE, EVALUATION_FILE, TABLE_FILE = "comparison-run.json", "comparison.json", "comparison.md"
 IDLE_SECONDS, SETTLE_SECONDS = 60.0, 30.0
 SWITCHES, NEW_TABS, NEW_WINDOWS = 16, 5, 3
-MIN_FRAMES = 5  # animation frames in 250 ms below which the display is not delivering
 COMPARISON_FLAGS = ("--use-mock-keychain", "--disable-backgrounding-occluded-windows",
                     "--mute-audio")
 EXIT_ABORTED, EXIT_REFUSED = 1, 7
 KEEP_AWAKE = ("/usr/bin/caffeinate", "-d", "-i")
 NO_FRAMES = "the display delivered no frames"
 
-# The page reports its own paint and visibility times; it runs no timer, so
-# an idle window measures the browser and not the page.
-PAGE_SCRIPT = """<script>
-window.__ahoiPerf = {fcp: null, shown: []};
-new PerformanceObserver(list => {
-  for (const entry of list.getEntries())
-    if (entry.name === 'first-contentful-paint')
-      __ahoiPerf.fcp = performance.timeOrigin + entry.startTime;
-}).observe({type: 'paint', buffered: true});
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return;
-  requestAnimationFrame(() => requestAnimationFrame(() => __ahoiPerf.shown.push(Date.now())));
-});
-</script>"""
-FRAME_PROBE = ("document.visibilityState !== 'visible' ? -1 : new Promise(done => {"
-               " let frames = 0; const start = performance.now();"
-               " setTimeout(() => done(frames), 1500);"
-               " (function count() { frames++; performance.now() - start < 250"
-               " ? requestAnimationFrame(count) : done(frames); })(); })")
-
-
 class Disturbed(RuntimeError):
     """The host stopped being fit for a measurement; the message is our own text."""
-
-
-def bench_page(path: str) -> str:
-    name = urllib.parse.urlparse(path).path.rsplit("/", 1)[-1]
-    return runner.content_page(int(name) if name.isdigit() else 0) + PAGE_SCRIPT
-
-
-# --------------------------------------------------------------------------- pages
-
-class Pages:
-    """The bench pages of one browser, driven through its browser-level CDP session."""
-
-    def __init__(self, session: cdp.CDPSession, fixtures: runner.FixtureServer):
-        self.session, self.fixtures, self.attached = session, fixtures, {}
-
-    def find(self, index: int, timeout: float) -> Optional[str]:
-        deadline = time.monotonic() + timeout
-        while True:
-            for info in self.session.send("Target.getTargets")["targetInfos"]:
-                if (info["type"] == "page"
-                        and urllib.parse.urlparse(info["url"]).path == f"/bench/{index}"):
-                    return info["targetId"]
-            if time.monotonic() >= deadline:
-                return None
-            runner.measurement_sleep(0.05)
-
-    def evaluate(self, target: str, expression: str):
-        try:
-            if target not in self.attached:
-                self.attached[target] = self.session.send(
-                    "Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
-            return self.session.evaluate(expression, self.attached[target])
-        except cdp.CDPError:
-            return None  # still loading, or the target is gone
-
-    def wait(self, target: str, expression: str, timeout: float):
-        """Poll a page expression until it is truthy; its value, else None."""
-        deadline = time.monotonic() + timeout
-        while True:
-            value = self.evaluate(target, expression)
-            if value or time.monotonic() >= deadline:
-                return value or None
-            runner.measurement_sleep(0.02)
-
-    def painted(self, target: str, timeout: float = 30.0) -> Optional[float]:
-        """Epoch ms of the page's first contentful paint."""
-        return self.wait(target, "window.__ahoiPerf && __ahoiPerf.fcp", timeout)
-
-    def open(self, index: int, **params) -> tuple:
-        at = time.time() * 1000
-        target = self.session.send("Target.createTarget", {
-            "url": self.fixtures.url(f"/bench/{index}"), **params})["targetId"]
-        return target, at
-
-    def activate(self, target: str) -> None:
-        self.session.send("Target.activateTarget", {"targetId": target})
-
-    def close(self, target: str) -> None:
-        self.attached.pop(target, None)
-        self.session.send("Target.closeTarget", {"targetId": target})
-
-    def window_of(self, target: str) -> Optional[int]:
-        try:
-            return self.session.send("Browser.getWindowForTarget", {"targetId": target})["windowId"]
-        except cdp.CDPError:
-            return None
-
-    def frames_flow(self, target: str) -> bool:
-        """False when the visible page gets no display frames (locked screen,
-        sleeping display, covered window): a paint time taken then is void."""
-        frames = self.evaluate(target, FRAME_PROBE)
-        return isinstance(frames, (int, float)) and frames >= MIN_FRAMES
 
 
 # --------------------------------------------------------------------------- processes
@@ -456,7 +366,8 @@ def session_item(browser, fixtures, port, workdir, idle, settle, label) -> tuple
     return values, missing, detail
 
 
-ITEMS = {"launch": launch_item, "session": session_item}
+ITEMS = {"launch": launch_item, "session": session_item,
+         "tabs": functools.partial(many_tabs.item, sys.modules[__name__])}
 ITEM_FAILURES = (cdp.CDPError, OSError, subprocess.SubprocessError, KeyError, ValueError)
 
 
@@ -472,10 +383,11 @@ def run_item(kind: str, browser: dict, round_index: int, strict: bool, *args) ->
         # Class name only: an exception text can carry paths or page content.
         record["failed"] = type(error).__name__
     state, display = runner.runtime_host_state(), host_probe.display_state()
+    background = background_load.sample()
     seconds = time.monotonic() - started
     record["host"] = {"seconds": round(seconds, 1), "hidIdleSeconds": state["hidIdleSeconds"],
                       "loadAverage": os.getloadavg()[0], "busyProcesses": state["busyProcesses"],
-                      "powerSource": state["powerSource"], **display}
+                      "powerSource": state["powerSource"], "background": background, **display}
     # Someone used the Mac during the item: its samples are kept but not counted.
     record["ownerInput"] = state["hidIdleSeconds"] < seconds
     if strict and state["busyProcesses"]:
@@ -554,7 +466,8 @@ def measure(args, browsers: list, output: pathlib.Path) -> int:
            "settings": {"runs": args.runs, "idleSeconds": args.idle, "settleSeconds": args.settle,
                         "flags": [*runner.BASE_FLAGS, *COMPARISON_FLAGS],
                         "windowSize": runner.WINDOW_SIZE, "tabSwitches": SWITCHES,
-                        "newTabs": NEW_TABS, "newWindows": NEW_WINDOWS},
+                        "newTabs": NEW_TABS, "newWindows": NEW_WINDOWS,
+                        "manyTabs": args.many_tabs},
            "browsers": browsers, "hostBefore": {**conditions, **display}, "rounds": [],
            "items": []}
     workdir = pathlib.Path(tempfile.mkdtemp(prefix="ahoi-perf-compare-"))
@@ -567,14 +480,14 @@ def measure(args, browsers: list, output: pathlib.Path) -> int:
                 for number in (signal.SIGTERM, signal.SIGHUP)}
     try:
         with runtime_guard.ProcessScope() as scope:
-            fixtures = runner.FixtureServer(pages={"/bench/": bench_page})
+            fixtures = runner.FixtureServer(pages={"/bench/": bench_page, "/tiny/": tiny_page})
             # Keep the display awake for the run; it cannot wake a sleeping one.
             scope.spawn(list(KEEP_AWAKE), start_new_session=True)
             for round_index in range(args.runs):
                 shift = round_index % len(browsers)
                 order = browsers[shift:] + browsers[:shift]  # A B C, then B C A, ...
                 run["rounds"].append([browser["name"] for browser in order])
-                for kind in ITEMS:
+                for kind in (kind for kind in ITEMS if kind != "tabs" or args.many_tabs):
                     for browser in order:
                         print(f"round {round_index + 1}/{args.runs}: {kind} {browser['name']}",
                               file=sys.stderr, flush=True)
@@ -639,6 +552,8 @@ def main(argv: Optional[list] = None) -> int:
     parser.add_argument("--idle", type=float, default=IDLE_SECONDS, help="idle window, seconds")
     parser.add_argument("--settle", type=float, default=SETTLE_SECONDS,
                         help="settle time before the 1-tab window, seconds")
+    parser.add_argument("--many-tabs", type=int, nargs="?", const=many_tabs.TABS, default=0,
+                        metavar="N", help="also run the many-tabs scenario (default 1,000 tabs)")
     parser.add_argument("--port", type=int, default=9356)
     parser.add_argument("--min-idle", type=int, default=60,
                         help="seconds without owner input required before the run")
@@ -668,6 +583,10 @@ def main(argv: Optional[list] = None) -> int:
                 args.idle, IDLE_SECONDS) or not math.isclose(args.settle, SETTLE_SECONDS)):
             parser.error(f"a measurement needs at least {perf_stats.MIN_SAMPLES} runs and the "
                          "standard --idle/--settle; use --function-test for a short trial")
+        if args.many_tabs and (args.many_tabs < 2 or (
+                not args.function_test and args.many_tabs != many_tabs.TABS)):
+            parser.error(f"--many-tabs: a measurement uses {many_tabs.TABS} tabs")
+        many_tabs.TABS = args.many_tabs or many_tabs.TABS
         browsers = configure(args, parser.error)
         names = {browser["name"] for browser in browsers}
     if args.candidate and not {args.candidate, args.predecessor} <= names:

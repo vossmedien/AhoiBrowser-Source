@@ -9,7 +9,7 @@
 #include "ahoi/browser/ui/shell/window_level.h"
 #include "base/callback_list.h"
 #include "base/functional/bind.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/memory/raw_ptr.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
@@ -32,7 +32,7 @@ constexpr int kVerticalPadding = 2;
 constexpr float kCornerRadius = 9.0f;
 
 bool IsGermanUi() {
-  return base::i18n::GetConfiguredLocale().starts_with("de");
+  return base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
 }
 
 class WindowLevelBadge final : public views::Label {

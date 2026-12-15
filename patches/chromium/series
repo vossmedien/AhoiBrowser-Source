@@ -157,3 +157,7 @@
 0281-ahoi-handoff-from-mobile.patch
 0287-ahoi-auto-pip-respects-controlslist.patch
 0290-ahoi-ubo-bundled-preinstall.patch
+0291-ahoi-media-handoff-infobar-allowlist.patch
+0292-ahoi-sidebar-presentation-throughput.patch
+0293-ahoi-fullscreen-address-shortcut.patch
+0294-ahoi-zero-tab-extension-icons.patch

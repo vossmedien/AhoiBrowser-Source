@@ -14,10 +14,10 @@ index 48becea8c1d72902f59ec1d865bb18708be2fe1d..9a146aa9911ff318ec24809ec8f8730a
            base::ClampCeil(browser_params.leading_exclusion.content.width()) -
            tabstrip_bounds->x();
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
-index 8340b85f79d7ce4e61bded53f8f52507ada284b0..176d08d3e524c2fddc511f797e78a71dce6c5695 100644
+index 8dc6aeb010fccfd23044f6b874c65c76208db373..6dd3e1cc994f21afbbd42d2cca1ed9d22283f773 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
-@@ -111,8 +111,9 @@ gfx::Insets GetAhoiSidebarMargins(bool floating,
+@@ -115,8 +115,9 @@ gfx::Insets GetAhoiSidebarMargins(bool floating,
    }
    const int vertical_margin = GetLayoutConstant(
        LayoutConstant::kVerticalTabStripCollapsedVerticalPadding);
@@ -29,7 +29,7 @@ index 8340b85f79d7ce4e61bded53f8f52507ada284b0..176d08d3e524c2fddc511f797e78a71d
  }
  
  class AccessibleSidebarResizeArea final : public views::ResizeArea {
-@@ -722,13 +723,12 @@ bool VerticalTabStripRegionView::IsPositionInWindowCaption(
+@@ -817,13 +818,12 @@ bool VerticalTabStripRegionView::IsPositionInWindowCaption(
      return false;
    }
  

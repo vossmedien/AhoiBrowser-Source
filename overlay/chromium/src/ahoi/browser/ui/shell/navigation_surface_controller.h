@@ -87,6 +87,9 @@ class NavigationSurfaceController final : public gfx::AnimationDelegate,
   // out of immersive full screen and their row hides as in the window; the
   // lease no longer changes the row's floating look.
   void SetFullscreenActive(bool active);
+  bool CanToggleAddressBar() const { return state_.auto_hide_enabled(); }
+  bool ToggleAddressBarFromShortcut();
+  void ReleaseFullscreenShortcut();
 
   // Reveal synchronously before native focus eligibility is checked. The
   // returned guard releases the provisional lease after the focus request.
@@ -161,6 +164,8 @@ class NavigationSurfaceController final : public gfx::AnimationDelegate,
   bool CommandKeyRevealAllowed() const;
   void OnCommandKeyHeldChanged(bool held);
   void OnCommandKeyTapped();
+  void ToggleCommandReveal(bool already_visible,
+                           NavigationSurfaceState::Reason reason);
   void StartCommandKeyMonitor();
   void OnStateChanged(NavigationSurfaceState::State state);
   void ApplyVisibilityFraction(double value);
@@ -176,6 +181,7 @@ class NavigationSurfaceController final : public gfx::AnimationDelegate,
   void OnAppearancePolicyChanged(const appearance::GlassPolicy& policy);
   void ApplyToolbarAppearance();
   void RefreshNavigationPreferences();
+  void UpdateAutoHide();
   // Writes which leases keep a revealed surface open (fritz.box report).
   void RecordLingeringSurfaceDiagnostic();
 

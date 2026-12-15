@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "ahoi/browser/session/session_bridge.h"
+#include "base/memory/raw_ptr.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/tabs/split_tab_metrics.h"
@@ -61,7 +62,7 @@ bool HasReconstructableMissingMemberUrls(const ArcImportPlan& plan,
 
 struct RuntimeSplitObservation {
   ArcSplitVerification verification = ArcSplitVerification::kUnavailable;
-  std::vector<tabs::TabInterface*> member_tabs;
+  std::vector<raw_ptr<tabs::TabInterface>> member_tabs;
 };
 
 RuntimeSplitObservation InspectRuntimeSplit(
@@ -123,7 +124,8 @@ RuntimeSplitObservation InspectRuntimeSplit(
 
   const split_tabs::SplitTabData* const split_data =
       model->GetSplitData(*observed_split_id);
-  if (!split_data || split_data->ListTabs() != observation.member_tabs ||
+  if (!split_data ||
+      !std::ranges::equal(split_data->ListTabs(), observation.member_tabs) ||
       !split_data->visual_data() ||
       *split_data->visual_data() != expected_visual) {
     observation.verification = ArcSplitVerification::kConflict;
@@ -150,7 +152,7 @@ void RollBackCreatedSplits(
 bool ReorderCreatedSplit(
     TabStripModel* model,
     split_tabs::SplitTabId split_id,
-    const std::vector<tabs::TabInterface*>& expected_tabs) {
+    const std::vector<raw_ptr<tabs::TabInterface>>& expected_tabs) {
   for (size_t position = 0; position < expected_tabs.size(); ++position) {
     const split_tabs::SplitTabData* const split_data =
         model->GetSplitData(split_id);

@@ -3,9 +3,9 @@
 
 #include "ahoi/browser/extensions/ubo_service.h"
 
-#include <memory>
 #include <utility>
 
+#include "ahoi/browser/extensions/ubo_authorization.h"
 #include "ahoi/browser/extensions/ubo_simple_url_loader_client.h"
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"

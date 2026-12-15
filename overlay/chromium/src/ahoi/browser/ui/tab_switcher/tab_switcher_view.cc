@@ -9,9 +9,10 @@
 #include "ahoi/browser/ui/sidebar/sidebar_tab_thumbnail_cache.h"
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/check_op.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/strings/string_number_conversions.h"
 #include "cc/paint/paint_flags.h"
+#include "components/vector_icons/vector_icons.h"
 #include "third_party/skia/include/core/SkPath.h"
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
@@ -25,7 +26,6 @@
 #include "ui/gfx/text_constants.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/background.h"
-#include "components/vector_icons/vector_icons.h"
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/label.h"
 #include "ui/views/controls/scroll_view.h"
@@ -46,7 +46,7 @@ constexpr int kTileRadius = visual_style::kCornerRadiusMedium;
 constexpr int kMaxGridHeight = 3 * kTileHeight + 2 * kGap + 3 * 28;
 
 bool German() {
-  return base::i18n::GetConfiguredLocale().starts_with("de");
+  return base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
 }
 
 std::u16string Text(const char16_t* de, const char16_t* en) {

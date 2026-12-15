@@ -12,12 +12,13 @@
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/location.h"
 #include "base/task/single_thread_task_runner.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/compositor/animation_throughput_reporter.h"
 #include "ui/compositor/layer.h"
 #include "ui/compositor/layer_animator.h"
-#include "ui/compositor/animation_throughput_reporter.h"
 #include "ui/events/event.h"
 #include "ui/gfx/animation/animation.h"
 #include "ui/gfx/animation/tween.h"
@@ -176,8 +177,8 @@ bool ModalOverlayController::ShowPanel(
     if (ui::Layer* const panel_layer = panel_widget_->GetLayer()) {
       panel_layer->SetOpacity(*hold);
     }
-    motion::RecordFrame(TransitionName(/*opening=*/true),
-                        motion::Token::kQuick, *hold);
+    motion::RecordFrame(TransitionName(/*opening=*/true), motion::Token::kQuick,
+                        visual_style::kModalFadeInDuration, *hold);
     return true;
   }
   AnimateOpen();
@@ -220,25 +221,27 @@ bool ModalOverlayController::RequestClose(views::Widget* panel_widget) {
       panel_layer->SetOpacity(1.0 - *hold);
     }
     motion::RecordFrame(TransitionName(/*opening=*/false),
-                        motion::Token::kQuick, *hold);
+                        motion::Token::kQuick,
+                        visual_style::kModalFadeOutDuration, *hold);
     return true;
   }
 
-  StartThroughputReport(TransitionName(/*opening=*/false),
-                        panel_layer ? panel_layer : scrim_layer);
+  base::OnceClosure ended = StartThroughputReport(
+      TransitionName(/*opening=*/false), visual_style::kModalFadeOutDuration,
+      panel_layer ? panel_layer : scrim_layer);
   views::AnimationBuilder builder;
-  auto& sequence =
-      builder
-          .SetPreemptionStrategy(
-              ui::LayerAnimator::IMMEDIATELY_ANIMATE_TO_NEW_TARGET)
-          .OnEnded(base::BindOnce(&ModalOverlayController::FinishClose,
-                                  weak_ptr_factory_.GetWeakPtr(), generation))
-          .OnAborted(
-              base::BindOnce(&ModalOverlayController::ScheduleFinishClose,
-                             weak_ptr_factory_.GetWeakPtr(), generation))
-          .Once()
-          .SetDuration(gfx::Animation::RichAnimationDuration(
-              visual_style::kModalFadeOutDuration));
+  auto& sequence = builder
+                       .SetPreemptionStrategy(
+                           ui::LayerAnimator::IMMEDIATELY_ANIMATE_TO_NEW_TARGET)
+                       .OnEnded(std::move(ended).Then(base::BindOnce(
+                           &ModalOverlayController::FinishClose,
+                           weak_ptr_factory_.GetWeakPtr(), generation)))
+                       .OnAborted(base::BindOnce(
+                           &ModalOverlayController::ScheduleFinishClose,
+                           weak_ptr_factory_.GetWeakPtr(), generation))
+                       .Once()
+                       .SetDuration(gfx::Animation::RichAnimationDuration(
+                           visual_style::kModalFadeOutDuration));
   if (scrim_layer) {
     sequence.SetOpacity(scrim_layer, 0.0f, gfx::Tween::EASE_IN);
   }
@@ -321,12 +324,14 @@ void ModalOverlayController::AnimateOpen() {
     return;
   }
 
-  StartThroughputReport(TransitionName(/*opening=*/true),
-                        panel_layer ? panel_layer : scrim_layer);
+  base::OnceClosure ended = StartThroughputReport(
+      TransitionName(/*opening=*/true), visual_style::kModalFadeInDuration,
+      panel_layer ? panel_layer : scrim_layer);
   views::AnimationBuilder builder;
   auto& sequence = builder
                        .SetPreemptionStrategy(
                            ui::LayerAnimator::IMMEDIATELY_ANIMATE_TO_NEW_TARGET)
+                       .OnEnded(std::move(ended))
                        .Once()
                        .SetDuration(gfx::Animation::RichAnimationDuration(
                            visual_style::kModalFadeInDuration));
@@ -339,17 +344,26 @@ void ModalOverlayController::AnimateOpen() {
   }
 }
 
-void ModalOverlayController::StartThroughputReport(const char* transition,
-                                                   ui::Layer* layer) {
+base::OnceClosure ModalOverlayController::StartThroughputReport(
+    const char* transition,
+    base::TimeDelta planned,
+    ui::Layer* layer) {
   throughput_reporter_.reset();
   if (!motion::IsTracing() || !layer) {
-    return;
+    return base::DoNothing();
   }
   const base::TimeTicks started = base::TimeTicks::Now();
+  auto ended = base::MakeRefCounted<motion::TransitionEnd>();
   throughput_reporter_ = std::make_unique<ui::AnimationThroughputReporter>(
       layer->GetAnimator(),
       base::BindRepeating(&ModalOverlayController::OnThroughputReport,
-                          weak_ptr_factory_.GetWeakPtr(), transition, started));
+                          weak_ptr_factory_.GetWeakPtr(), transition, planned,
+                          started, ended));
+  return base::BindOnce(
+      [](scoped_refptr<motion::TransitionEnd> ended) {
+        ended->data = base::TimeTicks::Now();
+      },
+      std::move(ended));
 }
 
 const char* ModalOverlayController::TransitionName(bool opening) const {
@@ -361,18 +375,26 @@ const char* ModalOverlayController::TransitionName(bool opening) const {
 
 void ModalOverlayController::OnThroughputReport(
     const char* transition,
+    base::TimeDelta planned,
     base::TimeTicks started,
+    scoped_refptr<motion::TransitionEnd> ended,
     const cc::FrameSequenceMetrics::CustomReportData& data) {
+  if (ended->data.is_null()) {
+    // Aborted transitions (e.g. Esc mid-open) never ran OnEnded(); drop the
+    // incomplete sample instead of logging end_us=0 / a negative duration.
+    throughput_reporter_.reset();
+    return;
+  }
   base::TimeDelta longest_gap;
   for (const auto& jank : data.janks) {
     longest_gap = std::max(longest_gap, jank.duration);
   }
-  motion::RecordThroughput(transition, motion::Token::kQuick, started,
-                           base::TimeTicks::Now(), data.frames_expected_v3,
-                           data.frames_expected_v3 -
-                               std::min(data.frames_expected_v3,
-                                        data.frames_dropped_v3),
-                           longest_gap);
+  motion::RecordThroughput(
+      transition, motion::Token::kQuick, planned, started, ended->data,
+      data.frames_expected_v3,
+      data.frames_expected_v3 -
+          std::min(data.frames_expected_v3, data.frames_dropped_v3),
+      longest_gap);
   throughput_reporter_.reset();
 }
 
@@ -413,6 +435,7 @@ void ModalOverlayController::ResetActivePanel(bool restore_focus) {
   host_focus_observation_.Reset();
   panel_widget_ = nullptr;
   request_panel_close_.Reset();
+  throughput_reporter_.reset();
 
   if (ui::Layer* const panel_layer = panel_widget->GetLayer()) {
     panel_layer->GetAnimator()->AbortAllAnimations();

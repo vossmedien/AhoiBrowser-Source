@@ -71,7 +71,29 @@ def expected_toolchain(root: pathlib.Path, mode: str) -> dict:
 
 
 def workaround_entry(item: dict) -> dict:
-    return {"id": item["id"], "patchSha256": item["patchSha256"],
+    """Key entry of one workaround, from the config or from a receipt.
+
+    "apply" (the default of schema-2 entries without a mode) carries its patch
+    hash. An "upstream" workaround only verifies a fix that is already in the
+    dependency: it has no patch, and its entry names the mode, so it never
+    keys like an "apply" entry. Malformed entries raise ValueError.
+    """
+    if not isinstance(item, dict):
+        raise TypeError(f"workaround entry is not an object: {item!r}")
+    mode = item.get("mode", "apply")
+    if mode == "upstream":
+        if item.get("patchSha256") is not None or "patchPath" in item:
+            raise ValueError(f"{item['id']}: an upstream workaround has no patch")
+        return {"id": item["id"], "mode": mode, "patchSha256": None,
+                "targetSha256": item["targetSha256"]}
+    if mode != "apply":
+        raise ValueError(f"{item['id']}: unknown workaround mode {mode!r}")
+    patch = item.get("patchSha256")
+    if not isinstance(patch, str) or not patch:
+        raise ValueError(f"{item['id']}: an applied workaround needs patchSha256")
+    # The entry of an applied patch keeps its schema-1 shape, so recorded keys
+    # stay valid.
+    return {"id": item["id"], "patchSha256": patch,
             "targetSha256": item["targetSha256"]}
 
 
@@ -81,11 +103,18 @@ def repository_workarounds(root: pathlib.Path) -> list[dict]:
     for name, item in config.items():
         if name == "schemaVersion":
             continue
-        actual = sha256_bytes((root / item["patchPath"]).read_bytes())
-        if actual != item["patchSha256"]:
-            raise SystemExit(f"{item['patchPath']}: sha256 {actual} does not match "
-                             "config/dependency-build-workarounds.json")
-        entries.append(workaround_entry(item))
+        try:
+            entry = workaround_entry(item)
+        except (KeyError, TypeError, ValueError) as error:
+            raise SystemExit(f"config/dependency-build-workarounds.json: {error}")
+        if entry.get("mode") != "upstream":
+            if not item.get("patchPath"):
+                raise SystemExit(f"{item['id']}: an applied workaround needs patchPath")
+            actual = sha256_bytes((root / item["patchPath"]).read_bytes())
+            if actual != item["patchSha256"]:
+                raise SystemExit(f"{item['patchPath']}: sha256 {actual} does not "
+                                 "match config/dependency-build-workarounds.json")
+        entries.append(entry)
     return sorted(entries, key=lambda entry: entry["id"])
 
 
@@ -121,7 +150,7 @@ def receipt_components(receipt: dict) -> Optional[dict]:
                 (workaround_entry(item) for item in source["dependencyBuildWorkarounds"]),
                 key=lambda entry: entry["id"]),
         }
-    except (KeyError, TypeError):
+    except (KeyError, TypeError, ValueError):
         return None
     return components
 

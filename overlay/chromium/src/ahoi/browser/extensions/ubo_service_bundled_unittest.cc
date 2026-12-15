@@ -7,6 +7,7 @@
 #include "ahoi/browser/extensions/ubo_bundled_state.h"
 #include "ahoi/browser/extensions/ubo_product_config.h"
 #include "ahoi/browser/extensions/ubo_service.h"
+#include "ahoi/browser/extensions/ubo_service_factory.h"
 #include "ahoi/browser/extensions/ubo_service_unittest_support.h"
 #include "base/functional/bind.h"
 #include "chrome/browser/extensions/test_extension_system.h"
@@ -37,6 +38,19 @@ class UboServiceBundledTest : public UboServiceTest {
     task_environment_.RunUntilIdle();
   }
 };
+
+// Unit tests run without --test-type. The service the profile itself gets
+// must still leave the real package in the app bundle alone.
+TEST_F(UboServiceBundledTest, TestingProfileNeverStartsTheBundledInstall) {
+  UboService *service = UboServiceFactory::GetForProfile(profile_.get());
+  ASSERT_TRUE(service);
+  SetExtensionSystemReady();
+  EXPECT_FALSE(service->IsBundledInstallPending());
+  EXPECT_NE(UboBundledState::kInstalling, service->status().bundled);
+  EXPECT_FALSE(ReadUboBundledHandled(*profile_->GetPrefs()));
+  EXPECT_FALSE(::extensions::ExtensionRegistry::Get(profile_.get())
+                   ->GetInstalledExtension(kUboClassicExtensionId));
+}
 
 // AK6: a manipulated package in the app bundle is rejected by the unchanged
 // verifier; nothing is installed and the settings page shows the error.

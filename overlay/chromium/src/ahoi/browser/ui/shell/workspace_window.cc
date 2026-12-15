@@ -20,7 +20,7 @@
 #include "ahoi/browser/session/workspace_service_factory.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/location.h"
 #include "base/logging.h"
 #include "base/memory/weak_ptr.h"
@@ -148,7 +148,8 @@ BrowserWindowInterface* ShowInWindow(Profile* profile,
 }
 
 std::vector<DockEntry> DockEntries(Profile* main_profile) {
-  const bool german = base::i18n::GetConfiguredLocale().starts_with("de");
+  const bool german =
+      base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
   std::vector<session::DirectoryWorkspace> main_keys;
   std::map<base::Uuid, DockEntry> details;
   WorkspaceService* service =

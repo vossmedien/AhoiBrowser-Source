@@ -10,7 +10,6 @@
 #include <utility>
 #include <vector>
 
-#include "ahoi/browser/command_bar/command_bar_decorations.h"
 #include "ahoi/browser/command_bar/command_bar_style.h"
 #include "ahoi/browser/navigation/command_service.h"
 #include "ahoi/browser/ui/visual_style.h"
@@ -18,6 +17,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/test/bind.h"
 #include "chrome/grit/generated_resources.h"
+#include "components/strings/grit/components_strings.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/accessibility/ax_node_data.h"
@@ -61,8 +61,8 @@ class CommandBarViewTest : public views::ViewsTestBase {
                                         u"Aktueller Tab");
     bundle.OverrideLocaleStringResource(IDS_AHOI_COMMAND_BAR_WEB_SUGGESTION,
                                         u"Web-Vorschlag");
-    bundle.OverrideLocaleStringResource(IDS_OMNIBOX_KEYWORD_TEXT,
-                                        u"$1 durchsuchen:");
+    bundle.OverrideLocaleStringResource(IDS_OMNIBOX_KEYWORD_TEXT_MD,
+                                        u"$1 durchsuchen");
     bundle.OverrideLocaleStringResource(IDS_AHOI_COMMAND_BAR_HINT_SITE_SEARCH,
                                         u"Website-Suche");
     bundle.OverrideLocaleStringResource(IDS_AHOI_COMMAND_BAR_GROUP_WEB, u"Web");
@@ -111,7 +111,7 @@ class CommandBarViewTest : public views::ViewsTestBase {
     if (offer_site_search_ && input == u"yt") {
       suggestions.push_back({
           .kind = CommandBarSuggestionKind::kSiteSearchProvider,
-          .title = u"YouTube durchsuchen:",
+          .title = u"YouTube durchsuchen",
           .secondary_text = u"yt · Tab",
           .site_search_provider =
               CommandBarSiteSearchProvider{
@@ -233,7 +233,7 @@ TEST_F(CommandBarViewTest, TabEntersNamedSiteModeAndReturnAcceptsSearchTerms) {
   ASSERT_TRUE(view_->site_search_provider());
   EXPECT_EQ(view_->site_search_provider()->keyword, u"yt");
   EXPECT_EQ(view_->textfield_for_testing()->GetPlaceholderText(),
-            u"YouTube durchsuchen:");
+            u"YouTube durchsuchen");
   EXPECT_TRUE(view_->textfield_for_testing()->GetText().empty());
   EXPECT_FALSE(executed_suggestion_);
   EXPECT_EQ(close_request_count_, 0);

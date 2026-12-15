@@ -44,6 +44,18 @@
 
 namespace ahoi::importer::arc {
 
+namespace {
+
+bool IsCommittedSelection(
+    const std::optional<ArcImportCommittedState>& committed,
+    const std::string& snapshot_token,
+    const std::string& selection_fingerprint) {
+  return IsCommittedSource(committed, snapshot_token) &&
+         committed->selection_fingerprint == selection_fingerprint;
+}
+
+}  // namespace
+
 void ArcImportService::OnCommitSourceValidated(
     std::string snapshot_token,
     ArcConflictResolution conflict_resolution,

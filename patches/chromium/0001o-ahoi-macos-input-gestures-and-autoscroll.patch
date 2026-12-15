@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm
-index 82f2d389b79a5f3ed2230afd0010979520451c68..368785c9f66fdd4496436947b8795357c7b57da9 100644
+index 82f2d389b79a5f3ed2230afd0010979520451c68..0671faabc61f172032d02c5fd3f4aa8eb382e7b7 100644
 --- a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm
 +++ b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm
-@@ -25,6 +25,36 @@
+@@ -25,6 +25,39 @@
  - (void)initiateTouchlessHistorySwipe:(BOOL)isRightScroll event:(NSEvent*)event;
  @end
  
@@ -12,6 +12,9 @@ index 82f2d389b79a5f3ed2230afd0010979520451c68..368785c9f66fdd4496436947b8795357
 +@end
 +
 +@implementation HistorySwiperTestDelegate
++
++@synthesize navigationCount = _navigationCount;
++@synthesize overlayHost = _overlayHost;
 +
 +- (BOOL)shouldAllowHistorySwiping {
 +  return YES;
@@ -39,7 +42,7 @@ index 82f2d389b79a5f3ed2230afd0010979520451c68..368785c9f66fdd4496436947b8795357
  class MacHistorySwiperTest : public CocoaTest {
   public:
    void SetUp() override {
-@@ -339,6 +369,71 @@ TEST_F(MacHistorySwiperTest, MagicMouseMomentumSwipe) {
+@@ -339,6 +372,71 @@ TEST_F(MacHistorySwiperTest, MagicMouseMomentumSwipe) {
    EXPECT_FALSE(magic_mouse_history_swipe_);
  }
  
@@ -71,7 +74,7 @@ index 82f2d389b79a5f3ed2230afd0010979520451c68..368785c9f66fdd4496436947b8795357
 +                            max:1
 +                   usingHandler:[OCMArg any]];
 +
-+  [historySwiper initiateMagicMouseHistorySwipe:NO event:event];
++  [historySwiper initiateTouchlessHistorySwipe:NO event:event];
 +
 +  EXPECT_EQ(1u, subviewCountAtBegan);
 +  EXPECT_TRUE(trackingStopped);
@@ -101,7 +104,7 @@ index 82f2d389b79a5f3ed2230afd0010979520451c68..368785c9f66fdd4496436947b8795357
 +                            max:1
 +                   usingHandler:[OCMArg any]];
 +
-+  [historySwiper initiateMagicMouseHistorySwipe:NO event:event];
++  [historySwiper initiateTouchlessHistorySwipe:NO event:event];
 +
 +  EXPECT_EQ(1u, subviewCountAtBegan);
 +  EXPECT_EQ(1u, delegate.navigationCount);

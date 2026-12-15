@@ -121,6 +121,25 @@ def compare_ranges(candidate: list[float], baseline: list[float],
     return "OVERLAP"
 
 
+def steady_worse(candidate: dict, baseline: dict, minimum: int = MIN_SAMPLES) -> bool:
+    """Second regression condition of the comparison run (#63, from ARDIA's gate).
+
+    Catches a steady small worsening that overlapping min–max ranges hide.
+    `candidate` and `baseline` map a round number to the sample of that round.
+    True when, over at least `minimum` rounds both have, the candidate is worse
+    in every round and its pooled median exceeds the baseline's pooled median
+    by more than the baseline's own round-to-round spread (sample standard
+    deviation of its rounds).
+    """
+    rounds = sorted(set(candidate) & set(baseline))
+    if len(rounds) < minimum:
+        return False
+    mine, theirs = [candidate[r] for r in rounds], [baseline[r] for r in rounds]
+    if not all(a > b for a, b in zip(mine, theirs)):
+        return False
+    return statistics.median(mine) - statistics.median(theirs) > statistics.stdev(theirs)
+
+
 def condition_mismatches(candidate: dict, baseline: dict) -> list[str]:
     a, b = candidate.get("conditions", {}), baseline.get("conditions", {})
     return [name for name in MATCHED_CONDITIONS if a.get(name) != b.get(name)]

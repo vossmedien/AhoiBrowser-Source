@@ -127,14 +127,16 @@ std::unique_ptr<views::View> CreateSidebarSectionDivider(
   action->SetTextColor(views::Button::STATE_HOVERED, visual_style::kText);
   // An arrow down, as tabs are cleared away (#114), from the Material icon set
   // the menus use (#110), in the text's colours.
-  action->SetImageModel(views::Button::STATE_NORMAL,
-                        ui::ImageModel::FromVectorIcon(
-                            kArrowDownwardIcon, visual_style::kMutedText,
-                            visual_style::kSidebarSectionActionIconSize));
-  action->SetImageModel(views::Button::STATE_HOVERED,
-                        ui::ImageModel::FromVectorIcon(
-                            kArrowDownwardIcon, visual_style::kText,
-                            visual_style::kSidebarSectionActionIconSize));
+  action->SetImageModel(
+      views::Button::STATE_NORMAL,
+      ui::ImageModel::FromVectorIcon(
+          vector_icons::kArrowDownwardIcon, visual_style::kMutedText,
+          visual_style::kSidebarSectionActionIconSize));
+  action->SetImageModel(
+      views::Button::STATE_HOVERED,
+      ui::ImageModel::FromVectorIcon(
+          vector_icons::kArrowDownwardIcon, visual_style::kText,
+          visual_style::kSidebarSectionActionIconSize));
   action->SetImageLabelSpacing(visual_style::kSidebarSectionActionIconSpacing);
   action->SetTextSubpixelRenderingEnabled(false);
   action->SetLabelStyle(views::style::STYLE_CAPTION);

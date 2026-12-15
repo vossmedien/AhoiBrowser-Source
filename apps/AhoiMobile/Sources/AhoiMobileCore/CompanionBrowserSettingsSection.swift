@@ -6,9 +6,6 @@ struct CompanionBrowserSettingsSection: View {
     @ObservedObject var model: CompanionAppModel
     @AppStorage(MobileBrowserPreferences.searchEngineKey)
     private var searchEngineRawValue = MobileSearchEngine.duckDuckGo.rawValue
-    @AppStorage(MobileBrowserPreferences.globalPrivacyControlKey,
-                store: MobileBrowserPreferences.standardDeviceDefaults)
-    private var globalPrivacyControlEnabled = false
     @AppStorage(MobileBrowserPreferences.unreadTabBadgeKey,
                 store: MobileBrowserPreferences.standardDeviceDefaults)
     private var unreadTabBadgeEnabled = false
@@ -37,16 +34,6 @@ struct CompanionBrowserSettingsSection: View {
                 }
             }
             .accessibilityIdentifier("settings.search.engine")
-
-            if #available(iOS 27.0, *) {
-                Toggle(
-                    CompanionL10n.string(
-                        "settings.privacy.gpc", fallback: "Send Global Privacy Control (GPC)"
-                    ),
-                    isOn: $globalPrivacyControlEnabled
-                )
-                .accessibilityIdentifier("settings.privacy.gpc")
-            }
 
             Toggle(
                 CompanionL10n.string(
@@ -82,12 +69,6 @@ struct CompanionBrowserSettingsSection: View {
                     "settings.search_engine.footer",
                     fallback: "Search terms are sent only when you choose to navigate."
                 ))
-                if #available(iOS 27.0, *) {
-                    Text(CompanionL10n.string(
-                        "settings.privacy.gpc.detail",
-                        fallback: "Ask websites not to sell or share your data. Applies to newly loaded pages in all tabs on this device. This choice is not synced; websites decide how they respond."
-                    ))
-                }
                 Text(CompanionL10n.string(
                     "settings.tabs.unread_badge.detail",
                     fallback: "A page titled “(3) Inbox” shows 3 at its tab in the tab list. Only the page title is read. This choice stays on this device."

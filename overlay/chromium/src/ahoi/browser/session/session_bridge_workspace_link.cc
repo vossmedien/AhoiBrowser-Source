@@ -15,6 +15,7 @@
 #include "ahoi/browser/navigation/workspace_service.h"
 #include "ahoi/browser/session/isolated_profile_creation.h"
 #include "ahoi/browser/session/isolated_profile_registry.h"
+#include "ahoi/browser/session/linked_profile.h"
 #include "ahoi/browser/session/portable_workspace_structure.h"
 #include "ahoi/browser/session/session_bridge.h"
 #include "base/functional/bind.h"
@@ -70,6 +71,7 @@ void GiveArrivingWorkspacesFreeNames(
 void SessionBridge::LinkWorkspaceToProfile(
     const base::Uuid& workspace_id,
     std::string target_profile_dir,
+    session::LinkedWorkspaceDeletion confirmed,
     BrowserWindowInterface* source,
     base::OnceCallback<void(WorkspaceConversionResult)> done) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
@@ -93,7 +95,7 @@ void SessionBridge::LinkWorkspaceToProfile(
   }
   workspace_link_source_ =
       source ? source->GetWeakPtr() : base::WeakPtr<BrowserWindowInterface>();
-  HandOverWorkspace(workspace_id, std::move(target_profile_dir),
+  HandOverWorkspace(workspace_id, std::move(target_profile_dir), confirmed,
                     std::move(done));
 }
 

@@ -91,8 +91,10 @@ std::string NextIsolatedWorkspaceSortKey(
 // `deleting` and the Profile ephemeral (both committed), so a crash resumes
 // through Chromium's startup cleanup, and Chromium's profile deletion removes
 // windows, browsing data and the directory.
-void DeleteIsolatedWorkspaceProfile(Profile* profile,
-                                    base::OnceCallback<void(bool)> done);
+void DeleteIsolatedWorkspaceProfile(
+    Profile* profile,
+    base::OnceCallback<void(bool)> done,
+    base::OnceCallback<bool()> still_deletable = {});
 
 // Fully separated Workspaces that can be opened (not being deleted and not
 // still receiving a converted Workspace), in registry order. The shared
@@ -100,6 +102,10 @@ void DeleteIsolatedWorkspaceProfile(Profile* profile,
 std::vector<IsolatedProfileEntry> GetOpenableIsolatedWorkspaces();
 // ADR 0015: their openable linked Workspaces, one item per Workspace.
 std::vector<OpenableLinkedWorkspace> GetOpenableLinkedWorkspaces();
+
+// The name the system's Profiles menu shows for `profile`: Chromium's own one,
+// which renaming a Workspace does not change. Empty when it is unknown.
+std::u16string ProfilesMenuName(const Profile* profile);
 
 // True for a Profile that carries a fully separated Workspace.
 bool IsIsolatedWorkspaceProfile(const Profile* profile);

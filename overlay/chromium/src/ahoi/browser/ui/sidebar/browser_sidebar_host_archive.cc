@@ -8,7 +8,7 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/i18n/case_conversion.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/i18n/time_formatting.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -29,11 +29,11 @@
 namespace ahoi::sidebar {
 namespace {
 std::u16string Text(std::u16string_view german, std::u16string_view english) {
-  return std::u16string(base::StartsWith(base::i18n::GetConfiguredLocale(),
-                                         "de",
-                                         base::CompareCase::INSENSITIVE_ASCII)
-                            ? german
-                            : english);
+  return std::u16string(
+      base::StartsWith(base::i18n::GetDefaultIcuLocale().tag_string(), "de",
+                       base::CompareCase::INSENSITIVE_ASCII)
+          ? german
+          : english);
 }
 
 // A bounded-height native dialog, not another sidebar section or data store.

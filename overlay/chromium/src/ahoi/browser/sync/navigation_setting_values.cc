@@ -176,7 +176,7 @@ bool ValidateShortcutBindingsSettingValue(const base::Value& value) {
   if (!dict || dict->size() > kMaxSyncedShortcutCommands) {
     return false;
   }
-  for (const auto& [id, accelerators] : *dict) {
+  for (const auto [id, accelerators] : *dict) {
     const base::ListValue* list = accelerators.GetIfList();
     // An empty list is a deliberate unbind and travels as such.
     if (!IsCommandId(id) || !list ||

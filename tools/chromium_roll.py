@@ -17,6 +17,11 @@ from chromium_roll_discovery import (
     DiscoveryError,
     discover,
 )
+from chromium_roll_advance import (
+    clear_marker as _clear_marker,
+    execute as _advance,
+    require_no_marker as _require_no_marker,
+)
 from chromium_roll_candidate import (
     load_baseline as _load_baseline,
     promote_candidate as _promote_candidate,
@@ -78,6 +83,7 @@ def _preflight(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     inside = _git_text(checkout, environment, "rev-parse", "--is-inside-work-tree")
     if inside != "true":
         raise RollError("Chromium checkout is not a Git worktree")
+    _require_no_marker(checkout)
     target = _resolve_commit(checkout, environment, args.target)
     target_binding = _target_binding(repository, target)
     config_path = _safe_relative(repository / "config/chromium.json", repository, "config")
@@ -266,6 +272,7 @@ def _hydrate(args: argparse.Namespace) -> dict[str, Any]:
         != "true"
     ):
         raise RollError("Chromium checkout is not a Git worktree")
+    _require_no_marker(checkout)
     before = _checkout_snapshot(checkout, environment)
     target = _resolve_commit(checkout, environment, args.target)
     target_binding = _target_binding(repository, target)
@@ -430,6 +437,22 @@ def _parser() -> argparse.ArgumentParser:
     preflight.add_argument("--checkout", type=pathlib.Path)
     preflight.add_argument("--target", required=True)
     preflight.add_argument("--output", type=pathlib.Path)
+
+    advance = subparsers.add_parser(
+        "advance",
+        help="advance the built tree to a newer patch level of the same milestone "
+        "(promoted candidate); --dry-run only reports",
+    )
+    advance.add_argument("--repository", type=pathlib.Path, default=ROOT)
+    advance.add_argument("--checkout", type=pathlib.Path)
+    advance.add_argument("--target")
+    advance.add_argument("--dry-run", action="store_true")
+    advance.add_argument(
+        "--clear-marker",
+        action="store_true",
+        help="drop the incomplete-advance marker after the tree verifies against the pin",
+    )
+    advance.add_argument("--output", type=pathlib.Path)
     return parser
 
 
@@ -447,7 +470,7 @@ def main(argv: Sequence[str]) -> int:
             args.repository.resolve() if hasattr(args, "repository") else ROOT
         )
         checkout = None
-        if args.command in {"hydrate", "preflight"}:
+        if args.command in {"hydrate", "preflight", "advance"}:
             checkout = (
                 args.checkout.resolve()
                 if args.checkout
@@ -468,6 +491,14 @@ def main(argv: Sequence[str]) -> int:
                 payload, exit_code = _discover(args), 0
             elif args.command == "hydrate":
                 payload, exit_code = _hydrate(args), 0
+            elif args.command == "advance":
+                args.checkout = checkout
+                if args.clear_marker:
+                    payload, exit_code = _clear_marker(args), 0
+                elif args.target is None:
+                    raise RollError("advance requires --target (or --clear-marker)")
+                else:
+                    payload, exit_code = _advance(args)
             else:
                 payload, exit_code = _preflight(args)
             rendered = (

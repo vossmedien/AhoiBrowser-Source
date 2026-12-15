@@ -198,10 +198,10 @@ export function getHtml(this: SettingsAhoiLinkRoutingElement) {
                       <option value="${rule.target}" .selected="${true}">
                         ${this.linkRouting_?.labels?.unavailableTarget || ''}
                       </option>` : ''}
-                    ${this.linkRouting_?.workspaces.map(workspace => html`
-                      <option value="${workspace.id}"
-                          .selected="${workspace.id === rule.target}">
-                        ${this.linkRoutingWorkspaceLabel_(workspace)}
+                    ${this.linkRouting_?.workspaces.map(item => html`
+                      <option value="${item.id}"
+                          .selected="${item.id === rule.target}">
+                        ${this.linkRoutingWorkspaceLabel_(item)}
                       </option>`)}
                   </select>
                 </label>
@@ -288,10 +288,10 @@ export function getHtml(this: SettingsAhoiLinkRoutingElement) {
               <select id="ahoiLinkRoutingAddTarget" class="md-select"
                   data-field="target" ?disabled="${this.isLinkRoutingLocked_()}"
                   @change="${this.onLinkRoutingDraftChange_}">
-                ${this.linkRouting_?.workspaces.map(workspace => html`
-                  <option value="${workspace.id}"
-                      .selected="${workspace.id === this.linkRoutingDraft_.target}">
-                    ${this.linkRoutingWorkspaceLabel_(workspace)}
+                ${this.linkRouting_?.workspaces.map(item => html`
+                  <option value="${item.id}"
+                      .selected="${item.id === this.linkRoutingDraft_.target}">
+                    ${this.linkRoutingWorkspaceLabel_(item)}
                   </option>`)}
               </select>
             </label>
@@ -347,10 +347,10 @@ export function getHtml(this: SettingsAhoiLinkRoutingElement) {
                       .selected="${true}">
                     ${this.linkRouting_?.labels?.unavailableTarget || ''}
                   </option>` : ''}
-                ${this.linkRouting_?.workspaces.map(workspace => html`
-                  <option value="${workspace.id}"
-                      .selected="${workspace.id === this.linkRouting_?.defaultRoute.target}">
-                    ${this.linkRoutingWorkspaceLabel_(workspace)}
+                ${this.linkRouting_?.workspaces.map(item => html`
+                  <option value="${item.id}"
+                      .selected="${item.id === this.linkRouting_?.defaultRoute.target}">
+                    ${this.linkRoutingWorkspaceLabel_(item)}
                   </option>`)}
               </select>
             </label>

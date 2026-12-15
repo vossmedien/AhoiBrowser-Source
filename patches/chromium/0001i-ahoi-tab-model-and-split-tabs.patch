@@ -902,12 +902,12 @@ index c8c2b057b154e7c31cb04b627750198084647c0c..196a671a725e3079824782f7514c0bcb
 +    const split_tabs::SplitTabId split_id = tab_to_remove->GetSplit().value();
 +    const std::vector<tabs::TabInterface*> split_tabs =
 +        GetSplitData(split_id)->ListTabs();
-+    const auto next_split_it = std::ranges::find_if(
-+        split_tabs, [tab_to_remove](tabs::TabInterface* tab) {
-+          return tab != tab_to_remove;
-+        });
-+    CHECK(next_split_it != split_tabs.end());
-+    next_split_tab = *next_split_it;
++    // Keep focus next to the removed pane in split order, even after reorder.
++    const auto closing = std::ranges::find(split_tabs, tab_to_remove);
++    CHECK(closing != split_tabs.end());
++    CHECK_GE(split_tabs.size(), 2u);
++    next_split_tab = closing + 1 == split_tabs.end() ? *(closing - 1)
++                                                     : *(closing + 1);
 +    next_selected_index = GetIndexOfTab(next_split_tab);
 +    if (split_tabs.size() > 2u) {
 +      retained_split_id = split_id;

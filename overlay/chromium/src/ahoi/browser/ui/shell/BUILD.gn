@@ -373,7 +373,11 @@ source_set("floating_browser_view_browser_tests") {
     "sidebar_window_controls_browsertest.cc",
   ]
   if (is_mac) {
-    sources += [ "command_tap_browsertest_mac.mm" ]
+    sources += [
+      "command_tap_browsertest_mac.mm",
+      "command_tap_interactive_uitest_mac.mm",
+      "navigation_bar_test_fixture_mac.h",
+    ]
   }
   deps = [
     ":navigation_surface_controller",
@@ -391,7 +395,6 @@ source_set("floating_browser_view_browser_tests") {
     "//chrome/browser/ui/views/location_bar",
     "//chrome/browser/ui/views/tabs/vertical",
     "//chrome/test:test_support",
-    "//chrome/test:test_support_ui",
     "//components/bookmarks/browser",
     "//components/bookmarks/test",
     "//components/infobars/content",
@@ -442,7 +445,6 @@ if (!is_android) {
       "//chrome/test/base:chrome_test_launcher",
       "//chrome/test/base:chrome_test_suite",
       "//chrome/test:test_support",
-      "//chrome/test:test_support_ui",
       "//content/public/common",
       "//gpu/ipc/service",
       "//ui/base:test_support",

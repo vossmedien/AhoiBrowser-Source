@@ -8,7 +8,7 @@
 #include <utility>
 
 #include "ahoi/browser/navigation/link_routing_editor.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
@@ -26,8 +26,8 @@ using navigation::RoutingSettings;
 constexpr char kLastActive[] = "last_active";
 
 std::string Text(const char* de, const char* en) {
-  return std::string(base::i18n::GetConfiguredLocale().starts_with("de") ? de
-                                                                         : en);
+  return std::string(
+      base::i18n::GetDefaultIcuLocale().language_subtag() == "de" ? de : en);
 }
 
 base::DictValue Labels() {

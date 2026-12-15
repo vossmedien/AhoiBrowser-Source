@@ -33,7 +33,6 @@ constexpr auto kProductDisabledFeatures = std::to_array<std::string_view>({
     "OptimizationGuideModelExecution",
     "OptimizationGuideManifestBroker",
     "ModelQualityLogging",
-    "BuiltInAIEagerInit",
     // M159 can replace these bundled extensions through the component updater.
     "AimEligibilityComponentExtension",
     "NtpComponentExtension",

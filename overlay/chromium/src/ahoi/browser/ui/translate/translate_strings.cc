@@ -3,7 +3,7 @@
 
 #include "ahoi/browser/ui/translate/translate_strings.h"
 
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/strings/utf_string_conversions.h"
 
 namespace ahoi::translate {
@@ -11,7 +11,7 @@ namespace ahoi::translate {
 namespace {
 
 bool German() {
-  return base::i18n::GetConfiguredLocale().starts_with("de");
+  return base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
 }
 
 std::u16string Text(const char* de, const char* en) {

@@ -385,10 +385,10 @@ index 1c4429bc3c2507068f7ccf5c19d506566c2997cc..f2386a9f50501b837de7437b7919cf6c
        </else>
      </if>
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 88779549c16dfc28db9de72fa0d753722dde011b..ac18de7f3ed8dbcac80cfb8a8b9048eed28adda4 100644
+index 803fccd1c7a02b67cfbf0d206de92d8fa9c3c7be..bd325e26c681a85e86b01dc3076ebc856c99a56e 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -726,11 +726,23 @@ class AhoiQuickWindowGlobalShortcut
+@@ -728,11 +728,23 @@ class AhoiQuickWindowGlobalShortcut
    AhoiQuickWindowGlobalShortcut& operator=(
        const AhoiQuickWindowGlobalShortcut&) = delete;
  
@@ -414,7 +414,7 @@ index 88779549c16dfc28db9de72fa0d753722dde011b..ac18de7f3ed8dbcac80cfb8a8b9048ee
      auto* listener = ui::GlobalAcceleratorListener::GetInstance();
      if (!listener) {
        return;
-@@ -739,6 +751,18 @@ class AhoiQuickWindowGlobalShortcut
+@@ -741,6 +753,18 @@ class AhoiQuickWindowGlobalShortcut
          ui::Accelerator(ui::VKEY_SPACE, ui::EF_ALT_DOWN), this);
    }
  
@@ -433,7 +433,7 @@ index 88779549c16dfc28db9de72fa0d753722dde011b..ac18de7f3ed8dbcac80cfb8a8b9048ee
    bool registered() const { return registered_; }
  
    bool Activate() {
-@@ -746,8 +770,11 @@ class AhoiQuickWindowGlobalShortcut
+@@ -748,8 +772,11 @@ class AhoiQuickWindowGlobalShortcut
      if (!ahoi::quick_window::ShouldActivateQuickWindow(last_activation_, now)) {
        return true;
      }
@@ -446,7 +446,7 @@ index 88779549c16dfc28db9de72fa0d753722dde011b..ac18de7f3ed8dbcac80cfb8a8b9048ee
    }
  
    // ui::GlobalAcceleratorListener::Observer:
-@@ -768,7 +795,7 @@ class AhoiQuickWindowGlobalShortcut
+@@ -770,7 +797,7 @@ class AhoiQuickWindowGlobalShortcut
    AhoiQuickWindowGlobalShortcut() = default;
    ~AhoiQuickWindowGlobalShortcut() override = default;
  
@@ -455,7 +455,7 @@ index 88779549c16dfc28db9de72fa0d753722dde011b..ac18de7f3ed8dbcac80cfb8a8b9048ee
    bool registered_ = false;
    base::TimeTicks last_activation_;
  };
-@@ -887,7 +914,7 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+@@ -889,7 +916,7 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
      : views::ClientView(nullptr, nullptr), browser_(browser) {
  #if BUILDFLAG(IS_MAC)
    if (browser_->GetProfile() && browser_->GetProfile()->IsRegularProfile()) {
@@ -464,7 +464,7 @@ index 88779549c16dfc28db9de72fa0d753722dde011b..ac18de7f3ed8dbcac80cfb8a8b9048ee
    }
  #endif
    if (auto* manager = InitialWebUIWindowMetricsManager::From(browser_.get())) {
-@@ -1207,6 +1234,11 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+@@ -1212,6 +1239,11 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
  }
  
  BrowserView::~BrowserView() {
@@ -476,7 +476,7 @@ index 88779549c16dfc28db9de72fa0d753722dde011b..ac18de7f3ed8dbcac80cfb8a8b9048ee
    ahoi_split_drop_controller_.reset();
    ahoi_command_bar_controller_.reset();
    ahoi_developer_toolkit_controller_.reset();
-@@ -6045,7 +6077,9 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
+@@ -6050,7 +6082,9 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
    if (HandleAhoiSplitAccelerator(accelerator)) {
      return true;
    }
@@ -487,7 +487,7 @@ index 88779549c16dfc28db9de72fa0d753722dde011b..ac18de7f3ed8dbcac80cfb8a8b9048ee
        !AhoiQuickWindowGlobalShortcut::GetInstance()->registered() &&
        AhoiQuickWindowGlobalShortcut::GetInstance()->Activate()) {
      return true;
-@@ -6888,7 +6922,14 @@ void BrowserView::LoadAccelerators() {
+@@ -6893,7 +6927,14 @@ void BrowserView::LoadAccelerators() {
    focus_manager->RegisterAccelerator(
        ui::Accelerator(ui::VKEY_Z, ui::EF_COMMAND_DOWN),
        ui::AcceleratorManager::kHighPriority, this);

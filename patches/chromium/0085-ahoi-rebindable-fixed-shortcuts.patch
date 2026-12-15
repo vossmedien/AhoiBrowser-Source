@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 37da1d34aab4bc878eb506e0a94eb57fa66531c2..d8b1a2b2338e1c31a90beb165e46bdbff628549a 100644
+index b35baa1af02c4f7baa8a56a8675934645aea6aec..8d25950b7311037a3f0d11a0e27f18ccc2c13f98 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -17,6 +17,7 @@
@@ -10,7 +10,7 @@ index 37da1d34aab4bc878eb506e0a94eb57fa66531c2..d8b1a2b2338e1c31a90beb165e46bdbf
  #include "ahoi/browser/navigation/keyboard_shortcut_registration.h"
  #include "ahoi/browser/navigation/keyboard_shortcuts.h"
  #include "ahoi/browser/navigation/navigation_input_prefs.h"
-@@ -768,15 +769,14 @@ class AhoiQuickWindowGlobalShortcut
+@@ -746,15 +747,14 @@ class AhoiQuickWindowGlobalShortcut
    }
  
    void EnsureRegistered() {
@@ -28,7 +28,7 @@ index 37da1d34aab4bc878eb506e0a94eb57fa66531c2..d8b1a2b2338e1c31a90beb165e46bdbf
    }
  
    void Unregister() {
-@@ -784,14 +784,26 @@ class AhoiQuickWindowGlobalShortcut
+@@ -762,14 +762,26 @@ class AhoiQuickWindowGlobalShortcut
        return;
      }
      auto* listener = ui::GlobalAcceleratorListener::GetInstance();
@@ -59,7 +59,7 @@ index 37da1d34aab4bc878eb506e0a94eb57fa66531c2..d8b1a2b2338e1c31a90beb165e46bdbf
  
    bool Activate() {
      const base::TimeTicks now = base::TimeTicks::Now();
-@@ -807,7 +819,9 @@ class AhoiQuickWindowGlobalShortcut
+@@ -785,7 +797,9 @@ class AhoiQuickWindowGlobalShortcut
  
    // ui::GlobalAcceleratorListener::Observer:
    void OnKeyPressed(const ui::Accelerator& accelerator) override {
@@ -70,7 +70,7 @@ index 37da1d34aab4bc878eb506e0a94eb57fa66531c2..d8b1a2b2338e1c31a90beb165e46bdbf
        return;
      }
  
-@@ -825,6 +839,9 @@ class AhoiQuickWindowGlobalShortcut
+@@ -803,6 +817,9 @@ class AhoiQuickWindowGlobalShortcut
  
    size_t regular_browser_count_ = 0u;
    bool registered_ = false;
@@ -80,7 +80,7 @@ index 37da1d34aab4bc878eb506e0a94eb57fa66531c2..d8b1a2b2338e1c31a90beb165e46bdbf
    base::TimeTicks last_activation_;
  };
  
-@@ -4854,6 +4871,13 @@ void BrowserView::OnWidgetDestroying(views::Widget* widget) {
+@@ -4687,6 +4704,13 @@ void BrowserView::OnWidgetDestroying(views::Widget* widget) {
  
  void BrowserView::OnWidgetActivationChanged(views::Widget* widget,
                                              bool active) {
@@ -94,7 +94,7 @@ index 37da1d34aab4bc878eb506e0a94eb57fa66531c2..d8b1a2b2338e1c31a90beb165e46bdbf
    if (browser_->GetWindow()) {
      if (active) {
        if (restore_focus_on_activation_.has_value() &&
-@@ -6331,22 +6355,6 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
+@@ -6142,22 +6166,6 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
        }
      }
    }
@@ -117,7 +117,7 @@ index 37da1d34aab4bc878eb506e0a94eb57fa66531c2..d8b1a2b2338e1c31a90beb165e46bdbf
  #endif
  
    int command_id;
-@@ -6490,12 +6498,47 @@ bool BrowserView::HandleAhoiShortcutCommand(std::string_view command_id) {
+@@ -6305,12 +6313,47 @@ bool BrowserView::HandleAhoiShortcutCommand(std::string_view command_id) {
          ahoi::SessionBridgeFactory::GetForProfile(browser_->GetProfile());
      return bridge && bridge->ActivateLastUsedTab(browser_.get());
    }
@@ -165,7 +165,7 @@ index 37da1d34aab4bc878eb506e0a94eb57fa66531c2..d8b1a2b2338e1c31a90beb165e46bdbf
    if (command_id == shortcuts::kSidebarDiscovery) {
      return ahoi::sidebar::ToggleBrowserSidebarDiscovery(tree);
    }
-@@ -6739,6 +6782,33 @@ views::View* BrowserView::GetAhoiSidebarHost() const {
+@@ -6554,6 +6597,33 @@ views::View* BrowserView::GetAhoiSidebarHost() const {
               : nullptr;
  }
  
@@ -199,7 +199,7 @@ index 37da1d34aab4bc878eb506e0a94eb57fa66531c2..d8b1a2b2338e1c31a90beb165e46bdbf
  bool BrowserView::SaveCurrentTabToAhoiTree() {
    if (!browser_ ||
        browser_->GetType() != BrowserWindowInterface::Type::TYPE_NORMAL ||
-@@ -7184,33 +7254,14 @@ void BrowserView::LoadAccelerators() {
+@@ -7071,33 +7141,14 @@ void BrowserView::LoadAccelerators() {
  
  #if BUILDFLAG(IS_MAC)
    // Extension commands intentionally register as the only high-priority
@@ -241,7 +241,7 @@ index 37da1d34aab4bc878eb506e0a94eb57fa66531c2..d8b1a2b2338e1c31a90beb165e46bdbf
    ahoi_shortcuts_ = std::make_unique<ahoi::shortcuts::ShortcutRegistration>(
        browser_->GetProfile()->GetPrefs(),
        base::BindRepeating(
-@@ -7228,6 +7279,9 @@ void BrowserView::LoadAccelerators() {
+@@ -7115,6 +7166,9 @@ void BrowserView::LoadAccelerators() {
              }
            },
            base::Unretained(this)));

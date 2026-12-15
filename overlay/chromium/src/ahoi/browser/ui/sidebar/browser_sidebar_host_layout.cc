@@ -12,10 +12,10 @@
 #include <utility>
 #include <vector>
 
-#include "ahoi/browser/navigation/workspace_service.h"
-#include "ahoi/browser/session/command_service_factory.h"
 #include "ahoi/browser/control/control_server.h"
 #include "ahoi/browser/control/control_service.h"
+#include "ahoi/browser/navigation/workspace_service.h"
+#include "ahoi/browser/session/command_service_factory.h"
 #include "ahoi/browser/session/session_bridge.h"
 #include "ahoi/browser/session/session_bridge_factory.h"
 #include "ahoi/browser/session/workspace_service_factory.h"
@@ -29,6 +29,7 @@
 #include "ahoi/browser/ui/sidebar/move_destination_menu_model.h"
 #include "ahoi/browser/ui/sidebar/sidebar_action_views.h"
 #include "ahoi/browser/ui/sidebar/sidebar_bookmark_shelf_view.h"
+#include "ahoi/browser/ui/sidebar/sidebar_control_indicator_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_discovery_model.h"
 #include "ahoi/browser/ui/sidebar/sidebar_discovery_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_drag_image.h"
@@ -43,7 +44,6 @@
 #include "ahoi/browser/ui/sidebar/sidebar_tree_controller.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view_delegate.h"
-#include "ahoi/browser/ui/sidebar/sidebar_control_indicator_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_workspace_dots_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_workspace_header_view.h"
 #include "ahoi/browser/ui/visual_style.h"
@@ -51,7 +51,7 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/i18n/case_conversion.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
@@ -70,7 +70,6 @@
 #include "chrome/browser/favicon/favicon_service_factory.h"
 #include "chrome/browser/history/history_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
-#include "content/public/browser/storage_partition.h"
 #include "chrome/browser/sessions/tab_restore_service_factory.h"
 #include "chrome/browser/ui/browser.h"
 #include "chrome/browser/ui/browser_commands.h"
@@ -95,6 +94,7 @@
 #include "components/tabs/public/split_tab_data.h"
 #include "components/tabs/public/tab_interface.h"
 #include "components/vector_icons/vector_icons.h"
+#include "content/public/browser/storage_partition.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/base_window.h"
@@ -302,7 +302,7 @@ BrowserSidebarHostView::BrowserSidebarHostView(
           base::BindRepeating(&BrowserSidebarHostView::ShowSidebarSectionsMenu,
                               weak_ptr_factory_.GetWeakPtr()),
           kMoreVertIcon,
-          base::i18n::GetConfiguredLocale().starts_with("de")
+          base::i18n::GetDefaultIcuLocale().language_subtag() == "de"
               ? u"Weitere Optionen"
               : u"More options"));
   sidebar_sections_button_->GetViewAccessibility().SetHasPopup(
@@ -359,7 +359,7 @@ BrowserSidebarHostView::BrowserSidebarHostView(
       views::BoxLayout::CrossAxisAlignment::kStretch);
 
   const bool german_sidebar =
-      base::i18n::GetConfiguredLocale().starts_with("de");
+      base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
   const auto add_section_gap = [&]() {
     auto gap = std::make_unique<views::View>();
     gap->SetPreferredSize(gfx::Size(0, visual_style::kSidebarSectionSpacing));

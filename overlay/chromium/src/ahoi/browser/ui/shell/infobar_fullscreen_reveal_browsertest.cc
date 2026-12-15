@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "ahoi/browser/ui/appearance/appearance_prefs.h"
+#include "ahoi/browser/ui/visual_style.h"
 #include "base/test/run_until.h"
 #include "build/build_config.h"
+#include "chrome/browser/infobars/confirm_infobar_creation_allowlist.h"
 #include "chrome/browser/infobars/simple_alert_infobar_creator.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser.h"
@@ -19,7 +21,9 @@
 #include "components/prefs/pref_service.h"
 #include "content/public/test/browser_test.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "ui/compositor/layer.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/transform.h"
 #include "ui/views/widget/widget.h"
 
 #if BUILDFLAG(IS_MAC)
@@ -36,6 +40,7 @@ class InfobarFullscreenRevealTest
 
   void ShowInfobar() {
     CreateSimpleAlertInfoBar(
+        ConfirmInfoBarCreationAllowlist::GetPassKeyForTesting(),
         infobars::ContentInfoBarManager::FromWebContents(
             browser()->GetTabStripModel()->GetActiveWebContents()),
         infobars::InfoBarDelegate::TEST_INFOBAR, nullptr, u"Issue 103",
@@ -46,12 +51,25 @@ class InfobarFullscreenRevealTest
     return browser_view().infobar_container()->GetBoundsInScreen().y();
   }
 
+  // The bottom edge of the row itself. With the row shown the top container
+  // reaches kNavigationSurfaceShadowBottomExtent further down so the row's
+  // shadow can fade out (#107, patch 0272); that room takes no events and the
+  // infobar starts below the row, not below the room. Browser full screen
+  // keeps the floating layout (#113: GetBrowserWindowState() reports
+  // kMaximized), so the room stays there too.
   int NavigationBottomInScreen() {
-    return browser_view().top_container()->GetBoundsInScreen().bottom();
+    return browser_view().top_container()->GetBoundsInScreen().bottom() -
+           ahoi::visual_style::kNavigationSurfaceShadowBottomExtent;
   }
 
   bool InfobarClearsNavigation() {
-    return browser_view().infobar_container()->height() > 0 &&
+    // Screen bounds include the reveal translation. Compare both layouts
+    // only once the row has reached its resting position.
+    auto* const top = browser_view().top_container();
+    return top->GetVisible() && top->layer() &&
+           top->layer()->opacity() == 1.0f &&
+           top->layer()->transform().IsIdentity() &&
+           browser_view().infobar_container()->height() > 0 &&
            InfobarTopInScreen() >= NavigationBottomInScreen();
   }
 };
@@ -62,7 +80,10 @@ IN_PROC_BROWSER_TEST_F(InfobarFullscreenRevealTest,
   browser()->GetProfile()->GetPrefs()->SetBoolean(
       ahoi::appearance::kFloatingNavigationAutoHideEnabledPref, false);
   ShowInfobar();
-  ASSERT_TRUE(base::test::RunUntil([&]() { return InfobarClearsNavigation(); }));
+  ASSERT_TRUE(base::test::RunUntil([&]() { return InfobarClearsNavigation(); }))
+      << "infobar height " << browser_view().infobar_container()->height()
+      << ", top " << InfobarTopInScreen() << ", navigation bottom "
+      << NavigationBottomInScreen();
   const int window_gap = InfobarTopInScreen() - NavigationBottomInScreen();
 
   ui_test_utils::ToggleFullscreenModeAndWait(browser());

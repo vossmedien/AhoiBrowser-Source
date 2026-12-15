@@ -170,6 +170,7 @@ class SyncStore {
  private:
   friend class BookmarkSyncJournal;
   friend class NativeTreeSyncJournal;
+  friend class NativeTreeSyncJournalThemeTest;
   friend class BookmarkSyncAuthorizationTest;
 
   struct StoredRecord {

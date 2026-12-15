@@ -9,11 +9,10 @@
 #include <utility>
 
 #include "ahoi/browser/sync/sync_serialization.h"
-#include "base/base_paths.h"
+#include "ahoi/test/source_root.h"
 #include "base/files/file_util.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
-#include "base/path_service.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/time/time.h"
 #include "base/uuid.h"
@@ -24,8 +23,7 @@ namespace ahoi::sync {
 namespace {
 
 base::FilePath TestDataPath(const char* name) {
-  base::FilePath root;
-  EXPECT_TRUE(base::PathService::Get(base::DIR_SRC_TEST_DATA_ROOT, &root));
+  const base::FilePath root = ahoi::test::SourceRoot();
   return root.AppendASCII("ahoi/browser/sync/testdata").AppendASCII(name);
 }
 

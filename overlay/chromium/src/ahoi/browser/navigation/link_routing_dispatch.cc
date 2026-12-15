@@ -14,7 +14,6 @@
 #include "ahoi/browser/command_bar/quick_window.h"
 #include "ahoi/browser/navigation/link_routing_editor.h"
 #include "ahoi/browser/navigation/link_routing_target_chooser.h"
-#include "ahoi/browser/navigation/open_link_in_workspace.h"
 #include "ahoi/browser/navigation/workspace_service.h"
 #include "ahoi/browser/session/isolated_profile_creation.h"
 #include "ahoi/browser/session/isolated_profile_registry.h"
@@ -27,7 +26,7 @@
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/logging.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
@@ -270,7 +269,8 @@ void OpenQuickWindow(GURL url,
   // ADR 0015 (#67): a separated Workspace's Quick Window names its Profile.
   params.user_title = base::UTF16ToUTF8(LinkQuickWindowTitle(
       l10n_util::GetStringUTF16(IDS_AHOI_QUICK_WINDOW_TITLE), workspace_name,
-      profile_name, base::i18n::GetConfiguredLocale().starts_with("de")));
+      profile_name,
+      base::i18n::GetDefaultIcuLocale().language_subtag() == "de"));
   BrowserWindowInterface* const quick_window =
       CreateBrowserWindow(std::move(params));
   if (!quick_window) {

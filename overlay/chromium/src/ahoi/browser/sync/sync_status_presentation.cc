@@ -7,7 +7,8 @@ namespace ahoi::sync {
 namespace {
 
 SyncStatusReason Reason(const SyncTransportStatus& status,
-                        bool cloudkit_configured) {
+                        bool cloudkit_configured,
+                        SharedTabSyncIssue shared_tab_issue) {
   if (!status.enabled) {
     return SyncStatusReason::kOff;
   }
@@ -48,6 +49,9 @@ SyncStatusReason Reason(const SyncTransportStatus& status,
   if (!status.provider_available) {
     return SyncStatusReason::kCloudKitUnavailable;
   }
+  if (shared_tab_issue == SharedTabSyncIssue::kStoreError) {
+    return SyncStatusReason::kSharedTabsStoreError;
+  }
   if (status.retry.attempt > 0) {
     return SyncStatusReason::kRetryScheduled;
   }
@@ -60,8 +64,10 @@ SyncStatusReason Reason(const SyncTransportStatus& status,
 }  // namespace
 
 SyncStatusPresentation DescribeSyncStatus(const SyncTransportStatus& status,
-                                          bool cloudkit_configured) {
-  const SyncStatusReason reason = Reason(status, cloudkit_configured);
+                                          bool cloudkit_configured,
+                                          SharedTabSyncIssue shared_tab_issue) {
+  const SyncStatusReason reason =
+      Reason(status, cloudkit_configured, shared_tab_issue);
   const bool store_open = status.enabled && status.local_store_issue.empty();
   const bool recovery_pending =
       status.account_transition_pending || status.zone_recovery_pending;

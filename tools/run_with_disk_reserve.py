@@ -8,6 +8,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 
 
 def check_work_root(work_root):
@@ -62,6 +63,7 @@ def run(command, work_root, reserve, interval=5, disk_root=None):
         for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
             old_handlers[sig] = signal.signal(sig, interrupted)
         child = subprocess.Popen(command, start_new_session=True)
+        next_check = time.monotonic() + interval
         while True:
             if stop_requested:
                 print("signal received; stopping owned command group",
@@ -69,8 +71,13 @@ def run(command, work_root, reserve, interval=5, disk_root=None):
                 stop_owned_group(child)
                 return 2
             try:
-                return child.wait(timeout=interval)
+                # Short waits so a signal is acted on at once; the disk is
+                # still checked only every `interval` seconds.
+                return child.wait(timeout=min(interval, .2))
             except subprocess.TimeoutExpired:
+                if time.monotonic() < next_check:
+                    continue
+                next_check = time.monotonic() + interval
                 check_work_root(work_root)
                 if disk_root != work_root:
                     check_work_root(disk_root)

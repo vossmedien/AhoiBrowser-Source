@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
-index a3db643922e45619e564729356dca4522c7a91ea..8340b85f79d7ce4e61bded53f8f52507ada284b0 100644
+index 7ad05dc26efc1a1ac27c9620762b3514f6ea3e08..8dc6aeb010fccfd23044f6b874c65c76208db373 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
-@@ -766,14 +766,21 @@ bool VerticalTabStripRegionView::IsPositionInWindowCaption(
+@@ -878,14 +878,21 @@ bool VerticalTabStripRegionView::IsPositionInWindowCaption(
  
  void VerticalTabStripRegionView::SetToolbarHeightForLayout(int toolbar_height) {
    toolbar_height_for_layout_ = std::max(0, toolbar_height);

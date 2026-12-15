@@ -7,7 +7,7 @@
 #include "ahoi/browser/extensions/ubo_service.h"
 #include "ahoi/browser/extensions/ubo_service_factory.h"
 #include "ahoi/browser/ui/settings/ahoi_settings_handler.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "chrome/browser/profiles/profile.h"
 
 // The bundled uBlock Origin of the Ahoi settings page (V2): whether this
@@ -23,8 +23,8 @@ using ::ahoi::extensions::UboService;
 using ::ahoi::extensions::UboServiceStatus;
 
 std::string Text(const char* de, const char* en) {
-  return std::string(base::i18n::GetConfiguredLocale().starts_with("de") ? de
-                                                                         : en);
+  return std::string(
+      base::i18n::GetDefaultIcuLocale().language_subtag() == "de" ? de : en);
 }
 
 std::string StateKey(UboBundledState state) {

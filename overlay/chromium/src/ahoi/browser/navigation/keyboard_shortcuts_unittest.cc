@@ -38,6 +38,14 @@ class KeyboardShortcutsTest : public ::testing::Test {
   sync_preferences::TestingPrefServiceSyncable prefs_;
 };
 
+TEST_F(KeyboardShortcutsTest, SavedBindingWinsOverNewFullscreenDefault) {
+  const auto chord = Key(ui::VKEY_L, kCmd | kAlt | kShift);
+  const Overrides saved = {{kNextWorkspace, {chord}}};
+  EXPECT_EQ(kNextWorkspace, CommandForAccelerator(saved, chord));
+  EXPECT_TRUE(EffectiveAccelerators(saved, kToggleFullscreenAddressBar).empty());
+  EXPECT_EQ(kToggleFullscreenAddressBar, CommandForAccelerator({}, chord));
+}
+
 TEST_F(KeyboardShortcutsTest, CatalogIdsAreUniqueAndDefaultsDoNotCollide) {
   std::set<std::string> ids;
   for (const ShortcutCommand& command : Catalog()) {

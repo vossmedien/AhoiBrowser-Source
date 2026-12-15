@@ -47,7 +47,22 @@ public final class MobileBrowserController: ObservableObject {
         }
     }
     @Published public internal(set) var lastError: String?
-    @Published public internal(set) var recentlyClosedTab: MobileTabRecord?
+    @Published public internal(set) var recentlyClosedTab: MobileTabRecord? {
+        didSet {
+            // Board V03: the tab switcher offers "Undo" for 5 s after a close.
+            // A mutated record of the same tab keeps its original close time.
+            if recentlyClosedTab == nil {
+                recentlyClosedAt = nil
+            } else if recentlyClosedTab?.id != oldValue?.id {
+                recentlyClosedAt = Date()
+            }
+        }
+    }
+    /// When `recentlyClosedTab` was closed; `nil` while nothing is held.
+    public private(set) var recentlyClosedAt: Date?
+    /// Length of the undo offer in the tab switcher. Reopening from the menu or
+    /// the keyboard stays possible as long as the record is held.
+    public static let closeUndoWindow: TimeInterval = 5
     @Published public internal(set) var tabFeedback = MobileTabFeedback()
     var recentTabCycler: MobileRecentTabCycler?
     @Published public internal(set) var pendingExternalOpen: MobilePendingExternalOpen?
@@ -89,7 +104,7 @@ public final class MobileBrowserController: ObservableObject {
     /// source for the settings (#23), and then external links open as before.
     public var linkRouting: MobileLinkRoutingSource?
     private var lastRecordedHistoryURL: [UUID: String] = [:]
-    private var desktopSiteTabIDs: Set<UUID> = []
+    var desktopSiteTabIDs: Set<UUID> = []
     /// Tabs muted on this device (#78); runtime only, never synchronized.
     @Published public internal(set) var mutedTabIDs: Set<UUID> = []
     var sharedPageSavesInFlight: Set<UUID> = []
@@ -430,41 +445,6 @@ public final class MobileBrowserController: ObservableObject {
     public func closeSelectedTab() {
         guard let selectedTabID else { return }
         close(selectedTabID)
-    }
-
-    public func toggleDesktopSite() {
-        guard let selectedTabID, let page = selectedPage else { return }
-        if desktopSiteTabIDs.contains(selectedTabID) {
-            desktopSiteTabIDs.remove(selectedTabID)
-            page.customUserAgent = nil
-        } else {
-            desktopSiteTabIDs.insert(selectedTabID)
-            page.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-                + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
-        }
-        observeNavigations(of: page, tabID: selectedTabID)
-        page.reload()
-    }
-
-    public var selectedTabUsesDesktopSite: Bool {
-        selectedTabID.map(desktopSiteTabIDs.contains) ?? false
-    }
-
-    static let textScaleRange = 50...200
-
-    /// Returns the scale the open page has afterwards; 0 only reads it.
-    func adjustTextScale(by delta: Int) async -> Int {
-        guard let page = selectedPage else { return 100 }
-        let current = (try? await page.callJavaScript(
-            "return parseInt(document.documentElement.style.webkitTextSizeAdjust) || 100"
-        ) as? Int) ?? 100
-        let next = min(Self.textScaleRange.upperBound, max(Self.textScaleRange.lowerBound, current + delta))
-        guard next != current else { return current }
-        _ = try? await page.callJavaScript(
-            "document.documentElement.style.webkitTextSizeAdjust = value + '%'",
-            arguments: ["value": next]
-        )
-        return next
     }
 
     public func searchOpenTabs(_ query: String) -> [MobileTabRecord] {

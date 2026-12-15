@@ -9,7 +9,7 @@
 #include "ahoi/browser/ui/appearance/sidebar_position.h"
 #include "ahoi/browser/ui/settings/ahoi_settings_handler.h"
 #include "base/functional/bind.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "chrome/browser/profiles/profile.h"
 #include "components/prefs/pref_service.h"
 
@@ -63,8 +63,8 @@ constexpr ViewSwitch kNavigationSwitches[] = {
 };
 
 std::string Text(const char* de, const char* en) {
-  return std::string(base::i18n::GetConfiguredLocale().starts_with("de") ? de
-                                                                         : en);
+  return std::string(
+      base::i18n::GetDefaultIcuLocale().language_subtag() == "de" ? de : en);
 }
 
 bool IsSidebarRight(const ViewSwitch& view_switch) {

@@ -701,7 +701,7 @@ ui/views/controls/textfield/textfield.h
 ui/views/controls/webview/webview.h
 ui/views/focus/focus_manager.h
 ui/views/layout/fill_layout.h
-ui/views/view_shadow.h
+ui/views/view_decoration.h
 ui/views/view.h
 ui/views/widget/widget_delegate.h
 ui/views/widget/widget.h
@@ -3875,7 +3875,7 @@ appear. The blocked image host stays blocked. Repository contract:
   placement that `0001k` and `0116` introduced in
   `BrowserViewTabbedLayoutImpl::CalculateProposedLayout()`; those patches stay
   unchanged.
-- **Cause:** the navigation row's shadow (`views::ViewShadow`, elevation
+- **Cause:** the navigation row's shadow (`views::ViewDecoration`, elevation
   `kNavigationSurfaceShadowElevation`) is a layer beneath the toolbar inside
   the top container, and the compositor ends it at the container's bounds.
   The container stopped at the row's bottom edge, so the shadow ended there
@@ -3901,7 +3901,7 @@ appear. The blocked image host stays blocked. Repository contract:
   criterion "the shadow fades out softly"; user decision 22 November: the
   shadows of sidebar and floating row go entirely, 23 November correction).
 - **Why a new patch:** it attaches the overlay's fine edge where `0001k`
-  creates the content card's and the navigation row's `views::ViewShadow`
+  creates the content card's and the navigation row's `views::ViewDecoration`
   in `BrowserView`, drops the row's shadow there, and replaces the floating
   sidebar's shadow that `0023` turns on in
   `BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments()`; those
@@ -3909,14 +3909,14 @@ appear. The blocked image host stays blocked. Repository contract:
 - **Change:** `ahoi::appearance::AttachSurfaceEdge()` frames the content card
   (rounded top corners) and the navigation row with a one-ring
   `ui::Decoration` highlight border below their layers (black 10 % on light,
-  white 14 % on dark surfaces). The row no longer gets a `ViewShadow`
+  white 14 % on dark surfaces). The row no longer gets a `ViewDecoration`
   (`ahoi_toolbar_shadow_` stays empty); the content card keeps elevation 1.
   The Ahoi sidebar's `ShadowFrameView` stays off; instead
   `ahoi::appearance::SetSurfaceEdgeOpacity()` gives the floating card (the
   sidebar tree view's rounded layer) the same fine edge at its visibility
   fraction, and the docked sidebar none.
 - **Safety:** the edge is a decoration layer below the view's own layer, as
-  `ViewShadow` is; it takes no events and never covers page or controls. The
+  `ViewDecoration` is; it takes no events and never covers page or controls. The
   view owns it through a class property, so `browser_view.h` is unchanged.
   `0272` keeps one pixel of room below the row for the edge.
 - **Tests:** `GlassMaterialTest.SurfaceEdgeIsFineAndFollowsTheSurface`; E2E
@@ -4049,6 +4049,8 @@ appear. The blocked image host stays blocked. Repository contract:
 Blink recognizes `nopictureinpicture` in the media controls list and checks it
 before automatic entry. Explicit script requests and user commands retain
 their upstream behavior (#143). This desktop change has no iOS Blink target.
+The token uses `base::NoDestructor<AtomicString>`: 160 removed
+`DEFINE_STATIC_LOCAL` and uses that form throughout Blink itself.
 
 ## `0290-ahoi-ubo-bundled-preinstall.patch`
 
@@ -4117,3 +4119,57 @@ their upstream behavior (#143). This desktop change has no iOS Blink target.
   needs an iPhone and a Mac on the same Apple ID).
 - **Rebase/removal:** low; one plist string, one include, two branches and one
   GN dependency. Regenerate its `after` anchors.
+
+## `0291-ahoi-media-handoff-infobar-allowlist.patch`
+
+- **Owner:** Desktop (Chromium 160 roll, issue #111, 14 December 2026).
+- **Why a new patch:** 160 gates `CreateConfirmInfoBar()` behind
+  `ConfirmInfoBarCreationAllowlist`, whose pass-key only named friends can
+  obtain. The Safari and Apple checkout notices in
+  `ahoi/browser/media_handoff/media_handoff_notice.cc` predate the gate, and no
+  other patch owns this header.
+- **Change:** `ahoi::media_handoff::MediaHandoffNotice` joins the list of
+  legacy callers; nobody else gains access.
+- **Safety:** compile-time only. The notices' text, buttons and triggers are
+  unchanged.
+- **Tests:** compile proof; `ahoi_media_handoff_unittests` cover the triggers.
+- **Rebase/removal:** low; one forward declaration and one friend line. Drop it
+  once both notices use `infobars::BrowserInfoBarManager`, at the latest when
+  upstream removes `GetPassKeyForMigration()`.
+
+## `0292-ahoi-sidebar-presentation-throughput.patch`
+
+- **Owner:** Desktop (issue #121, 14 December 2026).
+- **Why a new patch:** the animator in the overlay has no view. Only its host,
+  `VerticalTabStripRegionView` (call from `0001k`), knows the compositor whose
+  frames a show or hide of the sidebar uses; `0001k` stays unchanged.
+- **Change:** the host passes `layer()->GetCompositor()` to
+  `SidebarPresentationAnimator::SetVisible()`. With `--ahoi-motion-trace` the
+  animator writes one throughput line per transition
+  (`sidebar-presentation-open`, `sidebar-presentation-close`).
+- **Safety:** without the switch no tracker is created and the motion is
+  unchanged.
+- **Tests:** `SidebarPresentationThroughputTest.*` in
+  `ahoi_sidebar_tree_unittests`; real frame counts need the candidate.
+- **Rebase/removal:** low; one argument. Regenerate its `after` anchor.
+
+## `0293-ahoi-fullscreen-address-shortcut.patch`
+
+- **Purpose** — #122 routes the rebindable ⇧⌥⌘L command to the floating
+  navigation controller in macOS browser full screen. Page full screen
+  stays untouched. ⇧⌘F remains sidebar search.
+- **Tests** — AhoiCommandTapInteractiveUiTest.ToggleAddressBarInFullscreenWithShortcut
+  and the keyboard shortcut catalog collision test.
+- **Rebase/removal** — review the two BrowserView dispatch points after
+  0275 and regenerate the browser_view.cc after anchor.
+
+## `0294-ahoi-zero-tab-extension-icons.patch`
+
+- **Purpose** — show the extension's own default icon on pinned toolbar
+  buttons even when installed into an empty window. Do not fetch a hidden
+  tab's site state, badge or permissions.
+- **Test** — close the last tab before the bundled uBlock Origin installation
+  finishes. Check the icon beside the extensions menu before and after the
+  notice, then open a page and return to the empty workspace.
+- **Rebase** — check the null-content path in the extension action model
+  after 0097 and the tab validity guard in ToolbarActionView::UpdateState.

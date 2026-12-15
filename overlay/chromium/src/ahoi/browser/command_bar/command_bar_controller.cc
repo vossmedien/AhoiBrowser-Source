@@ -5,15 +5,14 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <memory>
 #include <optional>
 #include <utility>
 
 #include "ahoi/browser/command_bar/command_bar_decorations.h"
-#include "ahoi/browser/command_bar/command_bar_view.h"
 #include "ahoi/browser/command_bar/command_bar_domain_guess.h"
 #include "ahoi/browser/command_bar/command_bar_live_preview.h"
 #include "ahoi/browser/command_bar/command_bar_preview.h"
+#include "ahoi/browser/command_bar/command_bar_view.h"
 #include "ahoi/browser/command_bar/command_bar_web_suggest_fetcher.h"
 #include "ahoi/browser/command_bar/command_execution_adapter.h"
 #include "ahoi/browser/command_bar/command_execution_adapter_internal.h"
@@ -28,13 +27,13 @@
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
-#include "base/trace_event/trace_event.h"
 #include "base/functional/callback_helpers.h"
 #include "base/location.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
-#include "base/time/time.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/time/time.h"
+#include "base/trace_event/trace_event.h"
 #include "chrome/browser/favicon/favicon_service_factory.h"
 #include "chrome/browser/history/history_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
@@ -50,6 +49,7 @@
 #include "components/history/core/browser/history_types.h"
 #include "components/prefs/pref_service.h"
 #include "components/search_engines/template_url_service.h"
+#include "components/strings/grit/components_strings.h"
 #include "components/url_formatter/url_formatter.h"
 #include "components/vector_icons/vector_icons.h"
 #include "content/public/browser/web_contents.h"
@@ -511,7 +511,7 @@ std::vector<CommandBarSuggestion> CommandBarController::GetSuggestions(
         suggestions.begin(),
         CommandBarSuggestion{
             .kind = CommandBarSuggestionKind::kSiteSearchProvider,
-            .title = l10n_util::GetStringFUTF16(IDS_OMNIBOX_KEYWORD_TEXT,
+            .title = l10n_util::GetStringFUTF16(IDS_OMNIBOX_KEYWORD_TEXT_MD,
                                                 provider->name),
             .secondary_text = base::StrCat({provider->keyword, u" · Tab"}),
             .site_search_provider = provider,

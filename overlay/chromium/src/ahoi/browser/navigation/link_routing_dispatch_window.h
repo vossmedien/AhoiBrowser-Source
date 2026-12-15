@@ -20,7 +20,7 @@ class Profile;
 
 namespace ahoi::navigation::routing_dispatch {
 
-class PendingRoute;
+struct PendingRoute;
 
 std::shared_ptr<PendingRoute> AcquirePendingRoute(base::FilePath profile_path,
                                                   GURL url);

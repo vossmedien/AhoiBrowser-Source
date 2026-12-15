@@ -26,7 +26,7 @@ namespace views {
 class ImageButton;
 class ImageView;
 class Label;
-class ViewShadow;
+class ViewDecoration;
 class WebView;
 }  // namespace views
 
@@ -109,7 +109,7 @@ class PopupOverlayView final : public views::View,
   raw_ptr<views::ImageButton> back_button_ = nullptr;
   raw_ptr<views::ImageButton> forward_button_ = nullptr;
   raw_ptr<views::ImageButton> reload_button_ = nullptr;
-  std::unique_ptr<views::ViewShadow> card_shadow_;
+  std::unique_ptr<views::ViewDecoration> card_shadow_;
   base::RepeatingClosure close_callback_;
   base::RepeatingClosure promote_callback_;
   base::RepeatingClosure split_callback_;

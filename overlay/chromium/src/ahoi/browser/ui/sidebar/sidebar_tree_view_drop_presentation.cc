@@ -4,10 +4,16 @@
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view.h"
 
 #include <algorithm>
+#include <optional>
+#include <utility>
 
+#include "ahoi/browser/ui/appearance/sidebar_density_views.h"
 #include "ahoi/browser/ui/visual_style.h"
+#include "base/uuid.h"
 #include "ui/compositor/layer.h"
+#include "ui/gfx/animation/animation.h"
 #include "ui/gfx/geometry/insets.h"
+#include "ui/gfx/text_constants.h"
 #include "ui/views/background.h"
 #include "ui/views/controls/label.h"
 
@@ -22,17 +28,62 @@ bool SidebarTreeView::UsesDropGhostPresentation() const {
          drop_indicator_->position != SidebarTreeController::DropPosition::kInside;
 }
 
+int SidebarTreeView::DropGhostHeight() const {
+  return appearance::GetSidebarDensityMetricsForView(this).row_height;
+}
+
 int SidebarTreeView::DropGhostOffsetForRow(
-    const base::Uuid& node_id,
     const gfx::Rect& unshifted_bounds) const {
-  if (!UsesDropGhostPresentation() ||
-      node_id == drop_indicator_->source_node_id) {
+  if (!UsesDropGhostPresentation()) {
     return 0;
   }
+  // Shift every row at or below the insertion slot, including the source row
+  // when dragging upward, so shifted neighbors never overlap the source slot
+  // or tear a split row apart (#101).
   const std::optional<int> slot_y = InsertionSlotY(*drop_indicator_);
   return slot_y.has_value() && unshifted_bounds.y() >= *slot_y
-             ? kDropGhostHeight
+             ? DropGhostHeight()
              : 0;
+}
+
+void SidebarTreeView::SetDropIndicator(std::optional<DropIndicator> indicator) {
+  if (drop_indicator_ == indicator) {
+    return;
+  }
+  const bool had_drop_ghost = UsesDropGhostPresentation();
+  const std::optional<base::Uuid> old_target =
+      drop_indicator_.has_value() ? drop_indicator_->target_node_id
+                                  : std::nullopt;
+  drop_indicator_ = std::move(indicator);
+  drag_target_accepting_ = drop_indicator_.has_value();
+  if (old_target.has_value()) {
+    if (SidebarTreeRowView* row = GetMaterializedRowForTesting(*old_target)) {
+      row->SetDropPosition(std::nullopt);
+      row->SetSplitDropTarget(false);
+    }
+  }
+  if (drop_indicator_.has_value() &&
+      drop_indicator_->target_node_id.has_value()) {
+    if (SidebarTreeRowView* row =
+            GetMaterializedRowForTesting(*drop_indicator_->target_node_id)) {
+      row->SetDropPosition(drop_indicator_->position);
+      row->SetSplitDropTarget(drop_indicator_->action ==
+                              DropIndicator::Action::kSplit);
+    }
+  }
+  UpdateInsertionMarker();
+  UpdateDropGhostPresentation();
+  const bool has_drop_ghost = UsesDropGhostPresentation();
+  if (had_drop_ghost || has_drop_ghost) {
+    // The gap opens, moves and closes by sliding the rows that follow the
+    // slot (#101). The rows only re-read their offset in a synchronization;
+    // without one, moving the slot between two rows left the old gap in place.
+    // With reduced motion the rows jump to the new offset instead of sliding.
+    row_bounds_animation_pending_ = gfx::Animation::ShouldRenderRichAnimation();
+    ScheduleSynchronization(had_drop_ghost != has_drop_ghost);
+  }
+  UpdateFolderAutoExpand(drop_indicator_);
+  SchedulePaint();
 }
 
 void SidebarTreeView::UpdateDropGhostPresentation() {
@@ -51,17 +102,24 @@ void SidebarTreeView::UpdateDropGhostPresentation() {
     return;
   }
   const gfx::Rect& target = *drop_indicator_->target_bounds;
-  const int left = std::clamp(
-      target.x() + visual_style::kSidebarTabRowHorizontalInset, 0, width());
+  // Before and after keep the target's parent, so the ghost stands on the
+  // target row's level (#99).
+  const int left = std::clamp(std::max(target.x(), DropTargetLevelX()) +
+                                  visual_style::kSidebarTabRowHorizontalInset,
+                              0, width());
   const int right = std::clamp(
       target.right() - visual_style::kSidebarTabRowHorizontalInset, left, width());
+  drop_ghost_->SetSubpixelRenderingEnabled(false);
+  drop_ghost_->SetHorizontalAlignment(gfx::ALIGN_TO_HEAD);
+  drop_ghost_->SetElideBehavior(gfx::ELIDE_TAIL);
+  appearance::ApplySidebarDensityFont(drop_ghost_);
   drop_ghost_->SetText(source->title);
   drop_ghost_->SetEnabledColor(visual_style::kMutedText);
   drop_ghost_->SetBackground(views::CreateRoundedRectBackground(
       visual_style::kDropTargetSurface, visual_style::kRowCornerRadius));
   drop_ghost_->SetBorder(views::CreateEmptyBorder(
       gfx::Insets::VH(0, visual_style::kSidebarTabRowHorizontalInset)));
-  drop_ghost_->SetBounds(left, *slot_y, right - left, kDropGhostHeight);
+  drop_ghost_->SetBounds(left, *slot_y, right - left, DropGhostHeight());
   drop_ghost_->SetPaintToLayer();
   drop_ghost_->layer()->SetOpacity(0.58f);
   drop_ghost_->SetVisible(true);

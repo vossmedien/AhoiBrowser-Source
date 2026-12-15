@@ -1,0 +1,37 @@
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -2756,6 +2756,9 @@
+ }
+ 
+ void BrowserView::FullscreenStateChanged() {
++  if (ahoi_navigation_surface_controller_ && !IsFullscreen()) {
++    ahoi_navigation_surface_controller_->ReleaseFullscreenShortcut();
++  }
+ #if BUILDFLAG(IS_CHROMEOS)
+   const auto* frame_view =
+       views::AsViewClass<BrowserFrameViewChromeOS>(GetFrameView());
+@@ -6393,6 +6396,12 @@
+   if (!command || !command->rebindable || !browser_) {
+     return false;
+   }
++  if (command_id == shortcuts::kToggleFullscreenAddressBar) {
++    return ahoi_navigation_surface_controller_ &&
++           ahoi_navigation_surface_controller_->CanToggleAddressBar() &&
++           IsFullscreen() &&
++           !fullscreen_utils::IsInContentFullscreen(browser());
++  }
+   if (command_id == shortcuts::kRevealActiveTab) {
+     return vertical_tab_strip_region_view_ &&
+            ahoi::sidebar::RevealActiveBrowserSidebarTab(
+@@ -6479,6 +6488,10 @@
+   }
+   if (command_id == shortcuts::kCommandBarNewTab) {
+     return ShowAhoiCommandBar(IDC_NEW_TAB);
++  }
++  if (command_id == shortcuts::kToggleFullscreenAddressBar) {
++    return CanExecuteAhoiShortcutCommand(command_id) &&
++           ahoi_navigation_surface_controller_->ToggleAddressBarFromShortcut();
+   }
+   if (command_id == shortcuts::kFocusAddressBar) {
+     // Omnibox focus reveals the floating navigation (its keyboard lease) and

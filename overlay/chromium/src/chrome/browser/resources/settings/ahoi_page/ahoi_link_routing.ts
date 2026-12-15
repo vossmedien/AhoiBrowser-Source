@@ -71,7 +71,7 @@ export class SettingsAhoiLinkRoutingElement extends
   protected accessor linkRoutingPending_: boolean = false;
   // Which editor part the shown error belongs to: a rule id, 'new' for the
   // add form, 'default' for the default route, '' for the whole editor.
-  protected accessor linkRoutingErrorRuleId_: string = '';
+  private accessor linkRoutingErrorRuleId_: string = '';
   protected accessor linkRoutingDraft_: LinkRoutingDraft = {
     host: '',
     includeSubdomains: false,
@@ -217,7 +217,7 @@ export class SettingsAhoiLinkRoutingElement extends
     }
   }
 
-  protected linkRoutingRulePayload_(
+  private linkRoutingRulePayload_(
       rule: LinkRoutingRule,
       overrides: Partial<LinkRoutingRule> = {}): Record<string, unknown> {
     const merged = {...rule, ...overrides};

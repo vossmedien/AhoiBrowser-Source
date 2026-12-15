@@ -40,10 +40,9 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/i18n/case_conversion.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
-#include "base/pickle.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
@@ -258,7 +257,8 @@ void BrowserSidebarHostView::ShowWorkspaceMenu(
   context_.workspace_positions.clear();
   context_.offers_main_workspaces = false;
   context_.media_pause_targets.clear();
-  const bool german = base::i18n::GetConfiguredLocale().starts_with("de");
+  const bool german =
+      base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
   std::vector<std::u16string> media_pause_names;
   // ADR 0011 step 2 (handoff 048): one list in the process-wide order. The
   // check mark shows this window's Workspace; items of another Profile hand

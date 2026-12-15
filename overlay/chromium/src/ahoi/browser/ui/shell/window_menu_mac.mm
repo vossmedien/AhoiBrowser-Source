@@ -5,7 +5,7 @@
 
 #import <AppKit/AppKit.h>
 
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 
 namespace ahoi::window_level {
 namespace {
@@ -33,7 +33,8 @@ void AddWindowMenuItems(NSMenu* window_menu,
   if (anchor < 0 || [window_menu itemWithTag:always_on_top_command]) {
     return;
   }
-  const bool german = base::i18n::GetConfiguredLocale().starts_with("de");
+  const bool german =
+      base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
   // Control+Command+A is free in Chromium's menus and key tables, in Ahoi's
   // shortcut catalog and in the macOS standard shortcuts. Control+Command+P
   // is not: Chromium's key table (checked before the menu) creates a tab

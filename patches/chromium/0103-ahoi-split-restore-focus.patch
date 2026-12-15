@@ -1,7 +1,8 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 49eefa4459428a5db39104bd80edaffada330959..d0807cd4179dc156f104d1f0b2e0b029199e7383 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -4055,8 +4055,17 @@
+@@ -3963,8 +3963,17 @@ void BrowserView::OnSplitTabChanged(const SplitTabChange& change) {
        const tabs::TabInterface* active_tab =
            browser_->GetTabStripModel()->GetActiveTab();
        if (active_tab->IsSplit()) {

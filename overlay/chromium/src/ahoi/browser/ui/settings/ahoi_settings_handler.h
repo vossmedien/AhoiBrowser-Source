@@ -56,6 +56,8 @@ class AhoiSettingsHandler final : public content::WebUIMessageHandler,
       const sync::DeviceTabsSnapshot& snapshot) override;
   void OnAhoiSyncStatusChanged(
       const sync::SyncTransportStatus& status) override;
+  void OnAhoiSharedTabSyncStateChanged(
+      const sync::SharedTabSyncState& state) override;
 
   // ui::SelectFileDialog::Listener:
   void FileSelected(const ui::SelectedFileInfo& file, int index) override;

@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index d1ae27f992b3545e0ad2d4bdd45aa899d7088562..398741fb084c697762674177610b43e3ce00765d 100644
+index 579cf2efd61db201c084001cae721335be9384f2..5a5e446a60565c69c63e1a7cb783918b15657b2b 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -6609,8 +6609,10 @@ BrowserViewLayout* BrowserView::GetBrowserViewLayout() const {
+@@ -6521,8 +6521,10 @@ BrowserViewLayout* BrowserView::GetBrowserViewLayout() const {
  }
  
  bool BrowserView::MaybeShowBookmarkBar(WebContents* contents) {

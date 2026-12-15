@@ -49,7 +49,7 @@ TEST_F(SidebarTreeViewTest, TrailingSurfaceAppendsAfterExpandedRootFolder) {
   ASSERT_EQ(ui::DragDropTypes::DRAG_MOVE, view->OnDragUpdated(edge_event));
   ASSERT_TRUE(view->drop_indicator_for_testing());
   EXPECT_EQ(child.id, view->drop_indicator_for_testing()->target_node_id);
-  EXPECT_TRUE(view->insertion_marker_visible_for_testing());
+  EXPECT_TRUE(view->drop_ghost_visible_for_testing());
 
   const gfx::PointF tail(
       120, rows_height + SidebarTreeView::kRootAppendDropHeight / 2);
@@ -63,6 +63,7 @@ TEST_F(SidebarTreeViewTest, TrailingSurfaceAppendsAfterExpandedRootFolder) {
       view->drop_indicator_for_testing()->target_bounds);
   EXPECT_TRUE(view->drag_target_accepting_for_testing());
   EXPECT_FALSE(view->insertion_marker_visible_for_testing());
+  EXPECT_FALSE(view->drop_ghost_visible_for_testing());
   auto callback = view->GetDropCallback(tail_event);
   ASSERT_TRUE(callback);
   ui::mojom::DragOperation operation = ui::mojom::DragOperation::kNone;

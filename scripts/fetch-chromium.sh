@@ -35,6 +35,7 @@ esac
 
 ahoi_require_command git
 ahoi_require_command python3
+ahoi_require_no_advance_marker
 ahoi_require_command cmp
 ahoi_require_command install
 source_url="$(ahoi_json_get "${AHOI_REPO_ROOT}/config/chromium.json" source)"
@@ -152,6 +153,17 @@ ahoi_require_gclient_config
 actual_commit="$(git -C "${AHOI_CHROMIUM_SRC}" rev-parse HEAD)"
 [ "${actual_commit}" = "${pinned_commit}" ] || \
   ahoi_die "Chromium commit mismatch: ${actual_commit}"
+# A prehydrated pin is already local, so gclient skips its shallow fetch and the
+# commit keeps unreadable parents. Chromium's lastchange hook then records
+# revision 0 and a 1970 build time. Record the missing shallow boundary.
+if ! GIT_NO_LAZY_FETCH=1 git -C "${AHOI_CHROMIUM_SRC}" log -1 --format=%ct >/dev/null 2>&1; then
+  ahoi_note "recording the shallow boundary of the pinned commit"
+  git -C "${AHOI_CHROMIUM_SRC}" -c maintenance.auto=false -c gc.auto=0 \
+    fetch --no-tags --no-write-fetch-head --no-recurse-submodules \
+    --depth=1 --filter=blob:none origin "${pinned_commit}"
+  GIT_NO_LAZY_FETCH=1 git -C "${AHOI_CHROMIUM_SRC}" log -1 --format=%ct >/dev/null || \
+    ahoi_die "pinned Chromium commit time is unreadable after the shallow fetch"
+fi
 
 actual_version="$(python3 - "${AHOI_CHROMIUM_SRC}/chrome/VERSION" <<'PY'
 import sys

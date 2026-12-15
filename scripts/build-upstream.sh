@@ -6,6 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "${SCRIPT_DIR}/lib/common.sh"
 
 ahoi_require_chromium_build_host
+ahoi_require_no_advance_marker
 ahoi_require_build_free_space
 ahoi_select_pinned_xcode
 "${SCRIPT_DIR}/check-host.sh"

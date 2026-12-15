@@ -256,7 +256,7 @@ index bcf2d4923546d7df5cfc8fea158a0ec4595b4b84..859ff3e5d08073e80426e40d793f4ab1
  
              <!--
 diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.ts b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
-index 00d03c5bb0bcdb111b596e29279870dbfd538aca..cfe3e701b933a2d8c214d80f5d890f593bcec240 100644
+index 782a08c12f80ec5e918efeca5a84dcdbbb9f395e..4cda7e020e52543c0ae015d312f0cf2f74762151 100644
 --- a/chrome/browser/resources/settings/people_page/import_data_dialog.ts
 +++ b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
 @@ -25,7 +25,7 @@ import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
@@ -276,7 +276,7 @@ index 00d03c5bb0bcdb111b596e29279870dbfd538aca..cfe3e701b933a2d8c214d80f5d890f59
    };
  }
  
-@@ -119,6 +120,7 @@ export class SettingsImportDataDialogElement extends
+@@ -125,6 +126,7 @@ export class SettingsImportDataDialogElement extends
        // </if>
        this.browserProfiles_ = browserProfiles;
        this.selected_ = this.browserProfiles_[0];
@@ -284,7 +284,7 @@ index 00d03c5bb0bcdb111b596e29279870dbfd538aca..cfe3e701b933a2d8c214d80f5d890f59
  
        // Show the dialog only after the browser profiles data is populated
        // to avoid UI flicker.
-@@ -152,20 +154,38 @@ export class SettingsImportDataDialogElement extends
+@@ -158,20 +160,38 @@ export class SettingsImportDataDialogElement extends
      }
    }
  
@@ -325,7 +325,7 @@ index 00d03c5bb0bcdb111b596e29279870dbfd538aca..cfe3e701b933a2d8c214d80f5d890f59
        profileName: '',
        search: false,
      };
-@@ -210,7 +230,8 @@ export class SettingsImportDataDialogElement extends
+@@ -216,7 +236,8 @@ export class SettingsImportDataDialogElement extends
    }
  
    protected onActionButtonClick_() {
@@ -335,7 +335,7 @@ index 00d03c5bb0bcdb111b596e29279870dbfd538aca..cfe3e701b933a2d8c214d80f5d890f59
        return;
      }
      const checkboxes = this.shadowRoot.querySelectorAll('settings-checkbox');
-@@ -221,7 +242,7 @@ export class SettingsImportDataDialogElement extends
+@@ -227,7 +248,7 @@ export class SettingsImportDataDialogElement extends
        checkboxes.forEach(checkbox => {
          types[checkbox.pref!.key] = checkbox.checked && !checkbox.hidden;
        });
@@ -344,7 +344,7 @@ index 00d03c5bb0bcdb111b596e29279870dbfd538aca..cfe3e701b933a2d8c214d80f5d890f59
      }
      checkboxes.forEach(checkbox => checkbox.sendPrefChange());
    }
-@@ -253,6 +274,11 @@ export class SettingsImportDataDialogElement extends
+@@ -259,6 +280,11 @@ export class SettingsImportDataDialogElement extends
          this.arcImportSelected_;
    }
  
@@ -356,7 +356,7 @@ index 00d03c5bb0bcdb111b596e29279870dbfd538aca..cfe3e701b933a2d8c214d80f5d890f59
    protected shouldHideDone_(): boolean {
      return !this.hasImportStatus_(ImportDataStatus.SUCCEEDED) &&
          !this.arcImportComplete_;
-@@ -268,7 +294,8 @@ export class SettingsImportDataDialogElement extends
+@@ -274,7 +300,8 @@ export class SettingsImportDataDialogElement extends
     */
    protected shouldDisableImport_(): boolean {
      return this.hasImportStatus_(ImportDataStatus.IN_PROGRESS) ||

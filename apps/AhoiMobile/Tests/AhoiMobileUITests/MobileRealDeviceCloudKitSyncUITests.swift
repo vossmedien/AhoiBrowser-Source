@@ -170,7 +170,7 @@ final class MobileRealDeviceCloudKitSyncUITests: MobileBrowserUITestCase {
             capture("settings-after-sync-now-\(attempt)", app)
             recordSettingsTexts(in: app, name: "settings-visible-texts-\(attempt)")
             // The Devices section sits below the Sync status rows.
-            app.descendants(matching: .any)["settings.form"].swipeUp()
+            app.descendants(matching: .any)["settings.sync.form"].swipeUp()
             sleepRunLoop(1)
             capture("settings-devices-\(attempt)", app)
             recordSettingsTexts(in: app, name: "settings-devices-texts-\(attempt)")
@@ -468,10 +468,22 @@ final class MobileRealDeviceCloudKitSyncUITests: MobileBrowserUITestCase {
         XCTAssertTrue(
             app.descendants(matching: .any)["settings.form"].waitForExistence(timeout: 5)
         )
+        // Board V08: every sync row lives on the Sync screen below the root.
+        let link = app.buttons["settings.sync.link"]
+        let root = app.descendants(matching: .any)["settings.form"]
+        for _ in 0..<8 where !(link.exists && link.isHittable) { root.swipeUp() }
+        XCTAssertTrue(waitForHittable(link, timeout: 3))
+        link.tap()
+        XCTAssertTrue(
+            app.descendants(matching: .any)["settings.sync.form"].waitForExistence(timeout: 5)
+        )
     }
 
     @MainActor
     private func closeSettings(in app: XCUIApplication) {
+        if app.descendants(matching: .any)["settings.sync.form"].exists {
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        }
         let done = app.buttons["settings.done"]
         XCTAssertTrue(waitForHittable(done, timeout: 5))
         done.tap()
@@ -482,7 +494,7 @@ final class MobileRealDeviceCloudKitSyncUITests: MobileBrowserUITestCase {
 
     @MainActor
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
-        let form = app.descendants(matching: .any)["settings.form"]
+        let form = app.descendants(matching: .any)["settings.sync.form"]
         for _ in 0..<12 {
             if element.exists, element.isHittable { return }
             form.swipeUp()
@@ -526,7 +538,7 @@ final class MobileRealDeviceCloudKitSyncUITests: MobileBrowserUITestCase {
     private func recordSettingsTexts(
         in app: XCUIApplication, name: String = "settings-visible-texts"
     ) {
-        let form = app.descendants(matching: .any)["settings.form"]
+        let form = app.descendants(matching: .any)["settings.sync.form"]
         let labels = form.staticTexts.allElementsBoundByIndex
             .filter { $0.exists && $0.isHittable }
             .map(\.label)

@@ -462,11 +462,11 @@ TEST_F(SessionBridgeTest, ClosingBoundTabKeepsSavedPageButNotTemporary) {
   ASSERT_TRUE(store);
 
   tab_tree::TreeNode saved =
-      MakeSavedPage(workspace.id, GURL("http://127.0.0.1:8793/a/"));
+      MakeSavedPage(workspace.id, GURL("https://example.test/a/"));
   saved.title = u"Ahoi auth required";
   ASSERT_EQ(tab_tree::TabTreeStore::Result::kOk, store->CreateNode(saved));
   tab_tree::TreeNode temporary =
-      MakeSavedPage(workspace.id, GURL("http://127.0.0.1:8793/b/"));
+      MakeSavedPage(workspace.id, GURL("https://example.test/b/"));
   temporary.sort_key = "b";
   temporary.is_temporary = true;
   ASSERT_EQ(tab_tree::TabTreeStore::Result::kOk,

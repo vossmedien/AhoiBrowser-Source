@@ -69,6 +69,10 @@ struct ArcImportService::ManualRecoveryContext {
   std::vector<base::Uuid> removed_workspaces;
 };
 
+// Whether `snapshot_token` is the source of the last committed import.
+bool IsCommittedSource(const std::optional<ArcImportCommittedState>& committed,
+                       const std::string& snapshot_token);
+
 }  // namespace ahoi::importer::arc
 
 #endif  // AHOI_BROWSER_IMPORTER_ARC_ARC_IMPORT_SERVICE_INTERNAL_H_

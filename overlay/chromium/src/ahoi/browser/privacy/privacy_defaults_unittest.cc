@@ -80,8 +80,6 @@ TEST(PrivacyDefaultsTest, ProfileDefaultsAreSafeAndRemainUserModifiable) {
   EXPECT_FALSE(profile_prefs.GetBoolean(prefs::kPrivacySandboxM1FledgeEnabled));
   EXPECT_FALSE(
       profile_prefs.GetBoolean(prefs::kPrivacySandboxM1AdMeasurementEnabled));
-  EXPECT_FALSE(profile_prefs.GetBoolean(
-      prefs::kPrivacySandboxRelatedWebsiteSetsEnabled));
   EXPECT_TRUE(profile_prefs.GetBoolean(prefs::kPrivacySandboxM1Restricted));
 
   profile_prefs.SetBoolean(prefs::kSearchSuggestEnabled, true);

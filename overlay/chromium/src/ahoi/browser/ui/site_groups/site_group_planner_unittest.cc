@@ -16,10 +16,9 @@
 #include "ahoi/browser/ui/site_groups/site_group_core.h"
 #include "ahoi/browser/ui/site_groups/site_group_planner.h"
 #include "ahoi/browser/ui/site_groups/site_group_rules.h"
-#include "base/base_paths.h"
+#include "ahoi/test/source_root.h"
 #include "base/files/file_util.h"
 #include "base/json/json_reader.h"
-#include "base/path_service.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "url/gurl.h"
 
@@ -27,8 +26,7 @@ namespace ahoi::site_groups {
 namespace {
 
 base::DictValue ReadFixture(const char* name) {
-  base::FilePath root;
-  EXPECT_TRUE(base::PathService::Get(base::DIR_SRC_TEST_DATA_ROOT, &root));
+  const base::FilePath root = ahoi::test::SourceRoot();
   const base::FilePath path =
       root.AppendASCII("ahoi/browser/ui/site_groups/testdata").AppendASCII(name);
   std::string bytes;

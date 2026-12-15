@@ -23,7 +23,7 @@
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/read_anything/read_anything_controller.h"
-#include "chrome/browser/ui/side_panel/side_panel_enums.h"
+#include "chrome/browser/ui/read_anything/read_anything_entry_point_controller.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/common/webui_url_constants.h"
 #include "chrome/grit/generated_resources.h"
@@ -115,12 +115,12 @@ bool OpenActivePageInReadingMode(BrowserWindowInterface* browser) {
   // keep the panel next to the page, as on 156 (#85); the reader's own
   // presentation toggle still switches to immersive.
   tabs::TabInterface* const tab = browser->GetTabStripModel()->GetActiveTab();
-  ReadAnythingController* const controller =
-      tab ? ReadAnythingController::From(tab) : nullptr;
-  if (!controller) {
+  if (!tab || !ReadAnythingController::From(tab)) {
     return chrome::ExecuteCommand(browser, IDC_SHOW_READING_MODE);
   }
-  controller->ShowSidePanelUI(SidePanelOpenTrigger::kAppMenu);
+  using EntryPoint = read_anything::ReadAnythingEntryPointController;
+  EntryPoint::ShowUI(browser, ReadAnythingOpenTrigger::kAppMenu,
+                     EntryPoint::Presentation::kSidePanel);
   return true;
 }
 

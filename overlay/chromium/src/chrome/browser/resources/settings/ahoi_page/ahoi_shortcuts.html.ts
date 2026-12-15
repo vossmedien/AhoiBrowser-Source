@@ -37,53 +37,53 @@ export function getHtml(this: SettingsAhoiShortcutsElement) {
         <div id="ahoiShortcutList" class="shortcut-list" role="list">
           ${!(this.filteredShortcuts_().length) ? html`
             <div class="secondary">${this.shortcuts_?.labels.noMatch || ''}</div>` : ''}
-          ${this.filteredShortcuts_().map(command => html`
+          ${this.filteredShortcuts_().map(item => html`
             <div class="shortcut-row" role="listitem"
-                data-command-id="${command.id}">
+                data-command-id="${item.id}">
               <div class="shortcut-name">
-                <span class="shortcut-title">${command.title}</span>
-                <span class="shortcut-helper">${command.categoryLabel}</span>
-                <span class="shortcut-helper" ?hidden="${!command.hint}">
-                  ${command.hint}
+                <span class="shortcut-title">${item.title}</span>
+                <span class="shortcut-helper">${item.categoryLabel}</span>
+                <span class="shortcut-helper" ?hidden="${!item.hint}">
+                  ${item.hint}
                 </span>
               </div>
               <button class="shortcut-keys
-                  ${this.isShortcutRecording_(command.id) ? 'recording' : ''}
-                  ${this.isShortcutError_(command.id) ? 'invalid' : ''}"
-                  data-command-id="${command.id}"
-                  aria-label="${command.title}: ${this.shortcutKeysText_(command)}"
-                  aria-invalid="${this.isShortcutError_(command.id)}"
-                  ?disabled="${!command.rebindable || this.isShortcutLocked_()}"
+                  ${this.isShortcutRecording_(item.id) ? 'recording' : ''}
+                  ${this.isShortcutError_(item.id) ? 'invalid' : ''}"
+                  data-command-id="${item.id}"
+                  aria-label="${item.title}: ${this.shortcutKeysText_(item)}"
+                  aria-invalid="${this.isShortcutError_(item.id)}"
+                  ?disabled="${!item.rebindable || this.isShortcutLocked_()}"
                   @click="${this.onShortcutChangeClick_}"
                   @keydown="${this.onShortcutRecordKeydown_}"
                   @blur="${this.onShortcutRecordBlur_}">
-                ${this.isShortcutRecording_(command.id) ?
+                ${this.isShortcutRecording_(item.id) ?
                     (this.shortcuts_?.labels.recording || '') :
-                    this.shortcutKeysText_(command)}
+                    this.shortcutKeysText_(item)}
               </button>
-              <span class="secondary" ?hidden="${command.rebindable}">
+              <span class="secondary" ?hidden="${item.rebindable}">
                 ${this.shortcuts_?.labels.fixed || ''}
               </span>
               <cr-button class="shortcut-action"
-                  data-command-id="${command.id}"
-                  ?hidden="${!command.rebindable}"
-                  ?disabled="${this.isShortcutLocked_() || !command.keys.length}"
+                  data-command-id="${item.id}"
+                  ?hidden="${!item.rebindable}"
+                  ?disabled="${this.isShortcutLocked_() || !item.keys.length}"
                   title="${this.shortcuts_?.labels.unbind || ''}"
-                  aria-label="${this.shortcuts_?.labels.unbind || ''}: ${command.title}"
+                  aria-label="${this.shortcuts_?.labels.unbind || ''}: ${item.title}"
                   @click="${this.onShortcutUnbindClick_}">
                 <cr-icon icon="cr:close"></cr-icon>
               </cr-button>
               <cr-button class="shortcut-action"
-                  data-command-id="${command.id}"
-                  ?hidden="${!command.rebindable}"
-                  ?disabled="${this.isShortcutLocked_() || !command.customized}"
-                  title="${this.shortcuts_?.labels.reset || ''} · ${this.shortcuts_?.labels.defaultIs || ''} ${command.defaultKeys.join('  ')}"
-                  aria-label="${this.shortcuts_?.labels.reset || ''}: ${command.title}"
+                  data-command-id="${item.id}"
+                  ?hidden="${!item.rebindable}"
+                  ?disabled="${this.isShortcutLocked_() || !item.customized}"
+                  title="${this.shortcuts_?.labels.reset || ''} · ${this.shortcuts_?.labels.defaultIs || ''} ${item.defaultKeys.join('  ')}"
+                  aria-label="${this.shortcuts_?.labels.reset || ''}: ${item.title}"
                   @click="${this.onShortcutResetClick_}">
                 <cr-icon icon="settings:refresh"></cr-icon>
               </cr-button>
               <div class="shortcut-error" role="alert"
-                  ?hidden="${!this.isShortcutError_(command.id)}">
+                  ?hidden="${!this.isShortcutError_(item.id)}">
                 ${this.shortcuts_?.errorLabel || ''}
               </div>
             </div>`)}

@@ -165,7 +165,7 @@ inline constexpr float kBookmarkShelfCornerRadius = 8.0f;
 // Design spec 2026-09-29: a 12 gutter around a 14-radius opaque card.
 inline constexpr int kContentCardInset = 12;
 inline constexpr int kContentCardCornerRadius = 14;
-// views::ViewShadow takes a Material elevation whose key shadow blurs by
+// views::ViewDecoration takes a Material elevation whose key shadow blurs by
 // twice the elevation. These map the glass_tokens elevation shadows (card
 // 0 1 2, free panel 0 12 32) onto that scale by blur radius;
 // appearance/glass_material.cc static_asserts the correspondence.
@@ -251,7 +251,7 @@ inline constexpr int kCommandBarResultCornerRadius = 10;
 // 16 pt panel corners, group headers in 11 pt small capitals, and a preview
 // card to the right of the bar.
 inline constexpr int kCommandBarCornerRadius = 16;
-// Shadow 0 30 60 (views::ViewShadow: y = elevation, blur = 2 x elevation),
+// Shadow 0 30 60 (views::ViewDecoration: y = elevation, blur = 2 x elevation),
 // the closest Material elevation to the mockup's 0 24 60.
 inline constexpr int kCommandBarShadowElevation = 30;
 inline constexpr int kCommandBarGroupHeaderFontSize = 11;
@@ -383,9 +383,10 @@ inline constexpr base::TimeDelta kPopupRevealDuration = kModalFadeInDuration;
 inline constexpr base::TimeDelta kPopupDismissDuration = kModalFadeOutDuration;
 inline constexpr base::TimeDelta kPopupFallbackNoticeDuration =
     base::Milliseconds(220);
-// The hidden address bar glides in and out with an ease-out over 200 ms
-// (user, 22 Nov: "etwa 180–220 ms, Ease-out", #123); with reduced motion it
-// only cross-fades over the same time.
+// The hidden address bar glides in and out with an ease-out over 180 ms
+// (user, 22 Nov: "etwa 180–220 ms, Ease-out", #123), so its way out is not
+// shortened like other exits; with reduced motion it only cross-fades over the
+// same time.
 inline constexpr base::TimeDelta kNavigationSurfaceRevealDuration =
     motion::Resolve(motion::Token::kNormal, motion::Direction::kEnter, false);
 inline constexpr base::TimeDelta kNavigationSurfaceHideDuration =

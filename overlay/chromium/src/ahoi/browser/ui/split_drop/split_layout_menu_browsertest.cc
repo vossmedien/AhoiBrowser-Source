@@ -3,6 +3,8 @@
 
 #include "ahoi/browser/ui/split_drop/split_layout_menu_browser_test_base.h"
 
+#include <algorithm>
+
 namespace ahoi::split_drop {
 namespace {
 
@@ -39,6 +41,9 @@ IN_PROC_BROWSER_TEST_F(SplitLayoutMenuBrowserTest,
     base::RunLoop().RunUntilIdle();
     ASSERT_EQ(live.size(), static_cast<size_t>(model->count()));
     ASSERT_EQ(live.size(), hosts->GetVisiblePaneCount());
+    // Continue at the same slot, or the previous slot at the end.
+    EXPECT_EQ(live[std::min(position, live.size() - 1)].first,
+              model->GetActiveTab());
     std::set<content::WebContents*> expected;
     for (const auto& [tab, original_host] : live) {
       expected.insert(tab->GetContents());

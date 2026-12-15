@@ -534,10 +534,10 @@ index 9068bee343264ff56fccbc38fed819813fa034b1..24be84eb5d99118f918364db973652cf
  
    if (!should_be_open) {
 diff --git a/chrome/browser/ui/views/omnibox/omnibox_popup_view_views_browsertest.cc b/chrome/browser/ui/views/omnibox/omnibox_popup_view_views_browsertest.cc
-index f3d2d2e177154cb8fb88f22b853dc87f6a618ae7..4520119f601d8644a168f723dec1096762caec10 100644
+index f3d2d2e177154cb8fb88f22b853dc87f6a618ae7..08b2633ab612cbefa63ba09e1fea662a81020c4d 100644
 --- a/chrome/browser/ui/views/omnibox/omnibox_popup_view_views_browsertest.cc
 +++ b/chrome/browser/ui/views/omnibox/omnibox_popup_view_views_browsertest.cc
-@@ -368,6 +368,34 @@ IN_PROC_BROWSER_TEST_F(OmniboxRichSuggestionImageTest,
+@@ -368,6 +368,36 @@ IN_PROC_BROWSER_TEST_F(OmniboxRichSuggestionImageTest,
    EXPECT_GT(observer.count, 0);
  }
  
@@ -545,6 +545,8 @@ index f3d2d2e177154cb8fb88f22b853dc87f6a618ae7..4520119f601d8644a168f723dec10967
 +// transparent editor cutout while Ahoi's floating toolbar is hidden.
 +IN_PROC_BROWSER_TEST_F(OmniboxPopupViewViewsTest,
 +                       AhoiHiddenLocationBarDoesNotExposePopupCutout) {
++  // Only the base interface exposes IsOpen().
++  const OmniboxPopupView* const popup = popup_view();
 +  views::View* const toolbar = location_bar()->parent();
 +  ASSERT_TRUE(toolbar);
 +  toolbar->SetVisible(false);
@@ -557,15 +559,15 @@ index f3d2d2e177154cb8fb88f22b853dc87f6a618ae7..4520119f601d8644a168f723dec10967
 +  input.set_omit_asynchronous_matches(true);
 +  controller()->StartAutocomplete(input);
 +  ASSERT_FALSE(controller()->autocomplete_controller()->result().empty());
-+  EXPECT_FALSE(popup_view()->IsOpen());
++  EXPECT_FALSE(popup->IsOpen());
 +
 +  toolbar->SetVisible(true);
 +  popup_view()->UpdatePopupAppearance();
-+  EXPECT_TRUE(popup_view()->IsOpen());
++  EXPECT_TRUE(popup->IsOpen());
 +
 +  toolbar->SetVisible(false);
 +  popup_view()->UpdatePopupAppearance();
-+  EXPECT_FALSE(popup_view()->IsOpen());
++  EXPECT_FALSE(popup->IsOpen());
 +  toolbar->SetVisible(true);
 +}
 +

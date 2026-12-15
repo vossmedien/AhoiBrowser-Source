@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index e5f5c898f347560fda37f9d652153a1e57add0db..1ddf83c348ef678099f8f5fe95095ff68c2e727e 100644
+index cc410ebaf9f56ac68f1ff6706892f91424f868be..d8b9df3aada9f555af8b284a249c1b870a2e83fc 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -3861,6 +3861,12 @@ content::KeyboardEventProcessingResult BrowserView::PreHandleKeyboardEvent(
+@@ -3676,6 +3676,12 @@ content::KeyboardEventProcessingResult BrowserView::PreHandleKeyboardEvent(
  
    ui::Accelerator accelerator =
        ui::GetAcceleratorFromNativeWebKeyboardEvent(event);

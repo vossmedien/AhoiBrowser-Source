@@ -38,7 +38,7 @@ index 431fddb9af0a3b69aca5bfb47ffefc73d284dc61..e335fad94944041bed91df86ed969976
        "navigation", "BrowserWebContentsDelegate::OpenURLFromTab_Result",
        "navigated_or_inserted_contents", navigated_or_inserted_contents);
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 3b235d14ce3569322f3c3c473aaeb43bf78ad570..28012087f9b5fece50548d9f6e85167c2c82392e 100644
+index 6b4b3e7dcad1bd42fdaae4a2b0598307d9f372a1..7825b93a03c5b74e00ba2a3376439c52b35b9fd1 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -37,6 +37,7 @@
@@ -49,7 +49,7 @@ index 3b235d14ce3569322f3c3c473aaeb43bf78ad570..28012087f9b5fece50548d9f6e85167c
  #include "ahoi/browser/ui/visual_style.h"
  #include "base/auto_reset.h"
  #include "base/byte_size.h"
-@@ -6826,8 +6827,12 @@ bool BrowserView::SaveCurrentTabToAhoiTree() {
+@@ -6641,8 +6642,12 @@ bool BrowserView::SaveCurrentTabToAhoiTree() {
    if (!session_bridge || !session_bridge->is_ready() || !active_tab) {
      return false;
    }

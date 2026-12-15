@@ -18,6 +18,7 @@ esac
 
 ahoi_require_command git
 ahoi_require_command python3
+ahoi_require_no_advance_marker
 
 [ -d "${AHOI_CHROMIUM_SRC}/.git" ] || ahoi_die "Chromium checkout is missing"
 expected_commit="$(ahoi_json_get "${AHOI_REPO_ROOT}/config/chromium.json" commit)"

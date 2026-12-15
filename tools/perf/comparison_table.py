@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Optional
 
+import background_load
+import many_tabs
 import perf_stats
 
 SCHEMA_VERSION = 1
@@ -34,10 +36,27 @@ ROWS = (
 )
 
 
-def row_samples(run: dict, row: str, name: str) -> list:
-    return [item["values"][row] for item in run["items"]
+def rows_of(run: dict) -> tuple:
+    """The 14 rows, plus the 1,000-tab rows when the run included that scenario."""
+    return ROWS + (many_tabs.ROWS if run.get("settings", {}).get("manyTabs") else ())
+
+
+def round_samples(run: dict, row: str, name: str) -> dict:
+    """Round number -> sample of the counted items of one browser."""
+    return {item["round"]: item["values"][row] for item in run["items"]
             if item["browser"] == name and not item.get("failed")
-            and not item.get("ownerInput") and item["values"].get(row) is not None]
+            and not item.get("ownerInput") and item["values"].get(row) is not None}
+
+
+def row_samples(run: dict, row: str, name: str) -> list:
+    return list(round_samples(run, row, name).values())
+
+
+def background_note(run: dict, name: str) -> str:
+    """The heaviest background load recorded around the items of one browser."""
+    loads = [item["host"]["background"] for item in run["items"]
+             if item["browser"] == name and "totalPercent" in item.get("host", {}).get("background", {})]
+    return background_load.describe(max(loads, key=lambda load: load["totalPercent"])) if loads else ""
 
 
 def shortfall(run: dict, row: str, kind: str, name: str) -> tuple:
@@ -67,7 +86,7 @@ def evaluate(run: dict, candidate: Optional[str] = None,
             problems.append(f"{browser['name']}: the app changed during the run")
             delivered = False
     rows = []
-    for row, label, unit, kind in ROWS:
+    for row, label, unit, kind in rows_of(run):
         cells, samples = {}, {name: row_samples(run, row, name) for name in names}
         for name in names:
             summary = perf_stats.summarize(samples[name])
@@ -83,8 +102,10 @@ def evaluate(run: dict, candidate: Optional[str] = None,
                     item["browser"] == name and not item.get("failed")
                     and item["values"].get(row) is not None for item in run["items"])
                 why = ", ".join(f"{reason} ×{count}" for reason, count in sorted(reasons.items()))
+                note = background_note(run, name)
                 problems.append(f"{label}, {name}: {summary['n']} samples (minimum "
-                                f"{perf_stats.MIN_SAMPLES})" + (f"; {why}" if why else ""))
+                                f"{perf_stats.MIN_SAMPLES})" + (f"; {why}" if why else "")
+                                + (f"; background load: {note}" if note else ""))
         measured = [name for name in names if cells[name]["n"] >= perf_stats.MIN_SAMPLES]
         rows.append({
             "id": row, "label": label, "unit": unit, "browsers": cells,
@@ -93,13 +114,18 @@ def evaluate(run: dict, candidate: Optional[str] = None,
             # The first browser is the subject of the comparison.
             "subjectWorseThan": [name for name in names[1:] if perf_stats.compare_ranges(
                 samples[names[0]], samples[name]) == "WORSE"],
-            "samples": samples})
+            "samples": samples,
+            "rounds": {name: round_samples(run, row, name) for name in names}})
     evaluation = {"schemaVersion": SCHEMA_VERSION, "kind": "ahoi-perf-comparison",
                   "run": run.get("run"), "mode": run.get("mode"),
                   "browsers": [{"name": browser["name"],
                                 "version": browser["app"].get("chromiumVersion"),
                                 "path": browser["app"].get("path")} for browser in run["browsers"]],
-                  "valid": not problems, "problems": problems, "rows": rows, "gate": None}
+                  "valid": not problems, "problems": problems, "rows": rows, "gate": None,
+                  "background": [{"round": item["round"], "browser": item["browser"],
+                                  "kind": item["kind"], "background": item["host"]["background"]}
+                                 for item in run["items"]
+                                 if item.get("host", {}).get("background")]}
     # A function test passes when the harness delivered every row at least
     # once for every browser; it proves the harness, never a result.
     code = EXIT_OK if (not problems if measurement else delivered) else EXIT_NO_VERDICT
@@ -110,12 +136,18 @@ def evaluate(run: dict, candidate: Optional[str] = None,
             "unsupported" in row["browsers"][name] for name in (candidate, predecessor))
             else perf_stats.compare_ranges(row["samples"][candidate], row["samples"][predecessor])
             for row in rows}
+        # Second condition: worse in every round, and the pooled median is off
+        # by more than the predecessor's own spread (catches a steady small loss).
+        steady = [row["id"] for row in rows if verdicts[row["id"]] == "OVERLAP"
+                  and perf_stats.steady_worse(row["rounds"][candidate], row["rounds"][predecessor])]
+        for row in steady:
+            verdicts[row] = "WORSE"
         worse = [row for row, verdict in verdicts.items() if verdict == "WORSE"]
         open_rows = [row for row, verdict in verdicts.items() if verdict == "INSUFFICIENT"]
         verdict = ("NO_VERDICT" if problems or open_rows else
                    "REGRESSION" if worse else "PASS")
         evaluation["gate"] = {"candidate": candidate, "predecessor": predecessor,
-                              "rows": verdicts, "regressions": worse,
+                              "rows": verdicts, "regressions": worse, "steadyRegressions": steady,
                               "insufficient": open_rows, "verdict": verdict}
         code = {"PASS": EXIT_OK, "REGRESSION": EXIT_REGRESSION}.get(verdict, EXIT_NO_VERDICT)
     evaluation["exitCode"] = code
@@ -159,7 +191,19 @@ def markdown(evaluation: dict) -> str:
     if gate:
         lines += ["", f"## {gate['candidate']} against its predecessor {gate['predecessor']}", "",
                   f"Verdict: **{gate['verdict']}**"]
-        lines += [f"- regression (ranges separated): {labels[row]}"
-                  for row in gate["regressions"]]
+        steady = "worse in every round, pooled median beyond the spread"
+        lines += [f"- regression ({steady if row in gate['steadyRegressions'] else 'ranges separated'})"
+                  f": {labels[row]}" for row in gate["regressions"]]
         lines += [f"- too few samples: {labels[row]}" for row in gate["insufficient"]]
+    lines += background_table(evaluation)
     return "\n".join(lines) + "\n"
+
+
+def background_table(evaluation: dict) -> list:
+    """Per round and browser, what else used the CPU around the item."""
+    rows = [f"| {item['round'] + 1} | {item['browser']} | {item['kind']} | "
+            f"{background_load.describe(item['background'])} |"
+            for item in evaluation.get("background", [])]
+    return (["", "## Background load per round", "",
+             "| Round | Browser | Item | Busiest other processes |", "|---|---|---|---|"] + rows
+            if rows else [])

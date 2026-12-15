@@ -7,7 +7,7 @@
 
 #include "ahoi/browser/menus/menu_icons.h"
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_types.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/strings/string_util.h"
 #include "chrome/app/vector_icons/vector_icons.h"
 #include "chrome/grit/generated_resources.h"
@@ -69,11 +69,11 @@ void AppendSplitSubmenu(const TabMenuSpec& spec,
 
 std::u16string SidebarMenuText(std::u16string_view german,
                                std::u16string_view english) {
-  return std::u16string(base::StartsWith(base::i18n::GetConfiguredLocale(),
-                                         "de",
-                                         base::CompareCase::INSENSITIVE_ASCII)
-                            ? german
-                            : english);
+  return std::u16string(
+      base::StartsWith(base::i18n::GetDefaultIcuLocale().tag_string(), "de",
+                       base::CompareCase::INSENSITIVE_ASCII)
+          ? german
+          : english);
 }
 
 void BuildTabMenu(const TabMenuSpec& spec,
@@ -95,7 +95,8 @@ void BuildTabMenu(const TabMenuSpec& spec,
                 : SidebarMenuText(u"Zu Favoriten", u"Add to favorites"),
             kStarIcon, color);
   } else if (!spec.saved) {
-    AddItem(model, kSaveTemporaryTab, Text(IDS_STAR_VIEW_MENU_ADD_BOOKMARK),
+    AddItem(model, kSaveTemporaryTab,
+            SidebarMenuText(u"Lesezeichen hinzufügen", u"Add bookmark"),
             kStarIcon, color);
   }
 

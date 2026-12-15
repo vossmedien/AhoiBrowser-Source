@@ -3,7 +3,7 @@
 
 #include "ahoi/browser/ui/toast/ahoi_toast.h"
 
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "components/vector_icons/vector_icons.h"
@@ -13,7 +13,7 @@ namespace ahoi::toast {
 namespace {
 
 bool German() {
-  return base::i18n::GetConfiguredLocale().starts_with("de");
+  return base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
 }
 
 std::u16string Text(const char* de, const char* en) {

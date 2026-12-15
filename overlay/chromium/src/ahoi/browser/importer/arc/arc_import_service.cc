@@ -44,8 +44,6 @@
 
 namespace ahoi::importer::arc {
 
-namespace {
-
 bool IsCommittedSource(const std::optional<ArcImportCommittedState>& committed,
                        const std::string& snapshot_token) {
   return committed && committed->snapshot_hash == snapshot_token &&
@@ -53,16 +51,6 @@ bool IsCommittedSource(const std::optional<ArcImportCommittedState>& committed,
              ComputeArcImportIdempotencyKey(snapshot_token,
                                             committed->selection_fingerprint);
 }
-
-bool IsCommittedSelection(
-    const std::optional<ArcImportCommittedState>& committed,
-    const std::string& snapshot_token,
-    const std::string& selection_fingerprint) {
-  return IsCommittedSource(committed, snapshot_token) &&
-         committed->selection_fingerprint == selection_fingerprint;
-}
-
-}  // namespace
 
 ArcImportService::DiscoveryResult ArcImportService::DiscoverImport(
     const base::FilePath& profile_path,

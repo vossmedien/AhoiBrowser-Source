@@ -36,7 +36,7 @@
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/location.h"
 #include "base/logging.h"
 #include "base/no_destructor.h"
@@ -95,8 +95,8 @@ void AskAboutUnreadableKey(OSStatus status, base::OnceClosure retry) {
                << "): quitting without message, as requested";
     base::Process::TerminateCurrentProcessImmediately(EXIT_FAILURE);
   }
-  const SafeStorageMessage message =
-      GetSafeStorageMessage(status, base::i18n::GetConfiguredLocale());
+  const SafeStorageMessage message = GetSafeStorageMessage(
+      status, base::i18n::GetDefaultIcuLocale().tag_string());
   NSAlert* alert = [[NSAlert alloc] init];
   alert.alertStyle = NSAlertStyleCritical;
   alert.messageText = base::SysUTF8ToNSString(message.title);

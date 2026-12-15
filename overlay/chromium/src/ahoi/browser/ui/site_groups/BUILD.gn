@@ -72,6 +72,7 @@ source_set("unit_tests") {
     ":site_group_core",
     ":site_group_prefs",
     ":site_groups",
+    "//ahoi/test:source_root",
     "//base",
     "//base/test:test_support",
     "//components/sync_preferences:test_support",

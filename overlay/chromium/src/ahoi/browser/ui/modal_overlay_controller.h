@@ -10,6 +10,8 @@
 
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/ref_counted.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/scoped_observation.h"
 #include "base/time/time.h"
@@ -99,11 +101,16 @@ class ModalOverlayController final : public views::ViewObserver,
 
   void UpdateScrimBounds();
   void AnimateOpen();
-  void StartThroughputReport(const char* transition, ui::Layer* layer);
+  // Returns what the transition's animation runs when it ends.
+  base::OnceClosure StartThroughputReport(const char* transition,
+                                          base::TimeDelta planned,
+                                          ui::Layer* layer);
   const char* TransitionName(bool opening) const;
   void OnThroughputReport(
       const char* transition,
+      base::TimeDelta planned,
       base::TimeTicks started,
+      scoped_refptr<base::RefCountedData<base::TimeTicks>> ended,
       const cc::FrameSequenceMetrics::CustomReportData& data);
   void FinishClose(uint64_t generation);
   void ScheduleFinishClose(uint64_t generation);

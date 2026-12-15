@@ -9,7 +9,6 @@
 #include "ahoi/browser/sync/navigation_setting_values.h"
 #include "ahoi/browser/sync/profile_sync_prefs.h"
 #include "ahoi/browser/ui/appearance/appearance_prefs.h"
-#include "base/containers/contains.h"
 #include "components/sync_preferences/testing_pref_service_syncable.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
@@ -73,8 +72,7 @@ class PermittedSelectionGrowthTest : public SyncProductSettingsTest {
   }
 
   bool Selected(std::string_view id) const {
-    return base::Contains(prefs_.GetList(kPermittedSettingIdsPref),
-                          base::Value(id));
+    return prefs_.GetList(kPermittedSettingIdsPref).contains(id);
   }
 };
 

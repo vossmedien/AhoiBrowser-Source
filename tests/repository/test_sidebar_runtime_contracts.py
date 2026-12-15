@@ -38,7 +38,7 @@ class SidebarRuntimeContractsTest(unittest.TestCase):
             tree_view,
             r"height = base::saturated_cast<int>\(static_cast<int64_t>\(height\) \+"
             r"\s+kRootAppendDropHeight \+\s+\(UsesDropGhostPresentation\(\)"
-            r"\s+\? kDropGhostHeight\s+: 0\)\);",
+            r"\s+\? DropGhostHeight\(\)\s+: 0\)\);",
         )
 
     def test_saved_new_tab_activation_uses_exact_navigation_identity_and_fails_closed(self):
@@ -343,7 +343,6 @@ class SidebarRuntimeContractsTest(unittest.TestCase):
         style = text(OVERLAY / "ui/visual_style.h")
         tree_header = text(OVERLAY / "ui/sidebar/sidebar_tree_view.h")
         tree_view = text(OVERLAY / "ui/sidebar/sidebar_tree_view.cc")
-        tree_drag = text(OVERLAY / "ui/sidebar/sidebar_tree_view_drag.cc")
         # 7265d73 split drag presentation and layout out of the host files.
         host = text(
             OVERLAY / "ui/sidebar/browser_sidebar_host_drag_presentation.cc"
@@ -392,9 +391,9 @@ class SidebarRuntimeContractsTest(unittest.TestCase):
         )
         self.assert_drop_target_height(tree_view)
         set_indicator = function(
-            tree_drag,
+            text(OVERLAY / "ui/sidebar/sidebar_tree_view_drop_presentation.cc"),
             "void SidebarTreeView::SetDropIndicator",
-            "void SidebarTreeView::UpdateFolderAutoExpand",
+            "void SidebarTreeView::UpdateDropGhostPresentation",
         )
         self.assertIn(
             "drag_target_accepting_ = drop_indicator_.has_value()",

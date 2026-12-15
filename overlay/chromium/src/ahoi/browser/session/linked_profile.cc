@@ -75,6 +75,7 @@ std::optional<LinkedWorkspace> FindOpenableMember(
 
 LinkedWorkspaceDeletion PlanLinkedWorkspaceDeletion(
     const std::optional<IsolatedProfileEntry>& entry,
+    const std::vector<tab_tree::Workspace>& tree,
     const base::Uuid& workspace_id) {
   if (!entry) {
     return LinkedWorkspaceDeletion::kStructureOnly;
@@ -84,7 +85,19 @@ LinkedWorkspaceDeletion PlanLinkedWorkspaceDeletion(
       return LinkedWorkspaceDeletion::kStructureOnly;
     }
   }
+  for (const tab_tree::Workspace& workspace : tree) {
+    if (!workspace.tombstone && workspace.id != workspace_id) {
+      return LinkedWorkspaceDeletion::kKeepProfile;
+    }
+  }
   return LinkedWorkspaceDeletion::kDeleteProfile;
+}
+
+LinkedWorkspaceDeletion LimitToConfirmedDeletion(
+    LinkedWorkspaceDeletion confirmed,
+    LinkedWorkspaceDeletion current) {
+  return current == LinkedWorkspaceDeletion::kDeleteProfile ? confirmed
+                                                            : current;
 }
 
 std::u16string LinkedWorkspaceDeletionText(LinkedWorkspaceDeletion deletion,
@@ -106,6 +119,13 @@ std::u16string LinkedWorkspaceDeletionText(LinkedWorkspaceDeletion deletion,
                       u"closes, and its history, passwords, extensions, "
                       u"logins and site data are deleted."});
   }
+  if (deletion == LinkedWorkspaceDeletion::kKeepProfile) {
+    return german
+               ? base::StrCat({u"Der Workspace wird aus dem Profil „",
+                               profile_name, u"“ entfernt."})
+               : base::StrCat({u"The Workspace is removed from the profile “",
+                               profile_name, u"”."});
+  }
   return german
              ? base::StrCat({u"Der Workspace wird aus dem Profil „",
                              profile_name,
@@ -117,6 +137,28 @@ std::u16string LinkedWorkspaceDeletionText(LinkedWorkspaceDeletion deletion,
                              u"”. The profile's history, passwords, "
                              u"extensions and logins stay for its other "
                              u"Workspaces."});
+}
+
+std::u16string KeptProfileHint(const std::u16string& menu_name, bool german) {
+  return german
+             ? base::StrCat(
+                   {u"Das Profil bleibt mit Anmeldungen, Passwörtern und "
+                    u"Verlauf erhalten, denn es enthält noch die Kopie eines "
+                    u"Workspaces, der jetzt zu einem anderen Profil gehört. In "
+                    u"der Workspace-Liste steht es danach nicht mehr. Du "
+                    u"öffnest es in der Menüleiste unter „Profile“ › „",
+                    menu_name,
+                    u"“. Löschst du dort auch diesen Workspace, wird das "
+                    u"Profil gelöscht."})
+             : base::StrCat(
+                   {u"The profile stays with its logins, passwords and "
+                    u"history, because it still holds the copy of a Workspace "
+                    u"that now belongs to another profile. It is no longer in "
+                    u"the Workspace list. Open it in the menu bar under "
+                    u"“Profiles” › “",
+                    menu_name,
+                    u"”. Deleting that Workspace there too deletes the "
+                    u"profile."});
 }
 
 LinkedWorkspace FoundingWorkspace(const IsolatedProfileEntry& entry) {

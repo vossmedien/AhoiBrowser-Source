@@ -8,7 +8,8 @@
 
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/functional/bind.h"
-#include "base/i18n/rtl.h"
+#include "base/functional/callback_helpers.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/task/single_thread_task_runner.h"
 #include "cc/paint/paint_flags.h"
 #include "cc/paint/path_effect.h"
@@ -17,6 +18,7 @@
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/mojom/menu_source_type.mojom.h"
 #include "ui/color/color_provider.h"
+#include "ui/compositor/compositor.h"
 #include "ui/events/event.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/vector_icon_types.h"
@@ -232,7 +234,8 @@ class FavoriteButton final : public views::ImageButton {
   }
 
   void UpdatePresentation() {
-    const bool german = base::i18n::GetConfiguredLocale().starts_with("de");
+    const bool german =
+        base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
     const auto name = close_armed_
                           ? name_ + (german ? u" schließen" : u" — Close")
                           : name_;
@@ -331,7 +334,8 @@ SidebarFavoritesView::SidebarFavoritesView(
       menu_callback_(std::move(menu)),
       can_add_current_(std::move(can_add_current)) {
   GetViewAccessibility().SetRole(ax::mojom::Role::kToolbar);
-  const bool german = base::i18n::GetConfiguredLocale().starts_with("de");
+  const bool german =
+      base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
   GetViewAccessibility().SetName(german ? u"Favoriten in diesem Space"
                                         : u"Favorites in this Space");
   SetLayoutManager(std::make_unique<views::FillLayout>());
@@ -388,9 +392,10 @@ void SidebarFavoritesView::OnScrollViewLayout(views::ScrollView* scroll) {
   }
   if (scroll->contents()->layer()) {
     // Composited scroll bounds take effect after a successful frame, not layout.
-    scroll->RegisterNextSuccessfulFramePostLayoutCallback(base::BindOnce(
-        &SidebarFavoritesView::RevealFocusedItem,
-        weak_ptr_factory_.GetWeakPtr()));
+    GetWidget()->GetCompositor()->RequestSuccessfulPresentationTimeForNextFrame(
+        base::IgnoreArgs<const viz::FrameTimingDetails&>(
+            base::BindOnce(&SidebarFavoritesView::RevealFocusedItem,
+                           weak_ptr_factory_.GetWeakPtr())));
   } else {
     RevealFocusedItem();
   }

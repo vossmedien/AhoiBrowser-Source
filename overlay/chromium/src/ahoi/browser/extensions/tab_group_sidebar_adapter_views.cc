@@ -4,11 +4,13 @@
 #include "ahoi/browser/extensions/tab_group_sidebar_adapter_views.h"
 
 #include <set>
+#include <string>
 #include <utility>
 
 #include "ahoi/browser/menus/menu_icons.h"
 #include "ahoi/browser/ui/sidebar/sidebar_menu_presence.h"
 #include "base/functional/bind.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "chrome/app/vector_icons/vector_icons.h"
 #include "chrome/browser/ui/tabs/tab_group_theme.h"
 #include "chrome/grit/generated_resources.h"
@@ -65,10 +67,13 @@ class TabGroupFolderView final : public views::View,
     auto* header_layout = header->SetLayoutManager(
         std::make_unique<views::BoxLayout>(
             views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 4));
-    const auto title = group.visuals.title().empty()
-                           ? l10n_util::GetStringUTF16(
-                                 IDS_TAB_GROUPS_UNNAMED_GROUP_TOOLTIP)
-                           : group.visuals.title();
+    // 160 has no plain "unnamed group" string left.
+    const bool german =
+        base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
+    const std::u16string title = !group.visuals.title().empty()
+                                     ? group.visuals.title()
+                                 : german ? u"Unbenannte Gruppe"
+                                          : u"Unnamed group";
     auto* toggle = header->AddChildView(std::make_unique<views::LabelButton>(
         base::BindRepeating(&TabGroupFolderView::Toggle,
                             weak_ptr_factory_.GetWeakPtr()), title));

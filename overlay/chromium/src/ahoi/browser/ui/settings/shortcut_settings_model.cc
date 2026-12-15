@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
@@ -24,7 +24,7 @@ using shortcuts::ShortcutCategory;
 using shortcuts::ShortcutCommand;
 
 bool German() {
-  return base::i18n::GetConfiguredLocale().starts_with("de");
+  return base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
 }
 
 std::string Text(const char* de, const char* en) {

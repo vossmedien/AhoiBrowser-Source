@@ -1,0 +1,11 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+source_set("source_root") {
+  testonly = true
+  sources = [
+    "source_root.cc",
+    "source_root.h",
+  ]
+  public_deps = [ "//base" ]
+}

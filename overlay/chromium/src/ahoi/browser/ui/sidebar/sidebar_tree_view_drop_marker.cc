@@ -49,6 +49,15 @@
 
 namespace ahoi::sidebar {
 
+int SidebarTreeView::DropTargetLevelX() const {
+  const std::optional<size_t> row_index =
+      model().GetRowForNode(*drop_indicator_->target_node_id);
+  return row_index.has_value() && *row_index < model().rows().size()
+             ? base::saturated_cast<int>(model().rows()[*row_index].depth) *
+                   SidebarTreeRowView::kIndentWidth
+             : 0;
+}
+
 void SidebarTreeView::UpdateInsertionMarker() {
   if (!insertion_marker_) {
     return;
@@ -71,12 +80,6 @@ void SidebarTreeView::UpdateInsertionMarker() {
   // after keep the target's parent, hence the stroke starts on the target
   // row's level (#99).
   const gfx::Rect& target_bounds = *drop_indicator_->target_bounds;
-  const std::optional<size_t> row_index =
-      model().GetRowForNode(*drop_indicator_->target_node_id);
-  const int depth =
-      row_index.has_value() && *row_index < model().rows().size()
-          ? base::saturated_cast<int>(model().rows()[*row_index].depth)
-          : 0;
   constexpr int kMarkerHeight = kInsertionRingDiameter;
   constexpr int kMinimumStroke = 3 * kInsertionRingDiameter;
   // Extracting a pane lands it as an ordinary row next to its split group, so
@@ -87,7 +90,7 @@ void SidebarTreeView::UpdateInsertionMarker() {
                     visual_style::kSidebarTabRowHorizontalInset;
   // Other split segments already carry their anchor indentation in their x;
   // an ordinary row spans the full width and contributes its depth here.
-  const int level_x = depth * SidebarTreeRowView::kIndentWidth;
+  const int level_x = DropTargetLevelX();
   const int left = std::clamp(
       (extract ? level_x : std::max(target_bounds.x(), level_x)) +
           visual_style::kSidebarTabRowHorizontalInset,

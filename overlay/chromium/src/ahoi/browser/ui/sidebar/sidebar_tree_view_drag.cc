@@ -600,41 +600,6 @@ SidebarTreeView::StabilizeDropZone(std::optional<DropIndicator> indicator,
   return indicator;
 }
 
-
-void SidebarTreeView::SetDropIndicator(std::optional<DropIndicator> indicator) {
-  if (drop_indicator_ == indicator) {
-    return;
-  }
-  const bool had_drop_ghost = UsesDropGhostPresentation();
-  const std::optional<base::Uuid> old_target =
-      drop_indicator_.has_value() ? drop_indicator_->target_node_id
-                                  : std::nullopt;
-  drop_indicator_ = std::move(indicator);
-  drag_target_accepting_ = drop_indicator_.has_value();
-  if (old_target.has_value()) {
-    if (SidebarTreeRowView* row = GetMaterializedRowForTesting(*old_target)) {
-      row->SetDropPosition(std::nullopt);
-      row->SetSplitDropTarget(false);
-    }
-  }
-  if (drop_indicator_.has_value() &&
-      drop_indicator_->target_node_id.has_value()) {
-    if (SidebarTreeRowView* row =
-            GetMaterializedRowForTesting(*drop_indicator_->target_node_id)) {
-      row->SetDropPosition(drop_indicator_->position);
-      row->SetSplitDropTarget(drop_indicator_->action ==
-                              DropIndicator::Action::kSplit);
-    }
-  }
-  UpdateInsertionMarker();
-  UpdateDropGhostPresentation();
-  if (had_drop_ghost != UsesDropGhostPresentation()) {
-    PreferredSizeChanged();
-  }
-  UpdateFolderAutoExpand(drop_indicator_);
-  SchedulePaint();
-}
-
 void SidebarTreeView::UpdateFolderAutoExpand(
     const std::optional<DropIndicator>& indicator) {
   std::optional<base::Uuid> target_id;

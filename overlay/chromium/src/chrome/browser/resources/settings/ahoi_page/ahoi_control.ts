@@ -51,7 +51,7 @@ export class SettingsAhoiControlElement extends SettingsAhoiControlElementBase {
   protected accessor controlTokenOnce_: string = '';
   // Why that token is not in the keychain; the handler sends the text.
   protected accessor controlTokenError_: string = '';
-  protected accessor controlActionPending_: boolean = false;
+  private accessor controlActionPending_: boolean = false;
 
   override connectedCallback() {
     super.connectedCallback();

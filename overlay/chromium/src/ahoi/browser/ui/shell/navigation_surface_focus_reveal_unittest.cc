@@ -29,7 +29,8 @@ TEST_F(NavigationSurfaceFocusRevealTest,
   controller.Layout(gfx::Rect(0, 0, 800, 600));
 
   auto request = controller.RevealForOmniboxFocus();
-  task_environment()->FastForwardBy(base::Milliseconds(1));
+  // One frame at the animation rate of 60 Hz.
+  task_environment()->FastForwardBy(base::Milliseconds(17));
   EXPECT_TRUE(top->GetVisible());
   EXPECT_GT(top->layer()->opacity(), 0.0f);
   EXPECT_TRUE(top->GetCanProcessEventsWithinSubtree());

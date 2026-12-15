@@ -22,7 +22,7 @@
 #include "base/values.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/select_file_policy/chrome_select_file_policy.h"
-#include "chrome/common/pref_names.h"
+#include "components/policy/core/common/policy_pref_names.h"
 #include "components/prefs/pref_service.h"
 #include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/web_contents.h"
@@ -79,7 +79,8 @@ bool DeveloperScreenshotCapture::Capture(content::WebContents* web_contents,
   }
   Profile* const profile =
       Profile::FromBrowserContext(web_contents->GetBrowserContext());
-  if (!profile || profile->GetPrefs()->GetBoolean(prefs::kDisableScreenshots)) {
+  if (!profile || profile->GetPrefs()->GetBoolean(
+                      policy::policy_prefs::kDisableScreenshots)) {
     return false;
   }
 

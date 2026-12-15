@@ -21,21 +21,21 @@ export function getHtml(this: SettingsAhoiArcExtensionSectionElement) {
                   'permissions are not transferred.')}
         </p>
         <div class="entries">
-          ${this.entries_.map(entry => html`
+          ${this.entries_.map(item => html`
             <div class="entry">
-              <cr-checkbox data-id="${entry.id}"
-                  .checked="${this.selected_.includes(entry.id)}"
-                  ?disabled="${!this.canSelect_(entry)}"
+              <cr-checkbox data-id="${item.id}"
+                  .checked="${this.selected_.includes(item.id)}"
+                  ?disabled="${!this.canSelect_(item)}"
                   @change="${this.onSelectionChange_}">
-                <div class="name">${entry.name}</div>
+                <div class="name">${item.name}</div>
                 <div class="secondary">
-                  ${this.entryStatus_(entry)} · ${entry.version} ·
-                  ${entry.profiles.join(', ')}
+                  ${this.entryStatus_(item)} · ${item.version} ·
+                  ${item.profiles.join(', ')}
                 </div>
               </cr-checkbox>
               <details class="identity">
                 <summary>${this.text_('Erweiterungs-ID', 'Extension ID')}</summary>
-                <code>${entry.id}</code>
+                <code>${item.id}</code>
               </details>
             </div>
           `)}

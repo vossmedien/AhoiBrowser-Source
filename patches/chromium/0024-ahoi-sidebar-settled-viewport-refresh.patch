@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
-index b4270c1e79d32a1dde5e535820704e3385e58d8c..a3db643922e45619e564729356dca4522c7a91ea 100644
+index 66b471e63063be6724978f04c7f6ea7c8034d03d..7ad05dc26efc1a1ac27c9620762b3514f6ea3e08 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
-@@ -295,6 +295,7 @@ std::unique_ptr<views::View> VerticalTabStripRegionView::SetAhoiSidebarTreeView(
+@@ -389,6 +389,7 @@ std::unique_ptr<views::View> VerticalTabStripRegionView::SetAhoiSidebarTreeView(
      std::unique_ptr<views::View> view,
      views::View* default_focus_view) {
    CHECK(!default_focus_view || (view && view->Contains(default_focus_view)));
@@ -10,7 +10,7 @@ index b4270c1e79d32a1dde5e535820704e3385e58d8c..a3db643922e45619e564729356dca452
    std::unique_ptr<views::View> previous;
    if (ahoi_sidebar_tree_view_) {
      // Native ClearTabStripView requires its View to remain region-owned.
-@@ -533,6 +534,7 @@ void VerticalTabStripRegionView::SetAhoiSidebarRoundedClip(bool enabled) {
+@@ -628,6 +629,7 @@ void VerticalTabStripRegionView::SetAhoiSidebarRoundedClip(bool enabled) {
  }
  
  void VerticalTabStripRegionView::ResetAhoiSidebarAnimationForStockChrome() {
@@ -18,7 +18,7 @@ index b4270c1e79d32a1dde5e535820704e3385e58d8c..a3db643922e45619e564729356dca452
    SetAhoiSidebarRoundedClip(false);
    ahoi_sidebar_presentation_animator_.Reset(true);
    ahoi_sidebar_presentation_initialized_ = false;
-@@ -555,6 +557,14 @@ void VerticalTabStripRegionView::ResetAhoiSidebarAnimationForStockChrome() {
+@@ -650,6 +652,14 @@ void VerticalTabStripRegionView::ResetAhoiSidebarAnimationForStockChrome() {
  
  void VerticalTabStripRegionView::OnSidebarPresentationAnimationUpdated() {
    ApplyAhoiSidebarAnimationState();
@@ -33,7 +33,7 @@ index b4270c1e79d32a1dde5e535820704e3385e58d8c..a3db643922e45619e564729356dca452
    // Top chrome, viewport reservation and the content-card leading gutter all
    // consume this animation fraction. Recompute BrowserView on every tick so
    // they track the card's physical trailing edge instead of jumping at unmount.
-@@ -963,6 +973,20 @@ void VerticalTabStripRegionView::Layout(PassKey) {
+@@ -1081,6 +1091,20 @@ void VerticalTabStripRegionView::Layout(PassKey) {
    if (drop_arrow()) {
      drop_arrow()->SetIndex(drop_arrow()->index());
    }
@@ -53,12 +53,12 @@ index b4270c1e79d32a1dde5e535820704e3385e58d8c..a3db643922e45619e564729356dca452
 +  }
  }
  
- views::View* VerticalTabStripRegionView::GetDefaultFocusableChild() {
+ gfx::Size VerticalTabStripRegionView::GetMinimumSize() const {
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
-index 64e72ebe3309b6aa2172958762ee74b23310850a..8eda45f31fd133ae5d27854b65f797222b36ac67 100644
+index 1de9d2897c95e69aa8641f3d041597637a39fc8a..09411d1559789266a09d41d001f4cf6634450069 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
-@@ -332,6 +332,7 @@ class VerticalTabStripRegionView final
+@@ -311,6 +311,7 @@ class VerticalTabStripRegionView final
    bool ahoi_sidebar_visual_floating_ = false;
    bool ahoi_sidebar_visual_edge_revealed_ = false;
    bool ahoi_sidebar_presentation_initialized_ = false;

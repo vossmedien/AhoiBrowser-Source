@@ -21,7 +21,7 @@
 #include "base/files/file_util.h"
 #include "base/files/important_file_writer.h"
 #include "base/functional/bind.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/location.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -42,7 +42,8 @@ bool HasCallbackId(const base::ListValue& args) {
 }
 
 base::DictValue ExportLabels() {
-  const bool german = base::i18n::GetConfiguredLocale().starts_with("de");
+  const bool german =
+      base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
   const auto label = [german](const char* de, const char* en) {
     return std::string(german ? de : en);
   };

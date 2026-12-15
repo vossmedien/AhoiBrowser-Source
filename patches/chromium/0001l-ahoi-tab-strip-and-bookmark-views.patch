@@ -70,7 +70,7 @@ index 6a7c53b7850fd50bc8b69d560c3dc8b7c85a5f90..b925f51f3cae1d830d247995e27a3683
      "//cc/paint",
      "//chrome/app/theme:theme_resources",
 diff --git a/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc b/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc
-index 647040470b210d5d8dbcc4458146dd99252eb383..a0e2b88740b32cbb9d3790a9418228828aac662a 100644
+index 647040470b210d5d8dbcc4458146dd99252eb383..1bee892154e60a7a05d5d699bb85376c7d3a506c 100644
 --- a/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc
 +++ b/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc
 @@ -14,6 +14,7 @@
@@ -141,7 +141,7 @@ index 647040470b210d5d8dbcc4458146dd99252eb383..a0e2b88740b32cbb9d3790a941822882
    // By the time `OnTabDragEnded()` is invoked, `TabDragHandler::IsDragging()`
    // is already false, so explicitly allow layout animations for the dragged
    // views to animate into their final slots.
-@@ -189,6 +210,118 @@ bool DraggedTabsContainer::CanDropTab() {
+@@ -189,6 +210,124 @@ bool DraggedTabsContainer::CanDropTab() {
    return true;
  }
  
@@ -254,13 +254,19 @@ index 647040470b210d5d8dbcc4458146dd99252eb383..a0e2b88740b32cbb9d3790a941822882
 +  if (!collection_node_ || !split_drop_target_handle_) {
 +    return nullptr;
 +  }
-+  return collection_node_->GetNodeForHandle(*split_drop_target_handle_);
++  // Only direct children of this container become split targets.
++  for (const auto& child : collection_node_->children()) {
++    if (child->GetHandle() == *split_drop_target_handle_) {
++      return child.get();
++    }
++  }
++  return nullptr;
 +}
 +
  void DraggedTabsContainer::HandleTabDragEnteredContainer() {
    last_move_drag_x_ = std::nullopt;
    CHECK(collection_node_);
-@@ -740,6 +873,7 @@ DraggedTabsContainer::GetTabStripCollapseState() const {
+@@ -740,6 +879,7 @@ DraggedTabsContainer::GetTabStripCollapseState() const {
  }
  
  void DraggedTabsContainer::ResetCollectionNode() {
@@ -523,20 +529,6 @@ index 33407152fa37b71c37f9b13ffdc57520077fdbd8..64016b554b461101c7af10f957c26996
        });
  
    // Ensure we remove the child view before setting source layout info to
-diff --git a/chrome/browser/ui/views/tabs/common/tab_drag_handler.h b/chrome/browser/ui/views/tabs/common/tab_drag_handler.h
-index 6d3d6c6ded79b12b7b16d731288d0d2be30e5f6f..1b096fc34cb12d4881b517e509e532faf1276049 100644
---- a/chrome/browser/ui/views/tabs/common/tab_drag_handler.h
-+++ b/chrome/browser/ui/views/tabs/common/tab_drag_handler.h
-@@ -80,6 +80,9 @@ class TabDragHandler : public TabDragContext,
-   // Returns the drag context for this handler.
-   TabDragContext* GetDragContext();
- 
-+  // Returns the model currently receiving the drag.
-+  virtual TabStripModel* GetTabStripModel() = 0;
-+
-   // Whether this is is handling a drag.
-   bool IsDragging() const;
- 
 diff --git a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
 index c7ce1bb79b8f1eabdde3fc1691f80960a63663d2..1d5dd7fd31721fab5f4cee6e57a4e68fbef6d1c6 100644
 --- a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc

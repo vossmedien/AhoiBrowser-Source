@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "ahoi/browser/popup/link_peek_input.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/no_destructor.h"
 #include "content/public/browser/page_navigator.h"
 #include "content/public/browser/web_contents.h"
@@ -175,7 +175,7 @@ bool ShouldAutoPeekNewWindow(content::WebContents* source,
 }
 
 std::u16string PeekLinkMenuLabel() {
-  return base::i18n::GetConfiguredLocale().starts_with("de")
+  return base::i18n::GetDefaultIcuLocale().language_subtag() == "de"
              ? u"Link in Vorschau öffnen"
              : u"Open link in preview";
 }

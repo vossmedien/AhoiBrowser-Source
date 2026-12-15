@@ -57,12 +57,15 @@ void SessionBridge::ConvertWorkspaceToIsolated(
     return;
   }
   workspace_link_source_.reset();
-  HandOverWorkspace(workspace_id, std::string(), std::move(done));
+  HandOverWorkspace(workspace_id, std::string(),
+                    session::LinkedWorkspaceDeletion::kStructureOnly,
+                    std::move(done));
 }
 
 void SessionBridge::HandOverWorkspace(
     const base::Uuid& workspace_id,
     std::string target_dir,
+    session::LinkedWorkspaceDeletion confirmed,
     base::OnceCallback<void(WorkspaceConversionResult)> done) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   const bool known = workspace_service_ &&
@@ -72,9 +75,11 @@ void SessionBridge::HandOverWorkspace(
                            return workspace.id == workspace_id;
                          });
   // The main Profile keeps at least one Workspace. A separated Profile gives
-  // its last one away only when it is linked into another Profile, which
-  // then deletes this Profile (ADR 0015, K3).
-  const bool may_empty = FindIsolatedProfileEntry() && !target_dir.empty();
+  // its last one away only when it is linked into another Profile and the
+  // user confirmed that this Profile is then deleted (ADR 0015, K3).
+  const bool may_empty =
+      FindIsolatedProfileEntry() && !target_dir.empty() &&
+      confirmed == session::LinkedWorkspaceDeletion::kDeleteProfile;
   if (shutting_down_ || !tab_tree_ready_ || !tab_tree_store_ || !known ||
       (workspace_service_->ordered_workspaces().size() < 2 && !may_empty) ||
       workspace_conversion_running_ || workspace_deletion_close_) {
@@ -103,7 +108,7 @@ void SessionBridge::HandOverWorkspace(
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(&SessionBridge::OnConversionPagesAnswered,
                                   weak_ptr_factory_.GetWeakPtr(), workspace_id,
-                                  std::move(target_dir),
+                                  std::move(target_dir), confirmed,
                                   std::move(reopen_urls), std::move(done),
                                   /*all_agreed=*/true));
     return;
@@ -112,13 +117,14 @@ void SessionBridge::HandOverWorkspace(
       std::move(pages),
       base::BindOnce(&SessionBridge::OnConversionPagesAnswered,
                      weak_ptr_factory_.GetWeakPtr(), workspace_id,
-                     std::move(target_dir), std::move(reopen_urls),
+                     std::move(target_dir), confirmed, std::move(reopen_urls),
                      std::move(done)));
 }
 
 void SessionBridge::OnConversionPagesAnswered(
     base::Uuid workspace_id,
     std::string target_dir,
+    session::LinkedWorkspaceDeletion confirmed,
     std::vector<GURL> reopen_urls,
     base::OnceCallback<void(WorkspaceConversionResult)> done,
     bool all_agreed) {
@@ -180,7 +186,7 @@ void SessionBridge::OnConversionPagesAnswered(
   pending.reopen_urls = std::move(reopen_urls);
   pending.done = base::BindOnce(&SessionBridge::OnWorkspaceConverted,
                                 weak_ptr_factory_.GetWeakPtr(), workspace_id,
-                                std::move(done));
+                                confirmed, std::move(done));
   const session::LinkedWorkspace member{.workspace_id = workspace_id,
                                         .name = source.name,
                                         .icon = source.icon,
@@ -222,6 +228,7 @@ void SessionBridge::OnConversionPagesAnswered(
 
 void SessionBridge::OnWorkspaceConverted(
     base::Uuid workspace_id,
+    session::LinkedWorkspaceDeletion confirmed,
     base::OnceCallback<void(WorkspaceConversionResult)> done,
     bool imported) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
@@ -237,12 +244,17 @@ void SessionBridge::OnWorkspaceConverted(
     return;
   }
   // ADR 0015 (K3): a separated Profile that gave its last Workspace away is
-  // deleted below instead of emptying its tree.
+  // deleted below instead of emptying its tree. Other Workspaces may have left
+  // it since the question; that never widens what the user confirmed.
   const std::optional<session::IsolatedProfileEntry> own =
       FindIsolatedProfileEntry();
   const bool delete_own_profile =
-      own && session::PlanLinkedWorkspaceDeletion(own, workspace_id) ==
-                 session::LinkedWorkspaceDeletion::kDeleteProfile;
+      own && workspace_service_ &&
+      session::LimitToConfirmedDeletion(
+          confirmed,
+          session::PlanLinkedWorkspaceDeletion(
+              own, workspace_service_->ordered_workspaces(), workspace_id)) ==
+          session::LinkedWorkspaceDeletion::kDeleteProfile;
   if (!delete_own_profile) {
     const tab_tree::TabTreeStore::Result result = CommitWorkspaceDeletion(
         workspace_id,

@@ -216,7 +216,6 @@ source_set("browser_tests") {
     "//chrome/browser/extensions",
     "//chrome/browser/ui/tabs:tab_strip",
     "//chrome/test:test_support",
-    "//chrome/test:test_support_ui",
     "//components/constrained_window",
     "//content/public/browser",
     "//content/test:test_support",
@@ -285,6 +284,7 @@ source_set("tab_group_sidebar_adapter_views") {
   ]
   deps = [
     "//ahoi/browser/menus:menu_icons",
+    "//base:i18n",
     "//chrome/app:generated_resources",
     "//chrome/app/vector_icons",
     "//chrome/browser/ui/tabs:tab_group",

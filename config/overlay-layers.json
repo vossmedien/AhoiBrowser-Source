@@ -8,6 +8,7 @@
       "name": "foundation",
       "areas": [
         "app",
+        "test",
         "browser/tab_tree",
         "browser/sync",
         "browser/privacy",

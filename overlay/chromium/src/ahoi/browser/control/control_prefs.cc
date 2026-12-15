@@ -267,10 +267,8 @@ std::string GenerateControlToken() {
   std::array<uint8_t, 32> bytes;
   base::RandBytes(bytes);
 
-  std::string token;
-  base::Base64UrlEncode(bytes, base::Base64UrlEncodePolicy::OMIT_PADDING,
-                        &token);
-  return token;
+  return base::Base64UrlEncode(bytes,
+                               base::Base64UrlEncodePolicy::OMIT_PADDING);
 }
 
 #if BUILDFLAG(IS_MAC)
@@ -393,10 +391,8 @@ std::string HashControlToken(std::string_view token) {
   const std::array<uint8_t, crypto::hash::kSha256Size> digest =
       crypto::hash::Sha256(token);
 
-  std::string encoded;
-  base::Base64UrlEncode(digest, base::Base64UrlEncodePolicy::OMIT_PADDING,
-                        &encoded);
-  return encoded;
+  return base::Base64UrlEncode(digest,
+                               base::Base64UrlEncodePolicy::OMIT_PADDING);
 }
 
 base::FilePath ControlAuditLog::AuditPathForProfile(

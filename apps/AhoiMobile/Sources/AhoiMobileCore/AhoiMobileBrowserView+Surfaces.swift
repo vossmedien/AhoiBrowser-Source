@@ -255,7 +255,6 @@ extension AhoiMobileBrowserView {
                 workspaceID: selectedWorkspace?.id
             ),
             accentTint: chromeTintColor,
-            onSearch: presentAddress,
             onOpen: openFocusVoyageItem
         )
         .environment(\.colorScheme, isPrivateBrowsing ? .dark : colorScheme)

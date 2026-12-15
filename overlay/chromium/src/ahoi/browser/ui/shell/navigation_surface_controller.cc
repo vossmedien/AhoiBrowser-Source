@@ -372,56 +372,6 @@ void NavigationSurfaceController::OnPointerMoved(
   OnRevealNotchEntered();
 }
 
-bool NavigationSurfaceController::CommandKeyRevealAllowed() const {
-  return navigation_preferences_.reveal_notch_enabled &&
-         navigation_preferences_.auto_hide_enabled;
-}
-
-void NavigationSurfaceController::OnCommandKeyHeldChanged(bool held) {
-  // Local AppKit events arrive on the browser's main thread, which also owns
-  // this state machine. The Command lease mirrors the reveal notch's
-  // preferences, but releasing it always applies so a preference change
-  // during the key press cannot pin the surface.
-  if (TracesCommandKey()) {
-    LOG(WARNING) << "ahoi-command-key held=" << held
-                 << " allowed=" << CommandKeyRevealAllowed();
-  }
-  if (held && !CommandKeyRevealAllowed()) {
-    return;
-  }
-  if (held &&
-      !state_.IsReasonActive(NavigationSurfaceState::Reason::kCommandHeld)) {
-    visible_before_command_press_ =
-        state_.state() != NavigationSurfaceState::State::kHidden;
-  }
-  state_.SetReasonActive(NavigationSurfaceState::Reason::kCommandHeld, held);
-}
-
-void NavigationSurfaceController::OnCommandKeyTapped() {
-  if (TracesCommandKey()) {
-    LOG(WARNING) << "ahoi-command-key tap allowed=" << CommandKeyRevealAllowed()
-                 << " toggled="
-                 << state_.IsReasonActive(
-                        NavigationSurfaceState::Reason::kCommandToggled)
-                 << " visible_before=" << visible_before_command_press_;
-  }
-  if (!CommandKeyRevealAllowed()) {
-    return;
-  }
-  // Hold reveals for as long as Command is down; a tap toggles. It closes
-  // whatever was already open, unless focus or a prompt still needs the
-  // surface: RequestHide() refuses that.
-  if (state_.IsReasonActive(NavigationSurfaceState::Reason::kCommandToggled) ||
-      visible_before_command_press_) {
-    state_.SetReasonActive(NavigationSurfaceState::Reason::kCommandToggled,
-                           false);
-    state_.SetReasonActive(NavigationSurfaceState::Reason::kCommandHeld, false);
-    state_.RequestHide();
-    return;
-  }
-  state_.SetReasonActive(NavigationSurfaceState::Reason::kCommandToggled, true);
-}
-
 void NavigationSurfaceController::StartCommandKeyMonitor() {
 #if BUILDFLAG(IS_MAC)
   if (command_key_monitor_ || !host_ || !host_->GetWidget()) {
@@ -663,7 +613,7 @@ void NavigationSurfaceController::RefreshNavigationPreferences() {
       prefs_ ? appearance::GetFloatingNavigationPreferences(*prefs_)
              : appearance::FloatingNavigationPreferences();
   state_.SetAutoHideDelay(navigation_preferences_.auto_hide_delay);
-  state_.SetAutoHideEnabled(navigation_preferences_.auto_hide_enabled);
+  UpdateAutoHide();
   if (!CommandKeyRevealAllowed()) {
     state_.SetReasonActive(NavigationSurfaceState::Reason::kCommandToggled,
                            false);

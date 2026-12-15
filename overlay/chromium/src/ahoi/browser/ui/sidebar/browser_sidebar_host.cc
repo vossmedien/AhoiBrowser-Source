@@ -368,9 +368,9 @@ class BrowserSidebarHostMenuAccess {
                         std::unique_ptr<views::MenuRunner> runner) {
     host.context_menu_runner_ = std::move(runner);
   }
-  static void ShowForE2e(base::WeakPtr<views::View> view,
+  static void ShowForE2e(std::unique_ptr<views::ViewTracker> view,
                          const std::string& kind) {
-    auto* host = views::AsViewClass<BrowserSidebarHostView>(view.get());
+    auto* host = views::AsViewClass<BrowserSidebarHostView>(view->view());
     if (!host || !host->GetWidget()) {
       return;
     }
@@ -412,7 +412,8 @@ void MaybeScheduleE2eSidebarMenu(views::View* sidebar_host) {
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
       FROM_HERE,
       base::BindOnce(&BrowserSidebarHostMenuAccess::ShowForE2e,
-                     sidebar_host->GetAsWeakPtr(), value.substr(0, colon)),
+                     std::make_unique<views::ViewTracker>(sidebar_host),
+                     value.substr(0, colon)),
       base::Seconds(std::clamp(seconds, 1, 120)));
 #endif
 }

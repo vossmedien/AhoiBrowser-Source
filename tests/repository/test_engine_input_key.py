@@ -126,6 +126,66 @@ class EngineInputKeyTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             eik.repository_components(self.root, "dev")
 
+    def test_upstream_workaround_without_patch_keys_both_sides(self):
+        # The real config has a "mode": "upstream" entry without a patch; the
+        # provenance receipt records it without patchSha256 (#111).
+        config = self.root / "config/dependency-build-workarounds.json"
+        data = json.loads(config.read_text())
+        data["y"] = {"id": "y-upstream", "mode": "upstream", "targetSha256": TARGET}
+        write(config, data)
+        receipt = receipt_for(self.root)
+        receipt["source"]["dependencyBuildWorkarounds"].append(
+            {"id": "y-upstream", "mode": "upstream", "targetSha256": TARGET,
+             "upstreamVerified": True})
+        components = eik.receipt_components(receipt)
+        self.assertIsNotNone(components)
+        self.assertEqual(eik.key_of(components), self.key())
+
+    def set_workaround(self, **fields):
+        config = self.root / "config/dependency-build-workarounds.json"
+        data = json.loads(config.read_text())
+        data["x"].update(fields)
+        data["x"] = {k: v for k, v in data["x"].items() if v is not ...}
+        write(config, data)
+
+    def test_applied_workaround_needs_a_patch_hash(self):
+        # (a) an empty or missing hash fails instead of keying as None or "".
+        for value in ("", ...):
+            make_repository(self.root)
+            receipt = receipt_for(self.root)
+            entry = receipt["source"]["dependencyBuildWorkarounds"][0]
+            if value is ...:
+                del entry["patchSha256"]
+            else:
+                entry["patchSha256"] = value
+            self.assertIsNone(eik.receipt_components(receipt))
+            self.set_workaround(patchSha256=value)
+            with self.assertRaises(SystemExit):
+                eik.repository_components(self.root, "dev")
+
+    def test_applied_workaround_needs_its_patch_on_disk(self):
+        # (b) without patchPath the disk hash would go unchecked.
+        self.set_workaround(patchPath=...)
+        with self.assertRaises(SystemExit):
+            eik.repository_components(self.root, "dev")
+
+    def test_upstream_and_applied_entries_never_share_a_key(self):
+        # (c) same id and target, different mode.
+        applied = eik.workaround_entry(
+            {"id": "x-fix", "patchSha256": "p" * 64, "targetSha256": TARGET})
+        upstream = eik.workaround_entry(
+            {"id": "x-fix", "mode": "upstream", "targetSha256": TARGET})
+        self.assertNotEqual(applied, upstream)
+        for bad in ({"patchSha256": "p" * 64}, {"patchPath": "a.patch"}):
+            with self.assertRaises(ValueError):
+                eik.workaround_entry(dict({"id": "y", "mode": "upstream",
+                                           "targetSha256": TARGET}, **bad))
+        with self.assertRaises(ValueError):
+            eik.workaround_entry({"id": "z", "mode": "other", "targetSha256": TARGET})
+        receipt = receipt_for(self.root)
+        receipt["source"]["dependencyBuildWorkarounds"].append("not-an-object")
+        self.assertIsNone(eik.receipt_components(receipt))
+
     def test_non_receipts_are_ignored(self):
         self.assertIsNone(eik.receipt_components({"kind": "ahoi-dev"}))
 

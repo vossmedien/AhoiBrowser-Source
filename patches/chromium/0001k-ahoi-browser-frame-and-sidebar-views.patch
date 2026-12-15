@@ -355,7 +355,7 @@ index bb9776e4a89112fdfb8047937d6445dedd111bfc..67f15a24f69a11d63d53191a13e3a443
    if (opaque_background_view_) {
      opaque_background_view_.layer.backgroundColor =
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111d3d922db 100644
+index 12c6d09eab416c302c88c92a849fdfd3ae07145c..4599dd918c12a4af72ecbc003dabffce31d0a88c 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -12,6 +12,29 @@
@@ -402,7 +402,23 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  #include "base/task/sequenced_task_runner.h"
  #include "base/task/single_thread_task_runner.h"
  #include "base/trace_event/trace_event.h"
-@@ -313,6 +339,8 @@
+@@ -40,6 +66,7 @@
+ #include "chrome/app/chrome_command_ids.h"
+ #include "chrome/browser/actor/ui/actor_overlay_web_view.h"
+ #include "chrome/browser/app_mode/app_mode_utils.h"
++#include "chrome/browser/browser_process.h"
+ #include "chrome/browser/browsing_data/browsing_data_important_sites_util.h"
+ #include "chrome/browser/desktop_to_mobile_promos/promos_utils.h"
+ #include "chrome/browser/devtools/devtools_ui_controller.h"
+@@ -58,6 +85,7 @@
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/profiles/profile_attributes_entry.h"
+ #include "chrome/browser/profiles/profile_avatar_icon_util.h"
++#include "chrome/browser/profiles/profile_manager.h"
+ #include "chrome/browser/profiles/profile_window.h"
+ #include "chrome/browser/profiles/profiles_state.h"
+ #include "chrome/browser/sessions/tab_restore_service_factory.h"
+@@ -313,6 +341,8 @@
  #include "ui/accessibility/platform/ax_mode_observer.h"
  #include "ui/accessibility/platform/ax_platform.h"
  #include "ui/base/accelerators/accelerator.h"
@@ -411,7 +427,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  #include "ui/base/dragdrop/os_exchange_data.h"
  #include "ui/base/hit_test.h"
  #include "ui/base/l10n/l10n_util.h"
-@@ -333,6 +361,7 @@
+@@ -333,6 +363,7 @@
  #include "ui/content_accelerators/accelerator_util.h"
  #include "ui/display/screen.h"
  #include "ui/display/types/display_constants.h"
@@ -419,7 +435,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  #include "ui/events/event_utils.h"
  #include "ui/gfx/animation/animation_runner.h"
  #include "ui/gfx/canvas.h"
-@@ -347,6 +376,8 @@
+@@ -347,6 +378,8 @@
  #include "ui/views/accessibility/view_accessibility.h"
  #include "ui/views/accessibility/view_accessibility_utils.h"
  #include "ui/views/animation/compositor_animation_runner.h"
@@ -428,18 +444,18 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  #include "ui/views/bubble/bubble_dialog_delegate_view.h"
  #include "ui/views/controls/button/menu_button.h"
  #include "ui/views/controls/label.h"
-@@ -357,6 +388,10 @@
+@@ -357,6 +390,10 @@
  #include "ui/views/layout/fill_layout.h"
  #include "ui/views/view.h"
  #include "ui/views/view_class_properties.h"
-+#include "ui/views/view_shadow.h"
++#include "ui/views/view_decoration.h"
 +#include "ui/views/view_targeter.h"
 +#include "ui/views/view_targeter_delegate.h"
 +#include "ui/views/view_tracker.h"
  #include "ui/views/view_utils.h"
  #include "ui/views/views_features.h"
  #include "ui/views/widget/native_widget.h"
-@@ -568,6 +603,54 @@ class OverlayViewTargeterDelegate : public views::ViewTargeterDelegate {
+@@ -568,6 +605,54 @@ class OverlayViewTargeterDelegate : public views::ViewTargeterDelegate {
    }
  };
  
@@ -494,7 +510,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  bool ShouldShowWindowIcon(const BrowserWindowInterface* browser,
                            bool app_uses_window_controls_overlay,
                            bool app_uses_tabbed) {
-@@ -590,6 +673,106 @@ bool ShouldShowWindowIcon(const BrowserWindowInterface* browser,
+@@ -590,6 +675,106 @@ bool ShouldShowWindowIcon(const BrowserWindowInterface* browser,
  
  #if BUILDFLAG(IS_MAC)
  
@@ -601,7 +617,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  void GetAnyTabAudioStates(const BrowserWindowInterface* browser,
                            bool* any_tab_playing_audio,
                            bool* any_tab_playing_muted_audio) {
-@@ -638,6 +821,37 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -638,6 +823,37 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -639,7 +655,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  }  // namespace
  
  #if BUILDFLAG(IS_WIN)
-@@ -671,6 +885,11 @@ class BrowserView::PipExclusionObserverImpl
+@@ -671,6 +887,11 @@ class BrowserView::PipExclusionObserverImpl
  
  BrowserView::BrowserView(BrowserWindowInterface* browser)
      : views::ClientView(nullptr, nullptr), browser_(browser) {
@@ -651,7 +667,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    if (auto* manager = InitialWebUIWindowMetricsManager::From(browser_.get())) {
      manager->OnBrowserWindowCreated();
    }
-@@ -738,6 +957,19 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+@@ -738,6 +959,19 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
    multi_contents_view_ = AddChildView(std::move(multi_contents_view));
  
    set_contents_view(multi_contents_view_);
@@ -671,7 +687,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  
    // InfoBarContainer needs to be added as a child here for drop-shadow, but
    // needs to come after toolbar in focus order (see EnsureFocusOrder()).
-@@ -776,6 +1008,57 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+@@ -776,6 +1010,60 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
      }
      vertical_tab_strip_region_view_ =
          AddChildView(std::move(vertical_tab_strip_container));
@@ -709,15 +725,18 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
 +    contents_container()->SetBackground(views::CreateRoundedRectBackground(
 +        ahoi::visual_style::kChromeSurface,
 +        ahoi::visual_style::kContentCardCornerRadius));
-+    ahoi_contents_shadow_ = std::make_unique<views::ViewShadow>(
-+        contents_container(), ahoi::visual_style::kContentCardShadowElevation);
++    ahoi_contents_shadow_ =
++        std::make_unique<views::ViewDecoration>(contents_container());
++    ahoi_contents_shadow_->SetShadow(
++        ahoi::visual_style::kContentCardShadowElevation);
 +    ahoi_contents_shadow_->SetRoundedCornerRadius(
 +        ahoi::visual_style::kContentCardCornerRadius);
 +
 +    toolbar_->SetPaintToLayer();
 +    toolbar_->layer()->SetFillsBoundsOpaquely(false);
-+    ahoi_toolbar_shadow_ = std::make_unique<views::ViewShadow>(
-+        toolbar_, ahoi::visual_style::kNavigationSurfaceShadowElevation);
++    ahoi_toolbar_shadow_ = std::make_unique<views::ViewDecoration>(toolbar_);
++    ahoi_toolbar_shadow_->SetShadow(
++        ahoi::visual_style::kNavigationSurfaceShadowElevation);
 +    ahoi_toolbar_shadow_->SetRoundedCornerRadius(
 +        ahoi::visual_style::kNavigationSurfaceCornerRadius);
 +
@@ -729,7 +748,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  
      vertical_tab_strip_top_corner_ =
          AddChildView(std::make_unique<CustomFloatingCorner>(
-@@ -795,6 +1078,22 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+@@ -795,6 +1083,22 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
      vertical_tab_strip_bottom_corner_->SetProperty(
          views::kElementIdentifierKey,
          BrowserViewLayoutViews::kVerticalTabStripBottomCornerElementId);
@@ -752,7 +771,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    } else {
      horizontal_tab_strip_region_view_->InitializeTabStrip();
    }
-@@ -836,6 +1135,22 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+@@ -836,6 +1140,22 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
        prefs::kFullscreenAllowed,
        base::BindRepeating(&BrowserView::UpdateFullscreenAllowedFromPolicy,
                            base::Unretained(this), CanFullscreen()));
@@ -775,7 +794,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    UpdateFullscreenAllowedFromPolicy(CanFullscreen());
  
    WebUIContentsPreloadManager::GetInstance()->WarmupForBrowser(browser_.get());
-@@ -892,6 +1207,11 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+@@ -892,6 +1212,11 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
  }
  
  BrowserView::~BrowserView() {
@@ -787,7 +806,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    // Remove the layout manager to avoid dangling. This needs to be earlier than
    // other cleanups that destroy views referenced in the layout manager.
    SetLayoutManager(nullptr);
-@@ -931,6 +1251,7 @@ BrowserView::~BrowserView() {
+@@ -931,6 +1256,7 @@ BrowserView::~BrowserView() {
    find_bar_host_view_ = nullptr;
    infobar_container_ = nullptr;
    multi_contents_view_ = nullptr;
@@ -795,7 +814,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    main_shadow_overlay_ = nullptr;
    window_scrim_view_ = nullptr;
    side_panel_content_transition_scrim_view_ = nullptr;
-@@ -951,6 +1272,7 @@ BrowserView::~BrowserView() {
+@@ -951,6 +1277,7 @@ BrowserView::~BrowserView() {
    // Child views maintain PrefMember attributes that point to
    // OffTheRecordProfile's PrefService which gets deleted by ~Browser.
    RemoveAllChildViews();
@@ -803,7 +822,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  }
  
  // static
-@@ -1122,6 +1444,131 @@ ContentsWebView* BrowserView::contents_web_view_for_testing() {
+@@ -1122,6 +1449,131 @@ ContentsWebView* BrowserView::contents_web_view_for_testing() {
    return static_cast<ContentsWebView*>(GetContentsView());
  }
  
@@ -935,7 +954,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  views::LabelButton* BrowserView::GetGlicButton() {
    auto* controller = tabs::VerticalTabStripStateController::From(browser_);
    if ((vertical_tab_strip_region_view_ && controller &&
-@@ -1804,6 +2251,7 @@ void BrowserView::OnActiveTabChanged(content::WebContents* old_contents,
+@@ -1804,6 +2256,7 @@ void BrowserView::OnActiveTabChanged(content::WebContents* old_contents,
                                       int index,
                                       int reason) {
    CHECK(new_contents, base::NotFatalUntil::M162);
@@ -943,7 +962,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    TRACE_EVENT0("ui", "BrowserView::OnActiveTabChanged");
    views::WebView* active_contents_view = GetActiveContentsWebView();
    bool tab_change_in_split_view =
-@@ -1859,8 +2307,10 @@ void BrowserView::OnActiveTabChanged(content::WebContents* old_contents,
+@@ -1859,8 +2312,10 @@ void BrowserView::OnActiveTabChanged(content::WebContents* old_contents,
        GetWidget()->GetFocusManager()->ClearFocus();
      }
  
@@ -956,7 +975,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    }
  
    // Do this before updating InfoBarContainer as the InfoBarContainer may
-@@ -2021,19 +2471,52 @@ void BrowserView::SetContentsSize(const gfx::Size& size) {
+@@ -2021,19 +2476,52 @@ void BrowserView::SetContentsSize(const gfx::Size& size) {
      return;
    }
  
@@ -1022,7 +1041,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
      }
    }
  
-@@ -3406,7 +3889,7 @@ void BrowserView::OnSplitTabChanged(const SplitTabChange& change) {
+@@ -3406,7 +3894,7 @@ void BrowserView::OnSplitTabChanged(const SplitTabChange& change) {
            browser_->GetTabStripModel()->GetActiveTab();
  
        if (active_tab->GetSplit() == change.split_id) {
@@ -1031,7 +1050,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
        }
        break;
      }
-@@ -3467,6 +3950,8 @@ void BrowserView::OnTabStripModelChanged(
+@@ -3467,6 +3955,8 @@ void BrowserView::OnTabStripModelChanged(
      return;
    }
  
@@ -1040,7 +1059,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    for ([[maybe_unused]] const auto& contents : change.GetInsert()->contents) {
  #if defined(USE_AURA)
      // WebContents inserted in tabs might not have been added to the root
-@@ -3496,7 +3981,15 @@ void BrowserView::TabStripEmpty() {
+@@ -3496,7 +3986,15 @@ void BrowserView::TabStripEmpty() {
    // Make sure all optional UI is removed before we are destroyed, otherwise
    // there will be consequences (since our view hierarchy will still have
    // references to freed views).
@@ -1056,7 +1075,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  }
  
  void BrowserView::WillCloseAllTabs(TabStripModel* tab_strip_model) {
-@@ -3707,13 +4200,32 @@ void BrowserView::ReparentTopContainerToBrowserView() {
+@@ -3707,13 +4205,32 @@ void BrowserView::ReparentTopContainerToBrowserView() {
    }
  
    overlay_view_tracker_.view()->SetVisible(false);
@@ -1092,7 +1111,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  
    ReparentTabStripAndWebAppViewsToBrowserView(
        TabStripAndWebAppViewsReparentedState::kImmersiveMode);
-@@ -4225,6 +4737,8 @@ void BrowserView::UpdateTabSearchBubbleHost() {
+@@ -4225,6 +4742,8 @@ void BrowserView::UpdateTabSearchBubbleHost() {
  }
  
  void BrowserView::ShowSplitView(bool focus_active_view) {
@@ -1101,7 +1120,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    const int active_index = browser_->GetTabStripModel()->active_index();
  
    std::optional<split_tabs::SplitTabId> split_tab_id =
-@@ -4236,16 +4750,35 @@ void BrowserView::ShowSplitView(bool focus_active_view) {
+@@ -4236,16 +4755,35 @@ void BrowserView::ShowSplitView(bool focus_active_view) {
  
    std::vector<tabs::TabInterface*> split_tabs = split_data->ListTabs();
  
@@ -1142,7 +1161,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    // Set focus to the active contents avoid reentrency when setting the web
    // contents within MultiContentsView. See crbug.com/458189541 and
    // crbug.com/447369458
-@@ -4284,19 +4817,33 @@ void BrowserView::UpdateActiveTabInSplitView() {
+@@ -4284,19 +4822,33 @@ void BrowserView::UpdateActiveTabInSplitView() {
    // When active tab changes inside a split, it's generally due to focus change.
    // However, there are cases where inactive tab can be activated without a
    // focus change e.g. using tab shortcuts and in these cases update focus.
@@ -1183,7 +1202,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  }
  
  void BrowserView::UpdateTabModalDialogHost() {
-@@ -4344,10 +4891,13 @@ void BrowserView::MaybeUpdateStoredFocusForWebContents(
+@@ -4344,10 +4896,13 @@ void BrowserView::MaybeUpdateStoredFocusForWebContents(
  std::vector<ContentsWebView*> BrowserView::GetAllVisibleContentsWebViews() {
    std::vector<ContentsWebView*> contents_views;
    contents_views.push_back(multi_contents_view_->GetActiveContentsView());
@@ -1201,7 +1220,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    }
    return contents_views;
  }
-@@ -4802,6 +5352,16 @@ void BrowserView::Layout(PassKey) {
+@@ -4802,6 +5357,16 @@ void BrowserView::Layout(PassKey) {
  
    LayoutSuperclass<views::View>(this);
  
@@ -1218,7 +1237,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    // TODO(jamescook): Why was this in the middle of layout code?
    toolbar_->location_bar()->UpdateFocusBehavior(IsToolbarVisible());
    GetFrameView()->UpdateMinimumSize();
-@@ -4885,6 +5445,59 @@ void BrowserView::ViewHierarchyChanged(
+@@ -4885,6 +5450,59 @@ void BrowserView::ViewHierarchyChanged(
  }
  
  void BrowserView::AddedToWidget() {
@@ -1278,7 +1297,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    // BrowserView may be added to a widget more than once if the user changes
    // themes after starting the browser. Do not re-initialize BrowserView in
    // this case.
-@@ -5084,7 +5697,115 @@ void BrowserView::AddedToWidget() {
+@@ -5084,7 +5702,115 @@ void BrowserView::AddedToWidget() {
    }
  }
  
@@ -1394,7 +1413,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    CHECK(GetFocusManager());
  #if BUILDFLAG(IS_WIN)
    pip_exclusion_observer_.reset();
-@@ -5122,7 +5843,15 @@ void BrowserView::OnThemeChanged() {
+@@ -5122,7 +5848,15 @@ void BrowserView::OnThemeChanged() {
  bool BrowserView::GetDropFormats(
      int* formats,
      std::set<ui::ClipboardFormatType>* format_types) {
@@ -1411,7 +1430,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  }
  
  bool BrowserView::AreDropTypesRequired() {
-@@ -5130,12 +5859,69 @@ bool BrowserView::AreDropTypesRequired() {
+@@ -5130,12 +5864,69 @@ bool BrowserView::AreDropTypesRequired() {
  }
  
  bool BrowserView::CanDrop(const ui::OSExchangeData& data) {
@@ -1484,7 +1503,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  }
  
  views::View* BrowserView::GetViewByElementId(ui::ElementIdentifier element_id) {
-@@ -5163,6 +5949,76 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
+@@ -5163,6 +5954,76 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
    }
  #endif
  
@@ -1561,7 +1580,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    int command_id;
    // Though AcceleratorManager should not send unknown |accelerator| to us, it's
    // still possible the command cannot be executed now.
-@@ -5187,6 +6043,29 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
+@@ -5187,6 +6048,29 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
                          accelerator.time_stamp());
    }
  
@@ -1591,7 +1610,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    if (command_id == IDC_SHOW_READING_MODE) {
      context.SetProperty(
          kSidePanelOpenTriggerKey,
-@@ -5198,6 +6077,222 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
+@@ -5198,6 +6082,222 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
        browser_.get(), command_id, std::move(context), accelerator.time_stamp());
  }
  
@@ -1814,7 +1833,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  ///////////////////////////////////////////////////////////////////////////////
  // BrowserView, infobars::InfoBarContainer::Delegate overrides:
  
-@@ -5322,7 +6417,8 @@ bool BrowserView::MaybeUpdateSplitView(content::WebContents* contents) {
+@@ -5322,7 +6422,8 @@ bool BrowserView::MaybeUpdateSplitView(content::WebContents* contents) {
    if (updated_state) {
      split_tabs::SplitTabData* split_data =
          browser_->GetTabStripModel()->GetSplitData(new_tab->GetSplit().value());
@@ -1824,7 +1843,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    } else if (current_state != updated_state) {
      multi_contents_view_->CloseSplitView();
    } else {
-@@ -5692,6 +6788,65 @@ void BrowserView::LoadAccelerators() {
+@@ -5692,6 +6793,65 @@ void BrowserView::LoadAccelerators() {
          accelerator, ui::AcceleratorManager::kNormalPriority, this);
    }
  
@@ -1890,7 +1909,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
  #if BUILDFLAG(IS_MAC)
    // Register the Esc accelerators (both press and release) to ensure they are
    // sent to the ExclusiveAccessManager for press-and-hold fullscreen exit.
-@@ -6012,6 +7167,10 @@ void BrowserView::OnImmersiveFullscreenEntered() {
+@@ -6012,6 +7172,10 @@ void BrowserView::OnImmersiveFullscreenEntered() {
      control->CloseMenu();
    }
  
@@ -1901,7 +1920,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    ReparentTopContainerToOverlayViewIfNeeded();
  
    InvalidateLayout();
-@@ -6044,6 +7203,10 @@ void BrowserView::OnImmersiveFullscreenExited() {
+@@ -6044,6 +7208,10 @@ void BrowserView::OnImmersiveFullscreenExited() {
  
    ReparentTopContainerToBrowserView();
  
@@ -1912,7 +1931,7 @@ index 12c6d09eab416c302c88c92a849fdfd3ae07145c..de767ef1440d4ad9360a5c6ce0de6111
    InvalidateLayout();
    GetWidget()->GetRootView()->DeprecatedLayoutImmediately();
  
-@@ -6053,6 +7216,10 @@ void BrowserView::OnImmersiveFullscreenExited() {
+@@ -6053,6 +7221,10 @@ void BrowserView::OnImmersiveFullscreenExited() {
  void BrowserView::OnImmersiveModeControllerDestroyed() {
    ReparentTopContainerToBrowserView();
  
@@ -1969,7 +1988,7 @@ index 4145694c0e7cdc29ec6ba70b9241b039a967f62b..245f1413bd7fbc6766982bcfdf20226b
 +class Label;
  class LabelButton;
  class NativeViewHost;
-+class ViewShadow;
++class ViewDecoration;
  class WebView;
  }  // namespace views
  
@@ -2089,12 +2108,12 @@ index 4145694c0e7cdc29ec6ba70b9241b039a967f62b..245f1413bd7fbc6766982bcfdf20226b
    // The view that contains all visible WebContents.
    raw_ptr<MultiContentsView> multi_contents_view_ = nullptr;
  
-+  // Ahoi renders normal tabbed content as an inset card. ViewShadow owns a
++  // Ahoi renders normal tabbed content as an inset card. ViewDecoration owns a
 +  // sibling compositor layer below `multi_contents_view_`; keeping it here
 +  // gives it the same lifetime as the observed View and avoids teaching
 +  // Chromium's generic ContentsLayoutManager about product chrome.
-+  std::unique_ptr<views::ViewShadow> ahoi_contents_shadow_;
-+  std::unique_ptr<views::ViewShadow> ahoi_toolbar_shadow_;
++  std::unique_ptr<views::ViewDecoration> ahoi_contents_shadow_;
++  std::unique_ptr<views::ViewDecoration> ahoi_toolbar_shadow_;
 +
 +  // Owns the reveal notch, auto-hide leases and presentation animation for
 +  // Ahoi's floating navigation row. The generic BrowserView layout continues
@@ -4283,7 +4302,7 @@ index 68df9668f7827974712b5de5108ff32c72ad083d..3530b03f18d70dfb1ccbc0fb11355f8a
    // Insets of the start and end contents view when in split view.
    gfx::Insets split_view_insets_;
 diff --git a/chrome/browser/ui/views/frame/multi_contents_view_browsertest.cc b/chrome/browser/ui/views/frame/multi_contents_view_browsertest.cc
-index 7935dda54d4cb1e2dd4f72300fb53df0879c5f37..639f188e6af6b993e99ef5a76e8a3da080234727 100644
+index 7935dda54d4cb1e2dd4f72300fb53df0879c5f37..3dc4f508b7fbc27b54237e8a8c344c8cb5b1e193 100644
 --- a/chrome/browser/ui/views/frame/multi_contents_view_browsertest.cc
 +++ b/chrome/browser/ui/views/frame/multi_contents_view_browsertest.cc
 @@ -6,27 +6,38 @@
@@ -4343,18 +4362,35 @@ index 7935dda54d4cb1e2dd4f72300fb53df0879c5f37..639f188e6af6b993e99ef5a76e8a3da0
  #include "ui/views/controls/separator.h"
  #include "ui/views/interaction/element_tracker_views.h"
  #include "ui/views/layout/proposed_layout.h"
-@@ -106,6 +121,10 @@ void CompareLayouts(const views::ProposedLayout::ChildLayoutList& expected,
+@@ -106,6 +121,27 @@ void CompareLayouts(const views::ProposedLayout::ChildLayoutList& expected,
  class MultiContentsViewBrowserTest
      : public SplitViewBrowserTestMixin<InProcessBrowserTest> {};
  
++// Resolver rules must exist before the network process copies them right
++// after SetUpOnMainThread(); later rules fail a CHECK.
++// Ahoi turns HTTPS-First strict mode on by default (privacy_defaults.cc), and
++// strict mode does not exempt the test server's non-unique `.test` hosts on a
++// non-default port: every navigation there ends on the HTTP interstitial, an
++// error page with HTTP status 0 (#146). These tests measure the split surface,
++// not the upgrade policy, so they load the plain HTTP test pages.
++class AhoiMultiContentsViewBrowserTest : public MultiContentsViewBrowserTest {
++ protected:
++  void SetUpOnMainThread() override {
++    host_resolver()->AddRule("*", "127.0.0.1");
++    MultiContentsViewBrowserTest::SetUpOnMainThread();
++    browser()->GetProfile()->GetPrefs()->SetBoolean(
++        prefs::kHttpsOnlyModeEnabled, false);
++  }
++};
++
 +class AhoiEmptyStateSplitRehydrateBrowserTest
-+    : public MultiContentsViewBrowserTest,
++    : public AhoiMultiContentsViewBrowserTest,
 +      public testing::WithParamInterface<size_t> {};
 +
  IN_PROC_BROWSER_TEST_F(MultiContentsViewBrowserTest,
                         HandleDropTargetViewLinkDrop_IsSupported) {
    EXPECT_TRUE(multi_contents_view()->IsDragAndDropEnabled());
-@@ -353,6 +372,66 @@ IN_PROC_BROWSER_TEST_F(MultiContentsViewBrowserTest,
+@@ -353,6 +389,66 @@ IN_PROC_BROWSER_TEST_F(MultiContentsViewBrowserTest,
    EXPECT_EQ(0, tab_strip_model->active_index());
  }
  
@@ -4421,7 +4457,32 @@ index 7935dda54d4cb1e2dd4f72300fb53df0879c5f37..639f188e6af6b993e99ef5a76e8a3da0
  IN_PROC_BROWSER_TEST_F(MultiContentsViewBrowserTest, DragAndDropEnabledPref) {
    // Drag and drop should be enabled by default.
    EXPECT_TRUE(multi_contents_view()->IsDragAndDropEnabled());
-@@ -939,3 +1018,358 @@ IN_PROC_BROWSER_TEST_F(MultiContentsViewBrowserTest, TopSeparatorLayerUsage) {
+@@ -910,6 +1006,11 @@ IN_PROC_BROWSER_TEST_F(MultiContentsViewBrowserTest, DropTargetLayout) {
+ 
+ IN_PROC_BROWSER_TEST_F(MultiContentsViewBrowserTest, TopSeparatorLayerUsage) {
+   MultiContentsView* view = multi_contents_view();
++  // The Ahoi shell draws its own content card and never shows Chromium's top
++  // separator (BrowserViewTabbedLayoutImpl resets it on every layout), so it
++  // must never get a layer either.
++  const bool is_ahoi_surface =
++      BrowserView::GetBrowserViewForBrowser(browser())->IsAhoiBrowserSurface();
+   view->SetShouldShowTopSeparator(true);
+   RunScheduledLayouts();
+ 
+@@ -925,7 +1026,11 @@ IN_PROC_BROWSER_TEST_F(MultiContentsViewBrowserTest, TopSeparatorLayerUsage) {
+       MultiContentsDropTargetView::DragType::kLink);
+   view->drop_target_view_->animation_for_testing().End();
+   RunScheduledLayouts();
+-  EXPECT_TRUE(view->contents_separators_.top_separator->layer());
++  EXPECT_EQ(!is_ahoi_surface,
++            !!view->contents_separators_.top_separator->layer());
++  if (is_ahoi_surface) {
++    EXPECT_FALSE(view->contents_separators_.top_separator->GetVisible());
++  }
+ 
+   // Hiding the drop target hides background_view_, so top_separator should
+   // destroy its layer.
+@@ -939,3 +1044,369 @@ IN_PROC_BROWSER_TEST_F(MultiContentsViewBrowserTest, TopSeparatorLayerUsage) {
    RunScheduledLayouts();
    EXPECT_FALSE(view->contents_separators_.top_separator->layer());
  }
@@ -4471,7 +4532,6 @@ index 7935dda54d4cb1e2dd4f72300fb53df0879c5f37..639f188e6af6b993e99ef5a76e8a3da0
 +    GTEST_SKIP() << "The Ahoi native sidebar is not enabled in this test run";
 +  }
 +
-+  host_resolver()->AddRule("*", "127.0.0.1");
 +  ASSERT_TRUE(embedded_test_server()->Start());
 +
 +  TabStripModel* tab_strip_model = browser()->tab_strip_model();
@@ -4486,6 +4546,9 @@ index 7935dda54d4cb1e2dd4f72300fb53df0879c5f37..639f188e6af6b993e99ef5a76e8a3da0
 +  }
 +
 +  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), pane_urls[0]));
++  // NavigateToURL() also returns a committed error page; require the page.
++  ASSERT_TRUE(content::IsLastCommittedEntryOfPageType(
++      tab_strip_model->GetActiveWebContents(), content::PAGE_TYPE_NORMAL));
 +  // Since M154, AddToNewSplit() adds the active tab implicitly only for a
 +  // single index, so the active first pane leads the indices as the pivot.
 +  std::vector<int> split_tab_indices = {0};
@@ -4535,7 +4598,9 @@ index 7935dda54d4cb1e2dd4f72300fb53df0879c5f37..639f188e6af6b993e99ef5a76e8a3da0
 +  for (size_t pane = 0; pane < pane_count; ++pane) {
 +    MultiContentsViewMiniToolbar* toolbar =
 +        view->mini_toolbar_for_testing(pane);
-+    EXPECT_EQ(base::ASCIIToUTF16(pane_urls[pane].host()),
++    // The label keeps the test server's port, as the hover card does.
++    EXPECT_EQ(base::ASCIIToUTF16(std::string(pane_urls[pane].host()) + ":" +
++                                 std::string(pane_urls[pane].port())),
 +              toolbar->domain_label_for_testing()->GetText());
 +    EXPECT_EQ(base::UTF8ToUTF16(pane_urls[pane].spec()),
 +              toolbar->GetTooltipText());
@@ -4578,7 +4643,9 @@ index 7935dda54d4cb1e2dd4f72300fb53df0879c5f37..639f188e6af6b993e99ef5a76e8a3da0
 +                                           ->web_contents());
 +    MultiContentsViewMiniToolbar* toolbar =
 +        view->mini_toolbar_for_testing(pane);
-+    EXPECT_EQ(base::ASCIIToUTF16(pane_urls[pane].host()),
++    // The label keeps the test server's port, as the hover card does.
++    EXPECT_EQ(base::ASCIIToUTF16(std::string(pane_urls[pane].host()) + ":" +
++                                 std::string(pane_urls[pane].port())),
 +              toolbar->domain_label_for_testing()->GetText());
 +    EXPECT_EQ(base::UTF8ToUTF16(pane_urls[pane].spec()),
 +              toolbar->GetTooltipText());
@@ -4601,9 +4668,8 @@ index 7935dda54d4cb1e2dd4f72300fb53df0879c5f37..639f188e6af6b993e99ef5a76e8a3da0
 +                         AhoiEmptyStateSplitRehydrateBrowserTest,
 +                         testing::Values(2u, 3u, 4u));
 +
-+IN_PROC_BROWSER_TEST_F(MultiContentsViewBrowserTest,
++IN_PROC_BROWSER_TEST_F(AhoiMultiContentsViewBrowserTest,
 +                       MiniToolbarTracksPendingAndCommittedVisibleUrl) {
-+  host_resolver()->AddRule("*", "127.0.0.1");
 +  ASSERT_TRUE(embedded_test_server()->Start());
 +  chrome::NewSplitTab(browser(), split_tabs::SplitTabLayout::kSideBySide,
 +                      split_tabs::SplitTabCreatedSource::kToolbarButton);
@@ -4616,11 +4682,17 @@ index 7935dda54d4cb1e2dd4f72300fb53df0879c5f37..639f188e6af6b993e99ef5a76e8a3da0
 +      multi_contents_view()->GetContentsContainerViewFor(active_contents);
 +  ASSERT_TRUE(active_container);
 +  MultiContentsViewMiniToolbar* toolbar = active_container->mini_toolbar();
++  // The label formats the URL like the hover card: a port that is not the
++  // scheme's default stays visible, and the test server always uses one.
++  const auto label = [](const GURL& url) {
++    return base::ASCIIToUTF16(std::string(url.host()) + ":" +
++                              std::string(url.port()));
++  };
 +
 +  const GURL committed_url =
 +      embedded_test_server()->GetURL("committed.test", "/title1.html");
 +  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), committed_url));
-+  EXPECT_EQ(base::ASCIIToUTF16(committed_url.host()),
++  EXPECT_EQ(label(committed_url),
 +            toolbar->domain_label_for_testing()->GetText());
 +  EXPECT_EQ(base::UTF8ToUTF16(committed_url.spec()), toolbar->GetTooltipText());
 +
@@ -4633,20 +4705,20 @@ index 7935dda54d4cb1e2dd4f72300fb53df0879c5f37..639f188e6af6b993e99ef5a76e8a3da0
 +                                           std::string());
 +  ASSERT_TRUE(pending_navigation.WaitForRequestStart());
 +  ASSERT_EQ(pending_url, active_contents->GetVisibleURL());
-+  EXPECT_EQ(base::ASCIIToUTF16(pending_url.host()),
++  EXPECT_EQ(label(pending_url),
 +            toolbar->domain_label_for_testing()->GetText());
 +  EXPECT_EQ(base::UTF8ToUTF16(pending_url.spec()), toolbar->GetTooltipText());
 +
 +  active_contents->Stop();
 +  ASSERT_TRUE(pending_navigation.WaitForNavigationFinished());
-+  EXPECT_EQ(base::ASCIIToUTF16(committed_url.host()),
++  EXPECT_EQ(label(committed_url),
 +            toolbar->domain_label_for_testing()->GetText());
 +  EXPECT_EQ(base::UTF8ToUTF16(committed_url.spec()), toolbar->GetTooltipText());
 +
 +  const GURL final_url =
 +      embedded_test_server()->GetURL("final.test", "/title2.html");
 +  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), final_url));
-+  EXPECT_EQ(base::ASCIIToUTF16(final_url.host()),
++  EXPECT_EQ(label(final_url),
 +            toolbar->domain_label_for_testing()->GetText());
 +  EXPECT_EQ(base::UTF8ToUTF16(final_url.spec()), toolbar->GetTooltipText());
 +}
@@ -5347,7 +5419,7 @@ index 7ad0e2b5aa68192110b721666509c2bc97d285da..ca412e1ad277acc5099a386b4b785b8d
 +         contents_container_view_->y() == bottom_row_y;
  }
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
-index 26693c7a06986cd45fac06a51a15de1d3d23ee4c..ffd1c09165541684d840dfd25db74da22c301f85 100644
+index 26693c7a06986cd45fac06a51a15de1d3d23ee4c..db40bebef29d11c798e034e3dab31da62f607335 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
 @@ -8,6 +8,9 @@
@@ -5824,21 +5896,8 @@ index 26693c7a06986cd45fac06a51a15de1d3d23ee4c..ffd1c09165541684d840dfd25db74da2
  
    // Ensure that we update the drop arrow position so that it does not render in
    // the collapsed state when expand on hover is active.
-@@ -599,8 +983,28 @@ void VerticalTabStripRegionView::Layout(PassKey) {
-   }
- }
+@@ -601,6 +985,15 @@ void VerticalTabStripRegionView::Layout(PassKey) {
  
-+views::View* VerticalTabStripRegionView::GetDefaultFocusableChild() {
-+  // M159 dropped Chromium's override; Ahoi keeps one so that focus entering the
-+  // region lands on the Ahoi sidebar tree and otherwise follows the base class.
-+  if (ahoi_sidebar_tree_view_) {
-+    return ahoi_sidebar_default_focus_view_tracker_.view()
-+               ? ahoi_sidebar_default_focus_view_tracker_.view()
-+               : ahoi_sidebar_tree_view_.get();
-+  }
-+  return BaseTabStripRegionView::GetDefaultFocusableChild();
-+}
-+
  gfx::Size VerticalTabStripRegionView::GetMinimumSize() const {
    auto min_size = BaseTabStripRegionView::GetMinimumSize();
 +  if (ahoi_sidebar_tree_view_) {
@@ -5853,7 +5912,7 @@ index 26693c7a06986cd45fac06a51a15de1d3d23ee4c..ffd1c09165541684d840dfd25db74da2
    min_size.set_width((state_controller_->IsCollapsed() || IsAnimatingSize())
                           ? tabs::kVerticalTabStripCollapsedWidth
                           : tabs::kVerticalTabStripUncollapsedMinWidth);
-@@ -610,6 +1014,17 @@ gfx::Size VerticalTabStripRegionView::GetMinimumSize() const {
+@@ -610,6 +1003,17 @@ gfx::Size VerticalTabStripRegionView::GetMinimumSize() const {
  gfx::Size VerticalTabStripRegionView::CalculatePreferredSize(
      const views::SizeBounds& available_size) const {
    auto size = BaseTabStripRegionView::CalculatePreferredSize(available_size);
@@ -5871,7 +5930,7 @@ index 26693c7a06986cd45fac06a51a15de1d3d23ee4c..ffd1c09165541684d840dfd25db74da2
    const auto* controller =
        BrowserAnimationController::From(browser_view()->browser());
    const auto motion =
-@@ -661,6 +1076,7 @@ bool VerticalTabStripRegionView::OnKeyPressed(const ui::KeyEvent& event) {
+@@ -661,6 +1065,7 @@ bool VerticalTabStripRegionView::OnKeyPressed(const ui::KeyEvent& event) {
  }
  
  void VerticalTabStripRegionView::OnMouseEntered(const ui::MouseEvent& event) {
@@ -5879,7 +5938,7 @@ index 26693c7a06986cd45fac06a51a15de1d3d23ee4c..ffd1c09165541684d840dfd25db74da2
    if (mouse_exit_timer_.IsRunning()) {
      mouse_exit_timer_.Stop();
      return;
-@@ -669,6 +1085,7 @@ void VerticalTabStripRegionView::OnMouseEntered(const ui::MouseEvent& event) {
+@@ -669,6 +1074,7 @@ void VerticalTabStripRegionView::OnMouseEntered(const ui::MouseEvent& event) {
  }
  
  void VerticalTabStripRegionView::OnMouseMoved(const ui::MouseEvent& event) {
@@ -5887,7 +5946,7 @@ index 26693c7a06986cd45fac06a51a15de1d3d23ee4c..ffd1c09165541684d840dfd25db74da2
    if (mouse_exit_timer_.IsRunning()) {
      mouse_exit_timer_.Stop();
    }
-@@ -676,6 +1093,13 @@ void VerticalTabStripRegionView::OnMouseMoved(const ui::MouseEvent& event) {
+@@ -676,6 +1082,13 @@ void VerticalTabStripRegionView::OnMouseMoved(const ui::MouseEvent& event) {
  }
  
  void VerticalTabStripRegionView::OnMouseExited(const ui::MouseEvent& event) {
@@ -5901,7 +5960,20 @@ index 26693c7a06986cd45fac06a51a15de1d3d23ee4c..ffd1c09165541684d840dfd25db74da2
    HandleMouseExited();
  }
  
-@@ -740,6 +1164,26 @@ bool VerticalTabStripRegionView::ShouldTrapFocusForOrganizerPanel() const {
+@@ -706,6 +1119,12 @@ views::View* VerticalTabStripRegionView::GetDefaultFocusableChild() {
+   if (ShouldTrapFocusForOrganizerPanel()) {
+     return organizer_panel_view_;
+   }
++  // Focus entering the region lands on the Ahoi sidebar tree.
++  if (ahoi_sidebar_tree_view_) {
++    return ahoi_sidebar_default_focus_view_tracker_.view()
++               ? ahoi_sidebar_default_focus_view_tracker_.view()
++               : ahoi_sidebar_tree_view_.get();
++  }
+   return BaseTabStripRegionView::GetDefaultFocusableChild();
+ }
+ 
+@@ -740,6 +1159,26 @@ bool VerticalTabStripRegionView::ShouldTrapFocusForOrganizerPanel() const {
    return controller && controller->IsOrganizerPanelEmbeddedInVerticalTabStrip();
  }
  
@@ -5928,7 +6000,7 @@ index 26693c7a06986cd45fac06a51a15de1d3d23ee4c..ffd1c09165541684d840dfd25db74da2
  void VerticalTabStripRegionView::HandleMouseExited() {
    // On Windows, we get mouse exit events when moving between the caption area
    // and client as well as when we transition between web contents area
-@@ -852,9 +1296,33 @@ void VerticalTabStripRegionView::OnResize(int resize_amount,
+@@ -852,9 +1291,33 @@ void VerticalTabStripRegionView::OnResize(int resize_amount,
    CHECK(tab_strip_view());
    tab_strip_view()->SetIsAnimatingSize(!done_resizing);
    if (!starting_width_on_resize_.has_value()) {
@@ -5963,7 +6035,7 @@ index 26693c7a06986cd45fac06a51a15de1d3d23ee4c..ffd1c09165541684d840dfd25db74da2
    bool previously_collapsed = target_collapse_state_.collapsed;
    const int proposed_width = starting_width_on_resize_.value() + resize_amount;
    if (done_resizing) {
-@@ -977,6 +1445,7 @@ void VerticalTabStripRegionView::RegionViewFocusListener::OnDidChangeFocus(
+@@ -977,6 +1440,7 @@ void VerticalTabStripRegionView::RegionViewFocusListener::OnDidChangeFocus(
  
  void VerticalTabStripRegionView::AddTabStripView(
      std::unique_ptr<views::View> view) {
@@ -5971,7 +6043,7 @@ index 26693c7a06986cd45fac06a51a15de1d3d23ee4c..ffd1c09165541684d840dfd25db74da2
    view->SetProperty(
        views::kFlexBehaviorKey,
        views::FlexSpecification(views::MinimumFlexSizeRule::kScaleToMinimum,
-@@ -1015,6 +1484,12 @@ void VerticalTabStripRegionView::AddTabStripView(
+@@ -1015,6 +1479,12 @@ void VerticalTabStripRegionView::AddTabStripView(
                base::Unretained(this)));
  
    OnCollapseStateChanged(state_controller_->GetCollapseState());
@@ -5984,7 +6056,7 @@ index 26693c7a06986cd45fac06a51a15de1d3d23ee4c..ffd1c09165541684d840dfd25db74da2
  }
  
  std::unique_ptr<views::View> VerticalTabStripRegionView::RemoveTabStripView(
-@@ -1035,7 +1510,10 @@ void VerticalTabStripRegionView::OnCollapseStateChanged(
+@@ -1035,7 +1505,10 @@ void VerticalTabStripRegionView::OnCollapseStateChanged(
  
    resize_area_->SetVisible(ShouldShowResizeArea());
  
@@ -5997,7 +6069,7 @@ index 26693c7a06986cd45fac06a51a15de1d3d23ee4c..ffd1c09165541684d840dfd25db74da2
    if (tab_strip_view()) {
      tab_strip_view()->SetCollapsedState(collapsed);
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
-index b59c97547753d133e0392b613034b009ebadcab1..026c8b0481407018f7fc59545276691a514e0eb9 100644
+index b59c97547753d133e0392b613034b009ebadcab1..eda33d0d6729a96a101fd2e5b2a7a95f82d44113 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
 @@ -8,6 +8,8 @@
@@ -6060,15 +6132,7 @@ index b59c97547753d133e0392b613034b009ebadcab1..026c8b0481407018f7fc59545276691a
    bool IsPositionInWindowCaption(const gfx::Point& point) override;
  
    // These methods provide the toolbar height and exclusion width, before the
-@@ -102,6 +132,7 @@ class VerticalTabStripRegionView final
-   void AddedToWidget() override;
-   void RemovedFromWidget() override;
-   void Layout(PassKey) override;
-+  views::View* GetDefaultFocusableChild() override;
-   gfx::Size GetMinimumSize() const override;
-   gfx::Size CalculatePreferredSize(
-       const views::SizeBounds& available_size) const override;
-@@ -218,6 +249,15 @@ class VerticalTabStripRegionView final
+@@ -218,6 +248,15 @@ class VerticalTabStripRegionView final
    void CalculateMouseVelocityForExpandOnHover();
    void ResetExpandOnHoverTimers();
    void AnimateExpandOnHover(bool expand);
@@ -6084,7 +6148,7 @@ index b59c97547753d133e0392b613034b009ebadcab1..026c8b0481407018f7fc59545276691a
  
    void RegisterExpandOnHoverLock(VerticalTabStripExpandOnHoverLock* lock);
    void UnregisterExpandOnHoverLock(VerticalTabStripExpandOnHoverLock* lock);
-@@ -242,6 +282,21 @@ class VerticalTabStripRegionView final
+@@ -242,6 +281,21 @@ class VerticalTabStripRegionView final
    raw_ptr<views::View> gemini_button_ = nullptr;
    raw_ptr<views::ResizeArea> resize_area_ = nullptr;
    raw_ptr<ShadowFrameView> shadow_frame_ = nullptr;

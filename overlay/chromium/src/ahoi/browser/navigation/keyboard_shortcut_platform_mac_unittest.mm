@@ -189,8 +189,11 @@ TEST(KeyboardShortcutPlatformMacTest, ViewMenuCarriesCollapseAllFolders) {
   [menu addItem:view_item];
   InitializeViewMenu(view, kViewAnchorTag);
   InitializeViewMenu(view, kViewAnchorTag);
-  ASSERT_EQ(2, view.numberOfItems);
-  NSMenuItem* collapse = [view itemAtIndex:1];
+  // #140: the inactive vertical-tab collapse anchor is replaced in place by
+  // "Collapse all folders" and repeated initialization remains idempotent.
+  EXPECT_FALSE([view itemWithTag:kViewAnchorTag]);
+  ASSERT_EQ(1, view.numberOfItems);
+  NSMenuItem* collapse = [view itemAtIndex:0];
   EXPECT_NSEQ(base::SysUTF8ToNSString(kCollapseAllFolders),
               collapse.identifier);
   EXPECT_NSEQ(base::SysUTF16ToNSString(

@@ -33,7 +33,7 @@ index 047674248727a122fb3aee712981eefd0a4c3049..cecc10384b7ec133ed5a19ce744bd097
  }
  
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 26cbdc71d2c865893e6fe6ef762f682f55f83c26..22f9f9174e10f62e1b03f9b7bbadf3668a1f3641 100644
+index 7825b93a03c5b74e00ba2a3376439c52b35b9fd1..49eefa4459428a5db39104bd80edaffada330959 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -37,6 +37,7 @@
@@ -44,7 +44,7 @@ index 26cbdc71d2c865893e6fe6ef762f682f55f83c26..22f9f9174e10f62e1b03f9b7bbadf366
  #include "ahoi/browser/ui/toast/ahoi_toast.h"
  #include "ahoi/browser/ui/visual_style.h"
  #include "base/auto_reset.h"
-@@ -1516,6 +1517,7 @@ BrowserView::~BrowserView() {
+@@ -1308,6 +1309,7 @@ BrowserView::~BrowserView() {
  #endif
    ahoi_split_drop_controller_.reset();
    ahoi_command_bar_controller_.reset();
@@ -52,7 +52,7 @@ index 26cbdc71d2c865893e6fe6ef762f682f55f83c26..22f9f9174e10f62e1b03f9b7bbadf366
    ahoi_developer_toolkit_controller_.reset();
    ahoi_privacy_mode_controller_.reset();
  
-@@ -6421,6 +6423,17 @@ bool BrowserView::HandleAhoiShortcutCommand(std::string_view command_id) {
+@@ -6347,6 +6349,17 @@ bool BrowserView::HandleAhoiShortcutCommand(std::string_view command_id) {
             !profile->IsOffTheRecord() &&
             AhoiQuickWindowGlobalShortcut::GetInstance()->Activate();
    }
@@ -70,7 +70,7 @@ index 26cbdc71d2c865893e6fe6ef762f682f55f83c26..22f9f9174e10f62e1b03f9b7bbadf366
    auto* tree = vertical_tab_strip_region_view_
                     ? vertical_tab_strip_region_view_->ahoi_sidebar_tree_view()
                     : nullptr;
-@@ -6691,6 +6704,27 @@ void BrowserView::ApplyAhoiAppWideShortcuts() {
+@@ -6617,6 +6630,27 @@ void BrowserView::ApplyAhoiAppWideShortcuts() {
        {IDC_BOOKMARK_THIS_TAB, shortcuts::kSaveTab},
    };
    shortcuts::ApplyMainMenuKeyEquivalents(overrides, kMenuBindings);

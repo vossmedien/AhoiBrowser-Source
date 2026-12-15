@@ -43,7 +43,7 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/i18n/case_conversion.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
@@ -379,13 +379,13 @@ void BrowserSidebarHostView::UpdateWorkspaceSelectorIndicators() {
     if (active == index) {
       continue;
     }
-    indicators.push_back({.workspace_index = index,
-                          .name = SwitcherWorkspaceTitle(
-                              switcher[index],
-                              base::i18n::GetConfiguredLocale().starts_with(
-                                  "de")),
-                          .icon = switcher[index].icon,
-                          .accent_argb = switcher[index].accent_argb});
+    indicators.push_back(
+        {.workspace_index = index,
+         .name = SwitcherWorkspaceTitle(
+             switcher[index],
+             base::i18n::GetDefaultIcuLocale().language_subtag() == "de"),
+         .icon = switcher[index].icon,
+         .accent_argb = switcher[index].accent_argb});
   }
   SetWorkspaceSelectorIndicators(
       workspace_button_, std::move(indicators),

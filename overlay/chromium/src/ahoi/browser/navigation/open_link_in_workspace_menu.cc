@@ -12,7 +12,7 @@
 #include "ahoi/browser/session/isolated_workspace_directory.h"
 #include "ahoi/browser/session/session_bridge.h"
 #include "ahoi/browser/session/session_bridge_factory.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/memory/ptr_util.h"
 #include "base/uuid.h"
 #include "chrome/browser/profiles/profile.h"
@@ -53,7 +53,7 @@ std::unique_ptr<OpenLinkInWorkspaceMenu> OpenLinkInWorkspaceMenu::Create(
   return base::WrapUnique(new OpenLinkInWorkspaceMenu(
       url, std::move(targets),
       window ? window->GetWeakPtr() : base::WeakPtr<BrowserWindowInterface>(),
-      base::i18n::GetConfiguredLocale().starts_with("de")));
+      base::i18n::GetDefaultIcuLocale().language_subtag() == "de"));
 }
 
 OpenLinkInWorkspaceMenu::OpenLinkInWorkspaceMenu(

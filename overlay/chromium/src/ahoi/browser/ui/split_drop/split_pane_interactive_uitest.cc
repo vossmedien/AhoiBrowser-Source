@@ -7,11 +7,9 @@
 #include "ahoi/browser/ui/split_drop/split_drop_overlay_view.h"
 #include "base/memory/raw_ptr.h"
 #include "base/strings/utf_string_conversions.h"
-#include "base/test/scoped_feature_list.h"
 #include "chrome/browser/ui/browser.h"
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_element_identifiers.h"
-#include "chrome/browser/ui/tabs/features.h"
 #include "chrome/browser/ui/tabs/split_tab_metrics.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
@@ -49,19 +47,14 @@ SplitDropOverlayView* FindSplitDropOverlay(MultiContentsView* view) {
 }
 
 class SplitPaneInteractiveUiTest : public InteractiveBrowserTest {
- public:
-  SplitPaneInteractiveUiTest() {
-    scoped_feature_list_.InitAndEnableFeature(tabs::kSplitViewHorizontal);
-  }
-
  protected:
   // A laid-out side-by-side split of two new-tab panes, with the native
   // views a real pointer drag starts from and drops onto.
   struct TwoPaneSplit {
     // SplitTabId has no default value; set by CreateTwoPaneSplit().
     std::optional<split_tabs::SplitTabId> split_id;
-    std::vector<tabs::TabInterface*> panes;
-    std::vector<content::WebContents*> contents;
+    std::vector<raw_ptr<tabs::TabInterface>> panes;
+    std::vector<raw_ptr<content::WebContents>> contents;
     raw_ptr<MultiContentsView> multi_contents_view = nullptr;
     raw_ptr<SplitDropOverlayView> overlay = nullptr;
   };
@@ -74,7 +67,9 @@ class SplitPaneInteractiveUiTest : public InteractiveBrowserTest {
         {0},
         split_tabs::SplitTabVisualData(split_tabs::SplitTabLayout::kSideBySide),
         split_tabs::SplitTabCreatedSource::kToolbarButton);
-    split.panes = tab_strip_model->GetSplitData(*split.split_id)->ListTabs();
+    const std::vector<tabs::TabInterface*> panes =
+        tab_strip_model->GetSplitData(*split.split_id)->ListTabs();
+    split.panes.assign(panes.begin(), panes.end());
     ASSERT_EQ(2u, split.panes.size());
     for (tabs::TabInterface* pane : split.panes) {
       ASSERT_TRUE(pane->GetContents());
@@ -121,9 +116,6 @@ class SplitPaneInteractiveUiTest : public InteractiveBrowserTest {
     return split.multi_contents_view->contents_container_views()[pane_index]
         ->GetBoundsInScreen();
   }
-
- private:
-  base::test::ScopedFeatureList scoped_feature_list_;
 };
 
 IN_PROC_BROWSER_TEST_F(SplitPaneInteractiveUiTest,

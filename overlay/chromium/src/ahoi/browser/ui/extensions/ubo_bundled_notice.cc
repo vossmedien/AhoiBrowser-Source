@@ -11,7 +11,7 @@
 #include "ahoi/browser/extensions/ubo_service_factory.h"
 #include "ahoi/browser/ui/extensions/ubo_ui_tokens.h"
 #include "base/functional/bind.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/memory/weak_ptr.h"
 #include "base/scoped_multi_source_observation.h"
 #include "base/scoped_observation.h"
@@ -33,7 +33,7 @@ namespace ahoi::extensions {
 namespace {
 
 std::u16string Text(const char16_t* de, const char16_t* en) {
-  return base::i18n::GetConfiguredLocale().starts_with("de") ? de : en;
+  return base::i18n::GetDefaultIcuLocale().language_subtag() == "de" ? de : en;
 }
 
 bool IsNoticeWindow(BrowserWindowInterface* browser) {
@@ -130,10 +130,15 @@ class NoticeTracking final : public BrowserCollectionObserver,
   // UboService::Observer:
   void OnUboServiceStatusChanged(const UboServiceStatus& status) override {
     // The status does not name its service; check every observed one. There
-    // is one per open regular profile.
+    // is one per open regular profile. Showing acknowledges the notice, and
+    // that publishes again: it must not run inside this notification, which
+    // UboService::Publish() delivers from a list that forbids reentrancy.
     for (UboService* service : services_.sources()) {
       if (service->status().bundled_notice_pending) {
-        MaybeShow(service);
+        base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+            FROM_HERE,
+            base::BindOnce(&NoticeTracking::MaybeShowLater,
+                           weak_factory_.GetWeakPtr(), service->GetWeakPtr()));
         return;
       }
     }

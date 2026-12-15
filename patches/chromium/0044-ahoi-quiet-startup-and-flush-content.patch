@@ -21,10 +21,10 @@ index 7c2500e45cf1567c6388e268feef2758854153ca..1465276708938d4fd0fcfccef1b355a6
 +#endif  // !BUILDFLAG(IS_MAC)
  }
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 8e5e3ddd9e3119830f1f7abceaa7e834daf506ed..0670b9394cb1e4deeddecccbc4f0765ed9b1ebf7 100644
+index 5a5e446a60565c69c63e1a7cb783918b15657b2b..394eb0d474c97f94f162c5c3af32a1b27e88536f 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -1284,13 +1284,15 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+@@ -1065,13 +1065,15 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
  
      // Keep the product treatment at the BrowserView seam: MultiContentsView
      // remains responsible for clipping every live WebContents (including
@@ -40,9 +40,9 @@ index 8e5e3ddd9e3119830f1f7abceaa7e834daf506ed..0670b9394cb1e4deeddecccbc4f0765e
 +        gfx::RoundedCornersF(ahoi::visual_style::kContentCardCornerRadius,
 +                             ahoi::visual_style::kContentCardCornerRadius,
 +                             0.0f, 0.0f)));
-     ahoi_contents_shadow_ = std::make_unique<views::ViewShadow>(
-         contents_container(), ahoi::visual_style::kContentCardShadowElevation);
-     ahoi_contents_shadow_->SetRoundedCornerRadius(
+     ahoi_contents_shadow_ =
+         std::make_unique<views::ViewDecoration>(contents_container());
+     ahoi_contents_shadow_->SetShadow(
 diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 index 0d7d005c11e5107ce3c30dd82cb39fc6430664c1..d5f2b3fd59c2b0e7611211e10b8fbd59686cfd5b 100644
 --- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc

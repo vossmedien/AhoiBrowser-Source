@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "ahoi/browser/sync/sync_merge.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace ahoi::sync {
@@ -86,6 +87,45 @@ TEST(LinkedWorkspaceMembershipTest, OlderWriterKeepsMembership) {
   LinkedWorkspaceClaim older_echo = linked;
   EXPECT_EQ(base::Uuid::ParseLowercase(kProfileB),
             Winner({Claim(kProfileA, At(300)), linked, older_echo}));
+}
+
+// A zone's claim carries the merged `tombstone` clock, not the record's edit
+// time, so renaming a Workspace later never moves it. Without a valid clock
+// there is no claim.
+TEST(LinkedWorkspaceMembershipTest, ClaimsUseTheMergedTombstoneClock) {
+  const base::Uuid profile_a = base::Uuid::ParseLowercase(kProfileA);
+  const base::Uuid profile_b = base::Uuid::ParseLowercase(kProfileB);
+  const auto at = [](int64_t seconds) {
+    return HlcStamp{
+        .physical_time_us = kMinimumSyncClockPhysicalUs + seconds * 1000000,
+        .device_tiebreak = kProfileA};
+  };
+  WorkspaceRecord renamed{.id = base::Uuid::ParseLowercase(kWorkspace),
+                          .name = "Renamed later",
+                          .version = {.stamp = at(900)}};
+  renamed.field_versions = {{"name", at(900)}, {"tombstone", at(200)}};
+  WorkspaceRecord moved = renamed;
+  moved.version = {.stamp = at(300)};
+  moved.field_versions = {{"name", at(300)}, {"tombstone", at(300)}};
+
+  std::vector<LinkedWorkspaceClaim> claims =
+      LinkedWorkspaceClaims(profile_a, {renamed});
+  ASSERT_EQ(1u, claims.size());
+  EXPECT_EQ(at(200), claims[0].tombstone_clock);
+  EXPECT_EQ(profile_a, claims[0].profile_id);
+  EXPECT_FALSE(claims[0].tombstone);
+  claims.push_back(LinkedWorkspaceClaims(profile_b, {moved}).at(0));
+  EXPECT_EQ(profile_b, Winner(claims));
+
+  moved.tombstone = true;
+  claims.back() = LinkedWorkspaceClaims(profile_b, {moved}).at(0);
+  EXPECT_EQ(profile_a, Winner(claims));
+
+  WorkspaceRecord unknown = renamed;
+  unknown.field_versions.erase("tombstone");
+  WorkspaceRecord damaged = renamed;
+  damaged.field_versions["tombstone"] = HlcStamp();
+  EXPECT_TRUE(LinkedWorkspaceClaims(profile_a, {unknown, damaged}).empty());
 }
 
 }  // namespace

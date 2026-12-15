@@ -12,6 +12,7 @@ struct MobileTabSwitcherGrid<MenuContent: View>: View {
     let isSplitMember: (MobileTabRecord) -> Bool
     let onSelect: (MobileTabRecord) -> Void
     let onClose: (MobileTabRecord) -> Void
+    let onUnmute: (MobileTabRecord) -> Void
     private let menu: (MobileTabRecord) -> MenuContent
 
     init(
@@ -23,6 +24,7 @@ struct MobileTabSwitcherGrid<MenuContent: View>: View {
         isSplitMember: @escaping (MobileTabRecord) -> Bool,
         onSelect: @escaping (MobileTabRecord) -> Void,
         onClose: @escaping (MobileTabRecord) -> Void,
+        onUnmute: @escaping (MobileTabRecord) -> Void,
         @ViewBuilder menu: @escaping (MobileTabRecord) -> MenuContent
     ) {
         _previews = ObservedObject(wrappedValue: previews)
@@ -33,6 +35,7 @@ struct MobileTabSwitcherGrid<MenuContent: View>: View {
         self.isSplitMember = isSplitMember
         self.onSelect = onSelect
         self.onClose = onClose
+        self.onUnmute = onUnmute
         self.menu = menu
     }
 
@@ -89,6 +92,11 @@ struct MobileTabSwitcherGrid<MenuContent: View>: View {
             }
         }
         .buttonStyle(.plain)
+        // Before the overlay: set on the whole card it would also replace the
+        // close button's identifier and value.
+        .accessibilityIdentifier("browser.tab-card.\(tab.id.uuidString.lowercased())")
+        .accessibilityValue(Text(selected
+            ? CompanionL10n.string("browser.tabs.selected", fallback: "Selected") : ""))
         .overlay(alignment: .topTrailing) {
             Button(role: .destructive) { onClose(tab) } label: {
                 Image(systemName: "xmark.circle.fill")
@@ -103,9 +111,21 @@ struct MobileTabSwitcherGrid<MenuContent: View>: View {
             ))
             .accessibilityIdentifier("browser.tab-close.\(tab.id.uuidString.lowercased())")
         }
-        .accessibilityIdentifier("browser.tab-card.\(tab.id.uuidString.lowercased())")
-        .accessibilityValue(Text(selected
-            ? CompanionL10n.string("browser.tabs.selected", fallback: "Selected") : ""))
+        .overlay(alignment: .bottomTrailing) {
+            // The muted speaker turns the sound back on (#78 K6), as in the list.
+            if isMuted(tab.id) {
+                Button { onUnmute(tab) } label: {
+                    Image(systemName: "speaker.slash.fill")
+                        .foregroundStyle(.tint)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(CompanionL10n.format(
+                    "browser.tab.unmute_named", fallback: "Turn on sound for %@", tab.displayTitle))
+                .accessibilityIdentifier("browser.tab-mute.\(tab.id.uuidString.lowercased())")
+            }
+        }
         .contextMenu { menu(tab) }
         .simultaneousGesture(
             DragGesture(minimumDistance: 24).onEnded { value in
@@ -161,10 +181,6 @@ struct MobileTabSwitcherGrid<MenuContent: View>: View {
 
     private func badges(_ tab: MobileTabRecord, tint: Color) -> some View {
         HStack(spacing: 6) {
-            if isMuted(tab.id) {
-                Image(systemName: "speaker.slash.fill")
-                    .foregroundStyle(.secondary)
-            }
             if tab.isSaved {
                 Image(systemName: "bookmark.fill").foregroundStyle(tint)
             }

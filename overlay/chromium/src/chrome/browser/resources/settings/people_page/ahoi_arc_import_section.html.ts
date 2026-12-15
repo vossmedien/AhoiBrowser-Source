@@ -139,18 +139,18 @@ export function getHtml(this: SettingsAhoiArcImportSectionElement) {
           <ul class="targets">
             ${
               this.arcImportPreview_.targetWorkspaces.map(
-                  workspace => html`<li>${workspace}</li>`)}
+                  item => html`<li>${item}</li>`)}
           </ul>
 
           <fieldset class="options">
             <legend>$i18n{ahoiArcImportProfiles}</legend>
-            ${this.arcImportPreview_.profiles.map(profile => html`
+            ${this.arcImportPreview_.profiles.map(item => html`
               <cr-checkbox class="arc-import-checkbox"
-                  data-profile="${profile}"
-                  .checked="${this.arcSelectedProfiles_.includes(profile)}"
+                  data-profile="${item}"
+                  .checked="${this.arcSelectedProfiles_.includes(item)}"
                   ?disabled="${this.isArcBusy_()}"
                   @change="${this.onArcProfileChange_}">
-                ${profile}
+                ${item}
               </cr-checkbox>
             `)}
           </fieldset>
@@ -159,16 +159,16 @@ export function getHtml(this: SettingsAhoiArcImportSectionElement) {
               this.arcProfiles_().length > 0 ? html`
             <fieldset id="ahoiArcSeparatedProfiles" class="options">
               <legend>${this.arcSeparatedLegend_()}</legend>
-              ${this.arcProfiles_().map(profile => html`
+              ${this.arcProfiles_().map(item => html`
                 <cr-checkbox class="arc-import-checkbox arc-separated-profile"
-                    data-arc-profile="${profile.name}"
+                    data-arc-profile="${item.name}"
                     .checked="${
-                  this.arcSeparatedProfiles_.includes(profile.name)}"
+                  this.arcSeparatedProfiles_.includes(item.name)}"
                     ?disabled="${this.isArcBusy_()}"
                     @change="${this.onArcSeparatedProfileChange_}">
                   <div>${this.arcSeparatedLabel_()}</div>
                   <div class="secondary">
-                    ${this.arcSeparatedDetail_(profile)}
+                    ${this.arcSeparatedDetail_(item)}
                   </div>
                 </cr-checkbox>
               `)}

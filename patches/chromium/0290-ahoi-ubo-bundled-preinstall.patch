@@ -35,10 +35,10 @@ index 6b77f3d62663bd875ed4cf42414c511a6e8545ff..72ff23e00af1b3c5c95db1237075c550
      // Appends the X-Geo header to the navigation request if needed.
      if (auto throttle =
 diff --git a/chrome/browser/resources/settings/BUILD.gn b/chrome/browser/resources/settings/BUILD.gn
-index 2934d9f87aeafb41d741c4b5e7cb9295f38ff924..83b3193c473681dca7e3b9b46998c1b6f79de8d0 100644
+index dc9c8e91d4cadfa184a21ad89ee70503f101eab5..8804a6eafc391961732f930079ae96ee8712239a 100644
 --- a/chrome/browser/resources/settings/BUILD.gn
 +++ b/chrome/browser/resources/settings/BUILD.gn
-@@ -136,6 +136,8 @@ build_webui("build") {
+@@ -138,6 +138,8 @@ build_webui("build") {
      "ahoi_page/ahoi_page_types.ts",
      "ahoi_page/ahoi_shortcuts.html.ts",
      "ahoi_page/ahoi_shortcuts.ts",

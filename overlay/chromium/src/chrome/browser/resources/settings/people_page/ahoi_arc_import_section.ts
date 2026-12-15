@@ -4,12 +4,12 @@
 import 'chrome://resources/cr_elements/cr_button/cr_button.js';
 import 'chrome://resources/cr_elements/cr_checkbox/cr_checkbox.js';
 import './ahoi_arc_extension_section.js';
+import './ahoi_arc_import_conflict.js';
 
 import {sendWithPromise} from 'chrome://resources/js/cr.js';
 import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 
 import {loadTimeData} from '../i18n_setup.js';
-
 import {arcImportFallbackText, ARC_MIRROR_FALLBACK_TEXT, ARC_RECOVERY_FALLBACK_TEXT} from './ahoi_arc_import_copy.js';
 import {getCss} from './ahoi_arc_import_section.css.js';
 import {getHtml} from './ahoi_arc_import_section.html.js';
@@ -184,10 +184,10 @@ export class SettingsAhoiArcImportSectionElement extends CrLitElement {
   protected accessor arcSelectedProfiles_: string[] = [];
   // Arc profiles imported as fully separated Workspaces. None by default.
   protected accessor arcSeparatedProfiles_: string[] = [];
-  protected accessor arcExtensionsBusy_: boolean = false;
+  private accessor arcExtensionsBusy_: boolean = false;
   protected accessor arcMirrorEnabled_: boolean = false;
   protected accessor arcMirrorBusy_: boolean = false;
-  protected accessor arcMirrorStatus_: ArcMirrorStateResponse|null = null;
+  private accessor arcMirrorStatus_: ArcMirrorStateResponse|null = null;
   protected accessor arcDismissFailedImportConfirmed_: boolean = false;
   private arcMirrorRefreshTimer_?: ReturnType<typeof setTimeout>;
 
@@ -607,7 +607,7 @@ export class SettingsAhoiArcImportSectionElement extends CrLitElement {
     return !!this.arcImportPreview_?.historyAvailable;
   }
 
-  protected isArcHistorySelected_(): boolean {
+  private isArcHistorySelected_(): boolean {
     return this.showArcHistory_() && this.arcImportHistory_;
   }
 

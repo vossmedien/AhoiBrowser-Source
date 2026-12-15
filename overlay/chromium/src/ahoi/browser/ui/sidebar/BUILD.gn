@@ -39,6 +39,7 @@ source_set("sidebar_presentation") {
   public_deps = [
     "//ahoi/browser/command_bar:command_bar_prefs",
     "//ahoi/browser/ui:visual_style",
+    "//ahoi/browser/ui/motion:motion_trace",
     "//ahoi/browser/ui/site_groups:site_group_prefs",
     "//base",
     "//components/prefs",
@@ -46,10 +47,7 @@ source_set("sidebar_presentation") {
     "//ui/gfx/animation",
   ]
 
-  deps = [
-    "//ahoi/browser/ui/motion:motion_trace",
-    "//ui/compositor",
-  ]
+  deps = [ "//ui/compositor" ]
 }
 
 # ADR 0011 WS-ISO-18: which Workspace of another Profile plays audio; pure.
@@ -537,6 +535,7 @@ source_set("unit_tests") {
     "sidebar_tree_view_drag_drop_unittest.cc",
     "sidebar_tree_view_drag_lifecycle_unittest.cc",
     "sidebar_tree_view_drag_unittest.cc",
+    "sidebar_tree_view_drop_ghost_unittest.cc",
     "sidebar_tree_view_external_drop_unittest.cc",
     "sidebar_tree_view_interaction_unittest.cc",
     "sidebar_tree_view_rename_unittest.cc",
@@ -636,6 +635,7 @@ source_set("search_unit_tests") {
     "sidebar_tree_view_drag_drop_unittest.cc",
     "sidebar_tree_view_drag_lifecycle_unittest.cc",
     "sidebar_tree_view_drag_unittest.cc",
+    "sidebar_tree_view_drop_ghost_unittest.cc",
     "sidebar_tree_view_interaction_unittest.cc",
     "sidebar_tree_view_rename_unittest.cc",
     "sidebar_tree_view_multi_select_unittest.cc",

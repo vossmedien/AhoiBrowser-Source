@@ -39,7 +39,8 @@ void SidebarPresentationAnimator::Reset(bool visible) {
   animation_.Reset(visible ? 1.0 : 0.0);
 }
 
-void SidebarPresentationAnimator::SetVisible(bool visible) {
+void SidebarPresentationAnimator::SetVisible(bool visible,
+                                             ui::Compositor* compositor) {
   // SlideAnimation does not apply the platform reduced-motion policy itself.
   // Reset also settles an in-flight transition when its target is unchanged.
   if (!gfx::Animation::ShouldRenderRichAnimation()) {
@@ -55,21 +56,26 @@ void SidebarPresentationAnimator::SetVisible(bool visible) {
   }
 
   target_visible_ = visible;
-  if (const std::optional<double> hold = motion::HoldValue()) {
-    animation_.Reset(*hold);
-    motion::RecordFrame("sidebar-presentation", motion::Token::kNormal,
-                        *hold);
-    NotifyObserver();
-    return;
-  }
   animation_.SetSlideDuration(visible ? visual_style::kSidebarRevealDuration
                                       : visual_style::kSidebarHideDuration);
   animation_.SetTweenType(visible ? visual_style::kMotionEnterCurve
                                   : visual_style::kMotionExitCurve);
+  if (const std::optional<double> hold = motion::HoldValue()) {
+    animation_.Reset(*hold);
+    RecordFrame(*hold);
+    NotifyObserver();
+    return;
+  }
   if (visible) {
     animation_.Show();
   } else {
     animation_.Hide();
+  }
+  // A reversal does not end the running animation; Start() closes its trace.
+  if (animation_.is_animating()) {
+    throughput_trace_.Start(compositor, TransitionName(),
+                            motion::Token::kNormal,
+                            animation_.GetSlideDuration());
   }
   NotifyObserver();
 }
@@ -92,8 +98,7 @@ SidebarPresentationVisualState SidebarPresentationAnimator::visual_state(
 void SidebarPresentationAnimator::AnimationProgressed(
     const gfx::Animation* animation) {
   if (animation == &animation_) {
-    motion::RecordFrame("sidebar-presentation", motion::Token::kNormal,
-                        animation_.GetCurrentValue());
+    RecordFrame(animation_.GetCurrentValue());
     NotifyObserver();
   }
 }
@@ -101,8 +106,8 @@ void SidebarPresentationAnimator::AnimationProgressed(
 void SidebarPresentationAnimator::AnimationEnded(
     const gfx::Animation* animation) {
   if (animation == &animation_) {
-    motion::RecordFrame("sidebar-presentation", motion::Token::kNormal,
-                        animation_.GetCurrentValue());
+    throughput_trace_.Stop();
+    RecordFrame(animation_.GetCurrentValue());
     NotifyObserver();
   }
 }
@@ -110,6 +115,16 @@ void SidebarPresentationAnimator::AnimationEnded(
 void SidebarPresentationAnimator::AnimationCanceled(
     const gfx::Animation* animation) {
   AnimationEnded(animation);
+}
+
+const char* SidebarPresentationAnimator::TransitionName() const {
+  return target_visible_ ? "sidebar-presentation-open"
+                         : "sidebar-presentation-close";
+}
+
+void SidebarPresentationAnimator::RecordFrame(double progress) const {
+  motion::RecordFrame(TransitionName(), motion::Token::kNormal,
+                      animation_.GetSlideDuration(), progress);
 }
 
 void SidebarPresentationAnimator::NotifyObserver() {

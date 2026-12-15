@@ -7,13 +7,15 @@ struct MobileTabSwitcherSheet: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @ObservedObject private var companionModel: CompanionAppModel
-    @ObservedObject private var browser: MobileBrowserController
+    @ObservedObject var browser: MobileBrowserController
     @Binding private var isPresented: Bool
     @Binding private var selectedMode: MobileBrowsingMode
-    @Binding private var renameTab: MobileTabRecord?
-    @Binding private var renameText: String
+    @Binding var renameTab: MobileTabRecord?
+    @Binding var renameText: String
     @Binding private var siteGroupSettingsPresented: Bool
     @State private var tabEditMode: EditMode = .inactive
+    /// Forces a redraw when the 5 s undo offer ends.
+    @State private var undoClock = Date()
     @ObservedObject private var siteGroups = MobileSiteGroupStore.shared
     @State private var siteGroupPrompt: MobileSiteGroupPrompt?
     @AppStorage(MobileBrowserPreferences.unreadTabBadgeKey,
@@ -116,7 +118,8 @@ struct MobileTabSwitcherSheet: View {
                 }
 
                 if let closed = browser.recentlyClosedTab,
-                   closed.mode == selectedMode {
+                   closed.mode == selectedMode,
+                   closeUndoRemaining(browser) > 0 {
                     Section {
                         Button {
                             browser.undoClose()
@@ -135,6 +138,11 @@ struct MobileTabSwitcherSheet: View {
                             )
                         }
                         .accessibilityIdentifier("browser.tabs.undo-close")
+                    }
+                    // Hides the offer once the window has passed.
+                    .task(id: closed.id) {
+                        try? await Task.sleep(for: .seconds(closeUndoRemaining(browser)))
+                        undoClock = Date()
                     }
                 }
 
@@ -255,6 +263,11 @@ struct MobileTabSwitcherSheet: View {
 
     /// Escape closes what lies on top first, like the cancel key command:
     /// the rename page, then the group settings, then the overview.
+    private func closeUndoRemaining(_ browser: MobileBrowserController) -> TimeInterval {
+        guard let closedAt = browser.recentlyClosedAt else { return 0 }
+        return max(0, MobileBrowserController.closeUndoWindow - Date().timeIntervalSince(closedAt))
+    }
+
     private func cancelTopmost() {
         if renameTab != nil {
             renameTab = nil
@@ -264,43 +277,6 @@ struct MobileTabSwitcherSheet: View {
         } else {
             dismissSwitcher()
         }
-    }
-
-    private func renameTabPage(_ tab: MobileTabRecord) -> some View {
-        Form {
-            TextField(
-                CompanionL10n.string("browser.tab_name", fallback: "Tab name"),
-                text: $renameText
-            )
-            .accessibilityIdentifier("browser.tabs.rename.field")
-        }
-        .accessibilityIdentifier("browser.tabs.rename.sheet")
-        .navigationTitle(CompanionL10n.string(
-            "browser.rename_tab",
-            fallback: "Rename Tab"
-        ))
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button(CompanionL10n.string("action.cancel", fallback: "Cancel")) {
-                    renameTab = nil
-                }
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("browser.tabs.rename.cancel")
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button(CompanionL10n.string("action.save", fallback: "Save")) {
-                    browser.renameTab(tab.id, title: renameText)
-                    publishTab(tab.id)
-                    renameTab = nil
-                }
-                .accessibilityIdentifier("browser.tabs.rename.save")
-            }
-        }
-        .onKeyPress(.escape) {
-            renameTab = nil
-            return .handled
-        }
-        .accessibilityAction(.escape) { renameTab = nil }
     }
 
     @ViewBuilder
@@ -381,7 +357,8 @@ struct MobileTabSwitcherSheet: View {
                     browser.select(tab.id)
                     dismissSwitcher()
                 },
-                onClose: { closeTab($0.id) }
+                onClose: { closeTab($0.id) },
+                onUnmute: { browser.setTabMuted($0.id, false) }
             ) { tab in
                 tabContextMenu(tab, grouped: grouped)
             }
@@ -560,26 +537,6 @@ struct MobileTabSwitcherSheet: View {
             : AnyLayout(HStackLayout(spacing: 4))
     }
 
-    @ViewBuilder
-    private func tabIcon(_ tab: MobileTabRecord) -> some View {
-        Group {
-            if tab.mode == .privateBrowsing {
-                Image(systemName: "hand.raised.fill")
-                    .foregroundStyle(MobileBrowserChromeTheme.privateAccent)
-                    .frame(width: 24, height: 24)
-            } else {
-                MobileSiteIconView(
-                    pageURL: tab.url,
-                    localData: tab.faviconData,
-                    size: 24,
-                    cornerRadius: 5
-                )
-            }
-        }
-        .font(.system(size: 20))
-        .accessibilityHidden(true)
-    }
-
     private func closeTab(_ id: UUID) {
         guard let tab = browser.tabs.first(where: { $0.id == id }) else { return }
         guard tab.mode == .normal else { browser.close(id); return }
@@ -588,7 +545,7 @@ struct MobileTabSwitcherSheet: View {
         } }
     }
 
-    private func publishTab(_ id: UUID) {
+    func publishTab(_ id: UUID) {
         guard let tab = browser.tabs.first(where: { $0.id == id }),
               tab.mode == .normal else { return }
         Task { await companionModel.publishMobileTab(tab) }

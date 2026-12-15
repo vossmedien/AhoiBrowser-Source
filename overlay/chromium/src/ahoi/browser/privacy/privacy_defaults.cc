@@ -85,9 +85,6 @@ void ApplyProfileDefaults(PrefRegistrySimple* registry) {
                          base::Value(false));
   SetDefaultIfRegistered(registry, prefs::kPrivacySandboxM1AdMeasurementEnabled,
                          base::Value(false));
-  SetDefaultIfRegistered(registry,
-                         prefs::kPrivacySandboxRelatedWebsiteSetsEnabled,
-                         base::Value(false));
   SetDefaultIfRegistered(registry, prefs::kPrivacySandboxM1Restricted,
                          base::Value(true));
 }

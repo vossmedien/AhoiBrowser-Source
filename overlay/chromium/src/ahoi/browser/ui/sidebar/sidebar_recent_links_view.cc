@@ -14,7 +14,7 @@
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/i18n/case_conversion.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/memory/raw_ptr.h"
 #include "base/strings/utf_string_conversions.h"
 #include "chrome/grit/generated_resources.h"
@@ -51,7 +51,7 @@ constexpr int kRecentLinkRowHeight = 44;
 constexpr int kSectionSpacing = 6;
 
 std::u16string Text(const char16_t* de, const char16_t* en) {
-  return base::i18n::GetConfiguredLocale().starts_with("de") ? de : en;
+  return base::i18n::GetDefaultIcuLocale().language_subtag() == "de" ? de : en;
 }
 
 class RecentGroupLinkRowView final : public views::Button {

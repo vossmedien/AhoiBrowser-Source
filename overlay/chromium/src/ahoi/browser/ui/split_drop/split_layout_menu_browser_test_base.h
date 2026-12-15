@@ -13,11 +13,9 @@
 #include "ahoi/browser/ui/sidebar/sidebar_split_tab_operations.h"
 #include "ahoi/browser/ui/split_drop/split_drop_controller.h"
 #include "base/run_loop.h"
-#include "base/test/scoped_feature_list.h"
 #include "chrome/browser/ui/browser.h"
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/tabs/existing_base_sub_menu_model.h"
-#include "chrome/browser/ui/tabs/features.h"
 #include "chrome/browser/ui/tabs/split_tab_menu_model.h"
 #include "chrome/browser/ui/tabs/split_tab_metrics.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
@@ -63,16 +61,7 @@ namespace {
   return order;
 }
 
-class SplitLayoutMenuBrowserTest : public InProcessBrowserTest {
- public:
-  SplitLayoutMenuBrowserTest() {
-    scoped_feature_list_.InitAndEnableFeature(tabs::kSplitViewHorizontal);
-  }
-
- private:
-  base::test::ScopedFeatureList scoped_feature_list_;
-};
-
+class SplitLayoutMenuBrowserTest : public InProcessBrowserTest {};
 
 }  // namespace
 }  // namespace ahoi::split_drop

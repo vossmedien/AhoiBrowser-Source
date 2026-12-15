@@ -124,7 +124,7 @@ class EventBridge::TabContentsObserver : public content::WebContentsObserver {
 
   void OnAudioStateChanged(bool audible) override {
     if (bridge_) {
-      bridge_->OnTabAudioChanged(tab_handle_, window_id_, audible);
+      bridge_->OnTabAudibleChanged(tab_handle_, window_id_, audible);
     }
   }
 

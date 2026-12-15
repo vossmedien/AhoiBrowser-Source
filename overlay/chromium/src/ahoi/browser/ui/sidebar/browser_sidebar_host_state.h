@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "ahoi/browser/session/linked_profile.h"
 #include "ahoi/browser/session/workspace_directory_order.h"
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_types.h"
 #include "ahoi/browser/ui/sidebar/sidebar_menu_builders.h"
@@ -207,6 +208,10 @@ struct SidebarWorkspaceDialogState {
   std::vector<std::string> profile_choice_dirs;
   // ADR 0015 (#30): the Profile kLinkToProfile links into.
   std::string link_target_dir;
+  // What the shown delete or link question says about the Profile; accepting
+  // it never does more (session::LimitToConfirmedDeletion()).
+  session::LinkedWorkspaceDeletion confirmed_deletion =
+      session::LinkedWorkspaceDeletion::kStructureOnly;
   // ADR 0012 merge: the target and the folder choice.
   std::optional<base::Uuid> merge_target_id;
   raw_ptr<views::Checkbox> merge_into_folder = nullptr;

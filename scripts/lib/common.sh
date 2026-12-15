@@ -530,6 +530,15 @@ ahoi_expected_overlay_delta_fingerprint() {
     --expected-commit "${expected_commit}"
 }
 
+# An unfinished `chromium_roll.py advance` leaves a marker in the tree's git
+# dir; roll and build scripts refuse that tree until the marker is cleared.
+ahoi_require_no_advance_marker() {
+  [ -d "${AHOI_CHROMIUM_SRC}/.git" ] || return 0
+  python3 "${AHOI_REPO_ROOT}/tools/chromium_roll_advance.py" guard \
+    --checkout "${AHOI_CHROMIUM_SRC}" || \
+    ahoi_die "Chromium tree has an unfinished advance; see the error above"
+}
+
 ahoi_require_overlay_state() {
   local expected_commit
   local state_file

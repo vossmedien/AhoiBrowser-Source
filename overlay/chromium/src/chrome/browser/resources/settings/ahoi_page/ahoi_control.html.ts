@@ -99,11 +99,11 @@ export function getHtml(this: SettingsAhoiControlElement) {
                 ?hidden="${(this.controlStatus_?.audit || []).length > 0}">
               $i18n{ahoiControlAuditEmpty}
             </div>
-            ${(this.controlStatus_?.audit || []).map((row) => html`
+            ${(this.controlStatus_?.audit || []).map((item) => html`
               <div class="ahoi-control-audit-row">
-                <span class="ahoi-control-audit-method">${row.method}</span>
-                <span class="ahoi-control-audit-client">${row.client}</span>
-                <span class="ahoi-control-audit-result">${row.result}</span>
+                <span class="ahoi-control-audit-method">${item.method}</span>
+                <span class="ahoi-control-audit-client">${item.client}</span>
+                <span class="ahoi-control-audit-result">${item.result}</span>
               </div>
             `)}
           </div>

@@ -166,7 +166,15 @@ void InitializeTabNavigationMenu(NSMenu* root, int anchor_tag) {
 }
 
 void InitializeViewMenu(NSMenu* root, int anchor_tag) {
+  NSMenuItem* anchor = FindNativeCommand(root, anchor_tag);
   InsertCatalogItems(root, anchor_tag, kViewMenuCommands);
+  // #140: Ahoi's sidebar ignores Chromium's vertical-tab collapse state
+  // (VerticalTabStripRegionView forces collapsed = false), so the anchor item
+  // (IDC_TOGGLE_VERTICAL_TABS_COLLAPSE) has no effect and is removed once
+  // Ahoi's View-menu item has taken its place.
+  if (anchor && anchor.menu) {
+    [anchor.menu removeItem:anchor];
+  }
 }
 
 void UpdateTabNavigationMenu(

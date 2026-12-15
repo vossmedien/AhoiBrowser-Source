@@ -38,9 +38,10 @@ diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_imp
            base::ClampCeil(browser_params.leading_exclusion.content.width()) -
            tabstrip_bounds->x();
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index 5f2b115b3ec380d705fe56a2baf3a3e038be2158..709ccf984fdac2a2394f4e14b830534e5e9dafa1 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
-@@ -97,6 +97,17 @@ constexpr int kCollapsedResizeAreaWidth = 2;
+@@ -101,6 +101,17 @@ constexpr int kCollapsedResizeAreaWidth = 2;
  constexpr int kKeyboardResizeWidth = 50;
  constexpr int kSnapDistance = 15;
  
@@ -58,7 +59,7 @@ diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/c
  gfx::Insets GetAhoiSidebarMargins(bool floating,
                                    bool edge_revealed,
                                    int toolbar_height,
-@@ -108,7 +119,8 @@ gfx::Insets GetAhoiSidebarMargins(bool floating,
+@@ -112,7 +123,8 @@ gfx::Insets GetAhoiSidebarMargins(bool floating,
      // The window-edge inset stays at the window edge on either side.
      const int window_edge_inset = leading_inset;
      const int content_inset = ahoi::visual_style::kFloatingSidebarTrailingInset;
@@ -68,7 +69,7 @@ diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/c
                               trailing_edge ? content_inset : window_edge_inset,
                               ahoi::visual_style::kFloatingSidebarOuterInset,
                               trailing_edge ? window_edge_inset : content_inset);
-@@ -766,11 +778,13 @@ bool VerticalTabStripRegionView::IsPositionInWindowCaption(
+@@ -842,11 +854,13 @@ bool VerticalTabStripRegionView::IsPositionInWindowCaption(
    }
  
    // A docked sidebar reserves only the current native titlebar band. In
