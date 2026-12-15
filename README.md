@@ -2,13 +2,13 @@
 
 AhoiBrowser is an Apple-Silicon macOS browser built as a reviewable overlay on Chromium. It provides a vertical workspace tree, split views, browser-native profiles, HTTP authentication and privacy-first defaults. The mobile companion source is included under `apps/AhoiMobile`.
 
-## Download (macOS)
+[Explore AhoiBrowser](https://ahoibrowser.vossmedien.de/?lang=en) · [Try split view](https://ahoibrowser.vossmedien.de/?lang=en#demo) · [Deutsch](https://ahoibrowser.vossmedien.de/)
 
-Public macOS releases (built with **open-source codecs only** — `proprietary_codecs = false`, `ffmpeg_branding = "Chromium"`, no Widevine DRM, no bundled uBlock Origin — Apple Developer ID signed and notarized) are published under **[GitHub Releases](https://github.com/vossmedien/AhoiBrowser-Source/releases/latest)** as soon as each build completes its automated verification.
+## macOS availability
 
-1. Download `AhoiBrowser-<version>-macOS-arm64.dmg` (verify with `SHA256SUMS.txt`).
-2. Open the DMG and drag **AhoiBrowser.app** into **Applications**.
-3. Launch AhoiBrowser. The public build starts cleanly with local defaults and no private sync identifiers or personal profiles.
+The first public Mac installer is still in preparation. You can try the workspace and split-view demos in your browser or build from source below. Verified installers will appear on the [releases page](https://github.com/vossmedien/AhoiBrowser-Source/releases).
+
+The public build uses open codecs only. It ships without Widevine DRM or bundled uBlock Origin.
 
 ## Scope
 
