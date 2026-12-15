@@ -23,16 +23,14 @@ source_set("core") {
   ]
 }
 
-config("sparkle_framework_config") {
-  framework_dirs = [ "//third_party/sparkle/prebuilt" ]
-  frameworks = [ "Sparkle.framework" ]
-}
-
 source_set("updater") {
   public = [ "sparkle_runtime_mac.h" ]
   sources = [ "sparkle_runtime_mac.mm" ]
   public_deps = [ ":core" ]
-  all_dependent_configs = [ ":sparkle_framework_config" ]
+  # Link at the first shared-library boundary. Propagating the config past
+  # the browser framework also links Sparkle into Chromium's helper apps.
+  framework_dirs = [ "//third_party/sparkle/prebuilt" ]
+  frameworks = [ "Sparkle.framework" ]
   deps = [ "//base" ]
 }
 

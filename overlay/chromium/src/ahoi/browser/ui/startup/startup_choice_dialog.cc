@@ -7,7 +7,8 @@
 
 #include "base/functional/bind.h"
 #include "base/location.h"
-#include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
+#include "base/no_destructor.h"
 #include "base/task/single_thread_task_runner.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/grit/generated_resources.h"
@@ -26,10 +27,13 @@ namespace {
 
 DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kRememberStartupChoiceCheckbox);
 
-raw_ptr<views::Widget> g_dialog_for_testing = nullptr;
+base::WeakPtr<views::Widget>& DialogForTesting() {
+  static base::NoDestructor<base::WeakPtr<views::Widget>> dialog;
+  return *dialog;
+}
 
 void ClearDialogForTesting() {
-  g_dialog_for_testing = nullptr;
+  DialogForTesting().reset();
 }
 
 class StartupChoiceDialogDelegate final : public ui::DialogModelDelegate {
@@ -114,20 +118,21 @@ bool ShowStartupChoiceDialog(BrowserWindowInterface* browser,
   if (!widget) {
     return false;
   }
-  g_dialog_for_testing = widget;
+  DialogForTesting() = widget->GetWeakPtr();
   return true;
 }
 
 views::Widget* GetStartupChoiceDialogForTesting() {
-  return g_dialog_for_testing;
+  return DialogForTesting().get();
 }
 
 bool SetRememberStartupChoiceForTesting(bool remember) {
-  if (!g_dialog_for_testing) {
+  auto* widget = GetStartupChoiceDialogForTesting();
+  if (!widget) {
     return false;
   }
   const ui::ElementContext context =
-      views::ElementTrackerViews::GetContextForWidget(g_dialog_for_testing);
+      views::ElementTrackerViews::GetContextForWidget(widget);
   views::Checkbox* checkbox = views::ElementTrackerViews::GetInstance()
                                   ->GetUniqueViewAs<views::Checkbox>(
                                       kRememberStartupChoiceCheckbox, context);
