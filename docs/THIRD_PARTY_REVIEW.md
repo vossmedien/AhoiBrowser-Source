@@ -91,13 +91,17 @@ Self-check findings:
   ARDIA's `NOTICE` text belongs in the generated Third-Party Notices of every
   candidate that ships this patch. A GPL-3.0 distribution is consistent with
   the cited ARDIA notice, subject to the remaining file-level question below.
-- ARDIA states that its patches which change Helium's code are
-  `GPL-3.0-only` (`docs/engine-build.md`, "Licence and source"); Helium's
-  repository is published as GPL-3.0 without an "or later" statement that
-  engineering could find. Ahoi's overlay files carry the project's
-  `GPL-3.0-or-later` header. Whether the guard files, which name both sources
-  as their model, have to be `GPL-3.0-only` instead is a decision of the
-  review; engineering did not change the project header on its own.
+- At the pinned revision Helium's [LICENSE](https://github.com/imputnet/helium-macos/blob/37efe2c65dccc21aaf1d8ea66fd35d1348c386a8/LICENSE#L634-L639)
+  names The Helium Authors and includes the version 3 or later option.
+  The referenced Helium patch has no separate SPDX header. Retain the
+  personalized license text and do not infer a broader grant for other code.
+- ARDIA's [engine notes](https://github.com/mantrakp04/ardia/blob/c3878ecda687f64ca08dcd02049f2793c62fe09b/docs/engine-build.md#L669-L675)
+  describe GPL-3.0-only for patches changing Helium. The two patches above
+  carry no individual SPDX declaration. The [NOTICE](https://github.com/mantrakp04/ardia/blob/c3878ecda687f64ca08dcd02049f2793c62fe09b/NOTICE)
+  distinguishes ARDIA's own Apache-2.0 contributions from the GPLv3 build.
+  For the combined 0.0.7 package use GPL version 3. Preserve upstream notices
+  and Apache-2.0 terms. Ahoi's GPL-3.0-or-later headers cover its own work.
+  Do not extend the later-version option to the combined package.
 - The component inventory must include ARDIA and Helium, or the release owner
   must record a source-backed reason why their notices alone are sufficient.
 
@@ -109,11 +113,19 @@ and every known limitation. It must be regenerated for a changed candidate.
 Engineering must not claim a legal clearance, a trademark registration or a
 third-party permission that the record does not establish.
 
-The Safe Storage file-level `GPL-3.0-only` versus `GPL-3.0-or-later` question
-is not resolved by this document. Before a later release claims a clean
-compatibility conclusion, either retain source-backed licensing evidence for
-the affected files or replace the derived code with independently authored
-code. Until then, disclose that limitation in the release record.
+The remaining file-level limitation concerns permission to redistribute
+all inherited parts under a future GPL version. No such permission is
+asserted for 0.0.7. Retain this limitation in the release record.
+
+## 0.0.7 Chromium attribution
+
+The 482 credits were compared with the build's generated credits and
+dependency list. One ambiguous jsoncpp entry reduced to one source. The
+other 23 shared notices cover 52 matches in 47 source directories. Preserve
+all matching declarations with their versions, paths and license hashes in
+`licenses/Shared-Notices.json` in the notices archive. The hash comparison
+normalizes whitespace and joins multi-file terms in declared order. These
+are attribution records. They do not prove which objects the linker used.
 
 ## Name search record, 16 December 2026
 

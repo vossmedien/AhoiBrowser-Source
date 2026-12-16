@@ -33,12 +33,12 @@ does not make rights that the project does not hold available to others.
 
 ## Known adopted-source boundary
 
-The Safe Storage guard draws from ARDIA under Apache-2.0 and Helium for macOS
-under GPL-3.0. Its provenance, notice text and remaining file-level license
-question are documented in [`docs/THIRD_PARTY_REVIEW.md`](THIRD_PARTY_REVIEW.md)
-and [`NOTICE`](../NOTICE). Until that question has a source-backed resolution,
-the release record must list it as an open limitation. It must not be presented
-as an independently cleared compatibility conclusion.
+The Safe Storage guard draws on ARDIA and Helium for macOS. The combined
+0.0.7 distribution uses GPL version 3. The later-version option for Ahoi's
+own contributions does not extend to all inherited code. See the [pinned
+evidence](THIRD_PARTY_REVIEW.md) and [notices](../NOTICE). Preserve the
+Apache-2.0 terms and credit for ARDIA's own source. Record the file-level
+limitation in release notes. This decision covers this packaging only.
 
 ## Product identities and services
 
