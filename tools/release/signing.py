@@ -15,6 +15,7 @@ from verify_macos_entitlements import (
     development_acceptance_policy,
     decode_provisioning_profile,
     expected_rule_entitlements,
+    parse_entitlements,
     load_policy as load_entitlement_policy,
     runtime_build_settings,
     signing_profile,
@@ -36,6 +37,7 @@ from .common import (
 )
 
 
+RUNTIME_FLAG = re.compile(r"\bflags=0x[0-9a-fA-F]+\((?:[^)]*,)?runtime(?:,|\))")
 CONTAINER_SUFFIXES = {".app", ".framework", ".xpc"}
 RELEASE_SIGNING_PROFILE = "cloudkit-production"
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -180,7 +182,7 @@ def _description(path: pathlib.Path) -> str:
 
 
 def _description_field(description: str, key: str) -> str:
-    prefix = key + "="
+    prefix = key + (" " if key == "CodeDirectory" else "=")
     for line in description.splitlines():
         if line.startswith(prefix):
             return line[len(prefix) :].strip()
@@ -188,14 +190,11 @@ def _description_field(description: str, key: str) -> str:
 
 
 def _read_entitlements(path: pathlib.Path) -> dict:
-    completed = run(["codesign", "-d", "--entitlements", ":-", str(path)])
+    completed = run(["codesign", "-d", "--entitlements", "-", "--xml", str(path)])
     try:
-        value = plistlib.loads(completed.stdout)
-    except plistlib.InvalidFileException as error:
+        return parse_entitlements(completed.stdout)
+    except SystemExit as error:
         raise ReleaseError(f"cannot parse signed entitlements: {path}") from error
-    if not isinstance(value, dict):
-        raise ReleaseError(f"signed entitlements are not a dictionary: {path}")
-    return value
 
 
 def _profile_metadata(
@@ -421,7 +420,7 @@ def verify_signed_app(
                 raise ReleaseError(f"signed entitlements differ from role {role_name}: {signable}")
             if actual_entitlements.get("com.apple.security.get-task-allow") is not None:
                 raise ReleaseError(f"get-task-allow is forbidden in release code: {signable}")
-        if signable in macho and "runtime" not in _description_field(description, "CodeDirectory"):
+        if signable in macho and not RUNTIME_FLAG.search(_description_field(description, "CodeDirectory")):
             raise ReleaseError(f"Hardened Runtime is missing: {signable}")
         architecture = None
         if signable in macho:

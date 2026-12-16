@@ -509,24 +509,21 @@ class RepositoryContractTests(unittest.TestCase):
         self.assertIn("is_official_build = true", release)
         self.assertIn('branding_file_path = "//ahoi/branding/BRANDING"', release)
         self.assertIn('branding_path_component = "chromium"', release)
-        for profile in (
-            "ahoi-dev.gn",
-            "ahoi-full-dev.gn",
-            "ahoi-release.gn",
-            "ahoi-full-release.gn",
-        ):
-            with self.subTest(ubo_enabled_profile=profile):
-                content = (ROOT / "config/build" / profile).read_text(
-                    encoding="utf-8"
-                )
-                lines = content.splitlines()
-                self.assertEqual(1, lines.count("proprietary_codecs = true"))
-                self.assertEqual(1, lines.count('ffmpeg_branding = "Chrome"'))
-                self.assertNotIn("proprietary_codecs = false", lines)
-                self.assertNotIn('ffmpeg_branding = "Chromium"', lines)
-                self.assertEqual(
-                    1, content.splitlines().count("enable_ahoi_ubo_classic = true")
-                )
+        build = ROOT / "config/build"
+        public = build / "ahoi-public-release.gn"
+        for profile in ("ahoi-dev.gn", "ahoi-full-dev.gn", "ahoi-release.gn", "ahoi-full-release.gn"):
+            with self.subTest(profile=profile):
+                content = (build / profile).read_text(encoding="utf-8")
+                open_only = public.is_file() and profile == "ahoi-release.gn"
+                enabled = "false" if open_only else "true"
+                branding = "Chromium" if open_only else "Chrome"
+                expected = {"proprietary_codecs": enabled, "ffmpeg_branding": f'"{branding}"',
+                            "enable_ahoi_ubo_classic": enabled}
+                if open_only:
+                    self.assertEqual(public.read_text(encoding="utf-8"), content)
+                    expected["enable_widevine"] = "false"
+                for key, value in expected.items():
+                    self.assertEqual([value], re.findall(rf"^[ \t]*{key} *= *(.+)$", content, re.M))
         # The unmodified upstream control keeps the Chromium codec defaults.
         upstream = (ROOT / "config/build/upstream-release.gn").read_text(
             encoding="utf-8"

@@ -50,9 +50,9 @@
     "downgradePrevention": "signed-appcast-version-policy",
     "channels": {
       "nightly": {
-        "feedUrl": "",
-        "artifactBaseUrl": "",
-        "publicEdKey": ""
+        "feedUrl": "https://ahoibrowser.vossmedien.de/updates/nightly/appcast.xml",
+        "artifactBaseUrl": "https://ahoibrowser.vossmedien.de/updates/nightly/",
+        "publicEdKey": "A5EV2FlgrWpoXjyscKE1+4rbM/WRGBggJL0iVUXkQBI="
       },
       "beta": {
         "feedUrl": "",

@@ -15,6 +15,13 @@
 #include "ui/views/widget/widget.h"
 
 namespace ahoi::sidebar {
+namespace {
+
+const char* TreeTransition(base::TimeDelta duration) {
+  return duration < motion::kNormal ? "sidebar-tree-close" : "sidebar-tree";
+}
+
+}  // namespace
 
 void SidebarTreeView::OnFolderExpansionChanging(const base::Uuid& node_id,
                                                 bool expanded) {
@@ -25,7 +32,8 @@ void SidebarTreeView::OnFolderExpansionChanging(const base::Uuid& node_id,
         return entry.second && entry.second->is_native_drag_in_progress();
       });
   if (folder && !folder->bounds().IsEmpty() && !native_drag &&
-      gfx::Animation::ShouldRenderRichAnimation()) {
+      CanAnimateRows()) {
+    ConfigureRowMotion(/*closing=*/!expanded);
     pending_folder_reveal_ =
         FolderReveal{node_id, expanded, folder->bounds().bottom()};
   }
@@ -113,7 +121,10 @@ void SidebarTreeView::CleanupExitedRows() {
 void SidebarTreeView::HandleVisualLayoutChanged() {
   const int target_height = GetVisualRowsHeight(BuildVisualRows());
   row_bounds_animation_pending_ = target_height != last_visual_height_ &&
-                                  gfx::Animation::ShouldRenderRichAnimation();
+                                  CanAnimateRows();
+  if (!pending_folder_reveal_) {
+    ConfigureRowMotion(/*closing=*/false);
+  }
   if (in_batch_update_) {
     if (!pending_animation_from_height_.has_value()) {
       pending_animation_from_height_ = last_visual_height_;
@@ -135,18 +146,19 @@ void SidebarTreeView::StartPreferredHeightAnimation(int from_height,
   preferred_height_animation_active_ = false;
   animated_height_from_ = current_height;
   animated_height_to_ = to_height;
-  if (const std::optional<double> hold = motion::HoldValue()) {
+  if (const auto hold = motion::HoldValue(); hold && CanAnimateRows()) {
     preferred_height_animation_.Reset(*hold);
     // Keep measuring the held height without scheduling animation ticks.
     preferred_height_animation_active_ = true;
-    motion::RecordFrame("sidebar-tree", motion::Token::kNormal,
+    motion::RecordFrame(TreeTransition(preferred_height_animation_.GetSlideDuration()),
+                        motion::Token::kNormal,
                         preferred_height_animation_.GetSlideDuration(), *hold);
     PreferredSizeChanged();
     InvalidateLayout();
     return;
   }
   if (animated_height_from_ == animated_height_to_ ||
-      !gfx::Animation::ShouldRenderRichAnimation()) {
+      !CanAnimateRows()) {
     preferred_height_animation_.Reset(1.0);
     preferred_height_animation_active_ = false;
     PreferredSizeChanged();
@@ -154,14 +166,16 @@ void SidebarTreeView::StartPreferredHeightAnimation(int from_height,
   }
   preferred_height_animation_active_ = true;
   preferred_height_throughput_trace_.Start(
-      GetWidget() ? GetWidget()->GetCompositor() : nullptr, "sidebar-tree",
+      GetWidget() ? GetWidget()->GetCompositor() : nullptr,
+      TreeTransition(preferred_height_animation_.GetSlideDuration()),
       motion::Token::kNormal, preferred_height_animation_.GetSlideDuration());
   preferred_height_animation_.Show();
 }
 
 void SidebarTreeView::AnimationProgressed(const gfx::Animation* animation) {
   if (animation == &preferred_height_animation_) {
-    motion::RecordFrame("sidebar-tree", motion::Token::kNormal,
+    motion::RecordFrame(TreeTransition(preferred_height_animation_.GetSlideDuration()),
+                        motion::Token::kNormal,
                         preferred_height_animation_.GetSlideDuration(),
                         animation->GetCurrentValue());
     PreferredSizeChanged();
@@ -225,11 +239,74 @@ void SidebarTreeView::UpdateAnimatedSplitClips() {
   }
 }
 
-void SidebarTreeView::SetReducedMotion(bool reduced_motion) {
-  const base::TimeDelta duration = motion::Resolve(
-      motion::Token::kNormal, motion::Direction::kEnter, reduced_motion);
-  preferred_height_animation_.SetSlideDuration(duration);
+void SidebarTreeView::ConfigureRowMotion(bool closing) {
+  // Retarget rows and the scroll extent on the same timeline.
+  const auto curve = closing ? motion::kEaseIn : motion::kEaseOut;
+  const auto direction = closing ? motion::Direction::kExit
+                                 : motion::Direction::kEnter;
+  const auto duration = motion::Resolve(motion::Token::kNormal, direction,
+                                        /*reduced_motion=*/false);
+  row_bounds_animator_.set_tween_type(curve);
   row_bounds_animator_.SetAnimationDuration(duration);
+  preferred_height_animation_.SetTweenType(curve);
+  preferred_height_animation_.SetSlideDuration(duration);
+}
+
+bool SidebarTreeView::CanAnimateRows() const {
+  return !reduced_motion_ && gfx::Animation::ShouldRenderRichAnimation();
+}
+
+void SidebarTreeView::SetReducedMotion(bool reduced_motion) {
+  if (reduced_motion_ == reduced_motion) {
+    return;
+  }
+  reduced_motion_ = reduced_motion;
+  if (reduced_motion_) {
+    pending_folder_reveal_.reset();
+    row_bounds_animation_pending_ = false;
+    InvalidateLayout();
+  }
+}
+
+void SidebarTreeView::PositionRow(SidebarTreeRowView* row,
+                                  const gfx::Rect& target,
+                                  bool animate,
+                                  bool was_materialized,
+                                  std::optional<int> entry_origin) {
+  // A viewport change is layout, not a fold. BoundsAnimator interpolates
+  // from its original rectangle even after SetTargetBounds. Rebase once at
+  // the displayed height and y so a resize cannot replay the old width.
+  bool moving = row_bounds_animator_.IsAnimating(row);
+  const gfx::Rect current = row->bounds();
+  if (was_materialized && (current.x() != target.x() ||
+                           current.width() != target.width())) {
+    if (moving) {
+      row_bounds_animator_.StopAnimatingView(row);
+      moving = false;
+      animate = true;
+    }
+    row->SetBounds(target.x(), current.y(), target.width(), current.height());
+  }
+  if (moving) {
+    if (row_bounds_animator_.GetTargetBounds(row) != target) {
+      if (animate) {
+        row_bounds_animator_.AnimateViewTo(row, target);
+      } else {
+        row_bounds_animator_.SetTargetBounds(row, target);
+      }
+    }
+    return;
+  }
+  if (!animate || (!was_materialized && !entry_origin)) {
+    row->SetBoundsRect(target);
+    return;
+  }
+  if (!was_materialized) {
+    row->SetBounds(target.x(), *entry_origin, target.width(), 0);
+  }
+  if (row->bounds() != target) {
+    row_bounds_animator_.AnimateViewTo(row, target);
+  }
 }
 
 }  // namespace ahoi::sidebar

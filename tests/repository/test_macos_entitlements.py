@@ -113,6 +113,18 @@ class MacOSEntitlementPolicyTests(unittest.TestCase):
             with self.subTest(profile=profile), self.assertRaises(SystemExit):
                 development_acceptance_policy(self.policy, source, profile)
 
+    def test_codesign_runtime_marker_and_empty_library(self):
+        description = "CodeDirectory v=20500 size=388 flags=0x10000(runtime) hashes=6+2"
+        field = signing._description_field(description, "CodeDirectory")
+        self.assertRegex(field, signing.RUNTIME_FLAG)
+        self.assertNotRegex(field.replace("(runtime)", "(not-runtime)"), signing.RUNTIME_FLAG)
+        with mock.patch.object(signing, "run") as run:
+            run.return_value.stdout = b""
+            self.assertEqual({}, signing._read_entitlements(pathlib.Path("library")))
+            run.return_value.stdout = b"invalid"
+            with self.assertRaises(signing.ReleaseError):
+                signing._read_entitlements(pathlib.Path("library"))
+
     def test_browser_requires_exact_upstream_entitlements(self):
         expected = self.policy["rules"][0]["entitlements"]
         role = verify(self.policy, "Contents/MacOS/AhoiBrowser", expected)
@@ -122,6 +134,23 @@ class MacOSEntitlementPolicyTests(unittest.TestCase):
         missing.pop("com.apple.security.device.camera")
         with self.assertRaises(SystemExit):
             verify(self.policy, "Contents/MacOS/AhoiBrowser", missing)
+
+    def test_translation_bridge_only_in_shipped_locations_without_entitlements(self):
+        framework = ("Contents/Frameworks/AhoiBrowser Framework.framework/Versions/"
+                     + self.policy["frameworkVersion"] + "/")
+        bridge = "Libraries/libahoi_translate_bridge.dylib"
+        helper = framework + "Helpers/AhoiBrowser Helper"
+        roots = ["Contents/", framework] + [
+            helper + suffix + ".app/Contents/"
+            for suffix in ("", " (Alerts)", " (GPU)", " (Renderer)")
+        ]
+        for root in roots:
+            with self.subTest(root=root):
+                self.assertEqual("translation-bridge", verify(self.policy, root + bridge, {}))
+                with self.assertRaises(SystemExit):
+                    verify(self.policy, root + bridge, {"com.apple.security.cs.allow-jit": True})
+        with self.assertRaises(SystemExit):
+            verify(self.policy, helper + " (Unknown).app/Contents/" + bridge, {})
 
     def test_jit_is_allowed_only_for_renderer_and_gpu(self):
         framework_version = self.policy["frameworkVersion"]

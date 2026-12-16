@@ -7,23 +7,23 @@ is_chrome_branded = false
 branding_path_component = "chromium"
 branding_path_product = "chromium"
 branding_file_path = "//ahoi/branding/BRANDING"
-symbol_level = 1
+symbol_level = 0
 blink_symbol_level = 0
 v8_symbol_level = 0
 use_system_xcode = true
 mac_sdk_min = "26.5"
 mac_deployment_target = "13.0"
+mac_min_system_version = "26.0"
 use_siso = false
 use_lld = true
 use_remoteexec = false
 
-# H.264/AAC playback (user decision 12 November 2026, ADR 0014). Public
-# distribution stays gated on the `proprietary-codecs` legal review in
-# config/external-gates.json. Widevine is a separate decision and stays off.
-proprietary_codecs = true
-ffmpeg_branding = "Chrome"
-mac_min_system_version = "26.0"
+# Public open-source release profile: strictly open codecs only,
+# no proprietary H.264/AAC, no Widevine DRM, no bundled uBlock Origin.
+proprietary_codecs = false
+ffmpeg_branding = "Chromium"
+enable_widevine = false
 enable_compose = false
 enable_pdf_save_to_drive = false
 disable_fieldtrial_testing_config = true
-enable_ahoi_ubo_classic = true
+enable_ahoi_ubo_classic = false

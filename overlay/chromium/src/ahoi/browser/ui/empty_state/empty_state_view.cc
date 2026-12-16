@@ -529,9 +529,8 @@ class EmptyStateView final : public views::View, public views::WidgetObserver {
       UpdateSceneBounds();
       scene_->Start();
     } else if (reduced_motion || low_power || off) {
-      // Back to the still image: glide to rest while it is on screen, vanish
-      // at once when tabs, hiding, minimizing or covering take it away.
-      scene_->Stop(/*glide=*/drawn && !minimized && !occluded);
+      // Accessibility changes also end an already running glide immediately.
+      scene_->Stop(/*glide=*/!reduced_motion && drawn && !minimized && !occluded);
     } else {
       // Hold the scene where it is, so a tab switch or another window in
       // front continues it rather than starting over (#94, 22 Nov). Off

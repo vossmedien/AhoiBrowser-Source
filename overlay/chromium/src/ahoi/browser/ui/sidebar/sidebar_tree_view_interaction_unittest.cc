@@ -122,22 +122,16 @@ TEST_F(SidebarTreeViewTest, ExpandAnimatesExistingRowsAndCompletes) {
       gfx::Animation::RichAnimationRenderMode::FORCE_ENABLED);
   ASSERT_TRUE(render_mode);
 
-  const tab_tree::Workspace workspace = MakeWorkspace();
-  const tab_tree::TreeNode folder =
-      MakeNode(workspace, std::nullopt, tab_tree::TreeNodeType::kFolder,
+  const auto workspace = MakeWorkspace();
+  const auto folder = MakeNode(workspace, std::nullopt, tab_tree::TreeNodeType::kFolder,
                u"Project", "a");
-  const tab_tree::TreeNode child =
-      MakeNode(workspace, folder.id, tab_tree::TreeNodeType::kSavedPage,
+  const auto child = MakeNode(workspace, folder.id, tab_tree::TreeNodeType::kSavedPage,
                u"Issue tracker", "a");
-  const tab_tree::TreeNode page =
-      MakeNode(workspace, std::nullopt, tab_tree::TreeNodeType::kSavedPage,
+  const auto page = MakeNode(workspace, std::nullopt, tab_tree::TreeNodeType::kSavedPage,
                u"Other page", "b");
-
-  auto view = NewTreeView();
-  SidebarTreeView* const tree_view = view.get();
   auto widget = CreateTestWidget(views::Widget::InitParams::CLIENT_OWNS_WIDGET);
   widget->SetBounds(gfx::Rect(0, 0, 240, 320));
-  widget->SetContentsView(std::move(view));
+  auto* tree_view = widget->SetContentsView(NewTreeView());
   widget->Show();
   auto& model = controller_->view_model();
   ASSERT_TRUE(model.ResetWorkspace(workspace.id));
@@ -149,12 +143,16 @@ TEST_F(SidebarTreeViewTest, ExpandAnimatesExistingRowsAndCompletes) {
 
   ASSERT_TRUE(model.SetExpanded(folder.id, true));
   tree_view->SynchronizeRowsForTesting(gfx::Rect(0, 0, 240, 96));
-  SidebarTreeRowView* page_row =
-      tree_view->GetMaterializedRowForTesting(page.id);
+  auto* page_row = tree_view->GetMaterializedRowForTesting(page.id);
   ASSERT_NE(nullptr, page_row);
   EXPECT_TRUE(tree_view->row_bounds_animation_running_for_testing());
   EXPECT_EQ(SidebarTreeRowView::kRowHeight, page_row->y());
-
+  // A scrollbar can appear and disappear during the same expansion.
+  for (int width : {225, 240}) {
+    tree_view->SynchronizeRowsForTesting(gfx::Rect(0, 0, width, 96));
+    EXPECT_EQ(width, page_row->width());
+    EXPECT_EQ(width, tree_view->GetMaterializedRowForTesting(child.id)->width());
+  }
   tree_view->CompleteRowBoundsAnimationForTesting();
   EXPECT_EQ(2 * SidebarTreeRowView::kRowHeight, page_row->y());
 }
@@ -272,12 +270,12 @@ TEST_F(SidebarTreeViewTest, MovingSplitClipFollowsEveryFolderAnimationFrame) {
     ExpectVisibleSplitRowClip(first_row);
     ExpectVisibleSplitRowClip(second_row);
 
+    const auto duration = tree->height_animation_for_testing()->GetSlideDuration();
+    EXPECT_EQ(base::Milliseconds(expanded ? 180 : 135), duration);
     for (int frame = 0; frame < 3; ++frame) {
       SCOPED_TRACE(frame);
-      // Do not synchronize rows here: the animator's completed frame must
-      // update shared clips after all segment bounds have moved.
-      AdvanceTreeMotion(tree, height_container.get(),
-                        visual_style::kTreeMotionDuration / 4);
+      // Each completed frame must update shared clips without a new layout.
+      AdvanceTreeMotion(tree, height_container.get(), duration / 4);
       EXPECT_NE(start_y, first_row->y());
       EXPECT_NE(target_y, first_row->y());
       EXPECT_EQ(first_row->y(), second_row->y());

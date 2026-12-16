@@ -111,6 +111,11 @@
       "entitlements": {}
     },
     {
+      "id": "translation-bridge",
+      "pathPattern": "^Contents/(?:Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/(?:Helpers/AhoiBrowser Helper(?: \\((?:GPU|Renderer|Alerts)\\))?\\.app/Contents/)?)?Libraries/libahoi_translate_bridge\\.dylib$",
+      "entitlements": {}
+    },
+    {
       "id": "sparkle-framework",
       "pathPattern": "^Contents/Frameworks/Sparkle\\.framework/Versions/[^/]+/Sparkle$",
       "entitlements": {}

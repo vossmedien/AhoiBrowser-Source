@@ -36,14 +36,13 @@ class ReleasePrimitiveTests(unittest.TestCase):
         gate = json.loads((ROOT / "config/release-evidence.json").read_text())
         self.assertFalse(gate["releasePassEnabled"])
         self.assertEqual([], policy["manifestSigning"]["trustedKeyIds"])
-        for channel in ("nightly", "beta", "stable"):
-            self.assertEqual("", policy["updates"]["channels"][channel]["feedUrl"])
-            self.assertEqual(
-                "", policy["updates"]["channels"][channel]["artifactBaseUrl"]
-            )
-            self.assertEqual(
-                "", policy["updates"]["channels"][channel]["publicEdKey"]
-            )
+        base = "https://ahoibrowser.vossmedien.de/updates/nightly/"
+        disabled = {"feedUrl": "", "artifactBaseUrl": "", "publicEdKey": ""}
+        self.assertEqual(policy["updates"]["channels"], {
+            "nightly": {"feedUrl": base + "appcast.xml", "artifactBaseUrl": base,
+                        "publicEdKey": "A5EV2FlgrWpoXjyscKE1+4rbM/WRGBggJL0iVUXkQBI="},
+            "beta": disabled, "stable": disabled,
+        })
 
     def test_tree_hash_binds_mode_symlink_target_and_bytes(self):
         with tempfile.TemporaryDirectory(prefix="ahoi-tree-test-") as directory:

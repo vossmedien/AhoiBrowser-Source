@@ -429,7 +429,7 @@ void SidebarTreeView::SynchronizeRows(const gfx::Rect& visible_bounds) {
         return entry.second && entry.second->is_native_drag_in_progress();
       });
   const bool rich_motion =
-      gfx::Animation::ShouldRenderRichAnimation() && !native_drag_in_progress;
+      CanAnimateRows() && !native_drag_in_progress;
   if (!rich_motion && row_bounds_animator_.IsAnimating()) {
     row_bounds_animator_.Cancel();
   }
@@ -581,28 +581,8 @@ void SidebarTreeView::SynchronizeRows(const gfx::Rect& visible_bounds) {
     gfx::Rect target_bounds = GetSegmentBounds(
         visual_rows[position.visual_row], position.segment, row_width);
     target_bounds.Offset(0, DropGhostOffsetForRow(target_bounds));
-    const std::optional<int> entry_origin = FolderEntryOrigin(index);
-    if (row_bounds_animator_.IsAnimating(row)) {
-      if (row_bounds_animator_.GetTargetBounds(row) != target_bounds) {
-        if (row_bounds_animation_pending_ && rich_motion) {
-          row_bounds_animator_.AnimateViewTo(row, target_bounds);
-        } else {
-          row_bounds_animator_.SetTargetBounds(row, target_bounds);
-        }
-      }
-    } else if (row_bounds_animation_pending_ && rich_motion &&
-               was_materialized && row->bounds() != target_bounds) {
-      row_bounds_animator_.AnimateViewTo(row, target_bounds);
-    } else if (row_bounds_animation_pending_ && rich_motion &&
-               !was_materialized && entry_origin.has_value()) {
-      gfx::Rect start_bounds = target_bounds;
-      start_bounds.set_y(*entry_origin);
-      start_bounds.set_height(0);
-      row->SetBoundsRect(start_bounds);
-      row_bounds_animator_.AnimateViewTo(row, target_bounds);
-    } else {
-      row->SetBoundsRect(target_bounds);
-    }
+    PositionRow(row, target_bounds, row_bounds_animation_pending_ && rich_motion,
+                was_materialized, FolderEntryOrigin(index));
     if (position.segment_count == 1) {
       row->SetSplitGroupClipBounds(std::nullopt);
     }

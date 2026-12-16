@@ -1,0 +1,4 @@
+/.inhouse-source
+/artifacts/build/
+/.oss-out/
+__pycache__/

@@ -506,6 +506,14 @@ class SidebarTreeView final : public views::View,
   std::optional<FolderReveal> pending_folder_reveal_;
   std::set<base::Uuid> exiting_rows_;
   bool exited_row_cleanup_pending_ = false;
+  void ConfigureRowMotion(bool closing);
+  bool CanAnimateRows() const;
+  void PositionRow(SidebarTreeRowView* row,
+                   const gfx::Rect& target,
+                   bool animate,
+                   bool was_materialized,
+                   std::optional<int> entry_origin);
+  bool reduced_motion_ = false;
   bool row_bounds_animation_pending_ = false;
   bool in_batch_update_ = false;
   bool synchronization_pending_ = false;

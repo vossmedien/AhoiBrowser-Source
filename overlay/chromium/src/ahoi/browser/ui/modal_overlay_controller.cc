@@ -243,10 +243,10 @@ bool ModalOverlayController::RequestClose(views::Widget* panel_widget) {
                        .SetDuration(gfx::Animation::RichAnimationDuration(
                            visual_style::kModalFadeOutDuration));
   if (scrim_layer) {
-    sequence.SetOpacity(scrim_layer, 0.0f, gfx::Tween::EASE_IN);
+    sequence.SetOpacity(scrim_layer, 0.0f, visual_style::kMotionExitCurve);
   }
   if (panel_layer) {
-    sequence.SetOpacity(panel_layer, 0.0f, gfx::Tween::EASE_IN);
+    sequence.SetOpacity(panel_layer, 0.0f, visual_style::kMotionExitCurve);
   }
   return true;
 }
@@ -336,11 +336,11 @@ void ModalOverlayController::AnimateOpen() {
                        .SetDuration(gfx::Animation::RichAnimationDuration(
                            visual_style::kModalFadeInDuration));
   if (scrim_layer) {
-    sequence.SetOpacity(scrim_layer, 1.0f, gfx::Tween::EASE_OUT);
+    sequence.SetOpacity(scrim_layer, 1.0f, visual_style::kMotionEnterCurve);
   }
   if (panel_layer) {
-    sequence.SetOpacity(panel_layer, 1.0f, gfx::Tween::EASE_OUT);
-    sequence.SetTransform(panel_layer, gfx::Transform(), gfx::Tween::EASE_OUT);
+    sequence.SetOpacity(panel_layer, 1.0f, visual_style::kMotionEnterCurve);
+    sequence.SetTransform(panel_layer, gfx::Transform(), visual_style::kMotionEnterCurve);
   }
 }
 
