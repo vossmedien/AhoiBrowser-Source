@@ -10,6 +10,7 @@ import sys
 from typing import Optional
 
 from .assets import create_release_assets
+from .crypto import manifest_signer
 from .chain import assemble_manifest, create_installed_receipt, validate_manifest
 from .common import (
     ReleaseError,
@@ -99,23 +100,18 @@ def _policy() -> dict:
     ):
         raise ReleaseError("release review inventory is invalid")
     if (
-        review_policy.get("schemaVersion") != 1
+        review_policy.get("schemaVersion") != 2
+        or review_policy.get("mode") != "candidate-self-review"
+        or review_policy.get("scope") != "macos-open-codecs"
         or review_policy.get("externalGate") != reviews["externalGate"]
+        or len(required_reviews) != 2
         or {item.get("id") for item in required_reviews}
         != {"third-party-license-and-source", "trademark-and-branding"}
+        or any(item.get("owner") != "release-owner" or not item.get("requiredEvidence")
+               for item in required_reviews)
+        or "releasePassEnabled" in review_policy
     ):
-        raise ReleaseError("release review policy is incomplete")
-    if not isinstance(review_policy.get("releasePassEnabled"), bool):
-        raise ReleaseError("release review PASS switch must be boolean")
-    reviewer_keys = review_policy.get("trustedReviewerKeyIds")
-    if not isinstance(reviewer_keys, list):
-        raise ReleaseError("trusted reviewer key IDs must be an array")
-    for key_id in reviewer_keys:
-        require_sha256(key_id, "trusted reviewer key ID")
-    if len(reviewer_keys) != len(set(reviewer_keys)):
-        raise ReleaseError("trusted reviewer key IDs contain duplicates")
-    if review_policy.get("releasePassEnabled") is True and not reviewer_keys:
-        raise ReleaseError("release review PASS requires a trusted reviewer key")
+        raise ReleaseError("release review policy is incomplete or grants blanket approval")
     updates = policy.get("updates", {})
     if (
         updates.get("implementation") != "Sparkle"
@@ -298,6 +294,7 @@ def _notarize(args: argparse.Namespace) -> None:
     )
     notarize_and_package(
         app,
+        signing_identity=identity,
         keychain_profile=_required_environment("AHOI_NOTARY_KEYCHAIN_PROFILE"),
         zip_output=_path(args.zip),
         dmg_output=_path(args.dmg),
@@ -413,7 +410,8 @@ def _assemble(args: argparse.Namespace) -> None:
         chromium=_config("chromium.json"),
         toolchain=_config("toolchain.json"),
         release_args_sha256=sha256_file(ROOT / "config/build/ahoi-release.gn"),
-        private_key=_path(args.private_key),
+        private_key=(_path(args.private_key) if args.private_key else manifest_signer(
+            configured_work_root(ROOT) / "state" / "sparkle" / PINNED_VERSION / "bin/sign_update")),
         public_key=_path(args.public_key),
         trusted_key_ids=_trusted_manifest_keys(policy),
         output=_path(args.output),
@@ -601,7 +599,7 @@ def parser() -> argparse.ArgumentParser:
     assemble.add_argument("--installed-receipt", required=True)
     assemble.add_argument("--materials-receipt", required=True)
     assemble.add_argument("--release-assets-receipt", required=True)
-    assemble.add_argument("--private-key", required=True)
+    assemble.add_argument("--private-key", help="omit for the macOS Keychain release signer")
     assemble.add_argument("--public-key", required=True)
     assemble.add_argument("--output", required=True)
     assemble.set_defaults(handler=_assemble)

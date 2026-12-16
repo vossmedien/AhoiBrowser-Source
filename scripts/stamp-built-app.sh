@@ -149,7 +149,12 @@ set_plist_string AhoiSparkleVersion "${sparkle_version}"
 set_plist_bool SURequireSignedFeed true
 set_plist_bool SUVerifyUpdateBeforeExtraction true
 set_plist_bool SUSendProfileInfo false
-set_plist_bool SUEnableAutomaticChecks false
+# Only stable, policy-validated releases poll. Sparkle respects user overrides.
+automatic_checks=false
+if [ "$build_profile" = release ] && [ "$channel" = stable ]; then
+  automatic_checks=true
+fi
+set_plist_bool SUEnableAutomaticChecks "$automatic_checks"
 set_plist_bool SUAllowsAutomaticUpdates true
 
 ahoi_note "stamped product/revision provenance and fail-closed Sparkle ${sparkle_version} configuration into Info.plist"

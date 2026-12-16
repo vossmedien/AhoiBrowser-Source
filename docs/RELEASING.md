@@ -390,15 +390,22 @@ ownership and states live in `config/external-gates.json`.
 
 ## Gates intentionally still closed
 
-The implementation does not manufacture production evidence.
-`config/release-policy.json` therefore contains no trusted production manifest
-or feed key IDs, and `config/release-evidence.json` remains
-`releasePassEnabled=false`. The following are still real release blockers:
+The release owner records the license and branding decisions under
+[the candidate checklist](THIRD_PARTY_REVIEW.md). There is no independent
+legal signatory for the open-codec macOS distribution. This does not change
+the technical requirements, Apple review or third-party rights.
 
-- provision Developer ID and Notary Keychain access and complete both Apple
-  submissions;
-- independently pin the production manifest public key, plus a distinct key
-  for each update channel, in `config/release-policy.json`;
+The stable and nightly feeds have distinct keys. The release manifest uses
+the public key in `config/release-manifest.pub`. The `assemble` command uses
+the Keychain-backed release signer by default. Keep the signing tools under
+the reviewed Sparkle work root. For a public build, run assembly against the
+exported stable version and open GN profile. Production provisioning, signing
+and installation use the private identity configuration.
+
+`config/release-evidence.json` remains `releasePassEnabled=false` until the
+release journeys are verified. Each new binary must still:
+
+- receive Apple acceptance and stapling for the signed app and signed DMG;
 - produce a complete Chromium component inventory, notices and corresponding
   source package and complete the review contract in
   `docs/THIRD_PARTY_REVIEW.md`;

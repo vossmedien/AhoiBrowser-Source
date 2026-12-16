@@ -1,5 +1,23 @@
 # AhoiBrowser icon source
 
+## Reuse license
+
+The active project artwork listed below is copyright AhoiBrowser Authors and
+is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+You may copy, adapt and redistribute it, including with a fork or modified
+build, with the attribution “AhoiBrowser Authors”. This permission covers only
+the listed AhoiBrowser-authored artwork. It does not grant rights in Apple,
+Chromium, Chrome, Google or third-party artwork.
+
+- `ahoi-browser-icon-1024.png`
+- `macos-icon-mask-1024.png`
+- `legacy/mobile-appicon-source-20260830.svg`
+
+The prompt and generated-artwork history under `concepts/` is provenance and
+design material. It is not an additional asset license. See
+[`docs/TRADEMARKS.md`](../../docs/TRADEMARKS.md) for truthful identification of
+modified releases.
+
 `ahoi-browser-icon-1024.png` is the shared opaque raster master for AhoiBrowser
 on macOS and iOS. On 8 September 2026 the user explicitly requested integration
 of the refined ImageGen direction: two ivory sail planes, an integrated wave

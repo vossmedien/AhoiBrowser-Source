@@ -1,16 +1,18 @@
-# Third-party and release-brand review
+# Third-party and release self-check
 
-Every public release candidate requires an independent product/legal review of
-the exact shipped component set and branding. The automation can prove what is
-in a candidate; it cannot grant distribution or trademark rights.
+Every public candidate receives a documented, release-owner self-check of its
+exact component set, source offer and visible identity. Automation proves the
+candidate's contents and records. It cannot grant rights owned by third parties
+or turn an unresolved source question into a conclusion.
 
-The machine-readable contract is `config/release-review-policy.json`. It ships
-with `releasePassEnabled=false` and no trusted reviewer key IDs. Those values
-must stay closed until the named external gate has actually been completed.
+The machine-readable release policy is an implementation of this checklist. A
+release passes only when its facts, hashes and known limitations are recorded
+for the exact candidate. A review result must never be invented or copied from
+another version.
 
 ## Candidate evidence
 
-Reviewers receive one immutable release directory containing:
+The release record contains one immutable directory with:
 
 - the exact component inventory and SPDX-2.3 SBOM;
 - Third-Party Notices, the component license archive and corresponding-source
@@ -24,39 +26,40 @@ The inventory must describe every shipped component. A missing component,
 `NOASSERTION`, unresolved supplier/source location, empty license evidence or a
 receipt from another candidate is a blocking failure, not a review exception.
 
-## Required review decisions
+## Required self-check decisions
 
-`third-party-license-and-source` covers license compatibility, attribution,
+`third-party-license-and-source` records license compatibility, attribution,
 notices, source availability, Sparkle and Chromium obligations, plus any
-separately distributed extension, filter list, codec or CDM. Proprietary codec,
-Widevine, uBlock Origin and Apple/App Store questions retain their own external
-gates; omitting a gated component from a build does not mark its review passed.
+separately distributed extension, filter list, codec or CDM. A candidate with a
+proprietary codec, Widevine, bundled uBlock Origin or another gated component
+must identify its distribution basis. Omitting a component is recorded as an
+exclusion, not as permission for a future build to include it.
 
-`trademark-and-branding` covers the AhoiBrowser name/logo policy, removal of
-Chrome/Google product branding, Chromium attribution, public-fork rebranding
-and every intended distribution channel. The normative project rules are in
-`docs/TRADEMARKS.md`.
+`trademark-and-branding` records the AhoiBrowser name and active-artwork policy,
+Chrome/Google branding checks, Chromium attribution, the publisher shown to a
+user and every intended distribution channel. The normative project rules are
+in `docs/TRADEMARKS.md`. It does not require a fork to rebrand.
 
 ## Adopted third-party source
 
 Source taken from another project into Ahoi's own patches or overlay is
-recorded here with origin, revision, license and extent, so that the
-`third-party-license-and-source` review can check attribution and
-compatibility against the exact candidate. An entry records what engineering
-found; it is not a completed review.
+recorded here with origin, revision, license and extent. The release owner
+checks that attribution and compatibility against the exact candidate. An entry
+records engineering evidence, not a conclusion beyond that evidence.
 
 ### Safe Storage key guard (issue #61)
 
 Ahoi files: `patches/chromium/0117-ahoi-safe-storage-key-guard.patch` and
-`overlay/chromium/src/ahoi/browser/os_crypt/`. Not part of any candidate until
-the patch is listed in `patches/chromium/series`.
+`overlay/chromium/src/ahoi/browser/os_crypt/`. Patch 0117 is listed in
+`patches/chromium/series`; any candidate that includes that series must carry
+the provenance and limitation below.
 
 | Origin | Revision | License | What Ahoi took |
 | --- | --- | --- | --- |
 | ARDIA, <https://github.com/mantrakp04/ardia>, "Copyright 2026 Mantra Patel" (`NOTICE`) | `c3878ecda687f64ca08dcd02049f2793c62fe09b` | Apache-2.0 for ARDIA's own source files (`NOTICE`, `LICENSE.Apache-2.0`, `docs/engine-build.md`); ARDIA as distributed is GPL-3.0 | From `engine/patches/chromium-safe-storage-no-silent-reset.patch`: the add-only Keychain write that reads back an existing item on `errSecDuplicateItem`, and the hook that lets the embedder decide whether a missing key may be created. From `engine/patches/chromium-pref-hash-safe-storage-key-change.patch`: accepting a tracked preference by its HMAC when the encrypted hash does not verify. From `engine/ardiacore/src/ardia/core/ac_safe_storage.mm`: the idea of probing the data directory for profile files before a key may be created. |
 | Helium for macOS, <https://github.com/imputnet/helium-macos>, The Helium Authors | `37efe2c65dccc21aaf1d8ea66fd35d1348c386a8` (`patches/helium/macos/prevent-reset-on-keychain-unavailability.patch`) | GPL-3.0 | The fail-closed start that ARDIA's patch builds on: reading the key with its Keychain status, a bounded number of retries one second apart, keeping the key callback pending instead of reporting a missing key, and a dialog that ends the process without an orderly shutdown. |
 
-**Status: behalten mit Lizenzhinweisen (Nutzerentscheidung 04.12.)**
+**Status: kept with notices and a documented open boundary**
 
 The user decided on 4 December 2026 to keep this inherited code and to add
 licence notices instead of replacing it. The notices are in
@@ -77,17 +80,17 @@ file's header. The
 adopted parts above are nevertheless derived from the named sources, and the
 overlay files name them in their header comments.
 
-Findings for the review:
+Self-check findings:
 
 - Issue #61 assumed that ARDIA's patches are BSD-3-Clause like Chromium. The
   patch files carry no license header; ARDIA's `NOTICE` places its own work
   under Apache-2.0, and the Safe Storage patch itself builds on Helium's
   GPL-3.0 patch. The effective terms for the adopted parts are therefore
   Apache-2.0 and GPL-3.0, not BSD-3-Clause.
-- Both are compatible with a GPL-3.0 distribution of Ahoi. Apache-2.0
-  requires the attribution above and a statement of changes; ARDIA's `NOTICE`
-  text belongs in the generated Third-Party Notices of any candidate that
-  ships this patch.
+- Apache-2.0 requires the attribution above and a statement of changes.
+  ARDIA's `NOTICE` text belongs in the generated Third-Party Notices of every
+  candidate that ships this patch. A GPL-3.0 distribution is consistent with
+  the cited ARDIA notice, subject to the remaining file-level question below.
 - ARDIA states that its patches which change Helium's code are
   `GPL-3.0-only` (`docs/engine-build.md`, "Licence and source"); Helium's
   repository is published as GPL-3.0 without an "or later" statement that
@@ -95,19 +98,29 @@ Findings for the review:
   `GPL-3.0-or-later` header. Whether the guard files, which name both sources
   as their model, have to be `GPL-3.0-only` instead is a decision of the
   review; engineering did not change the project header on its own.
-- The component inventory has no entry for ARDIA or Helium yet. Whether
-  derived patch code needs one, or the notice alone suffices, is a decision of
-  the `third-party-license-and-source` review.
+- The component inventory must include ARDIA and Helium, or the release owner
+  must record a source-backed reason why their notices alone are sufficient.
 
-## Fail-closed handoff
+## Release record and limits
 
-Approval must identify the exact candidate and preserve reviewer identity,
-review time and stable evidence references outside generated source artifacts.
-Engineering may then pin the independently controlled reviewer trust material
-through a reviewed change. It must not invent an approval, copy a prior
-candidate's decision, enable `releasePassEnabled`, or add a trusted reviewer key
-merely because repository tests pass.
+The self-check identifies the release owner, time, immutable candidate hashes,
+evidence locations, source and notice URLs, searched name and artwork terms,
+and every known limitation. It must be regenerated for a changed candidate.
+Engineering must not claim a legal clearance, a trademark registration or a
+third-party permission that the record does not establish.
 
-Until that handoff exists, the canonical state remains
-`blocked-legal-review`, public distribution is prohibited, and Definition of
-Done items 21 and 22 remain open even when local artifact generation succeeds.
+The Safe Storage file-level `GPL-3.0-only` versus `GPL-3.0-or-later` question
+is not resolved by this document. Before a later release claims a clean
+compatibility conclusion, either retain source-backed licensing evidence for
+the affected files or replace the derived code with independently authored
+code. Until then, disclose that limitation in the release record.
+
+## Name search record, 16 December 2026
+
+DPMAregister, basic search, DE, EM and IR collections selected. Neither
+`AhoiBrowser` nor the conjunction `Ahoi` and `Browser` returned a result.
+`Ahoi` in Nice class 9 or 42 returned 26 records including Hamburg Ahoi and
+ahoi.digital. This was a word search only. TMview did not finish loading.
+No conclusion on similarity, artwork, territorial reach or validity follows.
+Keep the full AhoiBrowser identifier on downloads. Do not present this as
+trademark clearance.

@@ -31,19 +31,6 @@ from release_test_support import (  # noqa: E402
 
 
 class ReleasePrimitiveTests(unittest.TestCase):
-    def test_production_key_trust_and_release_pass_ship_closed(self):
-        policy = cli._policy()
-        gate = json.loads((ROOT / "config/release-evidence.json").read_text())
-        self.assertFalse(gate["releasePassEnabled"])
-        self.assertEqual([], policy["manifestSigning"]["trustedKeyIds"])
-        base = "https://ahoibrowser.vossmedien.de/updates/nightly/"
-        disabled = {"feedUrl": "", "artifactBaseUrl": "", "publicEdKey": ""}
-        self.assertEqual(policy["updates"]["channels"], {
-            "nightly": {"feedUrl": base + "appcast.xml", "artifactBaseUrl": base,
-                        "publicEdKey": "A5EV2FlgrWpoXjyscKE1+4rbM/WRGBggJL0iVUXkQBI="},
-            "beta": disabled, "stable": disabled,
-        })
-
     def test_tree_hash_binds_mode_symlink_target_and_bytes(self):
         with tempfile.TemporaryDirectory(prefix="ahoi-tree-test-") as directory:
             root = pathlib.Path(directory) / "AhoiBrowser.app"

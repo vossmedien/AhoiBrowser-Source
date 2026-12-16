@@ -591,7 +591,7 @@ def assemble_manifest(
     chromium: dict,
     toolchain: dict,
     release_args_sha256: str,
-    private_key: pathlib.Path,
+    private_key: pathlib.Path | Callable[[bytes], bytes],
     public_key: pathlib.Path,
     trusted_key_ids: set,
     output: pathlib.Path,

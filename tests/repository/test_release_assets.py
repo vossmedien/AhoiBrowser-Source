@@ -188,25 +188,18 @@ class ReleaseAssetsTests(unittest.TestCase):
                     },
                 )
 
-    def test_review_and_trademark_contract_stays_explicitly_closed(self):
+    def test_candidate_review_replaces_rename_rule_without_blanket_approval(self):
         cli._policy()
         policy = json.loads((ROOT / "config/release-review-policy.json").read_text())
-        external = json.loads((ROOT / "config/external-gates.json").read_text())
-        gates = {item["id"]: item for item in external["gates"]}
-        self.assertFalse(policy["releasePassEnabled"])
-        self.assertEqual([], policy["trustedReviewerKeyIds"])
-        self.assertEqual(
-            {"third-party-license-and-source", "trademark-and-branding"},
-            {item["id"] for item in policy["requiredReviews"]},
-        )
-        gate = gates[policy["externalGate"]]
-        self.assertEqual("blocked-legal-review", gate["state"])
-        trademarks = (ROOT / "docs/TRADEMARKS.md").read_text()
-        review = (ROOT / "docs/THIRD_PARTY_REVIEW.md").read_text()
-        self.assertIn("Every public fork or modified binary", trademarks)
-        self.assertIn("must rebrand", trademarks)
-        self.assertIn("releasePassEnabled=false", review)
-        self.assertIn("blocked-legal-review", review)
+        gates = json.loads((ROOT / "config/external-gates.json").read_text())["gates"]
+        gate = next(item for item in gates if item["id"] == policy["externalGate"])
+        self.assertEqual("requires-candidate-self-review", gate["state"])
+        self.assertEqual("release-owner", gate["owner"])
+        self.assertNotIn("releasePassEnabled", policy)
+        self.assertEqual("macos-open-codecs", policy["scope"])
+        marks = (ROOT / "docs/TRADEMARKS.md").read_text()
+        self.assertIn("Forks may keep the name and artwork", marks)
+        self.assertIn("CC BY 4.0", marks)
 
 
 if __name__ == "__main__":

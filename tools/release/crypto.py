@@ -6,7 +6,7 @@ from __future__ import annotations
 import base64
 import pathlib
 import tempfile
-from typing import Optional
+from typing import Callable, Optional
 
 from .common import ReleaseError, run, sha256_bytes
 
@@ -85,16 +85,34 @@ def verify_bytes(payload: bytes, signature: bytes, public_key: pathlib.Path) -> 
         )
 
 
+# Sparkle 2.9.6 from the SHA-256 verified distribution. This separate
+# account only signs the canonical release manifest, never the appcast.
+def manifest_signer(tool: pathlib.Path) -> Callable[[bytes], bytes]:
+    if tool.is_symlink() or sha256_bytes(tool.read_bytes()) != (
+        "bfb52400c3da18bb4c251ac4818c2c2e1e31c2e649a45b31c11109b6e57b34ad"
+    ):
+        raise ReleaseError("unexpected Sparkle manifest signing tool")
+
+    def sign(payload: bytes) -> bytes:
+        with tempfile.TemporaryDirectory(prefix="ahoi-manifest-") as directory:
+            path = pathlib.Path(directory) / "manifest"
+            path.write_bytes(payload)
+            signed = run([str(tool), "--account", "app.ahoibrowser.release-manifest",
+                          "-p", str(path)])
+            return base64.b64decode(signed.stdout.strip(), validate=True)
+    return sign
+
+
 def signature_object(
     payload: bytes,
-    private_key: pathlib.Path,
+    private_key: pathlib.Path | Callable[[bytes], bytes],
     public_key: pathlib.Path,
     expected_key_id: Optional[str] = None,
 ) -> dict:
     key_id = public_key_id(public_key)
     if expected_key_id is not None and key_id != expected_key_id:
         raise ReleaseError("provided public key does not match the expected key ID")
-    signature = sign_bytes(payload, private_key)
+    signature = private_key(payload) if callable(private_key) else sign_bytes(payload, private_key)
     verify_bytes(payload, signature, public_key)
     return {
         "algorithm": ALGORITHM,

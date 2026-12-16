@@ -34,7 +34,7 @@
   },
   "manifestSigning": {
     "algorithm": "Ed25519",
-    "trustedKeyIds": [],
+    "trustedKeyIds": ["e7ed28a7602f623cfe58d092b26443c28703f8494444acd4e7e2500ce77cab2c"],
     "externalGate": "release-manifest-and-update-keys"
   },
   "updates": {
@@ -60,9 +60,9 @@
         "publicEdKey": ""
       },
       "stable": {
-        "feedUrl": "",
-        "artifactBaseUrl": "",
-        "publicEdKey": ""
+        "feedUrl": "https://ahoibrowser.vossmedien.de/updates/stable/appcast.xml",
+        "artifactBaseUrl": "https://ahoibrowser.vossmedien.de/updates/stable/",
+        "publicEdKey": "Rc4/PO2G/fI4ZCkZbQGbFCnVvhPi8jd7jsuMGyhPRIw="
       }
     },
     "externalGate": "sparkle-feed-hosting"

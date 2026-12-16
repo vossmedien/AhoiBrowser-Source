@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-12T12:00:00+01:00",
+  "updatedAt": "2026-12-16T10:19:00+01:00",
   "gates": [
     {
       "id": "xcode-27-reference",
@@ -76,13 +76,13 @@
     },
     {
       "id": "release-manifest-and-update-keys",
-      "state": "blocked-credential",
+      "state": "configured-for-active-channels",
       "owner": "release-engineering",
-      "condition": "Provision and independently pin one Ed25519 release-manifest public key plus distinct nightly, beta and stable Sparkle signing keys. Private keys must remain outside the repository."
+      "condition": "Separate public keys are pinned for the manifest, nightly and stable. Beta is disabled. Never export private signing material."
     },
     {
       "id": "sparkle-feed-hosting",
-      "state": "blocked-external-service",
+      "state": "pending-update-journeys",
       "owner": "release-engineering",
       "condition": "Provide reviewed HTTPS artifact and appcast endpoints for every enabled channel, publish signed metadata and complete N-2/N-1, interruption, disk-full, fallback and rollback-prevention journeys."
     },
@@ -148,9 +148,9 @@
     },
     {
       "id": "trademark-and-distribution-policy",
-      "state": "blocked-legal-review",
-      "owner": "product-legal",
-      "condition": "Approve the AhoiBrowser trademark/name/logo policy, Chromium and third-party notices, corresponding-source offer and all public distribution channels before a public candidate is published."
+      "state": "requires-candidate-self-review",
+      "owner": "release-owner",
+      "condition": "Document the exact public macOS open-codec source, licenses, artwork and distribution channels per release-review-policy.json. This cannot authorize restricted components or other platforms."
     }
   ]
 }
