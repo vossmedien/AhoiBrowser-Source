@@ -88,6 +88,12 @@ expected_gn_args_hash="$(ahoi_sha256 "${expected_args_file}")"
   ahoi_die "Sparkle verification-before-extraction is disabled"
 [ "$(plutil -extract SUSendProfileInfo raw "${plist}")" = "false" ] || \
   ahoi_die "Sparkle system-profile submission must remain disabled"
+expected_checks=false
+if [ "$build_profile" = release ] && [ "$channel" = stable ]; then
+  expected_checks=true
+fi
+[ "$(plutil -extract SUEnableAutomaticChecks raw "$plist")" = "$expected_checks" ] || \
+  ahoi_die "unexpected automatic update configuration"
 if [ "${build_profile}" = "release" ] || \
   [ "${build_profile}" = "full-release" ]; then
   [ "${sparkle_feed_configured}" = "true" ] || \

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-12T12:00:00+01:00",
+  "updatedAt": "2026-12-16T10:19:00+01:00",
   "gates": [
     {
       "id": "xcode-27-reference",
@@ -148,9 +148,9 @@
     },
     {
       "id": "trademark-and-distribution-policy",
-      "state": "blocked-legal-review",
-      "owner": "product-legal",
-      "condition": "Approve the AhoiBrowser trademark/name/logo policy, Chromium and third-party notices, corresponding-source offer and all public distribution channels before a public candidate is published."
+      "state": "requires-candidate-self-review",
+      "owner": "release-owner",
+      "condition": "Document the exact public macOS open-codec source, licenses, artwork and distribution channels per release-review-policy.json. This cannot authorize restricted components or other platforms."
     }
   ]
 }

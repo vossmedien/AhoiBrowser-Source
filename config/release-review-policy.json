@@ -1,12 +1,10 @@
 {
-  "schemaVersion": 1,
-  "releasePassEnabled": false,
-  "trustedReviewerKeyIds": [],
+  "schemaVersion": 2,
   "externalGate": "trademark-and-distribution-policy",
   "requiredReviews": [
     {
       "id": "third-party-license-and-source",
-      "owner": "product-legal",
+      "owner": "release-owner",
       "requiredEvidence": [
         "exact candidate component inventory",
         "SPDX-2.3 SBOM",
@@ -17,14 +15,16 @@
     },
     {
       "id": "trademark-and-branding",
-      "owner": "product-legal",
+      "owner": "release-owner",
       "requiredEvidence": [
         "AhoiBrowser name and logo review",
         "Chromium and Chrome trademark review",
-        "public fork rebranding review",
+        "fork attribution and publisher identity",
         "distribution-channel review"
       ]
     }
   ],
-  "reason": "No independent product-legal approval or trusted reviewer key is currently provisioned. Tooling, SBOM generation, notices and a written policy are not legal approval; public release remains fail-closed."
+  "reason": "The release owner documents evidence for this exact open-codec candidate. No blanket approval. All other distribution and runtime gates remain in force.",
+  "mode": "candidate-self-review",
+  "scope": "macos-open-codecs"
 }

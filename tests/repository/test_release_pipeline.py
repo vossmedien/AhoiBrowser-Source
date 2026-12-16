@@ -41,7 +41,10 @@ class ReleasePrimitiveTests(unittest.TestCase):
         self.assertEqual(policy["updates"]["channels"], {
             "nightly": {"feedUrl": base + "appcast.xml", "artifactBaseUrl": base,
                         "publicEdKey": "A5EV2FlgrWpoXjyscKE1+4rbM/WRGBggJL0iVUXkQBI="},
-            "beta": disabled, "stable": disabled,
+            "beta": disabled,
+            "stable": {"feedUrl": base.replace("nightly", "stable") + "appcast.xml",
+                       "artifactBaseUrl": base.replace("nightly", "stable"),
+                       "publicEdKey": "Rc4/PO2G/fI4ZCkZbQGbFCnVvhPi8jd7jsuMGyhPRIw="},
         })
 
     def test_tree_hash_binds_mode_symlink_target_and_bytes(self):

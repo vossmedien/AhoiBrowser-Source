@@ -1,36 +1,51 @@
-# Legal and distribution gates
+# License and public distribution
 
-AhoiBrowser-authored code is intended for GPL-3.0-or-later distribution.
-Chromium and bundled third-party components retain their notices and licenses.
-Release automation must produce a complete source/patch offer and third-party
-notice set corresponding to each binary.
+AhoiBrowser-authored code is licensed under GPL-3.0-or-later. Chromium and
+every bundled third-party component retain their own licenses and notices. A
+binary release must provide the matching source, notices and license material
+through the same public release location.
 
-Legal review is required before public binary distribution for:
+The public macOS release profile uses open codecs only. It excludes Widevine,
+H.264/AAC and bundled uBlock Origin Classic. Those exclusions are release
+properties, not permissions to redistribute any later proprietary feature.
 
-- GPLv3 section 7 and compatibility of every bundled updater/framework/library
-- Apple Developer Program, Developer ID, notarization, CloudKit, and iOS/iPadOS
-  App Store terms, including the GPL/App Store distribution relationship
-- AhoiBrowser naming, iconography, Chromium/Chrome trademarks, and rebranding
-- Chrome Web Store access, CRX/update service use, Google API keys, and policies
-- Widevine licensing/certification and licensed streaming-service conditions
-- H.264/AAC and other proprietary codec patent/distribution obligations
-- distribution/update rights for a selectively supported uBlock Origin Classic
-  package and its filter-list ecosystem
-- Sparkle 2.9.6 MIT license and bundled third-party notices, pinned by exact
-  release commit and archive SHA-256 in `config/third-party-pins.json`
+## Release owner self-check
 
-External feature gates in `config/feature-gates.json` remain off until their
-recorded technical and legal requirements pass. The narrowly scoped uBlock
-Origin Classic path is the explicit exception: it is compiled into every
-supported Ahoi desktop profile so the user-selected, statically browser-pinned
-Official GitHub release bootstrap can work in the product. This technical
-availability does not grant public redistribution rights or provision later
-signed catalog updates. A successful local or installed runtime test is not
-permission to publish it; `ubo-redistribution` remains fail-closed until its
-independent legal review passes.
+Before publishing an open-codec macOS candidate, the release owner records a
+self-check tied to the exact DMG and source hashes. It verifies:
 
-The explicit name/logo and public-fork rules live in `docs/TRADEMARKS.md`.
-Candidate-specific third-party and brand review follows
-`docs/THIRD_PARTY_REVIEW.md` and `config/release-review-policy.json`. That
-policy intentionally contains no approval or trusted reviewer key today;
-generated receipts and passing tests are not legal clearance.
+- the component inventory and SPDX-2.3 SBOM have no unresolved or
+  `NOASSERTION` entries;
+- third-party notices, license texts and corresponding source are accessible
+  from the release page without a login;
+- Chromium, Sparkle and every adopted source revision match the candidate;
+- the source archive contains the preferred form needed to build and modify the
+  shipped code, including patches and build scripts;
+- the candidate contains neither a gated proprietary codec, Widevine nor a
+  bundled extension without its own recorded distribution basis;
+- the AhoiBrowser name and active artwork were checked against the relevant
+  registers and every third-party visual asset is identified; and
+- signing, notarization, package integrity and the separately documented
+  update channel checks passed.
+
+The evidence describes facts and known gaps. It is not a legal opinion and
+does not make rights that the project does not hold available to others.
+
+## Known adopted-source boundary
+
+The Safe Storage guard draws from ARDIA under Apache-2.0 and Helium for macOS
+under GPL-3.0. Its provenance, notice text and remaining file-level license
+question are documented in [`docs/THIRD_PARTY_REVIEW.md`](THIRD_PARTY_REVIEW.md)
+and [`NOTICE`](../NOTICE). Until that question has a source-backed resolution,
+the release record must list it as an open limitation. It must not be presented
+as an independently cleared compatibility conclusion.
+
+## Product identities and services
+
+Forks may retain the AhoiBrowser name and active project artwork under
+[`docs/TRADEMARKS.md`](TRADEMARKS.md). Modified publishers still need their own
+bundle identifiers, signing identity, update feed and update key where those
+values differ. Chrome Web Store access, Google APIs, Apple services, App Store
+distribution, proprietary media formats and third-party extensions have their
+own terms. A technical switch or a successful local test is not evidence that
+those terms are satisfied.

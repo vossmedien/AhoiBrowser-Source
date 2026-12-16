@@ -60,9 +60,9 @@
         "publicEdKey": ""
       },
       "stable": {
-        "feedUrl": "",
-        "artifactBaseUrl": "",
-        "publicEdKey": ""
+        "feedUrl": "https://ahoibrowser.vossmedien.de/updates/stable/appcast.xml",
+        "artifactBaseUrl": "https://ahoibrowser.vossmedien.de/updates/stable/",
+        "publicEdKey": "Rc4/PO2G/fI4ZCkZbQGbFCnVvhPi8jd7jsuMGyhPRIw="
       }
     },
     "externalGate": "sparkle-feed-hosting"

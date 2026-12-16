@@ -145,6 +145,7 @@ def _notary_submission(
 def notarize_and_package(
     app: pathlib.Path,
     *,
+    signing_identity: str,
     keychain_profile: str,
     zip_output: pathlib.Path,
     dmg_output: pathlib.Path,
@@ -172,6 +173,8 @@ def notarize_and_package(
 
     create_zip(app, zip_output)
     create_dmg(app, dmg_output, volume_name)
+    # The enclosing image needs its own Developer ID signature before notarization.
+    run(["codesign", "--timestamp", "--sign", signing_identity, str(dmg_output)])
     dmg_notary_upload = receipt_root / "AhoiBrowser-dmg-notary-upload.dmg"
     shutil.copyfile(dmg_output, dmg_notary_upload)
     dmg_submission = _notary_submission(
@@ -182,6 +185,9 @@ def notarize_and_package(
     pre_dmg_staple_hash = sha256_file(dmg_output)
     run(["xcrun", "stapler", "staple", str(dmg_output)])
     run(["xcrun", "stapler", "validate", str(dmg_output)])
+    run(["codesign", "--verify", "--strict", str(dmg_output)])
+    run(["spctl", "--assess", "--type", "open", "--context",
+         "context:primary-signature", str(dmg_output)])
     post_dmg_staple_hash = sha256_file(dmg_output)
     if post_dmg_staple_hash == pre_dmg_staple_hash:
         raise ReleaseError("stapling did not change the DMG")

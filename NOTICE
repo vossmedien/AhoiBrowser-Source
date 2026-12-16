@@ -74,9 +74,9 @@ Ardia builds on and ships third-party software under its own licenses, including
     `components/os_crypt/async/browser/keychain_key_provider.mm`)
 
 Die GPL-3.0-Pflichten für diese Teile (Quelltext, Lizenztext, Kennzeichnung der
-Änderungen) sind im Review nach `docs/THIRD_PARTY_REVIEW.md` zu prüfen. Dieses
-NOTICE ändert keine Lizenz des Projekts. Die Projektlizenz steht unverändert in
-[LICENSE](LICENSE).
+Änderungen) werden für jeden veröffentlichten Kandidaten anhand von
+`docs/THIRD_PARTY_REVIEW.md` dokumentiert. Dieses NOTICE ändert keine Lizenz
+des Projekts. Die Projektlizenz steht unverändert in [LICENSE](LICENSE).
 
 ## Zuordnung je Datei für Patch 0117
 
@@ -119,7 +119,7 @@ Zuordnung je Datei (Stand der Prüfung, Belege in docs/THIRD_PARTY_REVIEW.md):
       nicht den Teil dieses Patches (Zuordnung als Mischung, nicht eindeutig geprüft)
   services/preferences/tracked/pref_hash_store_impl_unittest.cc
       Herkunft nicht eindeutig geklärt: keiner der beiden Upstream-Patches ändert diese Datei;
-      vorläufig Ahoi-eigen, offen bis zur Prüfung durch die Lizenz-Review
+      vorläufig Ahoi-eigen, als offene Grenze im Release-Selbstcheck vermerken
   Das Overlay unter overlay/chromium/src/ahoi/browser/os_crypt/ trägt die Köpfe in den Dateien selbst.
 
 Chromium (BSD-3-Clause) ist die Basis, auf die dieser Patch angewendet wird; Chromium-Lizenzhinweise

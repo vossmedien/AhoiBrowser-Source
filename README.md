@@ -24,7 +24,7 @@ Read [`docs/BUILDING.md`](docs/BUILDING.md) before fetching Chromium or building
 
 ## Contributing & Forks
 
-Forks, issues and pull requests are welcome under GPL-3.0-or-later. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Forks may keep the project name and artwork. Identify your own build and use separate signing, bundle and update identities. The listed [Ahoi artwork](assets/branding/README.md) is also licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## License
 
