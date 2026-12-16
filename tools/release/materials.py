@@ -15,6 +15,7 @@ from .common import (
     load_json,
     require_utc_timestamp,
     resolved_child,
+    sha256_bytes,
     sha256_file,
 )
 
@@ -57,6 +58,7 @@ def create_materials(
     if source_offer.stat().st_size == 0 or notices.stat().st_size == 0:
         raise ReleaseError("source offer and Third-Party Notices must not be empty")
 
+    extracted_licenses = {}
     packages = []
     license_evidence = []
     seen = set()
@@ -102,6 +104,29 @@ def create_materials(
                     "sha256": sha256_file(path),
                 }
             )
+        # Chromium credits can use non-standard terms. Bind each local SPDX
+        # reference to its actual notice, including joined multi-license texts.
+        expression = raw["licenseConcluded"]
+        if "LicenseRef-" in expression:
+            # Evidence is component-wide. It cannot disambiguate two distinct IDs.
+            refs = {part for part in re.split(r"[()\s]+", expression) if "LicenseRef-" in part}
+            if len(refs) != 1 or not re.fullmatch(r"LicenseRef-[A-Za-z0-9.-]+", next(iter(refs))):
+                raise ReleaseError("expected one distinct local license reference")
+            license_id, = refs
+            texts = []
+            for item in evidence:
+                data = (source_root / item["file"]).read_bytes()
+                if sha256_bytes(data) != item["sha256"]:
+                    raise ReleaseError("license text changed during collection")
+                try:
+                    texts.append(data.decode("utf-8"))
+                except UnicodeDecodeError as error:
+                    raise ReleaseError(
+                        f"invalid UTF-8 notice for {license_id} in {item['file']}"
+                    ) from error
+            text = "\n\n".join(texts)
+            if not text.strip() or extracted_licenses.setdefault(license_id, text) != text:
+                raise ReleaseError(f"missing or conflicting text for {license_id}")
         package_id = _component_id(index, raw["name"])
         packages.append(
             {
@@ -146,6 +171,11 @@ def create_materials(
             for package in packages
         ],
     }
+    if extracted_licenses:
+        sbom["hasExtractedLicensingInfos"] = [
+            {"licenseId": key, "extractedText": text}
+            for key, text in sorted(extracted_licenses.items())
+        ]
     atomic_write_json(sbom_output, sbom)
     archive_files = {
         item["file"]: resolved_child(source_root, item["file"], "license evidence")

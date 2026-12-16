@@ -8,7 +8,7 @@ AhoiBrowser is an Apple-Silicon macOS browser built as a reviewable overlay on C
 
 [**Download AhoiBrowser 0.0.7 for Mac**](https://github.com/vossmedien/AhoiBrowser-Source/releases/download/v0.0.7/AhoiBrowser-0.0.7-macOS-arm64.dmg) · [SHA-256](https://github.com/vossmedien/AhoiBrowser-Source/releases/download/v0.0.7/SHA256SUMS.txt) · [Release notes and sources](https://github.com/vossmedien/AhoiBrowser-Source/releases/tag/v0.0.7)
 
-Requires macOS 26 or later on Apple Silicon. Open the notarized DMG and drag AhoiBrowser to Applications. Public preview. Install 0.0.7 manually to move from 0.0.6 to the new signed feed. It is not distributing updates yet.
+Requires macOS 26 or later on Apple Silicon. Open the notarized DMG and drag AhoiBrowser to Applications. Public preview. Using the public 0.0.6 release? Choose “Check for Updates…” in the AhoiBrowser menu and click “Install”. Starting with 0.0.7, Ahoi checks for updates automatically by default. You choose whether to download and install them automatically.
 
 The public build uses open codecs only. It ships without Widevine DRM or bundled uBlock Origin.
 

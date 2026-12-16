@@ -142,6 +142,39 @@ length: {len(prefix)}
                     receipt, ROOT / "config/third-party-pins.json"
                 )
 
+    def test_shared_nonstandard_license_needs_one_exact_text(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            a, b = root / "a", root / "b"
+            a.write_text("shared notice")
+            b.write_text("shared notice")
+            entry = dict(version="1", supplier="Organization: AhoiBrowser Authors",
+                         downloadLocation="https://example.org/source",
+                         licenseConcluded="MIT OR (LicenseRef-Shared)")
+            inventory = root / "inventory.json"
+            write_json(inventory, {"schemaVersion": 1, "components": [
+                dict(entry, name=f.name, licenseFiles=[f.name]) for f in (a, b)
+            ]})
+            def collect():
+                return materials.create_materials(
+                    inventory, source_root=root, source_offer=a, notices=b,
+                    sbom_output=root / "sbom.json", license_archive_output=root / "licenses.zip",
+                    receipt_output=root / "materials.json", created_at="2026-12-16T00:00:00Z",
+                    document_namespace="https://example.org/sbom",
+                )[0]
+
+            sbom = collect()
+            self.assertEqual(sbom["packages"][0]["licenseConcluded"], entry["licenseConcluded"])
+            self.assertEqual(sbom["hasExtractedLicensingInfos"], [
+                {"licenseId": "LicenseRef-Shared", "extractedText": "shared notice"}
+            ])
+            b.write_bytes(b"bad\xff")
+            with self.assertRaisesRegex(common.ReleaseError, "UTF-8 notice for LicenseRef-Shared in b"):
+                collect()
+            b.write_text("different notice")
+            with self.assertRaisesRegex(common.ReleaseError, "conflicting text"):
+                collect()
+
     def test_signed_https_appcast_contract_accepts_expected_channel(self):
         with tempfile.TemporaryDirectory(prefix="ahoi-appcast-test-") as directory:
             path = pathlib.Path(directory) / "appcast.xml"
