@@ -1,0 +1,1455 @@
+diff --git a/chrome/browser/renderer_host/BUILD.gn b/chrome/browser/renderer_host/BUILD.gn
+index 02d84a4..75c1948 100644
+--- a/chrome/browser/renderer_host/BUILD.gn
++++ b/chrome/browser/renderer_host/BUILD.gn
+@@ -91,6 +91,7 @@ if (is_mac) {
+     frameworks = [ "Cocoa.framework" ]
+ 
+     deps = [
++      "//ahoi/browser/navigation:magic_mouse_history",
+       "//ahoi/browser/navigation:tilt_wheel_history",
+       "//base",
+       "//chrome/browser/ui/cocoa",
+diff --git a/chrome/browser/renderer_host/DEPS b/chrome/browser/renderer_host/DEPS
+index 1831c48..699c6ac 100644
+--- a/chrome/browser/renderer_host/DEPS
++++ b/chrome/browser/renderer_host/DEPS
+@@ -2,6 +2,7 @@ include_rules = [
+   # renderer_host is intended to support the content layer's renderers. No
+   # reference to the tab contents is allowed.
+   "-chrome/browser/tab_contents",
++  "+ahoi/browser/navigation/history_magic_mouse.h",
+   "+ahoi/browser/navigation/history_tilt_wheel.h",
+   "+third_party/ocmock/OCMock/OCMock.h",
+   "+third_party/ocmock/ocmock_extensions.h",
+diff --git a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper.mm b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper.mm
+index 4ad1417..8ed5703 100644
+--- a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper.mm
++++ b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper.mm
+@@ -10,6 +10,7 @@
+ #include <cmath>
+ #include <optional>
+ 
++#include "ahoi/browser/navigation/history_magic_mouse.h"
+ #include "ahoi/browser/navigation/history_tilt_wheel.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/time/tick_clock.h"
+@@ -20,22 +21,6 @@
+ 
+ namespace {
+ 
+-// The horizontal distance in points required for touchless (Magic Mouse/
+-// touchscreen) gestures to complete history navigation. Unlike the thresholds
+-// below, which use normalized [0, 1] touch surface coordinates, scroll wheel
+-// events report delta in points (device-independent units). 200 points
+-// corresponds to roughly 1.5–2 inches on screen, which is far enough to avoid
+-// accidental navigations from smaller scrolls while remaining comfortable to
+-// swipe.
+-// Note on naming: We use "touchless" because AppKit's compatibility layer
+-// translates touchscreen swipes into mouse scroll wheel events without
+-// delivering -touches*WithEvent: callbacks.
+-// Ahoi: 200 pt exceeds a normal 1-finger swipe across an Apple Magic Mouse
+-// (~55 mm touch surface). 80 pt matches Ahoi's sidebar workspace swipe
+-// threshold while still requiring renderer overscroll confirmation so
+-// horizontally scrollable page content is never hijacked.
+-constexpr CGFloat kTouchlessHistorySwipeThreshold = 80.0;
+-
+ // The horizontal distance required to cause the browser to perform a history
+ // navigation.
+ constexpr CGFloat kHistorySwipeThreshold = 0.08;
+@@ -52,6 +37,50 @@ constexpr CGFloat kCancelEventVerticalThreshold = 0.24;
+ // horizontal motion, the gesture can't be intended for history swiping.
+ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+ 
++// Modifier keys that reserve horizontal scroll/tilt gestures for app or page
++// interactions (Cmd+scroll tab switch, Shift+scroll pan, Ctrl/Option zoom).
++constexpr NSEventModifierFlags kDisallowedHistoryScrollModifiers =
++    NSEventModifierFlagCommand | NSEventModifierFlagControl |
++    NSEventModifierFlagOption | NSEventModifierFlagShift;
++
++// Grace window after direct finger lift (NSEventPhaseEnded) to let macOS
++// deliver flick momentum on a Magic Mouse before dismissing the overlay.
++constexpr NSTimeInterval kTouchlessMomentumGraceSeconds = 0.12;
++// Safety cap between momentum packets so an interrupted momentum stream can
++// never strand the history overlay on screen.
++constexpr NSTimeInterval kTouchlessMomentumInactivitySeconds = 0.25;
++// Safety cap during active touchless tracking so a dropped NSEventPhaseEnded
++// (e.g. tab switch / app switch) can never strand the history overlay.
++constexpr NSTimeInterval kTouchlessTrackingInactivitySeconds = 1.5;
++// Elapsed time since the last trackpad NSTouch callback after which a stuck
++// `_receivingTouchEvents` latch becomes a candidate for orphaned-latch
++// recovery on a subsequent precise scroll without touch callbacks.
++constexpr base::TimeDelta kStaleTouchLatchTimeout = base::Milliseconds(1000);
++
++ahoi::MagicMouseSwipePhase ToMagicMousePhase(NSEventPhase phase) {
++  switch (phase) {
++    case NSEventPhaseMayBegin:
++      return ahoi::MagicMouseSwipePhase::kMayBegin;
++    case NSEventPhaseBegan:
++      return ahoi::MagicMouseSwipePhase::kBegan;
++    case NSEventPhaseChanged:
++      return ahoi::MagicMouseSwipePhase::kChanged;
++    case NSEventPhaseEnded:
++      return ahoi::MagicMouseSwipePhase::kEnded;
++    case NSEventPhaseCancelled:
++      return ahoi::MagicMouseSwipePhase::kCancelled;
++    default:
++      return ahoi::MagicMouseSwipePhase::kNone;
++  }
++}
++
++history_swiper::NavigationDirection ToHistorySwipeDirection(
++    ahoi::MagicMouseSwipeDirection direction) {
++  return direction == ahoi::MagicMouseSwipeDirection::kForward
++             ? history_swiper::kForwards
++             : history_swiper::kBackwards;
++}
++
+ }  // namespace
+ 
+ @interface HistorySwiper ()
+@@ -111,10 +140,33 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+ //    swipe is begun, momentum events qualify to continue it.
+ - (BOOL)handleScrollWheelEvent:(NSEvent*)event;
+ 
+-// Attempts to initiate history swiping for touchless scroll events (Magic Mouse
+-// and touchscreen swiping). Returns YES if the event was consumed or NO if it
+-// should be passed on to the renderer.
+-- (BOOL)handleTouchlessHistorySwipe:(NSEvent*)theEvent;
++// Processes a discrete AppKit -swipeWithEvent: (Magic Mouse 2-finger /
++// Trackpad 3-finger swipe). Returns YES if handled and consumed.
++- (BOOL)handleSwipeEvent:(NSEvent*)event;
++
++// Processes phased touchless scroll wheel events (Apple Magic Mouse 1-finger
++// swipe and touchscreen emulation) via `_magicMouseTracker`.
++- (BOOL)handleTouchlessScrollWheelEvent:(NSEvent*)theEvent;
++
++// Returns whether macOS system preferences permit touchless scroll-based
++// history swiping, honoring AppleEnableMouseSwipeNavigateWithScrolls before
++// falling back to NSEvent.swipeTrackingFromScrollEventsEnabled.
++- (BOOL)systemSettingsAllowTouchlessHistorySwiping;
++
++// Applies a late-ACK resolution emitted by `_magicMouseTracker` after
++// NSEventPhaseEnded.
++- (void)applyLateMagicMouseAckResult:
++    (const ahoi::MagicMouseSwipeResult&)result;
++
++// Manages the bounded grace/inactivity timer and window/app focus observers
++// so a touchless history swipe overlay can never strand on screen.
++- (void)scheduleTouchlessMomentumGraceTimer:(NSTimeInterval)seconds;
++- (void)invalidateTouchlessMomentumGraceTimer;
++- (void)onTouchlessMomentumGraceTimeout;
++- (void)startObservingTouchlessLifecycleForWindow:(NSWindow*)window;
++- (void)stopObservingTouchlessLifecycle;
++- (void)cancelTouchlessSwipeIfActive;
++- (double)deviceScaleFactorForMagicMouse;
+ 
+ // Initiates tracking for touchless swipe gestures.
+ - (void)initiateTouchlessHistorySwipe:(BOOL)isRightScroll event:(NSEvent*)event;
+@@ -144,6 +196,11 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+   // Set in `-touchesBeganWithEvent:` and consumed by the first subsequent
+   // `NSEventPhaseBegan` scroll so fresh gestures never trigger chained reset.
+   BOOL _touchesBeganForCurrentScroll;
++  // Tracks orphaned-latch recovery when a Trackpad `-touchesEndedWithEvent:`
++  // was dropped before switching to a Magic Mouse.
++  BOOL _touchlessRecoveryCandidate;
++  int _touchlessRecoveryChangedCount;
++  std::optional<base::TimeTicks> _lastTouchEventTime;
+ 
+   // --- Touch processing ---
+   //
+@@ -195,10 +252,12 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+   history_swiper::RecognitionState _recognitionState;
+ 
+   // --- Touchless (Magic Mouse/touchscreen) gesture processing ---
+-
+-  // Cumulative scroll delta since scroll gesture start. Only valid during
+-  // scroll gesture handling. Used for history swiping without touch callbacks.
+-  NSSize _touchlessScrollDelta;
++  ahoi::MagicMouseHistorySwipeTracker _magicMouseTracker;
++  __weak NSWindow* _pendingMagicMouseWindow;
++  BOOL _hadPendingMagicMouseWindow;
++  NSTimer* __strong _touchlessMomentumGraceTimer;
++  NSMutableArray<id<NSObject>>* __strong _touchlessLifecycleObservers;
++  NSNumber* __strong _mouseSwipePreferenceOverrideForTesting;
+ 
+   // --- Discrete mouse tilt-wheel processing ---
+   ahoi::HistoryTiltWheelTracker _tiltWheelTracker;
+@@ -217,6 +276,8 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+ }
+ 
+ - (void)dealloc {
++  [self invalidateTouchlessMomentumGraceTimer];
++  [self stopObservingTouchlessLifecycle];
+   [self removeHistoryOverlay];
+ }
+ 
+@@ -224,6 +285,9 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+   if (event.type == NSEventTypeScrollWheel) {
+     return [self handleScrollWheelEvent:event];
+   }
++  if (event.type == NSEventTypeSwipe) {
++    return [self handleSwipeEvent:event];
++  }
+ 
+   return NO;
+ }
+@@ -238,14 +302,56 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+         return;
+       }
+       _waitingForFirstGestureScroll = YES;
++      if (!_receivingTouchEvents || _touchlessRecoveryCandidate) {
++        _magicMouseTracker.OnGestureScrollBegin(/*synthetic=*/false,
++                                                /*is_momentum=*/false);
++      }
+       break;
+-    case blink::WebInputEvent::Type::kGestureScrollUpdate:
++    case blink::WebInputEvent::Type::kGestureScrollUpdate: {
+       if (_waitingForFirstGestureScroll) {
+         _firstScrollUnconsumed = !consumed;
+       }
+       _waitingForFirstGestureScroll = NO;
+-      if (event.data.scroll_update.inertial_phase !=
+-          blink::WebGestureEvent::InertialPhaseState::kMomentum) {
++      const bool isMomentum =
++          event.data.scroll_update.inertial_phase ==
++          blink::WebGestureEvent::InertialPhaseState::kMomentum;
++      if (!_receivingTouchEvents || _touchlessRecoveryCandidate) {
++        bool allowTouchless = false;
++        bool allowDelegate = false;
++        bool canBack = false;
++        bool canForward = false;
++        if (!_receivingTouchEvents &&
++            _magicMouseTracker.is_awaiting_late_ack()) {
++          allowTouchless = [self systemSettingsAllowTouchlessHistorySwiping];
++          allowDelegate = [_delegate shouldAllowHistorySwiping];
++          if (allowTouchless && allowDelegate) {
++            const ahoi::MagicMouseSwipeDirection candidate =
++                _magicMouseTracker.PendingCandidateDirection();
++            NSWindow* pendingWindow = _pendingMagicMouseWindow;
++            if (candidate == ahoi::MagicMouseSwipeDirection::kBack) {
++              canBack =
++                  [_delegate canNavigateInDirection:history_swiper::kBackwards
++                                           onWindow:pendingWindow];
++            } else if (candidate == ahoi::MagicMouseSwipeDirection::kForward) {
++              canForward =
++                  [_delegate canNavigateInDirection:history_swiper::kForwards
++                                           onWindow:pendingWindow];
++            }
++          }
++        }
++        const double scaleFactor =
++            (consumed && !isMomentum) ? [self deviceScaleFactorForMagicMouse]
++                                      : 1.0;
++        const ahoi::MagicMouseSwipeResult lateResult =
++            _magicMouseTracker.OnGestureScrollUpdateAck(
++                consumed, isMomentum, event.data.scroll_update.delta_x,
++                event.data.scroll_update.delta_y, scaleFactor, allowTouchless,
++                allowDelegate, canBack, canForward, [self tiltWheelNow]);
++        if (!_receivingTouchEvents) {
++          [self applyLateMagicMouseAckResult:lateResult];
++        }
++      }
++      if (!isMomentum) {
+         const ahoi::TiltWheelNavigationDirection tiltDirection =
+             _tiltWheelTracker.OnGestureScrollUpdateAck(
+                 consumed, event.data.scroll_update.delta_x,
+@@ -255,6 +361,7 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+         }
+       }
+       break;
++    }
+     default:
+       break;
+   }
+@@ -263,6 +370,11 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+ - (void)onOverscrolled:(const ui::DidOverscrollParams&)params {
+   const bool propagatesX = params.overscroll_behavior.PropagatesXScroll();
+   _overscrollTriggeredByRenderer = propagatesX;
++  if (!_receivingTouchEvents || _touchlessRecoveryCandidate) {
++    _magicMouseTracker.OnOverscrolled(
++        propagatesX, params.latest_overscroll_delta.x(),
++        params.latest_overscroll_delta.y());
++  }
+   _tiltWheelTracker.OnOverscrolled(
+       propagatesX, params.latest_overscroll_delta.x(),
+       params.latest_overscroll_delta.y(), [self tiltWheelNow]);
+@@ -295,8 +407,21 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+ }
+ 
+ - (void)touchesBeganWithEvent:(NSEvent*)event {
++  const BOOL hadActiveTouchlessSwipe = _magicMouseTracker.is_tracking();
+   _receivingTouchEvents = YES;
+   _touchesBeganForCurrentScroll = YES;
++  _touchlessRecoveryCandidate = NO;
++  _touchlessRecoveryChangedCount = 0;
++  _lastTouchEventTime = [self tiltWheelNow];
++  [self invalidateTouchlessMomentumGraceTimer];
++  [self stopObservingTouchlessLifecycle];
++  _magicMouseTracker.Reset();
++  _pendingMagicMouseWindow = nil;
++  _hadPendingMagicMouseWindow = NO;
++  if (hadActiveTouchlessSwipe) {
++    [self removeHistoryOverlay];
++    _recognitionState = history_swiper::kPending;
++  }
+   _tiltWheelTracker.ResetPending();
+   _pendingTiltWindow = nil;
+ 
+@@ -310,12 +435,31 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+ }
+ 
+ - (void)touchesMovedWithEvent:(NSEvent*)event {
++  if (!_receivingTouchEvents || _touchlessRecoveryCandidate) {
++    const BOOL hadActiveTouchlessSwipe = _magicMouseTracker.is_tracking();
++    [self invalidateTouchlessMomentumGraceTimer];
++    [self stopObservingTouchlessLifecycle];
++    _magicMouseTracker.Reset();
++    _pendingMagicMouseWindow = nil;
++    _hadPendingMagicMouseWindow = NO;
++    _touchlessRecoveryCandidate = NO;
++    _touchlessRecoveryChangedCount = 0;
++    if (hadActiveTouchlessSwipe) {
++      [self removeHistoryOverlay];
++      _recognitionState = history_swiper::kPending;
++    }
++    _receivingTouchEvents = YES;
++  }
++  _lastTouchEventTime = [self tiltWheelNow];
+   [self processTouchEventForHistorySwiping:event];
+ }
+ 
+ - (void)touchesCancelledWithEvent:(NSEvent*)event {
+   _receivingTouchEvents = NO;
+   _touchesBeganForCurrentScroll = NO;
++  _touchlessRecoveryCandidate = NO;
++  _touchlessRecoveryChangedCount = 0;
++  _lastTouchEventTime.reset();
+   if (![self processTouchEventForHistorySwiping:event]) {
+     return;
+   }
+@@ -326,6 +470,9 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+ - (void)touchesEndedWithEvent:(NSEvent*)event {
+   _receivingTouchEvents = NO;
+   _touchesBeganForCurrentScroll = NO;
++  _touchlessRecoveryCandidate = NO;
++  _touchlessRecoveryChangedCount = 0;
++  _lastTouchEventTime.reset();
+   if (![self processTouchEventForHistorySwiping:event]) {
+     return;
+   }
+@@ -417,6 +564,11 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+ }
+ 
+ - (void)cancelHistorySwipe {
++  [self invalidateTouchlessMomentumGraceTimer];
++  [self stopObservingTouchlessLifecycle];
++  _magicMouseTracker.Cancel();
++  _pendingMagicMouseWindow = nil;
++  _hadPendingMagicMouseWindow = NO;
+   [self removeHistoryOverlay];
+   _recognitionState = history_swiper::kCancelled;
+ }
+@@ -483,37 +635,332 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+   return [_delegate canNavigateInDirection:direction onWindow:[event window]];
+ }
+ 
+-- (BOOL)handleTouchlessHistorySwipe:(NSEvent*)theEvent {
+-  // Momentum events should not initiate history swiping.
+-  if (theEvent.phase == NSEventPhaseNone) {
+-    return NO;
++- (BOOL)systemSettingsAllowTouchlessHistorySwiping {
++  if (_mouseSwipePreferenceOverrideForTesting != nil) {
++    return _mouseSwipePreferenceOverrideForTesting.boolValue;
++  }
++  id mouseSwipePref = [NSUserDefaults.standardUserDefaults
++      objectForKey:@"AppleEnableMouseSwipeNavigateWithScrolls"];
++  if ([mouseSwipePref isKindOfClass:[NSNumber class]]) {
++    return [mouseSwipePref boolValue];
+   }
++  if ([mouseSwipePref isKindOfClass:[NSString class]]) {
++    return [mouseSwipePref boolValue];
++  }
++  return NSEvent.swipeTrackingFromScrollEventsEnabled;
++}
+ 
+-  // `_touchlessScrollDelta` is already accumulated for pending Changed events
+-  // in -handleScrollWheelEvent: so initial horizontal travel during the async
+-  // renderer ACK is preserved without double-counting here.
+-  const CGFloat absWidth = std::abs(_touchlessScrollDelta.width);
+-  const CGFloat absHeight = std::abs(_touchlessScrollDelta.height);
+-  if (absWidth == 0.0 || (absHeight > absWidth * 1.5 && absHeight > 30.0)) {
+-    return NO;
++- (void)setMouseSwipePreferenceForTesting:(NSNumber*)enabled {
++  _mouseSwipePreferenceOverrideForTesting = enabled;
++}
++
++- (double)deviceScaleFactorForMagicMouse {
++  NSView* hostView = [_delegate viewThatWantsHistoryOverlay];
++  NSWindow* hostWindow = hostView.window ?: _pendingMagicMouseWindow;
++  const CGFloat scale = hostWindow ? hostWindow.backingScaleFactor : 1.0;
++  return (std::isfinite(scale) && scale > 0.0) ? static_cast<double>(scale)
++                                               : 1.0;
++}
++
++- (void)startObservingTouchlessLifecycleForWindow:(NSWindow*)window {
++  [self stopObservingTouchlessLifecycle];
++  _touchlessLifecycleObservers = [[NSMutableArray alloc] init];
++  NSNotificationCenter* center = [NSNotificationCenter defaultCenter];
++  __weak HistorySwiper* weakSelf = self;
++  void (^cancelBlock)(NSNotification*) = ^(NSNotification* notification) {
++    [weakSelf cancelTouchlessSwipeIfActive];
++  };
++  [_touchlessLifecycleObservers
++      addObject:[center
++                    addObserverForName:NSApplicationDidResignActiveNotification
++                                object:nil
++                                 queue:nil
++                            usingBlock:cancelBlock]];
++  if (window) {
++    [_touchlessLifecycleObservers
++        addObject:[center addObserverForName:NSWindowDidResignKeyNotification
++                                      object:window
++                                       queue:nil
++                                  usingBlock:cancelBlock]];
++    [_touchlessLifecycleObservers
++        addObject:[center addObserverForName:NSWindowWillCloseNotification
++                                      object:window
++                                       queue:nil
++                                  usingBlock:cancelBlock]];
++  }
++}
++
++- (void)stopObservingTouchlessLifecycle {
++  if (_touchlessLifecycleObservers.count == 0) {
++    return;
++  }
++  NSNotificationCenter* center = [NSNotificationCenter defaultCenter];
++  for (id<NSObject> token in _touchlessLifecycleObservers) {
++    [center removeObserver:token];
++  }
++  [_touchlessLifecycleObservers removeAllObjects];
++}
++
++- (void)cancelTouchlessSwipeIfActive {
++  if (_magicMouseTracker.is_tracking()) {
++    [self cancelHistorySwipe];
++  }
++}
++
++- (void)scheduleTouchlessMomentumGraceTimer:(NSTimeInterval)seconds {
++  [self invalidateTouchlessMomentumGraceTimer];
++  __weak HistorySwiper* weakSelf = self;
++  _touchlessMomentumGraceTimer =
++      [NSTimer timerWithTimeInterval:seconds
++                             repeats:NO
++                               block:^(NSTimer* timer) {
++                                 [weakSelf onTouchlessMomentumGraceTimeout];
++                               }];
++  [[NSRunLoop currentRunLoop] addTimer:_touchlessMomentumGraceTimer
++                               forMode:NSRunLoopCommonModes];
++}
++
++- (void)invalidateTouchlessMomentumGraceTimer {
++  [_touchlessMomentumGraceTimer invalidate];
++  _touchlessMomentumGraceTimer = nil;
++}
++
++- (void)onTouchlessMomentumGraceTimeout {
++  [self invalidateTouchlessMomentumGraceTimer];
++  const ahoi::MagicMouseSwipeResult result =
++      _magicMouseTracker.OnInactivityTimeout();
++  if (result.action == ahoi::MagicMouseSwipeAction::kCancel) {
++    [self cancelHistorySwipe];
+   }
++}
++
++- (void)triggerTouchlessMomentumGraceTimeoutForTesting {
++  [self onTouchlessMomentumGraceTimeout];
++}
+ 
+-  BOOL isHorizontalGesture = absWidth > absHeight;
+-  if (!isHorizontalGesture) {
++- (BOOL)handleSwipeEvent:(NSEvent*)event {
++  const ahoi::MagicMouseSwipeDirection swipeDirection =
++      ahoi::MagicMouseHistorySwipeTracker::ResolveDiscreteSwipeDirection(
++          event.deltaX, event.deltaY);
++  if (swipeDirection == ahoi::MagicMouseSwipeDirection::kNone) {
+     return NO;
+   }
++  if (![_delegate shouldAllowHistorySwiping]) {
++    // Consume horizontal swipes over WebContents that opt out (e.g. docked
++    // DevTools) so BridgedContentView does not navigate the active tab.
++    return YES;
++  }
++  const history_swiper::NavigationDirection navDirection =
++      ToHistorySwipeDirection(swipeDirection);
++  if (![self browserCanNavigateInDirection:navDirection event:event]) {
++    // Consume unnavigable horizontal swipes over this WebContents (e.g. an
++    // inactive split pane at the start of history) so BridgedContentView
++    // does not navigate a different active tab.
++    return YES;
++  }
++  [self cancelHistorySwipe];
++  [_delegate navigateInDirection:navDirection onWindow:event.window];
++  return YES;
++}
+ 
+-  BOOL isRightScroll = _touchlessScrollDelta.width < 0;
+-  history_swiper::NavigationDirection direction =
+-      isRightScroll ? history_swiper::kForwards : history_swiper::kBackwards;
+-  BOOL browserCanMove = [self browserCanNavigateInDirection:direction
+-                                                      event:theEvent];
+-  if (!browserCanMove) {
++- (void)applyLateMagicMouseAckResult:
++    (const ahoi::MagicMouseSwipeResult&)result {
++  if (result.action == ahoi::MagicMouseSwipeAction::kPassThrough) {
++    return;
++  }
++  NSWindow* expectedWindow = _pendingMagicMouseWindow;
++  const BOOL hadExpectedWindow = _hadPendingMagicMouseWindow;
++  if (result.action == ahoi::MagicMouseSwipeAction::kNavigateAndComplete) {
++    [self invalidateTouchlessMomentumGraceTimer];
++    [self stopObservingTouchlessLifecycle];
++    _pendingMagicMouseWindow = nil;
++    _hadPendingMagicMouseWindow = NO;
++    NSView* hostView = [_delegate viewThatWantsHistoryOverlay];
++    if (!hostView ||
++        (hadExpectedWindow &&
++         (!expectedWindow || hostView.window != expectedWindow))) {
++      [self cancelHistorySwipe];
++      return;
++    }
++    _recognitionState = history_swiper::kCompleted;
++    [_delegate navigateInDirection:ToHistorySwipeDirection(result.direction)
++                          onWindow:hostView.window ?: expectedWindow];
++    return;
++  }
++  if (result.action == ahoi::MagicMouseSwipeAction::kStartTracking) {
++    NSView* hostView = [_delegate viewThatWantsHistoryOverlay];
++    if (!hostView ||
++        (hadExpectedWindow &&
++         (!expectedWindow || hostView.window != expectedWindow))) {
++      [self cancelHistorySwipe];
++      return;
++    }
++    const history_swiper::NavigationDirection navDirection =
++        ToHistorySwipeDirection(result.direction);
++    _historySwipeDirection = navDirection;
++    _recognitionState = history_swiper::kTracking;
++    [self showHistoryOverlay:navDirection];
++    [_historyOverlay setProgress:result.progress finished:result.finished];
++    if (navDirection == history_swiper::kBackwards) {
++      [_delegate backwardsSwipeNavigationLikely];
++    }
++    [self startObservingTouchlessLifecycleForWindow:hostView.window
++                                                        ?: expectedWindow];
++    [self scheduleTouchlessMomentumGraceTimer:kTouchlessMomentumGraceSeconds];
++    return;
++  }
++  if (result.action == ahoi::MagicMouseSwipeAction::kCancel) {
++    [self cancelHistorySwipe];
++  }
++}
++
++- (BOOL)handleTouchlessScrollWheelEvent:(NSEvent*)theEvent {
++  const ahoi::MagicMouseSwipePhase phase = ToMagicMousePhase(theEvent.phase);
++  const ahoi::MagicMouseSwipePhase momentumPhase =
++      ToMagicMousePhase(theEvent.momentumPhase);
++  if (phase == ahoi::MagicMouseSwipePhase::kNone &&
++      momentumPhase == ahoi::MagicMouseSwipePhase::kNone) {
+     return NO;
+   }
+ 
+-  [self initiateTouchlessHistorySwipe:isRightScroll event:theEvent];
+-  return YES;
++  if (phase == ahoi::MagicMouseSwipePhase::kMayBegin ||
++      phase == ahoi::MagicMouseSwipePhase::kBegan) {
++    [self invalidateTouchlessMomentumGraceTimer];
++    [self stopObservingTouchlessLifecycle];
++    if (_historyOverlay) {
++      [self removeHistoryOverlay];
++    }
++    _recognitionState = history_swiper::kPending;
++    _firstScrollUnconsumed = NO;
++    _overscrollTriggeredByRenderer = NO;
++    _waitingForFirstGestureScroll = NO;
++    _pendingMagicMouseWindow = theEvent.window;
++    _hadPendingMagicMouseWindow = (theEvent.window != nil);
++  }
++
++  ahoi::MagicMouseScrollInput input;
++  input.phase = phase;
++  input.momentum_phase = momentumPhase;
++  input.has_disallowed_modifiers =
++      (theEvent.modifierFlags & kDisallowedHistoryScrollModifiers) != 0;
++  input.system_swipe_enabled = false;
++  input.delegate_allows_swiping = false;
++  input.delta_x = theEvent.scrollingDeltaX;
++  input.delta_y = theEvent.scrollingDeltaY;
++
++  const ahoi::MagicMouseSwipeDirection candidate =
++      (!_magicMouseTracker.is_tracking() && !_magicMouseTracker.is_completed() &&
++       (phase == ahoi::MagicMouseSwipePhase::kChanged ||
++        phase == ahoi::MagicMouseSwipePhase::kEnded))
++          ? _magicMouseTracker.PendingCandidateDirection(input.delta_x,
++                                                         input.delta_y)
++          : ahoi::MagicMouseSwipeDirection::kNone;
++  const bool needsEligibilityCheck =
++      candidate != ahoi::MagicMouseSwipeDirection::kNone &&
++      (_magicMouseTracker.HasRendererConfirmationForDirection(candidate) ||
++       (phase == ahoi::MagicMouseSwipePhase::kEnded &&
++        !_magicMouseTracker.is_horizontal_consumed()));
++  bool canBack = false;
++  bool canForward = false;
++  if (needsEligibilityCheck) {
++    input.system_swipe_enabled =
++        [self systemSettingsAllowTouchlessHistorySwiping];
++    input.delegate_allows_swiping = [_delegate shouldAllowHistorySwiping];
++    if (input.system_swipe_enabled && input.delegate_allows_swiping &&
++        _magicMouseTracker.HasRendererConfirmationForDirection(candidate)) {
++      if (candidate == ahoi::MagicMouseSwipeDirection::kBack) {
++        canBack = [self browserCanNavigateInDirection:history_swiper::kBackwards
++                                                event:theEvent];
++      } else if (candidate == ahoi::MagicMouseSwipeDirection::kForward) {
++        canForward =
++            [self browserCanNavigateInDirection:history_swiper::kForwards
++                                          event:theEvent];
++      }
++    }
++  }
++
++  const ahoi::MagicMouseSwipeResult result = _magicMouseTracker.OnScrollEvent(
++      input, canBack, canForward, [self tiltWheelNow]);
++
++  switch (result.action) {
++    case ahoi::MagicMouseSwipeAction::kPassThrough:
++      return NO;
++    case ahoi::MagicMouseSwipeAction::kConsumeOnly:
++      return YES;
++    case ahoi::MagicMouseSwipeAction::kStartTracking: {
++      const BOOL isRightScroll =
++          result.direction == ahoi::MagicMouseSwipeDirection::kForward;
++      [self initiateTouchlessHistorySwipe:isRightScroll event:theEvent];
++      [_historyOverlay setProgress:result.progress finished:result.finished];
++      [self startObservingTouchlessLifecycleForWindow:theEvent.window
++                                                          ?: _historyOverlay
++                                                                 .view.window];
++      [self scheduleTouchlessMomentumGraceTimer:
++                kTouchlessTrackingInactivitySeconds];
++      return result.consume_event;
++    }
++    case ahoi::MagicMouseSwipeAction::kUpdateTracking: {
++      NSView* overlaySuperview = _historyOverlay.view.superview;
++      if (!_historyOverlay || !overlaySuperview ||
++          overlaySuperview.isHiddenOrHasHiddenAncestor) {
++        [self cancelHistorySwipe];
++        return NO;
++      }
++      [_historyOverlay setProgress:result.progress finished:result.finished];
++      [self scheduleTouchlessMomentumGraceTimer:
++                _magicMouseTracker.is_awaiting_momentum()
++                    ? kTouchlessMomentumInactivitySeconds
++                    : kTouchlessTrackingInactivitySeconds];
++      return result.consume_event;
++    }
++    case ahoi::MagicMouseSwipeAction::kWaitForMomentum:
++      if (!result.started_from_tracking) {
++        const BOOL isRightScroll =
++            result.direction == ahoi::MagicMouseSwipeDirection::kForward;
++        [self initiateTouchlessHistorySwipe:isRightScroll event:theEvent];
++      }
++      if (!_historyOverlay || !_historyOverlay.view.superview) {
++        [self cancelHistorySwipe];
++        return YES;
++      }
++      [_historyOverlay setProgress:result.progress finished:result.finished];
++      [self startObservingTouchlessLifecycleForWindow:theEvent.window
++                                                          ?: _historyOverlay
++                                                                 .view.window];
++      [self scheduleTouchlessMomentumGraceTimer:kTouchlessMomentumGraceSeconds];
++      return result.consume_event;
++    case ahoi::MagicMouseSwipeAction::kNavigateAndComplete: {
++      [self invalidateTouchlessMomentumGraceTimer];
++      [self stopObservingTouchlessLifecycle];
++      _pendingMagicMouseWindow = nil;
++      _hadPendingMagicMouseWindow = NO;
++      const history_swiper::NavigationDirection navDirection =
++          ToHistorySwipeDirection(result.direction);
++      if (result.started_from_tracking) {
++        if (!_historyOverlay || !_historyOverlay.view.superview) {
++          [self cancelHistorySwipe];
++          return YES;
++        }
++        [_historyOverlay setProgress:result.progress finished:YES];
++        [self navigateBrowserInDirection:navDirection];
++        [self removeHistoryOverlay];
++      } else {
++        NSView* hostView = [_delegate viewThatWantsHistoryOverlay];
++        if (!hostView ||
++            (theEvent.window && hostView.window != theEvent.window)) {
++          [self cancelHistorySwipe];
++          return YES;
++        }
++        [_delegate navigateInDirection:navDirection
++                              onWindow:hostView.window ?: theEvent.window];
++      }
++      _recognitionState = history_swiper::kCompleted;
++      return result.consume_event;
++    }
++    case ahoi::MagicMouseSwipeAction::kCancel:
++      [self cancelHistorySwipe];
++      return result.consume_event;
++  }
+ }
+ 
+ - (void)initiateTouchlessHistorySwipe:(BOOL)isRightScroll
+@@ -532,12 +979,12 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+ }
+ 
+ - (BOOL)updateTouchlessProgressBar {
+-  CGFloat deltaX = _touchlessScrollDelta.width;
++  const CGFloat deltaX = _magicMouseTracker.delta_x();
+   CGFloat progress = 0;
+   if (_historySwipeDirection == history_swiper::kForwards) {
+-    progress = -deltaX / kTouchlessHistorySwipeThreshold;
++    progress = -deltaX / ahoi::MagicMouseHistorySwipeTracker::kSwipeThreshold;
+   } else {
+-    progress = deltaX / kTouchlessHistorySwipeThreshold;
++    progress = deltaX / ahoi::MagicMouseHistorySwipeTracker::kSwipeThreshold;
+   }
+ 
+   BOOL finished = (progress >= 1.0);
+@@ -577,63 +1024,6 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+ }
+ 
+ - (BOOL)handleScrollWheelEvent:(NSEvent*)theEvent {
+-  // If the swipe began, then reset state.
+-  if (theEvent.phase == NSEventPhaseBegan) {
+-    const BOOL starting_chained_touch_gesture =
+-        _receivingTouchEvents && !_touchesBeganForCurrentScroll &&
+-        _recognitionState != history_swiper::kPending;
+-    _touchesBeganForCurrentScroll = NO;
+-    _recognitionState = history_swiper::kPending;
+-    _touchlessScrollDelta = NSZeroSize;
+-    // Reset per-gesture renderer ACK state for touchless (Magic Mouse)
+-    // gestures — which never receive -touchesBeganWithEvent: — and for chained
+-    // trackpad gestures where fingers stayed down after a cancelled/completed
+-    // scroll. Fresh trackpad gestures keep ACK state reset in
+-    // -touchesBeganWithEvent: so out-of-order overscroll callbacks still work.
+-    if (!_receivingTouchEvents || starting_chained_touch_gesture) {
+-      _firstScrollUnconsumed = NO;
+-      _overscrollTriggeredByRenderer = NO;
+-      _waitingForFirstGestureScroll = NO;
+-    }
+-    if (starting_chained_touch_gesture) {
+-      _touchStartPoint = _touchCurrentPoint;
+-      _gestureTotalY = 0.0;
+-    }
+-
+-    // Since this might or might not be a history swipe, allow propagation by
+-    // falling through to the eventual `return NO`.
+-  }
+-
+-  // Handle gesture completion/cancellation for touchless gestures when not
+-  // receiving touch events.
+-  if (!_receivingTouchEvents &&
+-      _recognitionState == history_swiper::kTracking) {
+-    NSEventPhase phase = theEvent.phase != NSEventPhaseNone
+-                             ? theEvent.phase
+-                             : theEvent.momentumPhase;
+-    if (phase == NSEventPhaseEnded) {
+-      // A nested native drag loop can detach the overlay host before gesture
+-      // end arrives; cancel instead of navigating a detached WebContents.
+-      if (!_historyOverlay || !_historyOverlay.view.superview) {
+-        [self cancelHistorySwipe];
+-        return YES;
+-      }
+-      BOOL finished = [self updateTouchlessProgressBar];
+-      if (finished) {
+-        [self navigateBrowserInDirection:_historySwipeDirection];
+-      }
+-
+-      [self removeHistoryOverlay];
+-      _recognitionState = history_swiper::kCompleted;
+-      return YES;
+-    }
+-
+-    if (phase == NSEventPhaseCancelled) {
+-      [self cancelHistorySwipe];
+-      return YES;
+-    }
+-  }
+-
+   // Discrete mouse tilt-wheel events (e.g. Logitech MX left/right wheel click)
+   // arrive with no gesture/momentum phase and non-precise deltas. Record a
+   // pending candidate here and still forward the event to Blink so horizontal
+@@ -641,14 +1031,11 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+   // fires only once Blink confirms unconsumed horizontal root overscroll.
+   if (theEvent.phase == NSEventPhaseNone &&
+       theEvent.momentumPhase == NSEventPhaseNone) {
+-    constexpr NSEventModifierFlags kDisallowedTiltModifiers =
+-        NSEventModifierFlagCommand | NSEventModifierFlagControl |
+-        NSEventModifierFlagOption | NSEventModifierFlagShift;
+     ahoi::TiltWheelEventInput input;
+     input.is_precise = theEvent.hasPreciseScrollingDeltas;
+     input.has_phase = false;
+     input.has_disallowed_modifiers =
+-        (theEvent.modifierFlags & kDisallowedTiltModifiers) != 0;
++        (theEvent.modifierFlags & kDisallowedHistoryScrollModifiers) != 0;
+     input.direction_inverted_from_device = theEvent.directionInvertedFromDevice;
+     input.delta_x = theEvent.scrollingDeltaX;
+     input.delta_y = theEvent.scrollingDeltaY;
+@@ -662,6 +1049,102 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+   _tiltWheelTracker.ResetPending();
+   _pendingTiltWindow = nil;
+ 
++  // Touchless phased scroll gestures (Apple Magic Mouse and touchscreen
++  // emulation) never receive `-touches*WithEvent:` callbacks.
++  if (!_receivingTouchEvents) {
++    return [self handleTouchlessScrollWheelEvent:theEvent];
++  }
++
++  // --- Trackpad (`_receivingTouchEvents == YES`) path ---
++  if (theEvent.phase == NSEventPhaseBegan) {
++    const BOOL starting_chained_touch_gesture =
++        !_touchesBeganForCurrentScroll &&
++        _recognitionState != history_swiper::kPending;
++    const base::TimeTicks now = [self tiltWheelNow];
++    const BOOL isStaleTouchLatch =
++        !_lastTouchEventTime.has_value() ||
++        (now >= *_lastTouchEventTime &&
++         (now - *_lastTouchEventTime) > kStaleTouchLatchTimeout);
++    _touchlessRecoveryCandidate =
++        isStaleTouchLatch && theEvent.hasPreciseScrollingDeltas;
++    _touchlessRecoveryChangedCount = 0;
++    if (_touchlessRecoveryCandidate) {
++      _pendingMagicMouseWindow = theEvent.window;
++      _hadPendingMagicMouseWindow = (theEvent.window != nil);
++      _magicMouseTracker.Reset();
++      ahoi::MagicMouseScrollInput beganInput;
++      beganInput.phase = ahoi::MagicMouseSwipePhase::kBegan;
++      beganInput.has_disallowed_modifiers =
++          (theEvent.modifierFlags & kDisallowedHistoryScrollModifiers) != 0;
++      beganInput.delta_x = theEvent.scrollingDeltaX;
++      beganInput.delta_y = theEvent.scrollingDeltaY;
++      _magicMouseTracker.OnScrollEvent(beganInput, false, false, now);
++    }
++    _touchesBeganForCurrentScroll = NO;
++    _recognitionState = history_swiper::kPending;
++    // Reset per-gesture renderer ACK state for chained trackpad gestures where
++    // fingers stayed down after a cancelled/completed scroll. Fresh trackpad
++    // gestures keep ACK state reset in -touchesBeganWithEvent: so out-of-order
++    // overscroll callbacks still work.
++    if (starting_chained_touch_gesture) {
++      _firstScrollUnconsumed = NO;
++      _overscrollTriggeredByRenderer = NO;
++      _waitingForFirstGestureScroll = NO;
++      _touchStartPoint = _touchCurrentPoint;
++      _gestureTotalY = 0.0;
++    }
++
++    // Since this might or might not be a history swipe, allow propagation by
++    // falling through to the eventual `return NO`.
++  } else if (_touchlessRecoveryCandidate) {
++    const BOOL touchMoved =
++        std::abs(_touchCurrentPoint.x - _touchStartPoint.x) >= 0.001;
++    if (touchMoved || theEvent.phase == NSEventPhaseCancelled) {
++      _touchlessRecoveryCandidate = NO;
++      _touchlessRecoveryChangedCount = 0;
++      _magicMouseTracker.Reset();
++      _pendingMagicMouseWindow = nil;
++      _hadPendingMagicMouseWindow = NO;
++    } else if (theEvent.phase == NSEventPhaseChanged &&
++               theEvent.momentumPhase == NSEventPhaseNone &&
++               (theEvent.scrollingDeltaX != 0.0 ||
++                theEvent.scrollingDeltaY != 0.0)) {
++      ++_touchlessRecoveryChangedCount;
++      if (_touchlessRecoveryChangedCount >= 2) {
++        _receivingTouchEvents = NO;
++        _touchesBeganForCurrentScroll = NO;
++        _touchlessRecoveryCandidate = NO;
++        _touchlessRecoveryChangedCount = 0;
++        _lastTouchEventTime.reset();
++        if (_historyOverlay) {
++          [self removeHistoryOverlay];
++        }
++        return [self handleTouchlessScrollWheelEvent:theEvent];
++      }
++      ahoi::MagicMouseScrollInput passiveChanged;
++      passiveChanged.phase = ahoi::MagicMouseSwipePhase::kChanged;
++      passiveChanged.has_disallowed_modifiers =
++          (theEvent.modifierFlags & kDisallowedHistoryScrollModifiers) != 0;
++      passiveChanged.system_swipe_enabled = false;
++      passiveChanged.delegate_allows_swiping = false;
++      passiveChanged.delta_x = theEvent.scrollingDeltaX;
++      passiveChanged.delta_y = theEvent.scrollingDeltaY;
++      _magicMouseTracker.OnScrollEvent(passiveChanged, false, false,
++                                       [self tiltWheelNow]);
++    } else if (theEvent.phase == NSEventPhaseEnded &&
++               _touchlessRecoveryChangedCount >= 1) {
++      _receivingTouchEvents = NO;
++      _touchesBeganForCurrentScroll = NO;
++      _touchlessRecoveryCandidate = NO;
++      _touchlessRecoveryChangedCount = 0;
++      _lastTouchEventTime.reset();
++      if (_historyOverlay) {
++        [self removeHistoryOverlay];
++      }
++      return [self handleTouchlessScrollWheelEvent:theEvent];
++    }
++  }
++
+   // The only events that this class consumes have type NSEventPhaseChanged.
+   // This simultaneously weeds our regular mouse wheel scroll events, and
+   // gesture events with incorrect phase.
+@@ -672,23 +1155,6 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+ 
+   // We've already processed this gesture.
+   if (_recognitionState != history_swiper::kPending) {
+-    if (!_receivingTouchEvents &&
+-        _recognitionState == history_swiper::kTracking) {
+-      _touchlessScrollDelta.width += theEvent.scrollingDeltaX;
+-      _touchlessScrollDelta.height += theEvent.scrollingDeltaY;
+-
+-      // Check if vertical motion dominates and cancel if so.
+-      if (std::abs(_touchlessScrollDelta.height) >
+-              std::abs(_touchlessScrollDelta.width) * 1.5 &&
+-          std::abs(_touchlessScrollDelta.height) > 30.0) {
+-        [self cancelHistorySwipe];
+-        return NO;
+-      }
+-
+-      [self updateTouchlessProgressBar];
+-      return YES;
+-    }
+-
+     return [self shouldConsumeWheelEvent:theEvent];
+   }
+ 
+@@ -697,14 +1163,6 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+     return NO;
+   }
+ 
+-  // Preserve initial touchless (Magic Mouse) travel while awaiting the async
+-  // renderer overscroll ACK. Events remain unconsumed until both renderer
+-  // confirmation flags are true below.
+-  if (!_receivingTouchEvents) {
+-    _touchlessScrollDelta.width += theEvent.scrollingDeltaX;
+-    _touchlessScrollDelta.height += theEvent.scrollingDeltaY;
+-  }
+-
+   if (!NSEvent.swipeTrackingFromScrollEventsEnabled) {
+     return NO;
+   }
+@@ -724,16 +1182,6 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+     return NO;
+   }
+ 
+-  // Trackpad scroll events generate -touches*WithEvent: callbacks, whereas
+-  // Magic Mouse and touchscreen scroll events do not.
+-  //
+-  // At this point, if there is a gesture phase but no touches, then this scroll
+-  // event is coming from a Magic Mouse or touchscreen, and usage of the
+-  // touchless delta tracking mechanism is required.
+-  if (!_receivingTouchEvents) {
+-    return [self handleTouchlessHistorySwipe:theEvent];
+-  }
+-
+   // TODO(erikchen): Ideally, the direction of history swiping should not be
+   // determined this early in a gesture, when it's unclear what the user is
+   // intending to do. Since it is determined this early, make sure that there
+diff --git a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm
+index 01a04ac..55ff13f 100644
+--- a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm
++++ b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm
+@@ -26,18 +26,24 @@
+ - (void)navigateBrowserInDirection:(history_swiper::NavigationDirection)forward;
+ - (void)initiateTouchlessHistorySwipe:(BOOL)isRightScroll event:(NSEvent*)event;
+ - (void)setTiltWheelTickClockForTesting:(const base::TickClock*)clock;
++- (void)setMouseSwipePreferenceForTesting:(NSNumber*)enabled;
++- (void)triggerTouchlessMomentumGraceTimeoutForTesting;
+ @end
+ 
+ @interface HistorySwiperTestDelegate : NSObject <HistorySwiperDelegate>
+ @property(nonatomic, strong) NSView* overlayHost;
+ @property(nonatomic) NSUInteger navigationCount;
++@property(nonatomic) NSUInteger allowSwipingCheckCount;
+ @property(nonatomic) history_swiper::NavigationDirection lastDirection;
+ @property(nonatomic) BOOL allowSwiping;
++@property(nonatomic) BOOL canNavigate;
+ @end
+ 
+ @implementation HistorySwiperTestDelegate
+ 
+ @synthesize allowSwiping = _allowSwiping;
++@synthesize allowSwipingCheckCount = _allowSwipingCheckCount;
++@synthesize canNavigate = _canNavigate;
+ @synthesize lastDirection = _lastDirection;
+ @synthesize navigationCount = _navigationCount;
+ @synthesize overlayHost = _overlayHost;
+@@ -45,11 +51,13 @@
+ - (instancetype)init {
+   if ((self = [super init])) {
+     _allowSwiping = YES;
++    _canNavigate = YES;
+   }
+   return self;
+ }
+ 
+ - (BOOL)shouldAllowHistorySwiping {
++  self.allowSwipingCheckCount += 1;
+   return self.allowSwiping;
+ }
+ 
+@@ -59,7 +67,7 @@
+ 
+ - (BOOL)canNavigateInDirection:(history_swiper::NavigationDirection)direction
+                       onWindow:(NSWindow*)window {
+-  return YES;
++  return self.canNavigate;
+ }
+ 
+ - (void)navigateInDirection:(history_swiper::NavigationDirection)direction
+@@ -89,6 +97,7 @@ class MacHistorySwiperTest : public CocoaTest {
+ 
+     HistorySwiper* historySwiper =
+         [[HistorySwiper alloc] initWithDelegate:mockDelegate];
++    [historySwiper setMouseSwipePreferenceForTesting:@YES];
+     id mockHistorySwiper = [OCMockObject partialMockForObject:historySwiper];
+     [[[mockHistorySwiper stub] andReturnBool:YES]
+         browserCanNavigateInDirection:history_swiper::kForwards
+@@ -171,6 +180,7 @@ id scrollWheelEventWithPhase(NSEventPhase phase,
+                              CGFloat scrollingDeltaY) {
+   // The point isn't used, so we pass in bogus data.
+   id event = mockEventWithPoint(NSMakePoint(0, 0), NSEventTypeScrollWheel);
++  NSEventModifierFlags noModifiers = 0;
+   [(NSEvent*)[[event stub] andReturnValue:OCMOCK_VALUE(phase)] phase];
+   [(NSEvent*)[[event stub] andReturnValue:OCMOCK_VALUE(momentumPhase)]
+       momentumPhase];
+@@ -178,6 +188,20 @@ id scrollWheelEventWithPhase(NSEventPhase phase,
+       scrollingDeltaX];
+   [(NSEvent*)[[event stub] andReturnValue:OCMOCK_VALUE(scrollingDeltaY)]
+       scrollingDeltaY];
++  [(NSEvent*)[[event stub] andReturnValue:OCMOCK_VALUE(noModifiers)]
++      modifierFlags];
++  [[[event stub] andReturnBool:YES] hasPreciseScrollingDeltas];
++  [[[event stub] andReturn:nil] window];
++  return event;
++}
++
++id discreteSwipeEvent(CGFloat deltaX, CGFloat deltaY) {
++  id event = [OCMockObject mockForClass:[NSEvent class]];
++  NSEventType eventType = NSEventTypeSwipe;
++  [(NSEvent*)[[event stub] andReturnValue:OCMOCK_VALUE(eventType)] type];
++  [(NSEvent*)[[event stub] andReturnValue:OCMOCK_VALUE(deltaX)] deltaX];
++  [(NSEvent*)[[event stub] andReturnValue:OCMOCK_VALUE(deltaY)] deltaY];
++  [[[event stub] andReturn:nil] window];
+   return event;
+ }
+ 
+@@ -431,6 +455,7 @@ TEST_F(MacHistorySwiperTest, MagicMouseDetachedOverlayStopsWithoutNavigation) {
+   delegate.overlayHost = view_;
+   HistorySwiper* historySwiper =
+       [[HistorySwiper alloc] initWithDelegate:delegate];
++  [historySwiper setMouseSwipePreferenceForTesting:@YES];
+ 
+   [historySwiper handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan)];
+   ui::DidOverscrollParams params;
+@@ -461,6 +486,7 @@ TEST_F(MacHistorySwiperTest, MagicMouseAttachedOverlayStillNavigates) {
+   delegate.overlayHost = view_;
+   HistorySwiper* historySwiper =
+       [[HistorySwiper alloc] initWithDelegate:delegate];
++  [historySwiper setMouseSwipePreferenceForTesting:@YES];
+ 
+   [historySwiper handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan)];
+   ui::DidOverscrollParams params;
+@@ -497,6 +523,7 @@ TEST_F(MacHistorySwiperTest, MagicMousePreAckDeltasAndHorizontalScrollGuard) {
+   delegate.overlayHost = view_;
+   HistorySwiper* historySwiper =
+       [[HistorySwiper alloc] initWithDelegate:delegate];
++  [historySwiper setMouseSwipePreferenceForTesting:@YES];
+ 
+   // 1) Consumed horizontal scroll (e.g. carousel/table) never navigates.
+   [historySwiper handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan)];
+@@ -541,6 +568,357 @@ TEST_F(MacHistorySwiperTest, MagicMousePreAckDeltasAndHorizontalScrollGuard) {
+   EXPECT_EQ(1u, delegate.navigationCount);
+ }
+ 
++// Real 1-finger Magic Mouse swipes on vertically-scrollable pages carry delta
++// on NSEventPhaseBegan and slight vertical finger-arc wobble (which causes
++// Blink to consume Y while reporting full horizontal root overscroll).
++TEST_F(MacHistorySwiperTest, MagicMouseVerticalWobbleAndBeganDeltaNavigates) {
++  HistorySwiperTestDelegate* delegate =
++      [[HistorySwiperTestDelegate alloc] init];
++  delegate.overlayHost = view_;
++  HistorySwiper* historySwiper =
++      [[HistorySwiper alloc] initWithDelegate:delegate];
++  [historySwiper setMouseSwipePreferenceForTesting:@YES];
++
++  EXPECT_FALSE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan, NSEventPhaseNone,
++                                            16.0, -3.0)]);
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    -16.0f)];
++  blink::WebGestureEvent begin_event;
++  begin_event.SetType(blink::WebInputEvent::Type::kGestureScrollBegin);
++  [historySwiper rendererHandledGestureScrollEvent:begin_event consumed:NO];
++  blink::WebGestureEvent update_event;
++  update_event.SetType(blink::WebInputEvent::Type::kGestureScrollUpdate);
++  update_event.data.scroll_update.delta_x = 16.0f;
++  update_event.data.scroll_update.delta_y = -3.0f;
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:YES];
++
++  EXPECT_TRUE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 26.0, -2.0)]);
++  EXPECT_TRUE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 22.0, 0.0)]);
++  EXPECT_TRUE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseEnded)]);
++
++  EXPECT_EQ(1u, delegate.navigationCount);
++  EXPECT_EQ(history_swiper::kBackwards, delegate.lastDirection);
++  EXPECT_EQ(0u, view_.subviews.count);
++}
++
++// Brisk 1-finger Magic Mouse flicks continue through macOS momentum after
++// finger lift, while a slow partial drag with no momentum cleans up on timeout.
++TEST_F(MacHistorySwiperTest, MagicMouseBriskFlickWithMomentumAndGraceTimeout) {
++  HistorySwiperTestDelegate* delegate =
++      [[HistorySwiperTestDelegate alloc] init];
++  delegate.overlayHost = view_;
++  HistorySwiper* historySwiper =
++      [[HistorySwiper alloc] initWithDelegate:delegate];
++  [historySwiper setMouseSwipePreferenceForTesting:@YES];
++
++  blink::WebGestureEvent begin_event;
++  begin_event.SetType(blink::WebInputEvent::Type::kGestureScrollBegin);
++  blink::WebGestureEvent update_event;
++  update_event.SetType(blink::WebInputEvent::Type::kGestureScrollUpdate);
++  update_event.data.scroll_update.delta_x = 14.0f;
++
++  // 1) Brisk flick: 38 pt direct + 26 pt momentum crosses 60 pt and swallows
++  //    remaining momentum tail.
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan, NSEventPhaseNone,
++                                            14.0, 0.0)];
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    -14.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:begin_event consumed:NO];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_TRUE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 24.0, 0.0)]);
++  EXPECT_TRUE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseEnded)]);
++  EXPECT_EQ(0u, delegate.navigationCount);
++  EXPECT_EQ(1u, view_.subviews.count);
++
++  EXPECT_TRUE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseNone, NSEventPhaseBegan,
++                                            14.0, 0.0)]);
++  EXPECT_EQ(0u, delegate.navigationCount);
++  EXPECT_TRUE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseNone,
++                                            NSEventPhaseChanged, 12.0, 0.0)]);
++  EXPECT_EQ(1u, delegate.navigationCount);
++  EXPECT_EQ(history_swiper::kBackwards, delegate.lastDirection);
++  EXPECT_EQ(0u, view_.subviews.count);
++  EXPECT_TRUE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseNone,
++                                            NSEventPhaseChanged, 10.0, 0.0)]);
++  EXPECT_EQ(1u, delegate.navigationCount);
++
++  // 2) Slow partial drag (38 pt) without momentum (even if AppKit emits
++  //    momentumPhase=MayBegin) dismisses overlay on grace timeout without
++  //    navigating.
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan, NSEventPhaseNone,
++                                            14.0, 0.0)];
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    -14.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:begin_event consumed:NO];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_TRUE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 24.0, 0.0)]);
++  EXPECT_TRUE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseEnded)]);
++  EXPECT_EQ(1u, view_.subviews.count);
++  EXPECT_FALSE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseNone,
++                                            NSEventPhaseMayBegin, 0.0, 0.0)]);
++  [historySwiper triggerTouchlessMomentumGraceTimeoutForTesting];
++  EXPECT_EQ(0u, view_.subviews.count);
++  EXPECT_EQ(1u, delegate.navigationCount);
++
++  // 3) Active kTracking cancels immediately on app resign active or tracking
++  //    inactivity timeout so the overlay never strands on Cmd+Tab / Cmd+2.
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan, NSEventPhaseNone,
++                                            14.0, 0.0)];
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    -14.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:begin_event consumed:NO];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_TRUE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 24.0, 0.0)]);
++  EXPECT_EQ(1u, view_.subviews.count);
++  [[NSNotificationCenter defaultCenter]
++      postNotificationName:NSApplicationDidResignActiveNotification
++                    object:nil];
++  EXPECT_EQ(0u, view_.subviews.count);
++  EXPECT_EQ(1u, delegate.navigationCount);
++
++  // 4) Vertical scrolling never touches preference/delegate hotpath.
++  delegate.allowSwipingCheckCount = 0;
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan, NSEventPhaseNone,
++                                            0.0, -12.0)];
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 0.0, -24.0)];
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseEnded, NSEventPhaseNone,
++                                            0.0, -6.0)];
++  EXPECT_EQ(0u, delegate.allowSwipingCheckCount);
++}
++
++// Fast Magic Mouse flicks where Blink's async ACK arrives right before Ended
++// (still kPending) or shortly after Ended must still navigate, while consumed
++// horizontal scrollers, CSS overscroll-behavior-x: none, and expired ACKs must
++// never navigate.
++TEST_F(MacHistorySwiperTest, MagicMouseFastFlickPendingAtEndedAndLateAck) {
++  base::SimpleTestTickClock clock;
++  clock.Advance(base::Seconds(50));
++  HistorySwiperTestDelegate* delegate =
++      [[HistorySwiperTestDelegate alloc] init];
++  delegate.overlayHost = view_;
++  HistorySwiper* historySwiper =
++      [[HistorySwiper alloc] initWithDelegate:delegate];
++  [historySwiper setTiltWheelTickClockForTesting:&clock];
++  [historySwiper setMouseSwipePreferenceForTesting:@YES];
++
++  blink::WebGestureEvent begin_event;
++  begin_event.SetType(blink::WebInputEvent::Type::kGestureScrollBegin);
++  blink::WebGestureEvent update_event;
++  update_event.SetType(blink::WebInputEvent::Type::kGestureScrollUpdate);
++
++  // 1) ACK arrives right after last Changed, before Ended (still kPending).
++  update_event.data.scroll_update.delta_x = 20.0f;
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan, NSEventPhaseNone,
++                                            20.0, 0.0)];
++  EXPECT_FALSE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 48.0, 0.0)]);
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    -20.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:begin_event consumed:NO];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_TRUE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseEnded)]);
++  EXPECT_EQ(1u, delegate.navigationCount);
++  EXPECT_EQ(history_swiper::kBackwards, delegate.lastDirection);
++
++  // 2) ACK arrives 30 ms after Ended while momentum is underway -> Forward.
++  clock.Advance(base::Milliseconds(500));
++  update_event.data.scroll_update.delta_x = -20.0f;
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan, NSEventPhaseNone,
++                                            -20.0, 0.0)];
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, -26.0, 0.0)];
++  EXPECT_FALSE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseEnded)]);
++  clock.Advance(base::Milliseconds(12));
++  EXPECT_FALSE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseNone, NSEventPhaseBegan,
++                                            -20.0, 0.0)]);
++  clock.Advance(base::Milliseconds(18));
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    20.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:begin_event consumed:NO];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_EQ(2u, delegate.navigationCount);
++  EXPECT_EQ(history_swiper::kForwards, delegate.lastDirection);
++
++  // 3) Late ACK arriving after 350 ms TTL expires without navigating.
++  clock.Advance(base::Seconds(1));
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan, NSEventPhaseNone,
++                                            30.0, 0.0)];
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 40.0, 0.0)];
++  [historySwiper handleEvent:scrollWheelEventWithPhase(NSEventPhaseEnded)];
++  clock.Advance(base::Milliseconds(400));
++  update_event.data.scroll_update.delta_x = 30.0f;
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    -30.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:begin_event consumed:NO];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_EQ(2u, delegate.navigationCount);
++
++  [historySwiper setTiltWheelTickClockForTesting:nullptr];
++}
++
++// Orphaned Trackpad touchesBegan without touchesEnded (e.g. MacBook focus
++// switch before switching to Magic Mouse) must recover after precise touchless
++// motion without breaking long-resting Trackpad fingers or cross-device
++// Magic Mouse -> Trackpad overlay cleanup.
++TEST_F(MacHistorySwiperTest,
++       MagicMouseRecoversFromOrphanedTrackpadTouchAndHonorsMousePref) {
++  base::SimpleTestTickClock clock;
++  clock.Advance(base::Seconds(80));
++  HistorySwiperTestDelegate* delegate =
++      [[HistorySwiperTestDelegate alloc] init];
++  delegate.overlayHost = view_;
++  HistorySwiper* historySwiper =
++      [[HistorySwiper alloc] initWithDelegate:delegate];
++  [historySwiper setTiltWheelTickClockForTesting:&clock];
++
++  // Simulate an orphaned Trackpad touch that never received touchesEnded.
++  [historySwiper
++      touchesBeganWithEvent:mockEventWithPoint(NSMakePoint(0.5, 0.5),
++                                               NSEventTypeGesture)];
++  clock.Advance(base::Milliseconds(1500));
++
++  blink::WebGestureEvent begin_event;
++  begin_event.SetType(blink::WebInputEvent::Type::kGestureScrollBegin);
++  blink::WebGestureEvent update_event;
++  update_event.SetType(blink::WebInputEvent::Type::kGestureScrollUpdate);
++  update_event.data.scroll_update.delta_x = 20.0f;
++
++  // 1) Explicit Mouse swipe OFF still heals the orphaned touch latch on the
++  //    second precise Changed without navigating.
++  [historySwiper setMouseSwipePreferenceForTesting:@NO];
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan, NSEventPhaseNone,
++                                            20.0, 0.0)];
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    -20.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:begin_event consumed:NO];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_FALSE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 25.0, 0.0)]);
++  EXPECT_FALSE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 30.0, 0.0)]);
++  [historySwiper handleEvent:scrollWheelEventWithPhase(NSEventPhaseEnded)];
++  EXPECT_EQ(0u, delegate.navigationCount);
++
++  // 2) Explicit Mouse swipe ON navigates cleanly once recovered.
++  [historySwiper setMouseSwipePreferenceForTesting:@YES];
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan, NSEventPhaseNone,
++                                            20.0, 0.0)];
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    -20.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:begin_event consumed:NO];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_TRUE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 55.0, 0.0)]);
++  EXPECT_TRUE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseEnded)]);
++  EXPECT_EQ(1u, delegate.navigationCount);
++  EXPECT_EQ(history_swiper::kBackwards, delegate.lastDirection);
++
++  // 3) Switching mid-swipe from active Magic Mouse tracking to Trackpad
++  //    removes the Magic Mouse overlay immediately.
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan, NSEventPhaseNone,
++                                            20.0, 0.0)];
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    -20.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:begin_event consumed:NO];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_TRUE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 20.0, 0.0)]);
++  EXPECT_EQ(1u, view_.subviews.count);
++  [historySwiper
++      touchesBeganWithEvent:mockEventWithPoint(NSMakePoint(0.5, 0.5),
++                                               NSEventTypeGesture)];
++  EXPECT_EQ(0u, view_.subviews.count);
++  EXPECT_EQ(1u, delegate.navigationCount);
++
++  [historySwiper setTiltWheelTickClockForTesting:nullptr];
++}
++
++// Discrete NSEventTypeSwipe (Magic Mouse 2-finger / Trackpad 3-finger swipe)
++// navigates Back on +deltaX and Forward on -deltaX, leaves vertical swipes
++// unconsumed, and consumes horizontal swipes over disallowed/unnavigable views
++// (DevTools / inactive split panes) so BridgedContentView cannot navigate a
++// different active tab.
++TEST_F(MacHistorySwiperTest, DiscreteTwoFingerSwipeEventNavigatesBackAndForward) {
++  HistorySwiperTestDelegate* delegate =
++      [[HistorySwiperTestDelegate alloc] init];
++  delegate.overlayHost = view_;
++  HistorySwiper* historySwiper =
++      [[HistorySwiper alloc] initWithDelegate:delegate];
++
++  EXPECT_TRUE([historySwiper handleEvent:discreteSwipeEvent(1.0, 0.0)]);
++  EXPECT_EQ(1u, delegate.navigationCount);
++  EXPECT_EQ(history_swiper::kBackwards, delegate.lastDirection);
++
++  EXPECT_TRUE([historySwiper handleEvent:discreteSwipeEvent(-1.0, 0.0)]);
++  EXPECT_EQ(2u, delegate.navigationCount);
++  EXPECT_EQ(history_swiper::kForwards, delegate.lastDirection);
++
++  EXPECT_FALSE([historySwiper handleEvent:discreteSwipeEvent(0.0, 1.0)]);
++  EXPECT_EQ(2u, delegate.navigationCount);
++
++  delegate.allowSwiping = NO;
++  EXPECT_TRUE([historySwiper handleEvent:discreteSwipeEvent(1.0, 0.0)]);
++  EXPECT_EQ(2u, delegate.navigationCount);
++  delegate.allowSwiping = YES;
++
++  delegate.canNavigate = NO;
++  EXPECT_TRUE([historySwiper handleEvent:discreteSwipeEvent(1.0, 0.0)]);
++  EXPECT_EQ(2u, delegate.navigationCount);
++}
++
+ // Discrete mouse tilt-wheel clicks (Logitech MX left/right) must navigate Back
+ // on physical left tilt and Forward on physical right tilt under both Natural
+ // Scrolling OFF and ON, only after renderer horizontal overscroll confirmation.
+diff --git a/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm b/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
+index b6116ae..8e40f2a 100644
+--- a/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
++++ b/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
+@@ -1957,6 +1957,18 @@ static NSWindow* __weak _deferredResignKeyWindow;
+   _host->LookUpDictionaryOverlayAtPoint(rootPoint);
+ }
+ 
++- (void)swipeWithEvent:(NSEvent*)event {
++  // Let the responder delegate (HistorySwiper) handle discrete horizontal
++  // swipes (e.g. Magic Mouse 2-finger / Trackpad 3-finger swipes) directly on
++  // the targeted WebContents so split panes and quick windows navigate without
++  // double-firing through BridgedContentView.
++  if ([_responderDelegate respondsToSelector:@selector(handleEvent:)] &&
++      [_responderDelegate handleEvent:event]) {
++    return;
++  }
++  [super swipeWithEvent:event];
++}
++
+ - (void)scrollWheel:(NSEvent*)event {
+   // Consult with the delegate to see if it wants to handle the event. If the
+   // delegate has handled the event, it takes priority over the page scrolling.

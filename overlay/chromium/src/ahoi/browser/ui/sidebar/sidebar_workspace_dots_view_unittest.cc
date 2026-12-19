@@ -8,13 +8,16 @@
 #include <utility>
 #include <vector>
 
+#include "ahoi/browser/ui/visual_style.h"
 #include "base/run_loop.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/test/bind.h"
 #include "base/uuid.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/accessibility/ax_node_data.h"
+#include "ui/compositor/canvas_painter.h"
 #include "ui/events/event.h"
 #include "ui/events/event_utils.h"
 #include "ui/gfx/geometry/point.h"
@@ -22,8 +25,10 @@
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/controls/button/button.h"
 #include "ui/views/focus/focus_manager.h"
+#include "ui/views/paint_info.h"
 #include "ui/views/test/button_test_api.h"
 #include "ui/views/test/views_test_base.h"
+#include "ui/views/test/views_test_utils.h"
 #include "ui/views/view.h"
 #include "ui/views/widget/widget.h"
 
@@ -232,6 +237,73 @@ TEST_F(SidebarWorkspaceDotsViewTest, HostLookupFindsTheStripForRefresh) {
   SidebarWorkspaceDotsView::RefreshInHost(*host);
   EXPECT_EQ(2u, strip->dot_count());
   EXPECT_TRUE(strip->GetVisible());
+}
+
+TEST_F(SidebarWorkspaceDotsViewTest, DotsPaintEachWorkspacesOwnAccentColor) {
+  const base::Uuid first = base::Uuid::GenerateRandomV4();
+  const base::Uuid second = base::Uuid::GenerateRandomV4();
+  Publish({SidebarWorkspaceDotItem{.workspace_id = first,
+                                   .name = u"Voss",
+                                   .active = true,
+                                   .accent_argb =
+                                       visual_style::kUserAccentViolet},
+           SidebarWorkspaceDotItem{.workspace_id = second,
+                                   .name = u"Kunden",
+                                   .active = false,
+                                   .accent_argb =
+                                       visual_style::kUserAccentRed}});
+  views::test::RunScheduledLayout(widget_.get());
+
+  const auto paint_strip = [&]() {
+    SkBitmap bitmap;
+    dots_->Paint(views::PaintInfo::CreateRootPaintInfo(
+        ui::CanvasPainter(&bitmap, dots_->size(), /*scale=*/1.0f,
+                          SK_ColorTRANSPARENT, /*is_pixel_canvas=*/true)
+            .context(),
+        dots_->size()));
+    return bitmap;
+  };
+
+  views::Button* const active_dot = dots_->dot_at_for_testing(0);
+  views::Button* const inactive_dot = dots_->dot_at_for_testing(1);
+  ASSERT_TRUE(active_dot && inactive_dot);
+  const SkBitmap strip_bmp = paint_strip();
+
+  const gfx::Point active_center = active_dot->bounds().CenterPoint();
+  const gfx::Point inactive_center = inactive_dot->bounds().CenterPoint();
+  const SkColor active_color =
+      strip_bmp.getColor(active_center.x(), active_center.y());
+  const SkColor inactive_color =
+      strip_bmp.getColor(inactive_center.x(), inactive_center.y());
+  EXPECT_GT(SkColorGetA(active_color), 0u);
+  EXPECT_GT(SkColorGetA(inactive_color), 0u);
+  // Active violet pill differs clearly from inactive coral dot.
+  EXPECT_NE(active_color, inactive_color);
+  // Active dot renders as an elongated capsule (wider than tall) in 18dp slots.
+  EXPECT_GT(SkColorGetA(strip_bmp.getColor(active_center.x() + 5,
+                                           active_center.y())),
+            0u);
+  EXPECT_EQ(0u, SkColorGetA(strip_bmp.getColor(active_center.x(),
+                                               active_center.y() + 5)));
+
+  // Updating a Workspace's accent triggers a rebuild on Refresh().
+  Publish({SidebarWorkspaceDotItem{.workspace_id = first,
+                                   .name = u"Voss",
+                                   .active = true,
+                                   .accent_argb =
+                                       visual_style::kUserAccentGreen},
+           SidebarWorkspaceDotItem{.workspace_id = second,
+                                   .name = u"Kunden",
+                                   .active = false,
+                                   .accent_argb =
+                                       visual_style::kUserAccentRed}});
+  views::test::RunScheduledLayout(widget_.get());
+  const SkBitmap updated_bmp = paint_strip();
+  const gfx::Point updated_center =
+      dots_->dot_at_for_testing(0)->bounds().CenterPoint();
+  const SkColor updated_color =
+      updated_bmp.getColor(updated_center.x(), updated_center.y());
+  EXPECT_NE(active_color, updated_color);
 }
 
 }  // namespace

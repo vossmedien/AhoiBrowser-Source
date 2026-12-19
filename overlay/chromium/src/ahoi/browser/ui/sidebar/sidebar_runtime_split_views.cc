@@ -179,8 +179,8 @@ class OpenTabSplitRowView final : public views::View {
                          visual_style::kSidebarTabRowHorizontalInset));
     SkPathBuilder clip_builder;
     clip_builder.addRRect(SkRRect::MakeRectXY(gfx::RectFToSkRect(paint_bounds),
-                                              visual_style::kRowCornerRadius,
-                                              visual_style::kRowCornerRadius));
+                                              visual_style::kSidebarTabCornerRadius,
+                                              visual_style::kSidebarTabCornerRadius));
     SetClipPath(clip_builder.detach());
 
     const std::vector<SidebarSplitDivider> dividers = GetSidebarSplitDividers(
@@ -228,7 +228,7 @@ class OpenTabSplitRowView final : public views::View {
     fill.setAntiAlias(true);
     fill.setColor(colors->GetColor(visual_style::kRaisedSurface));
     fill.setStyle(cc::PaintFlags::kFill_Style);
-    canvas->DrawRoundRect(background, visual_style::kRowCornerRadius, fill);
+    canvas->DrawRoundRect(background, visual_style::kSidebarTabCornerRadius, fill);
   }
 
   // A split row is one visual row, so the divider band must resolve to a pane

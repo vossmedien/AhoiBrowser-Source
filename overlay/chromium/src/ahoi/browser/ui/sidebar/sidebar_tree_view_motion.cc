@@ -262,6 +262,7 @@ void SidebarTreeView::SetReducedMotion(bool reduced_motion) {
   }
   reduced_motion_ = reduced_motion;
   if (reduced_motion_) {
+    selection_slide_.Move(nullptr, nullptr, false);
     pending_folder_reveal_.reset();
     row_bounds_animation_pending_ = false;
     InvalidateLayout();

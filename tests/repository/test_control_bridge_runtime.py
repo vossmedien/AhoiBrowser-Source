@@ -41,17 +41,18 @@ class FakeBrowser(threading.Thread):
             ).start()
 
     def serve(self, connection):
-        for line in connection.makefile("r"):
-            request = json.loads(line)
-            if request["method"] == "session.hello":
-                if self.refuse_hello:
-                    self.refuse_hello -= 1
-                    self.refuse(connection, request)
+        with connection, connection.makefile("r") as lines:
+            for line in lines:
+                request = json.loads(line)
+                if request["method"] == "session.hello":
+                    if self.refuse_hello:
+                        self.refuse_hello -= 1
+                        self.refuse(connection, request)
+                        continue
+                    self.answer(connection, request, {"protocol": "acp/1"})
                     continue
-                self.answer(connection, request, {"protocol": "acp/1"})
-                continue
-            self.requests.append(request)
-            self.behave(self, connection, request)
+                self.requests.append(request)
+                self.behave(self, connection, request)
 
     @staticmethod
     def refuse(connection, request):
@@ -129,6 +130,26 @@ class BridgeRuntimeTest(unittest.TestCase):
                     return message
             time.sleep(0.01)
         self.fail(f"no matching message in {self.lines}")
+
+    def test_screenshots_are_mcp_images_once_including_batch_steps(self):
+        def behave(browser, connection, request):
+            result = {"dataBase64": "YWJjZA==", "width": 1, "height": 1}
+            if request["method"] == "batch":
+                result = {"results": [{"ok": True, "result": result}]}
+            browser.answer(connection, request, result)
+
+        self.start(behave)
+        step = {"method": "page.screenshot", "params": {"tabId": "t"}}
+        for index, name in enumerate(("page.screenshot", "batch"), 2):
+            self.call(index, name, step["params"] if index == 2 else {"steps": [step]})
+            result = self.wait_for(lambda m: m.get("id") == index)["result"]
+            self.assertEqual(json.dumps(result).count("YWJjZA=="), 1)
+            meta = result["structuredContent"]
+            self.assertEqual(json.loads(result["content"][0]["text"]), meta)
+            if index == 3:
+                meta = meta["results"][0]["result"]
+            self.assertEqual(meta["bytes"], 4)
+            self.assertEqual(result["content"][meta["contentIndex"]]["type"], "image")
 
     def test_a_tool_with_a_longer_budget_outlives_the_default_timeout(self):
         def behave(browser, connection, request):

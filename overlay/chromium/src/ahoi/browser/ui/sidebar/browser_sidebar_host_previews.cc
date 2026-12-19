@@ -4,7 +4,10 @@
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_view.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -18,7 +21,10 @@
 #include "ahoi/browser/ui/sidebar/sidebar_tab_thumbnail_cache.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_row_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view.h"
+#include "base/functional/bind.h"
+#include "base/location.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/time/time.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
@@ -38,6 +44,9 @@ namespace ahoi::sidebar {
 namespace {
 
 constexpr size_t kMaximumSavedThumbnailSnapshots = 64;
+constexpr size_t kMaximumCachedLiveThumbnails = 24;
+constexpr base::TimeDelta kThumbnailSubscriptionReleaseDelay =
+    base::Milliseconds(500);
 
 gfx::ImageSkia RasterizePreviewIcon(const ui::ImageModel& icon,
                                     const ui::ColorProvider* colors) {
@@ -46,6 +55,170 @@ gfx::ImageSkia RasterizePreviewIcon(const ui::ImageModel& icon,
 }
 
 }  // namespace
+
+void BrowserSidebarHostView::InitializeTabPreviewController() {
+  tab_preview_controller_ = std::make_unique<SidebarTabPreviewController>(
+      base::BindRepeating(
+          [](base::WeakPtr<BrowserSidebarHostView> host,
+             const SidebarTabPreviewTarget& target)
+              -> std::optional<SidebarTabPreviewData> {
+            return host ? host->ResolveTabPreviewData(target) : std::nullopt;
+          },
+          weak_ptr_factory_.GetWeakPtr()),
+      base::BindRepeating(
+          [](base::WeakPtr<BrowserSidebarHostView> host,
+             const SidebarTabPreviewTarget& target, const views::View* anchor) {
+            return host && host->ValidateTabPreviewAnchor(target, anchor);
+          },
+          weak_ptr_factory_.GetWeakPtr()));
+  tab_preview_controller_->SetActionCallback(
+      base::BindRepeating(&BrowserSidebarHostView::RunTabCardAction,
+                          weak_ptr_factory_.GetWeakPtr()));
+  tab_preview_controller_->SetInactiveCallback(base::BindRepeating(
+      &BrowserSidebarHostView::ScheduleIdleThumbnailSubscriptionRelease,
+      weak_ptr_factory_.GetWeakPtr()));
+}
+
+void BrowserSidebarHostView::EnsureTabThumbnailSubscription(
+    tabs::TabInterface* tab,
+    std::set<int>* keep_handles) {
+  if (!tab || !tab->GetContents()) {
+    return;
+  }
+  const int handle = tab->GetHandle().raw_value();
+  auto [it, inserted] = thumbnails_.tab_cache.try_emplace(handle, nullptr);
+  if (inserted) {
+    it->second = std::make_unique<CachedTabThumbnail>(
+        base::BindRepeating(&BrowserSidebarHostView::OnTabThumbnailChanged,
+                            weak_ptr_factory_.GetWeakPtr(), handle));
+  }
+  thumbnails_.tab_cache_recency[handle] = ++thumbnails_.tab_recency;
+  it->second->Observe(tab);
+  thumbnails_.active_subscription_handles.insert(handle);
+  if (keep_handles) {
+    keep_handles->insert(handle);
+  }
+}
+
+void BrowserSidebarHostView::KeepOnlyThumbnailSubscriptions(
+    const std::set<int>& keep_handles) {
+  for (auto it = thumbnails_.active_subscription_handles.begin();
+       it != thumbnails_.active_subscription_handles.end();) {
+    if (keep_handles.contains(*it)) {
+      ++it;
+      continue;
+    }
+    if (const auto cached = thumbnails_.tab_cache.find(*it);
+        cached != thumbnails_.tab_cache.end() && cached->second) {
+      cached->second->PauseSubscription();
+    }
+    it = thumbnails_.active_subscription_handles.erase(it);
+  }
+  while (thumbnails_.tab_cache.size() > kMaximumCachedLiveThumbnails) {
+    int oldest_handle = -1;
+    uint64_t oldest_recency = 0;
+    for (const auto& [handle, entry] : thumbnails_.tab_cache) {
+      if (keep_handles.contains(handle) || (entry && entry->is_subscribed())) {
+        continue;
+      }
+      const auto recency_it = thumbnails_.tab_cache_recency.find(handle);
+      const uint64_t recency =
+          recency_it != thumbnails_.tab_cache_recency.end() ? recency_it->second
+                                                            : 0;
+      if (oldest_handle == -1 || recency < oldest_recency) {
+        oldest_handle = handle;
+        oldest_recency = recency;
+      }
+    }
+    if (oldest_handle == -1) {
+      break;
+    }
+    thumbnails_.tab_cache.erase(oldest_handle);
+    thumbnails_.tab_cache_recency.erase(oldest_handle);
+  }
+}
+
+void BrowserSidebarHostView::ScheduleIdleThumbnailSubscriptionRelease() {
+  thumbnails_.release_timer.Start(
+      FROM_HERE, kThumbnailSubscriptionReleaseDelay,
+      base::BindOnce(&BrowserSidebarHostView::ReleaseIdleThumbnailSubscriptions,
+                     weak_ptr_factory_.GetWeakPtr()));
+}
+
+void BrowserSidebarHostView::ReleaseIdleThumbnailSubscriptions() {
+  std::set<int> keep_handles;
+  const auto collect_runtime_tab = [&](tabs::TabInterface* tab) {
+    if (!tab || !tab_strip_model_) {
+      return;
+    }
+    if (tab->GetSplit().has_value()) {
+      if (const split_tabs::SplitTabData* const split_data =
+              tab_strip_model_->GetSplitData(*tab->GetSplit())) {
+        for (tabs::TabInterface* pane : split_data->ListTabs()) {
+          if (pane) {
+            keep_handles.insert(pane->GetHandle().raw_value());
+          }
+        }
+        return;
+      }
+    }
+    keep_handles.insert(tab->GetHandle().raw_value());
+  };
+  const auto collect_saved_node = [&](const base::Uuid& node_id) {
+    if (!session_bridge_) {
+      return;
+    }
+    for (const base::Uuid& pane_id : GetMoveGroupNodeIds(node_id)) {
+      if (tabs::TabInterface* const live_tab =
+              session_bridge_->FindTabByTreeNodeId(pane_id)) {
+        keep_handles.insert(live_tab->GetHandle().raw_value());
+      }
+    }
+  };
+  if (tab_preview_controller_ && tab_preview_controller_->IsActive() &&
+      tab_preview_controller_->active_target().has_value()) {
+    const SidebarTabPreviewTarget& target =
+        *tab_preview_controller_->active_target();
+    if (target.kind == SidebarTabPreviewTarget::Kind::kRuntimeTab) {
+      collect_runtime_tab(FindRuntimeTab(target.runtime_tab_handle));
+    } else {
+      collect_saved_node(target.saved_node_id);
+    }
+  }
+  if (dragged_runtime_tab_handle_.has_value()) {
+    collect_runtime_tab(FindRuntimeTab(*dragged_runtime_tab_handle_));
+  }
+  if (dragged_node_id_.has_value()) {
+    collect_saved_node(*dragged_node_id_);
+  }
+  KeepOnlyThumbnailSubscriptions(keep_handles);
+}
+
+void BrowserSidebarHostView::RetainDragThumbnailSubscriptions() {
+  thumbnails_.release_timer.Stop();
+  std::set<int> drag_handles;
+  if (dragged_runtime_tab_handle_.has_value() && tab_strip_model_) {
+    if (tabs::TabInterface* const tab =
+            FindRuntimeTab(*dragged_runtime_tab_handle_)) {
+      const split_tabs::SplitTabData* const split_data =
+          tab->GetSplit().has_value()
+              ? tab_strip_model_->GetSplitData(*tab->GetSplit())
+              : nullptr;
+      for (tabs::TabInterface* pane :
+           split_data ? split_data->ListTabs()
+                      : std::vector<tabs::TabInterface*>{tab}) {
+        EnsureTabThumbnailSubscription(pane, &drag_handles);
+      }
+    }
+  }
+  if (dragged_node_id_.has_value() && session_bridge_) {
+    for (const base::Uuid& pane_id : GetMoveGroupNodeIds(*dragged_node_id_)) {
+      EnsureTabThumbnailSubscription(
+          session_bridge_->FindTabByTreeNodeId(pane_id), &drag_handles);
+    }
+  }
+  KeepOnlyThumbnailSubscriptions(drag_handles);
+}
 
 void BrowserSidebarHostView::OnTabThumbnailChanged(int runtime_tab_handle) {
   const auto cache = thumbnails_.tab_cache.find(runtime_tab_handle);
@@ -98,6 +271,7 @@ void BrowserSidebarHostView::OnRuntimeTabHoverChanged(
   }
   if (hovered) {
     InvalidateAndCloseGroupRecentBubble();
+    thumbnails_.release_timer.Stop();
     const split_tabs::SplitTabData* const split_data =
         tab->GetSplit().has_value()
             ? tab_strip_model_->GetSplitData(*tab->GetSplit())
@@ -106,10 +280,12 @@ void BrowserSidebarHostView::OnRuntimeTabHoverChanged(
         split_data
             ? split_data->ListTabs()
             : std::vector<tabs::TabInterface*>{tab.get()};
+    std::set<int> hover_handles;
     for (tabs::TabInterface* preview_tab : preview_tabs) {
       if (!preview_tab || !preview_tab->GetContents()) {
         continue;
       }
+      EnsureTabThumbnailSubscription(preview_tab, &hover_handles);
       const auto cached = thumbnails_.tab_cache.find(
           preview_tab->GetHandle().raw_value());
       // A pane image from before a split or resize is stale, not missing.
@@ -124,6 +300,9 @@ void BrowserSidebarHostView::OnRuntimeTabHoverChanged(
         helper->CaptureThumbnailOnTabBackgrounded();
       }
     }
+    KeepOnlyThumbnailSubscriptions(hover_handles);
+  } else {
+    ScheduleIdleThumbnailSubscriptionRelease();
   }
   tab_preview_controller_->OnRuntimeTabHover(tab->GetHandle().raw_value(),
                                              anchor, hovered);
@@ -137,6 +316,8 @@ void BrowserSidebarHostView::OnSavedPageHoverChanged(const base::Uuid& node_id,
   }
   if (hovered) {
     InvalidateAndCloseGroupRecentBubble();
+    thumbnails_.release_timer.Stop();
+    std::set<int> hover_handles;
     // Match the panes GetSavedPageDragThumbnails() shows for this node.
     for (const base::Uuid& pane_id : GetMoveGroupNodeIds(node_id)) {
       tabs::TabInterface* const live_tab =
@@ -144,6 +325,7 @@ void BrowserSidebarHostView::OnSavedPageHoverChanged(const base::Uuid& node_id,
       if (!live_tab || !live_tab->GetContents()) {
         continue;
       }
+      EnsureTabThumbnailSubscription(live_tab, &hover_handles);
       const auto cached =
           thumbnails_.tab_cache.find(live_tab->GetHandle().raw_value());
       const bool needs_thumbnail =
@@ -155,6 +337,9 @@ void BrowserSidebarHostView::OnSavedPageHoverChanged(const base::Uuid& node_id,
         }
       }
     }
+    KeepOnlyThumbnailSubscriptions(hover_handles);
+  } else {
+    ScheduleIdleThumbnailSubscriptionRelease();
   }
   tab_preview_controller_->OnSavedPageHover(node_id, anchor, hovered);
 }

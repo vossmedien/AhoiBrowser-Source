@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "ahoi/browser/extensions/native_extension_setup_inventory.h"
+#include "ahoi/browser/extensions/webstore_silent_installer.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
@@ -106,6 +107,7 @@ class Operation final : public NativeExtensionSetupOperation,
   ~Operation() override {
     cancelled_->store(true, std::memory_order_release);
     weak_factory_.InvalidateWeakPtrs();
+    silent_installer_.reset();
     if (installer_) {
       installer_->Cancel();
     }
@@ -147,7 +149,24 @@ class Operation final : public NativeExtensionSetupOperation,
         Finish(Disposition::kUnsupported);
         return;
       }
-      if (!request_.user_initiated || !window_) {
+      if (!request_.user_initiated) {
+        // Explicit user decision (ADR 0010, 2026-12-16): valid synced Chrome
+        // Web Store extensions install automatically in the background without
+        // modal prompts, keeping publisher proof, blocklist, policy and
+        // operation-lease checks fail-closed.
+        WebstoreSilentInstallOptions options;
+        options.activation_authorization = authorization_;
+        options.install_disabled = !desired.enabled;
+        const auto weak_this = weak_factory_.GetWeakPtr();
+        auto handle = StartWebstoreSilentInstall(
+            profile_, desired.extension_id, std::move(options),
+            base::BindOnce(&Operation::OnSilentInstalled, weak_this));
+        if (weak_this && completion_) {
+          silent_installer_ = std::move(handle);
+        }
+        return;
+      }
+      if (!window_) {
         Finish(Disposition::kNeedsConfirmation);
         return;
       }
@@ -258,6 +277,23 @@ class Operation final : public NativeExtensionSetupOperation,
                : Disposition::kFailed;
   }
 
+  void OnSilentInstalled(
+      base::expected<WebstoreSilentInstallResult, WebstoreSilentInstallError>
+          outcome) {
+    silent_installer_.reset();
+    if (!authorization_.Run()) {
+      Finish(Disposition::kCancelled);
+      return;
+    }
+    if (outcome.has_value()) {
+      Finish(Readback());
+      return;
+    }
+    Finish(outcome.error() == WebstoreSilentInstallError::kBlocklisted
+               ? Disposition::kBlockedByPolicy
+               : Disposition::kFailed);
+  }
+
   void OnInstalled(bool success,
                    const std::string& error,
                    ::extensions::webstore_install::Result result) {
@@ -286,6 +322,7 @@ class Operation final : public NativeExtensionSetupOperation,
   base::OnceCallback<void(sync::ExtensionRestoreResult)> completion_;
   const std::shared_ptr<std::atomic<bool>> cancelled_;
   const sync::SyncAuthorization authorization_;
+  std::unique_ptr<WebstoreSilentInstallHandle> silent_installer_;
   scoped_refptr<ScopedWebstoreInstaller> installer_;
   std::unique_ptr<ExtensionEnableFlow> enable_flow_;
   base::WeakPtrFactory<Operation> weak_factory_{this};

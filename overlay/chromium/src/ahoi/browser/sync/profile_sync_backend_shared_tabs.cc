@@ -332,7 +332,14 @@ SharedTabCaptureResult ProfileSyncBackend::ApplySharedTabCapture(
     value.title = tab.title;
     FitRemoteTabRecordForSync(&value);
     value.pinned = tab.pinned;
-    if (tab.active && now - value.last_active >= base::Seconds(5)) {
+    // A rapid A → B → A is a real selection change even within the throttle
+    // window. Background navigations must not claim focus. Never publish
+    // selection for a device-local target.
+    value.selected_in_window =
+        tab.active && tab.target_kind == SharedTabTargetKind::kWeb;
+    if (value.selected_in_window &&
+        (!previous.selected_in_window ||
+         now - value.last_active >= base::Seconds(5))) {
       value.last_active = now;
     }
     if (old != committed_live.end() && value == previous) {
@@ -352,6 +359,20 @@ SharedTabCaptureResult ProfileSyncBackend::ApplySharedTabCapture(
       return result;
     }
   }
+  if (changes.empty()) {
+    if (!authority.Run()) {
+      result.disposition = SharedTabCaptureDisposition::kDeferred;
+      result.readiness.issue = SharedTabSyncIssue::kCaptureDeferred;
+      return result;
+    }
+    live_tabs_ = std::move(committed_live);
+    live_tab_windows_ = std::move(committed_windows);
+    applied_capture_generation_ = request.capture.generation;
+    result.disposition = SharedTabCaptureDisposition::kApplied;
+    result.needs_sync = false;
+    result.authorization = std::move(authority);
+    return result;
+  }
   const auto stored = store_->PutLocalBatch(changes, authority);
   if (stored != SyncStore::Result::kOk) {
     result.disposition = stored == SyncStore::Result::kNotAuthorized
@@ -369,6 +390,60 @@ SharedTabCaptureResult ProfileSyncBackend::ApplySharedTabCapture(
   applied_capture_generation_ = request.capture.generation;
   result.disposition = SharedTabCaptureDisposition::kApplied;
   result.needs_sync = !changes.empty();
+  result.authorization = std::move(authority);
+  result.readiness = SharedTabState();
+  if (tabs_service_->Refresh() == SyncStore::Result::kOk) {
+    result.snapshot = tabs_service_->GetSnapshot();
+  }
+  return result;
+}
+
+SharedTabCaptureResult ProfileSyncBackend::ClearDetachedWindowSelection(
+    const std::string& window_key) {
+  SharedTabCaptureResult result;
+  result.readiness = SharedTabState();
+  auto authority = CaptureSharedAuthorization(true);
+  if (window_key.empty() || !authority || !authority.Run()) {
+    result.disposition = SharedTabCaptureDisposition::kDeferred;
+    result.readiness.issue = SharedTabSyncIssue::kCaptureDeferred;
+    return result;
+  }
+
+  const auto now = base::Time::Now();
+  auto committed_live = live_tabs_;
+  std::vector<SyncRecord> changes;
+  for (const auto& [key, window] : live_tab_windows_) {
+    if (window != window_key) {
+      continue;
+    }
+    const auto found = committed_live.find(key);
+    if (found == committed_live.end() || !found->second.selected_in_window) {
+      continue;
+    }
+    auto cleared = found->second;
+    cleared.selected_in_window = false;
+    cleared.version = {.stamp = clock_.Tick(now)};
+    changes.emplace_back(cleared);
+    found->second = std::move(cleared);
+  }
+  if (changes.empty()) {
+    result.disposition = SharedTabCaptureDisposition::kApplied;
+    result.authorization = std::move(authority);
+    return result;
+  }
+  const auto stored = store_->PutLocalBatch(changes, authority);
+  if (stored != SyncStore::Result::kOk) {
+    result.disposition = stored == SyncStore::Result::kDatabaseError
+                             ? SharedTabCaptureDisposition::kStoreError
+                             : SharedTabCaptureDisposition::kDeferred;
+    result.readiness.issue = stored == SyncStore::Result::kDatabaseError
+                                 ? SharedTabSyncIssue::kStoreError
+                                 : SharedTabSyncIssue::kCaptureDeferred;
+    return result;
+  }
+  live_tabs_ = std::move(committed_live);
+  result.disposition = SharedTabCaptureDisposition::kApplied;
+  result.needs_sync = true;
   result.authorization = std::move(authority);
   result.readiness = SharedTabState();
   if (tabs_service_->Refresh() == SyncStore::Result::kOk) {

@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <memory>
+#include <string>
 
 #include "ahoi/browser/tab_tree/tab_tree_store.h"
+#include "base/files/file_util.h"
 #include "base/files/scoped_temp_dir.h"
+#include "base/strings/cstring_view.h"
 #include "base/test/bind.h"
 #include "sql/database.h"
 #include "sql/statement.h"
@@ -13,7 +16,6 @@
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace ahoi::tab_tree {
-namespace {
 
 class AhoiTabTreePersistenceTest : public testing::Test {
  protected:
@@ -32,6 +34,18 @@ class AhoiTabTreePersistenceTest : public testing::Test {
     ASSERT_EQ(TabTreeStore::Result::kOk,
               store_->ExportPersistenceSnapshot(&initial_));
     ASSERT_TRUE(initial_.sync_baseline_receipt.empty());
+  }
+
+  std::string QueryPragmaString(base::cstring_view sql_text) {
+    DCHECK_CALLED_ON_VALID_SEQUENCE(store_->sequence_checker_);
+    sql::Statement stmt(store_->db_.GetUniqueStatement(sql_text));
+    return stmt.Step() ? stmt.ColumnString(0) : std::string();
+  }
+
+  int QueryPragmaInt(base::cstring_view sql_text) {
+    DCHECK_CALLED_ON_VALID_SEQUENCE(store_->sequence_checker_);
+    sql::Statement stmt(store_->db_.GetUniqueStatement(sql_text));
+    return stmt.Step() ? stmt.ColumnInt(0) : -1;
   }
 
   base::ScopedTempDir directory_;
@@ -134,5 +148,28 @@ TEST_F(AhoiTabTreePersistenceTest, RevocationBeforeCommitKeepsTreeAndBaseline) {
   EXPECT_EQ(initial_, after);
 }
 
-}  // namespace
+TEST_F(AhoiTabTreePersistenceTest,
+       OnDiskStoreUsesWalModeWithoutFullFsyncAndCheckpointsCleanly) {
+  EXPECT_EQ("wal", QueryPragmaString("PRAGMA journal_mode"));
+  EXPECT_EQ(0, QueryPragmaInt("PRAGMA fullfsync"));
+  // WAL default in Chromium sql::Database is PRAGMA synchronous = NORMAL (1).
+  EXPECT_EQ(1, QueryPragmaInt("PRAGMA synchronous"));
+
+  EXPECT_TRUE(store_->Checkpoint());
+  const base::FilePath wal_path = sql::Database::WriteAheadLogPath(path_);
+  if (base::PathExists(wal_path)) {
+    EXPECT_EQ(0, base::GetFileSize(wal_path).value_or(-1));
+  }
+
+  store_.reset();
+  EXPECT_FALSE(base::PathExists(wal_path));
+
+  TabTreeStore reloaded;
+  ASSERT_TRUE(reloaded.Initialize(path_));
+  TabTreeStore::PersistenceSnapshot persisted;
+  ASSERT_EQ(TabTreeStore::Result::kOk,
+            reloaded.ExportPersistenceSnapshot(&persisted));
+  EXPECT_EQ(initial_, persisted);
+}
+
 }  // namespace ahoi::tab_tree

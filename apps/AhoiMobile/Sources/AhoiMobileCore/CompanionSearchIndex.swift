@@ -36,6 +36,12 @@ public struct CompanionSearchResult: Codable, Equatable, Hashable, Sendable, Ide
         self.deviceName = deviceName
         self.workspaceName = workspaceName
     }
+
+    /// False when the detail line would only repeat the title, as for a page
+    /// listed by its address; the address stays searchable.
+    public var showsDetail: Bool {
+        !detail.isEmpty && detail != title
+    }
 }
 
 /// Search stays local because the URL/title payloads are stored in
@@ -73,7 +79,7 @@ public actor LocalSearchIndex {
             result.append(.init(
                 id: node.id.rawValue,
                 kind: node.kind == .folder ? .folder : .savedPage,
-                title: node.title,
+                title: Self.displayTitle(node.title, address: node.url),
                 detail: node.kind == .folder
                     ? CompanionL10n.string("search.kind.folder", fallback: "Folder")
                     : CompanionL10n.string(
@@ -88,7 +94,7 @@ public actor LocalSearchIndex {
             result.append(.init(
                 id: visit.id.rawValue,
                 kind: .history,
-                title: visit.title,
+                title: Self.displayTitle(visit.title, address: visit.url),
                 detail: visit.url,
                 url: visit.url
             ))
@@ -96,7 +102,7 @@ public actor LocalSearchIndex {
         for bookmark in snapshot.visibleBookmarks where bookmark.kind == .url {
             result.append(.init(
                 id: bookmark.id.rawValue, kind: .bookmark,
-                title: bookmark.title.isEmpty ? bookmark.url : bookmark.title,
+                title: Self.displayTitle(bookmark.title, address: bookmark.url),
                 detail: CompanionL10n.string("bookmark.library.title", fallback: "Bookmarks"),
                 url: bookmark.url
             ))
@@ -105,7 +111,7 @@ public actor LocalSearchIndex {
             result.append(.init(
                 id: tab.id.rawValue,
                 kind: .remoteTab,
-                title: tab.title,
+                title: Self.displayTitle(tab.title, address: tab.url),
                 detail: tab.url,
                 url: tab.url,
                 deviceName: tab.deviceName,
@@ -132,5 +138,13 @@ public actor LocalSearchIndex {
                     ).contains(normalizedQuery)
                 }
         }.prefix(limit).map { $0 }
+    }
+
+    /// A page without a usable title is listed by its address, as in the
+    /// history list, so a result row is never blank.
+    static func displayTitle(_ title: String, address: String?) -> String {
+        guard title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let address, !address.isEmpty else { return title }
+        return address
     }
 }

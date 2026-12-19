@@ -434,4 +434,64 @@ void ResourcePolicyService::OnMemorySaverModeChanged() {
   RefreshAllTabs();
 }
 
+void ResourcePolicyService::OnDownloadCreated(content::DownloadManager*,
+                                              download::DownloadItem* item) {
+  if (!item || observed_downloads_.contains(item)) {
+    return;
+  }
+  observed_downloads_.insert(item);
+  download_in_progress_[item] = !item->IsDone();
+  item->AddObserver(this);
+  RefreshAllTabs();
+}
+
+void ResourcePolicyService::ManagerGoingDown(
+    content::DownloadManager* manager) {
+  if (manager != download_manager_) {
+    return;
+  }
+  for (download::DownloadItem* item : observed_downloads_) {
+    item->RemoveObserver(this);
+  }
+  observed_downloads_.clear();
+  download_in_progress_.clear();
+  observing_download_manager_ = false;
+  download_manager_ = nullptr;
+  RefreshAllTabs();
+}
+
+void ResourcePolicyService::OnDownloadUpdated(download::DownloadItem* item) {
+  if (!item) {
+    return;
+  }
+  const bool in_progress = !item->IsDone();
+  auto [it, inserted] = download_in_progress_.try_emplace(item, in_progress);
+  if (!inserted && it->second == in_progress) {
+    return;
+  }
+  it->second = in_progress;
+  RefreshAllTabs();
+}
+
+void ResourcePolicyService::OnDownloadRemoved(download::DownloadItem* item) {
+  auto it = download_in_progress_.find(item);
+  if (it != download_in_progress_.end() && it->second) {
+    it->second = false;
+    RefreshAllTabs();
+  }
+}
+
+void ResourcePolicyService::OnDownloadDestroyed(download::DownloadItem* item) {
+  const auto activity = download_in_progress_.find(item);
+  const bool was_in_progress =
+      activity != download_in_progress_.end() && activity->second;
+  download_in_progress_.erase(item);
+  if (!observed_downloads_.erase(item)) {
+    return;
+  }
+  if (was_in_progress) {
+    RefreshAllTabs();
+  }
+}
+
 }  // namespace ahoi::resource_policy

@@ -11,6 +11,10 @@ public enum CompanionBrowserSettingCatalog {
     }
     private enum Rule: Sendable {
         case boolean
+        case sidebarDensity
+        case sidebarPosition
+        case privacyGlobalMode
+        case startupMode
         case autoHideDelay
         case charset
         case fontScale
@@ -29,9 +33,32 @@ public enum CompanionBrowserSettingCatalog {
         searchEngineSettingID: .searchEngine,
         "ahoi.appearance.glass_enabled": .boolean,
         "ahoi.appearance.sidebar_page_tint_enabled": .boolean,
+        "ahoi.appearance.sidebar_density": .sidebarDensity,
+        "ahoi.appearance.bookmark_shelf_visible": .boolean,
+        "ahoi.appearance.favorites_visible": .boolean,
+        "ahoi.appearance.sidebar_unread_badge_enabled": .boolean,
+        "ahoi.appearance.sidebar_position": .sidebarPosition,
         "ahoi.navigation.floating_auto_hide_enabled": .boolean,
         "ahoi.navigation.floating_reveal_notch_enabled": .boolean,
         "ahoi.navigation.floating_auto_hide_delay_ms": .autoHideDelay,
+        "ahoi.navigation.workspace_swipe.enabled": .boolean,
+        "ahoi.navigation.workspace_swipe.reverse_direction": .boolean,
+        "ahoi.navigation.cmd_scroll.enabled": .boolean,
+        "ahoi.navigation.middle_click_autoscroll.enabled": .boolean,
+        "ahoi.navigation.close_activates_last_used_tab": .boolean,
+        "ahoi.peek.auto_from_saved_pages": .boolean,
+        "ahoi.peek.shift_click": .boolean,
+        "ahoi.command_bar.calculator_enabled": .boolean,
+        "ahoi.command_bar.new_document_shortcuts_enabled": .boolean,
+        "ahoi.command_bar.bangs_enabled": .boolean,
+        "ahoi.command_bar.search_first": .boolean,
+        "ahoi.privacy.global_mode": .privacyGlobalMode,
+        "ahoi.privacy.clean_copied_links": .boolean,
+        "ahoi.session.startup_mode": .startupMode,
+        "ahoi.developer_toolkit.enabled": .boolean,
+        "ahoi.developer_toolbar.show_cookie_button": .boolean,
+        "ahoi.developer_toolbar.show_cache_button": .boolean,
+        "ahoi.developer_toolbar.show_toolkit_button": .boolean,
         "browser.show_home_button": .boolean,
         "browser.show_forward_button": .boolean,
         "browser.pin_split_tab_button": .boolean,
@@ -89,6 +116,14 @@ public enum CompanionBrowserSettingCatalog {
             guard let charset = value as? String else { return false }
             return charset == "UTF-8" || charset == "windows-1252"
         }
+        if case .privacyGlobalMode = rule {
+            guard let mode = value as? String else { return false }
+            return mode == "strict" || mode == "chromium-compatible"
+        }
+        if case .startupMode = rule {
+            guard let mode = value as? String else { return false }
+            return mode == "ask" || mode == "continue" || mode == "empty"
+        }
         if case .searchEngine = rule {
             guard let engine = value as? String else { return false }
             return MobileSearchEngine(rawValue: engine) != nil
@@ -103,6 +138,10 @@ public enum CompanionBrowserSettingCatalog {
         guard numeric.isFinite else { return false }
         let integer = Int(exactly: numeric)
         switch rule {
+        case .sidebarDensity:
+            return integer.map { [0, 1, 2].contains($0) } ?? false
+        case .sidebarPosition:
+            return integer.map { [0, 1].contains($0) } ?? false
         case .autoHideDelay:
             return integer.map { (100...10_000).contains($0) } ?? false
         case .fontScale:
@@ -114,7 +153,8 @@ public enum CompanionBrowserSettingCatalog {
             return integer.map { [0, 1, 2, 3, 4, 5, 7, 8].contains($0) } ?? false
         case .readingSpacing:
             return integer.map { [1, 2, 3].contains($0) } ?? false
-        case .boolean, .charset, .searchEngine, .linkRouting, .shortcutBindings:
+        case .boolean, .charset, .privacyGlobalMode, .startupMode, .searchEngine,
+             .linkRouting, .shortcutBindings:
             return false
         }
     }

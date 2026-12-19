@@ -346,13 +346,12 @@ void SidebarTreeView::Layout(PassKey) {
 gfx::Size SidebarTreeView::CalculatePreferredSize(
     const views::SizeBounds& /*available_size*/) const {
   const int visual_height = GetVisualRowsHeight(BuildVisualRows());
-  // The permanent trailing surface appends at the workspace root, including
-  // when folders are expanded. It must belong to this View's hit area rather
-  // than an inert host gap, and must not appear/move rows only after drag
-  // start.
-  int height = visual_height;
-  if (preferred_height_animation_active_) {
-    height = GetAnimatedHeight();
+  // Keep a compact permanent trailing drop strip below saved rows (and a full
+  // row viewport when empty) so drag start never shifts the tab lists.
+  int height =
+      preferred_height_animation_active_ ? GetAnimatedHeight() : visual_height;
+  if (model().rows().empty() && height == 0 && !UsesDropGhostPresentation()) {
+    return gfx::Size(0, kEmptyRootDropHeight);
   }
   height = base::saturated_cast<int>(static_cast<int64_t>(height) +
                                      kRootAppendDropHeight +
@@ -448,18 +447,7 @@ bool SidebarTreeView::OnKeyPressed(const ui::KeyEvent& event) {
       return true;
     case ui::VKEY_BACK:
     case ui::VKEY_DELETE:
-      if (model().selected_node_id().has_value() && !selected_node_suppressed &&
-          !model().is_search_projection_active()) {
-        const base::Uuid node_id = *model().selected_node_id();
-        if (delegate_ && delegate_->CloseTemporaryPageForDeletion(node_id)) {
-          return true;
-        }
-        const auto result = controller_->DeleteNode(node_id, base::Time::Now());
-        if (result != tab_tree::TabTreeStore::Result::kOk && delegate_) {
-          delegate_->OnMutationFailed(result);
-        }
-      }
-      return true;
+      return HandleDeleteKeyPressed(selected_node_suppressed);
     default:
       return false;
   }
@@ -563,8 +551,7 @@ void SidebarTreeView::OnPaintBackground(gfx::Canvas* canvas) {
   const int row_width = std::max(width(), 1);
   const ui::ColorProvider* colors = GetColorProvider();
 
-  // Before/after is the insertion marker's job. The separate trailing area
-  // shows only a validated root append, never the last row/folder.
+  selection_slide_.Paint(canvas);
   gfx::RectF append_target(GetRootAppendDropBounds(visual_rows));
   append_target.Inset(gfx::InsetsF(visual_style::kSidebarDropTargetInset));
   const bool root_accepting = drop_indicator_.has_value() &&
@@ -602,14 +589,14 @@ void SidebarTreeView::OnPaintBackground(gfx::Canvas* canvas) {
     fill.setAntiAlias(true);
     fill.setStyle(cc::PaintFlags::kFill_Style);
     fill.setColor(colors->GetColor(visual_style::kDropTargetSurface));
-    canvas->DrawRoundRect(append_target, visual_style::kRowCornerRadius, fill);
+    canvas->DrawRoundRect(append_target, visual_style::kSidebarTabCornerRadius, fill);
     cc::PaintFlags outline;
     outline.setAntiAlias(true);
     outline.setStyle(cc::PaintFlags::kStroke_Style);
     outline.setStrokeWidth(
         visual_style::kSidebarDropTargetAcceptingOutlineThickness);
     outline.setColor(colors->GetColor(visual_style::kAccent));
-    canvas->DrawRoundRect(append_target, visual_style::kRowCornerRadius,
+    canvas->DrawRoundRect(append_target, visual_style::kSidebarTabCornerRadius,
                           outline);
   }
 
@@ -689,12 +676,12 @@ void SidebarTreeView::OnPaintBackground(gfx::Canvas* canvas) {
     }
     gfx::RectF background(group_bounds);
     background.Inset(gfx::InsetsF::VH(2.0f, 4.0f));
-    canvas->DrawRoundRect(background, visual_style::kRowCornerRadius,
+    canvas->DrawRoundRect(background, visual_style::kSidebarTabCornerRadius,
                           group_fill);
     gfx::RectF outline_bounds = background;
     outline_bounds.Inset(separator.getStrokeWidth() / 2.0f);
     canvas->DrawRoundRect(outline_bounds,
-                          std::max(0.0f, visual_style::kRowCornerRadius -
+                          std::max(0.0f, visual_style::kSidebarTabCornerRadius -
                                              separator.getStrokeWidth() / 2.0f),
                           separator);
 

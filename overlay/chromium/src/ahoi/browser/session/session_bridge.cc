@@ -124,6 +124,7 @@ void SessionBridge::Shutdown() {
 
   CancelPendingSyncedTabTreeApply();
   persistence_timer_.Stop();
+  if (command_service_) { command_service_->SetPendingRefreshCallback({}); }
   while (!pending_temporary_closes_.empty()) {
     const auto node_id = *pending_temporary_closes_.begin();
     DeleteClosedTemporaryPage(node_id);
@@ -132,6 +133,8 @@ void SessionBridge::Shutdown() {
     PersistTabTreeNow();
   }
   shutting_down_ = true;
+  command_publish_timer_.Stop();
+  remote_tombstone_closes_.clear();
   extension_setup_operations_.clear();
   extension_user_settings_subscription_ = {};
   tab_tree_ready_ = false;
@@ -319,11 +322,9 @@ bool SessionBridge::FinishRuntimeInitialization() {
   workspace_structure_controller_ =
       std::make_unique<session::WorkspaceStructureController>(this, profile_);
   workspace_structure_controller_->Initialize();
-  // The sidebar may already be showing its immediate bootstrap projection.
-  // Publish one authoritative ready transition even when restoration did not
-  // otherwise mutate a tracked tab, so saved/runtime classification cannot
-  // remain stuck on the bootstrap store.
   runtime_presentation_changed_callbacks_.Notify();
+  command_service_->SetPendingRefreshCallback(base::BindRepeating(
+      &SessionBridge::FlushPendingCommandItems, weak_ptr_factory_.GetWeakPtr()));
   PublishCommandItems();
   NotifyTabTreeSnapshotChanged();
   // After every browser and tab is tracked: finish removals of deleted
@@ -570,11 +571,7 @@ bool SessionBridge::PublishSyncedTabTreeSnapshot() {
     if (tab_tree_store_->GetNode(it->first, &node) !=
             tab_tree::TabTreeStore::Result::kOk ||
         node.tombstone) {
-      if (const auto runtime = runtime_tabs_.find(tab);
-          runtime != runtime_tabs_.end()) {
-        runtime->second.shared_binding_invalidated = true;
-      }
-      UnbindTreeNodeFromTabInternal(tab, /*clear_workspace=*/false);
+      HandleTombstonedTabBinding(tab, it->first, /*invalidate_binding=*/true);
       it = node_tabs_.begin();
       continue;
     }
@@ -588,7 +585,7 @@ bool SessionBridge::PublishSyncedTabTreeSnapshot() {
   }
   ReconcileWorkspaces();
   ScheduleTabTreePersistence();
-  PublishCommandItems();
+  ScheduleCommandItemsPublish();
   runtime_presentation_changed_callbacks_.Notify();
   NotifyTabTreeSnapshotChanged();
   return true;

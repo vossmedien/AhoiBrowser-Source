@@ -165,6 +165,7 @@ constexpr int kMultiArchiveCommand = 1802;
 constexpr int kMultiClearSelectionCommand = 1803;
 // #59 K5: the tidy dialog around the selection, named from its pages.
 constexpr int kMultiNewFolderCommand = 1804;
+constexpr int kMultiDeleteCommand = 1805;
 constexpr int kMultiMoveSubmenuCommand = 1809;
 constexpr int kMultiMoveToWorkspaceCommandBase = 1810;
 constexpr int kCrossLevelMoveCommandBase = 1900;

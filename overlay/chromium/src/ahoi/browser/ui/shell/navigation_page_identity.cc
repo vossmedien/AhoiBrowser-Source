@@ -40,6 +40,7 @@ NavigationPageIdentity ResolveNavigationPageIdentity(
   }
   std::string domain;
   if (url.SchemeIsHTTPOrHTTPS()) {
+    identity.web_page = true;
     domain = net::registry_controlled_domains::GetDomainAndRegistry(
         url, net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
   }

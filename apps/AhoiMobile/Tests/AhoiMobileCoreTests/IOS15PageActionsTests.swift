@@ -55,16 +55,8 @@ final class IOS15PageActionsTests: XCTestCase {
           <p>Published context <select><option>IOS15_SECRET_SELECT_DRAFT</option></select></p>
           <p>Published context <input value="IOS15_SECRET_INPUT_DRAFT"></p>
         `);
-        window.scrollTo(0, 200);
         """#)
-        var scrollReady = false
-        for _ in 0..<400 {
-            if try await page.callJavaScript("return window.scrollY === 200;") as? Bool == true {
-                scrollReady = true
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        let scrollReady = try await settleWindowScroll(of: page, at: 200)
         XCTAssertTrue(scrollReady, "The fixture scroll must settle before the Reader snapshot.")
         guard scrollReady else { throw URLError(.timedOut) }
         let snapshotScript = #"""
@@ -85,6 +77,33 @@ final class IOS15PageActionsTests: XCTestCase {
         XCTAssertEqual(before, after, "Reader must not rewrite the page, history, scroll, or drafts.")
         XCTAssertEqual(browser.selectedTabID, tabID)
         XCTAssertTrue(browser.selectedPage === page)
+    }
+
+    /// querySelector does not enter shadow trees; the Reader must still not
+    /// copy an editable draft rendered inside one.
+    @MainActor
+    func testReaderDoesNotCopyDraftsInsideOpenShadowRoots() async throws {
+        let browser = MobileBrowserController(store: InMemoryMobileBrowserSessionStore())
+        browser.loadUITestFixture()
+        let page = try XCTUnwrap(browser.selectedPage)
+        try await waitForFixture(page)
+        _ = try await page.callJavaScript(#"""
+        const article = document.querySelector('article');
+        for (const markup of [
+          '<span contenteditable="true">IOS15_SECRET_SHADOW_EDITABLE</span>',
+          '<textarea>IOS15_SECRET_SHADOW_TEXTAREA</textarea>'
+        ]) {
+          const host = document.createElement('span');
+          host.attachShadow({mode: 'open'}).innerHTML = markup;
+          const paragraph = document.createElement('p');
+          paragraph.append('Published context with a shadow widget ', host);
+          article.append(paragraph);
+        }
+        """#)
+        let result = await browser.selectedReaderArticle()
+        let text = try XCTUnwrap(result).paragraphs.joined(separator: "\n")
+        XCTAssertTrue(text.contains("The first paragraph is ordinary visible prose"))
+        XCTAssertFalse(text.contains("IOS15_SECRET_"))
     }
 
     @MainActor
@@ -169,6 +188,26 @@ final class IOS15PageActionsTests: XCTestCase {
         XCTAssertEqual(browser.pendingExternalOpen?.id, newRequest.id)
         XCTAssertEqual(browser.confirmPendingExternalOpen(requestID: newRequest.id), newRequest.url)
         XCTAssertNil(browser.confirmPendingExternalOpen(requestID: newRequest.id))
+    }
+
+    /// The test's WebPage has no window. WebKit can reset its window scroll
+    /// to 0 about 20 ms after scrollY first reads the requested value, with
+    /// or without the Reader (measured 16 December 2026). Scroll again until
+    /// the position holds for 15 consecutive reads (about 300 ms).
+    @MainActor
+    private func settleWindowScroll(of page: WebPage, at y: Int) async throws -> Bool {
+        var stableReads = 0
+        for _ in 0..<400 {
+            if try await page.callJavaScript("return window.scrollY === \(y);") as? Bool == true {
+                stableReads += 1
+                if stableReads >= 15 { return true }
+            } else {
+                stableReads = 0
+                _ = try await page.callJavaScript("window.scrollTo(0, \(y));")
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        return false
     }
 
     @MainActor

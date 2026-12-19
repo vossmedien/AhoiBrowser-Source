@@ -185,8 +185,9 @@ class ProfileSyncService final
   std::vector<base::Uuid> approved_remote_control_devices() const;
   std::vector<std::string> permitted_setting_ids() const;
   std::vector<std::string> supported_setting_ids() const;
-  // One deliberate "browser settings" category action in the native Sync UI.
-  // Never invoke implicitly from startup, account discovery or global opt-in.
+  // Category toggle in the native Sync UI. Defaults on once Ahoi Sync is
+  // enabled (ADR 0010, user decision 2026-12-17), remains gated on
+  // kSyncEnabledPref, and stays revocable here or on account transition.
   [[nodiscard]] bool SetBrowserSettingsSyncEnabled(bool enabled);
   bool extension_setup_sync_enabled() const;
   bool SetExtensionSetupSyncEnabled(bool enabled);
@@ -224,9 +225,14 @@ class ProfileSyncService final
 
  private:
   void RequestSync(bool user_initiated);
+  void ScheduleHistorySync();
   void OnIncomingState(std::optional<SyncStateSnapshot> snapshot,
                        SyncAuthorization authorization);
   friend class ProfileSyncServiceTest;
+  friend class ProfileSyncServiceExtensionSetupTest;
+  friend class ProfileSyncServiceSettingsTest;
+  friend class ProfileSyncServiceSharedCaptureTest;
+  friend class ProfileSyncServiceHistoryDebounceTest;
   friend class BookmarkSyncAuthorizationTest;
 
   void StartBackend();
@@ -241,6 +247,10 @@ class ProfileSyncService final
   void OnSharedTabSupportUpdated(std::optional<SyncStateSnapshot> snapshot);
   void SetSharedTabState(SharedTabSyncState state);
   void OnSharedTabCaptureApplied(SharedTabCaptureResult result);
+  void DispatchDetachedWindowSelectionClear(std::string window_key);
+  void RetryDetachedWindowSelectionClears();
+  void OnDetachedWindowSelectionCleared(std::string window_key,
+                                        SharedTabCaptureResult result);
   void RefreshSharedTabProjection();
   void OnSharedTabProjection(uint64_t native_revision,
                              std::optional<SharedTabProjection> projection);
@@ -300,6 +310,8 @@ class ProfileSyncService final
   void ResetBrowserSettingsWork();
   void UpdateBrowserSettingConsent();
   void OnBrowserSettingsConsentChanged();
+  void RevokeBrowserSettingsConsentForAccountTransition();
+  void ScheduleBrowserSettingsSync();
   void RefreshBrowserSettings();
   void OnBrowserSettingsRead(
       uint64_t generation,
@@ -367,6 +379,8 @@ class ProfileSyncService final
   size_t ui_bridge_attachment_count_ = 0;
   std::map<std::string, std::vector<LocalTabState>> window_tabs_;
   std::set<std::string> registered_window_keys_;
+  std::set<std::string> pending_detached_window_selection_clears_;
+  std::set<std::string> detached_window_selection_clears_in_flight_;
   std::map<std::string, LocalTabCapture> pending_window_captures_;
   uint64_t shared_capture_generation_ = 0;
   bool shared_capture_submitted_ = false;
@@ -416,6 +430,8 @@ class ProfileSyncService final
   base::RepeatingClosureList bookmark_status_callbacks_;
   base::ObserverList<Observer> observers_;
   base::OneShotTimer publish_timer_;
+  base::OneShotTimer browser_setting_sync_timer_;
+  base::OneShotTimer history_sync_timer_;
   base::RepeatingTimer sync_timer_;
   base::CancelableTaskTracker history_task_tracker_;
   PrefChangeRegistrar sync_pref_registrar_;

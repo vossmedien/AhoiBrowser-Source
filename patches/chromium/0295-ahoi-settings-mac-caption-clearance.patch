@@ -1,0 +1,21 @@
+diff --git a/chrome/browser/resources/settings/settings_ui/settings_ui.css b/chrome/browser/resources/settings/settings_ui/settings_ui.css
+--- a/chrome/browser/resources/settings/settings_ui/settings_ui.css
++++ b/chrome/browser/resources/settings/settings_ui/settings_ui.css
+@@ -52,7 +52,17 @@
+ 
+ cr-toolbar {
++  <if expr="is_macosx">
++  /* Keep the title and narrow menu below the caption buttons and floating address bar. */
++  margin-block-start: 64px;
++  </if>
+   min-height: 56px;
+   --cr-toolbar-center-basis: var(--settings-main-basis);
+ }
++
++<if expr="is_macosx">
++cr-drawer {
++  --cr-drawer-header-padding: 88px;
++}
++</if>
+ 
+ cr-toolbar::part(search-field) {

@@ -4,15 +4,14 @@
 #ifndef AHOI_BROWSER_UI_SIDEBAR_SIDEBAR_ACTION_VIEWS_H_
 #define AHOI_BROWSER_UI_SIDEBAR_SIDEBAR_ACTION_VIEWS_H_
 
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
-#include <vector>
 
-#include "base/functional/callback.h"
 #include "ui/views/controls/button/button.h"
+
+class PrefService;
 
 namespace gfx {
 struct VectorIcon;
@@ -24,18 +23,13 @@ class View;
 
 namespace ahoi::sidebar {
 
-struct WorkspaceSelectorIndicator {
-  size_t workspace_index = 0;
-  std::u16string name;
-  std::u16string icon;
-  std::optional<uint32_t> accent_argb;
-};
-
 // Small, reusable sidebar controls. Concrete View types stay private to keep
 // BrowserSidebarHostView coupled only to native Views primitives.
 std::unique_ptr<views::View> CreatePageFallbackIconView(bool active,
                                                         bool new_tab);
+void SetPageFallbackIconActive(views::View* view, bool active);
 std::unique_ptr<views::View> CreateTabCloseIconView(bool active);
+void SetTabCloseIconActive(views::View* view, bool active);
 
 std::unique_ptr<views::Button> CreateWorkspaceSelectorButton(
     views::Button::PressedCallback callback);
@@ -47,19 +41,10 @@ void SetWorkspaceSelectorPresentation(views::Button* button,
 // semantics. Its callback can expose only the private window's native actions.
 void SetWorkspaceSelectorPrivatePresentation(views::Button* button,
                                              const std::u16string& name);
-// Width of the selector with the active workspace name unelided, with or
-// without the workspace dots. Hover previews do not change it.
-int GetWorkspaceSelectorPreferredWidth(const views::Button* button,
-                                       bool with_indicators);
-// Applied by the header layout: hides the dots when space is short and
-// shows the full name as a tooltip while it is elided.
-void SetWorkspaceSelectorFit(views::Button* button,
-                             bool show_indicators,
-                             bool name_elided);
-void SetWorkspaceSelectorIndicators(
-    views::Button* button,
-    std::vector<WorkspaceSelectorIndicator> indicators,
-    base::RepeatingCallback<void(size_t)> activate_callback);
+// Width of the selector with the active workspace name unelided.
+int GetWorkspaceSelectorPreferredWidth(const views::Button* button);
+// Applied by the header layout: shows the full name as a tooltip while elided.
+void SetWorkspaceSelectorFit(views::Button* button, bool name_elided);
 
 std::unique_ptr<views::View> CreateSidebarActionButton(
     views::Button::PressedCallback callback,
@@ -76,10 +61,11 @@ std::unique_ptr<views::View> CreateSidebarHeaderActionButton(
 void SetSidebarHeaderActionToggleState(views::View* button, bool checked);
 
 // Compact separator between saved/remote tabs and temporary local tabs. The
-// complete row owns one shared geometry contract, avoiding stacked host and
-// button insets around the subtle clear action. The hairline takes the
-// action's text colour; the action carries an icon and `action_tooltip`
-// (#114), or its name as tooltip when that is empty.
+// complete row owns one shared density-aware geometry contract, avoiding
+// stacked host and button insets around the subtle clear action. Without a
+// section name it paints a tapered translucent 1px hairline; the clear action
+// stays quiet at rest, shows a subtle rounded pill on hover, and carries an
+// icon plus `action_tooltip` (#114), or its name as tooltip when empty.
 std::unique_ptr<views::View> CreateSidebarSectionDivider(
     views::Button::PressedCallback callback,
     std::u16string action_name,
@@ -87,10 +73,11 @@ std::unique_ptr<views::View> CreateSidebarSectionDivider(
     std::u16string action_tooltip = {});
 std::unique_ptr<views::View> CreateSidebarSectionLabel(std::u16string name);
 // "+ Neuer Tab" row above the temporary tabs. It shares the temporary rows'
-// geometry (row height, 16dp icon at x=8, hover surface) without being a tab.
+// geometry (row height, 16dp icon at x=12, hover surface) without being a tab.
 std::unique_ptr<views::View> CreateSidebarNewTabRow(
     views::Button::PressedCallback callback,
-    std::u16string name);
+    std::u16string name,
+    PrefService* prefs = nullptr);
 
 std::unique_ptr<views::View> CreateSidebarSplitActionCell(
     views::Button::PressedCallback top_callback,

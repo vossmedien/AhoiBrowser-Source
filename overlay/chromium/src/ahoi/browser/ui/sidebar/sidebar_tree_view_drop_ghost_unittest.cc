@@ -18,6 +18,39 @@ namespace ahoi::sidebar {
 
 namespace {
 
+TEST_F(SidebarTreeViewTest, LocalSelectionGlidesWithoutMovingSavedRows) {
+  gfx::ScopedAnimationDurationScaleMode duration_mode(
+      gfx::ScopedAnimationDurationScaleMode::NORMAL_DURATION);
+  const auto render_mode = gfx::AnimationTestApi::SetRichAnimationRenderMode(
+      gfx::Animation::RichAnimationRenderMode::FORCE_ENABLED);
+  ASSERT_TRUE(render_mode);
+  const auto workspace = MakeWorkspace();
+  const auto first = MakeNode(workspace, std::nullopt,
+      tab_tree::TreeNodeType::kSavedPage, u"A", "a");
+  const auto second = MakeNode(workspace, std::nullopt,
+      tab_tree::TreeNodeType::kSavedPage, u"B", "b");
+  auto widget = CreateTestWidget(views::Widget::InitParams::CLIENT_OWNS_WIDGET);
+  widget->SetBounds(gfx::Rect(0, 0, 240, 320));
+  auto* tree = widget->SetContentsView(NewTreeView());
+  widget->Show();
+  auto& model = controller_->view_model();
+  ASSERT_TRUE(model.ResetWorkspace(workspace.id));
+  ASSERT_TRUE(model.ReplaceChildren(std::nullopt, {first, second}));
+  tree->SynchronizeRowsForTesting(gfx::Rect(0, 0, 240, 160));
+  tree->CompleteRowBoundsAnimationForTesting();
+  ASSERT_TRUE(controller_->SelectNode(first.id));
+  auto* row = tree->GetMaterializedRowForTesting(second.id);
+  ASSERT_TRUE(row);
+  const gfx::Rect previous_bounds = row->bounds();
+  ASSERT_TRUE(controller_->SelectNode(second.id));
+  EXPECT_TRUE(tree->IsSlidingTo(row));
+  EXPECT_EQ(previous_bounds, row->bounds());
+  tree->SetReducedMotion(true);
+  EXPECT_FALSE(tree->IsSlidingTo(row));
+  ASSERT_TRUE(controller_->SelectNode(first.id));
+  EXPECT_FALSE(tree->IsSlidingTo(tree->GetMaterializedRowForTesting(first.id)));
+}
+
 TEST_F(SidebarTreeViewTest, DropGhostGapSlidesFollowingRowsAndFollowsTheSlot) {
   gfx::ScopedAnimationDurationScaleMode duration_mode(
       gfx::ScopedAnimationDurationScaleMode::NORMAL_DURATION);

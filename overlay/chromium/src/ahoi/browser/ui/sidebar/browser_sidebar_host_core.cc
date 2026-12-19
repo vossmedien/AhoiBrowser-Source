@@ -38,6 +38,7 @@
 #include "ahoi/browser/ui/sidebar/sidebar_tree_controller.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view_delegate.h"
+#include "ahoi/browser/ui/sidebar/sidebar_workspace_dots_view.h"
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
@@ -339,9 +340,9 @@ void BrowserSidebarHostView::ActivateInitialWorkspace() {
 }
 
 void BrowserSidebarHostView::ActivateWorkspace(const base::Uuid& workspace_id) {
-  // A workspace reset clears the tree projection. Close discovery first so a
-  // visible query can never be paired with an unfiltered replacement tree.
+  // Close discovery before the reset replaces its projection (no keyboard Esc).
   if (discovery_view_ && discovery_view_->is_open()) {
+    discovery_state_.focus_restore_by_traversal = false;
     CloseSidebarDiscovery();
   }
   if (controller_->ActivateWorkspace(workspace_id) !=
@@ -356,46 +357,11 @@ void BrowserSidebarHostView::ActivateWorkspace(const base::Uuid& workspace_id) {
       break;
     }
   }
-  UpdateWorkspaceSelectorIndicators();
   RefreshSpaceTheme(/*animate=*/true);
+  SidebarWorkspaceDotsView::RefreshInHost(*this);
   ActivateWorkspaceRuntimeTab(workspace_id);
   SynchronizeSelection();
   ScheduleRuntimePresentationRefresh();
-}
-
-void BrowserSidebarHostView::UpdateWorkspaceSelectorIndicators() {
-  if (!workspace_button_ || !workspace_service_) {
-    return;
-  }
-  // ADR 0011 step 2 (handoff 048): dots cover every Profile's Workspaces in
-  // the process-wide order; `workspace_index` is the switcher position.
-  const std::vector<SwitcherWorkspace> switcher = SwitcherWorkspaces();
-  const std::optional<size_t> active = ActiveSwitcherIndex(switcher);
-  std::vector<WorkspaceSelectorIndicator> indicators;
-  indicators.reserve(switcher.size());
-  for (size_t index = 0; index < switcher.size(); ++index) {
-    // The active workspace is already represented by icon and name. Only
-    // inactive workspaces become dots, matching the compact Arc-like model.
-    if (active == index) {
-      continue;
-    }
-    indicators.push_back(
-        {.workspace_index = index,
-         .name = SwitcherWorkspaceTitle(
-             switcher[index],
-             base::i18n::GetDefaultIcuLocale().language_subtag() == "de"),
-         .icon = switcher[index].icon,
-         .accent_argb = switcher[index].accent_argb});
-  }
-  SetWorkspaceSelectorIndicators(
-      workspace_button_, std::move(indicators),
-      base::BindRepeating(
-          [](BrowserSidebarHostView* host, size_t index) {
-            if (host) {
-              (void)host->ActivateWorkspaceAtIndex(index);
-            }
-          },
-          base::Unretained(this)));
 }
 
 void BrowserSidebarHostView::RememberActiveTabForWorkspace(
@@ -592,7 +558,7 @@ void BrowserSidebarHostView::SynchronizeSelection() {
 
 // WorkspaceServiceObserver:
 void BrowserSidebarHostView::OnWorkspaceListChanged() {
-  UpdateWorkspaceSelectorIndicators();
+  SidebarWorkspaceDotsView::RefreshInHost(*this);
   // A Workspace edit or a synced theme reaches the open window here.
   RefreshSpaceTheme(/*animate=*/true);
   // Activating the fallback Workspace notifies WorkspaceService observers
@@ -619,48 +585,14 @@ void BrowserSidebarHostView::OnActiveWorkspaceChanged(
     ++workspace_surface_generation_;
   }
   if (window_id_ == window_id && new_workspace_id.has_value()) {
-    UpdateWorkspaceSelectorIndicators();
     RememberActiveTabForWorkspace(old_workspace_id);
     ActivateWorkspace(*new_workspace_id);
   }
 }
 
 // TabStripModelObserver:
-void BrowserSidebarHostView::OnTabStripModelChanged(
-    TabStripModel* tab_strip_model,
-    const TabStripModelChange& change,
-    const TabStripSelectionChange& selection) {
-  SynchronizeSelection();
-  RefreshPageTint();
-  if (tab_strip_model == tab_strip_model_ && favorites_view_) {
-    if (selection.active_tab_changed()) {
-      favorites_view_->DisarmCloseAffordances();
-    }
-    favorites_view_->ScheduleRefresh();
-  }
-  if (tab_strip_model == tab_strip_model_ &&
-      (selection.active_tab_changed() ||
-       change.type() == TabStripModelChange::kRemoved)) {
-    const uint64_t generation = ++workspace_surface_generation_;
-    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE,
-        base::BindOnce(
-            &BrowserSidebarHostView::ReconcileWorkspaceSurface,
-            weak_ptr_factory_.GetWeakPtr(), generation,
-            selection.active_tab_changed() &&
-                change.type() != TabStripModelChange::kRemoved));
-  }
-  ScheduleRuntimePresentationRefresh();
-}
-
 void BrowserSidebarHostView::OnTabChangedAt(tabs::TabInterface* tab,
                                             TabChangeType change_type) {
-  if (tab && change_type == TabChangeType::kAll) {
-    const auto it = thumbnails_.tab_cache.find(tab->GetHandle().raw_value());
-    if (it != thumbnails_.tab_cache.end()) {
-      it->second->Refresh(tab);
-    }
-  }
   if (tab_strip_model_ && tab && tab == tab_strip_model_->GetActiveTab() &&
       change_type == TabChangeType::kAll) {
     RefreshPageTint();
@@ -669,7 +601,7 @@ void BrowserSidebarHostView::OnTabChangedAt(tabs::TabInterface* tab,
   if (tab && change_type == TabChangeType::kAll && favorites_view_) {
     favorites_view_->ScheduleRefresh();
   }
-  ScheduleRuntimePresentationRefresh();
+  ScheduleRuntimePresentationRefresh(/*coalesce=*/true);
 }
 
 void BrowserSidebarHostView::OnSplitTabChanged(const SplitTabChange& change) {
@@ -706,7 +638,7 @@ void BrowserSidebarHostView::OnTabStripModelDestroyed(
     if (tab_preview_controller_) {
       tab_preview_controller_->Hide();
     }
-    thumbnails_.tab_cache.clear();
+    thumbnails_.ResetLiveCache();
     tab_strip_model_ = nullptr;
   }
 }

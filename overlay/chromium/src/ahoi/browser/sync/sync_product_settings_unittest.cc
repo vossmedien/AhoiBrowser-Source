@@ -3,6 +3,7 @@
 
 #include "ahoi/browser/sync/sync_product_settings.h"
 
+#include <algorithm>
 #include <string>
 #include <string_view>
 
@@ -13,6 +14,12 @@
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace ahoi::sync {
+namespace {
+
+constexpr char kSidebarDensitySettingId[] = "ahoi.appearance.sidebar_density";
+constexpr char kSidebarPositionSettingId[] = "ahoi.appearance.sidebar_position";
+
+}  // namespace
 
 class SyncProductSettingsTest : public testing::Test {
  protected:
@@ -45,6 +52,38 @@ TEST_F(SyncProductSettingsTest, SidebarPageTintUsesBooleanAllowlistBoundary) {
             prefs_.GetUserPrefValue(appearance::kSidebarPageTintEnabledPref));
 }
 
+TEST_F(SyncProductSettingsTest, SidebarDensityUsesIntegerEnumAllowlistBoundary) {
+  EXPECT_TRUE(IsPermittedProductSettingId(kSidebarDensitySettingId));
+  EXPECT_FALSE(
+      EncodePermittedProductSetting(prefs_, kSidebarDensitySettingId));
+  EXPECT_EQ("null", EncodePermittedProductSetting(
+                        prefs_, kSidebarDensitySettingId, true));
+
+  prefs_.SetInteger(kSidebarDensitySettingId, 0);
+  EXPECT_EQ("0", EncodePermittedProductSetting(
+                     prefs_, kSidebarDensitySettingId));
+
+  EXPECT_TRUE(ApplyPermittedProductSetting(
+      &prefs_, kSidebarDensitySettingId, "2"));
+  EXPECT_EQ(2, prefs_.GetInteger(kSidebarDensitySettingId));
+  EXPECT_TRUE(ApplyPermittedProductSetting(
+      &prefs_, kSidebarDensitySettingId, "1.0"));
+  EXPECT_EQ(1, prefs_.GetInteger(kSidebarDensitySettingId));
+
+  EXPECT_FALSE(ApplyPermittedProductSetting(
+      &prefs_, kSidebarDensitySettingId, "-1"));
+  EXPECT_FALSE(ApplyPermittedProductSetting(
+      &prefs_, kSidebarDensitySettingId, "3"));
+  EXPECT_FALSE(ApplyPermittedProductSetting(
+      &prefs_, kSidebarDensitySettingId, "\"compact\""));
+  EXPECT_FALSE(ApplyPermittedProductSetting(
+      &prefs_, kSidebarDensitySettingId, "true"));
+
+  EXPECT_TRUE(ApplyPermittedProductSetting(
+      &prefs_, kSidebarDensitySettingId, "null"));
+  EXPECT_EQ(nullptr, prefs_.GetUserPrefValue(kSidebarDensitySettingId));
+}
+
 class PermittedSelectionGrowthTest : public SyncProductSettingsTest {
  protected:
   void SetUp() override {
@@ -55,14 +94,32 @@ class PermittedSelectionGrowthTest : public SyncProductSettingsTest {
     prefs_.registry()->RegisterDictionaryPref(kShortcutBindingsSettingId);
   }
 
-  base::ListValue EarlierSupportedIds() const {
+  static bool IsRevision2Id(std::string_view id) {
+    constexpr std::string_view kRev2[] = {
+        kSidebarDensitySettingId,
+        appearance::kSidebarBookmarkShelfVisiblePref,
+        appearance::kSidebarFavoritesVisiblePref,
+        appearance::kSidebarUnreadBadgeEnabledPref,
+        kSidebarPositionSettingId,
+    };
+    return std::ranges::contains(kRev2, id);
+  }
+
+  base::ListValue Revision0SupportedIds() const {
     base::ListValue ids;
     for (std::string_view id : GetPermittedProductSettingIds()) {
       if (id != kLinkRoutingSettingId && id != kShortcutBindingsSettingId &&
-          IsSupportedProductSetting(prefs_, id)) {
+          !IsRevision2Id(id) && IsSupportedProductSetting(prefs_, id)) {
         ids.Append(id);
       }
     }
+    return ids;
+  }
+
+  base::ListValue Revision1SupportedIds() const {
+    base::ListValue ids = Revision0SupportedIds();
+    ids.Append(kLinkRoutingSettingId);
+    ids.Append(kShortcutBindingsSettingId);
     return ids;
   }
 
@@ -76,35 +133,59 @@ class PermittedSelectionGrowthTest : public SyncProductSettingsTest {
   }
 };
 
-TEST_F(PermittedSelectionGrowthTest, CompleteSelectionGainsNavigationIds) {
-  ASSERT_FALSE(EarlierSupportedIds().empty());
-  prefs_.SetList(kPermittedSettingIdsPref, EarlierSupportedIds());
+TEST_F(PermittedSelectionGrowthTest, CompleteSelectionGainsRevision1And2Ids) {
+  ASSERT_FALSE(Revision0SupportedIds().empty());
+  prefs_.SetList(kPermittedSettingIdsPref, Revision0SupportedIds());
   EXPECT_TRUE(Extend());
   EXPECT_TRUE(Selected(kLinkRoutingSettingId));
   EXPECT_TRUE(Selected(kShortcutBindingsSettingId));
-  EXPECT_EQ(1, prefs_.GetInteger(kPermittedSettingCatalogRevisionPref));
+  EXPECT_TRUE(Selected(kSidebarDensitySettingId));
+  EXPECT_TRUE(Selected(appearance::kSidebarBookmarkShelfVisiblePref));
+  EXPECT_TRUE(Selected(appearance::kSidebarFavoritesVisiblePref));
+  EXPECT_TRUE(Selected(appearance::kSidebarUnreadBadgeEnabledPref));
+  EXPECT_TRUE(Selected(kSidebarPositionSettingId));
+  EXPECT_EQ(2, prefs_.GetInteger(kPermittedSettingCatalogRevisionPref));
 
-  // A later deliberate opt-out of one navigation ID survives restarts.
-  base::ListValue reduced = EarlierSupportedIds();
-  reduced.Append(kShortcutBindingsSettingId);
+  // A later deliberate opt-out of one setting survives restarts.
+  base::ListValue reduced = Revision1SupportedIds();
   prefs_.SetList(kPermittedSettingIdsPref, std::move(reduced));
   EXPECT_FALSE(Extend());
-  EXPECT_FALSE(Selected(kLinkRoutingSettingId));
+  EXPECT_FALSE(Selected(kSidebarDensitySettingId));
+}
+
+TEST_F(PermittedSelectionGrowthTest, Revision1CompleteSelectionGainsRevision2) {
+  prefs_.SetInteger(kPermittedSettingCatalogRevisionPref, 1);
+  prefs_.SetList(kPermittedSettingIdsPref, Revision1SupportedIds());
+  EXPECT_TRUE(Extend());
+  EXPECT_TRUE(Selected(kSidebarDensitySettingId));
+  EXPECT_TRUE(Selected(kSidebarPositionSettingId));
+  EXPECT_EQ(2, prefs_.GetInteger(kPermittedSettingCatalogRevisionPref));
+}
+
+TEST_F(PermittedSelectionGrowthTest, UntouchedDefaultSelectionStaysDynamic) {
+  EXPECT_TRUE(
+      IsBrowserSettingsSelectionDefault(prefs_, kPermittedSettingIdsPref));
+  EXPECT_FALSE(Extend());
+  EXPECT_TRUE(
+      IsBrowserSettingsSelectionDefault(prefs_, kPermittedSettingIdsPref));
+  EXPECT_EQ(2, prefs_.GetInteger(kPermittedSettingCatalogRevisionPref));
 }
 
 TEST_F(PermittedSelectionGrowthTest, PartialOrEmptySelectionStaysAsIs) {
-  base::ListValue partial = EarlierSupportedIds();
+  base::ListValue partial = Revision1SupportedIds();
   ASSERT_GE(partial.size(), 2u);
   partial.erase(partial.begin());
   prefs_.SetList(kPermittedSettingIdsPref, std::move(partial));
   EXPECT_FALSE(Extend());
-  EXPECT_FALSE(Selected(kLinkRoutingSettingId));
-  EXPECT_EQ(1, prefs_.GetInteger(kPermittedSettingCatalogRevisionPref));
+  EXPECT_FALSE(Selected(kSidebarDensitySettingId));
+  EXPECT_EQ(2, prefs_.GetInteger(kPermittedSettingCatalogRevisionPref));
 
   prefs_.SetInteger(kPermittedSettingCatalogRevisionPref, 0);
   prefs_.SetList(kPermittedSettingIdsPref, base::ListValue());
   EXPECT_FALSE(Extend());
   EXPECT_TRUE(prefs_.GetList(kPermittedSettingIdsPref).empty());
+  EXPECT_FALSE(
+      IsBrowserSettingsSelectionDefault(prefs_, kPermittedSettingIdsPref));
 }
 
 }  // namespace ahoi::sync

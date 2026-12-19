@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
+#include <cstdint>
 #include <map>
 #include <variant>
 #include <set>
@@ -147,103 +148,6 @@ bool SessionBridge::CaptureWorkspaceOrganization(
   return true;
 }
 
-bool SessionBridge::ShouldTrackBrowser(
-    const BrowserWindowInterface* browser) const {
-  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  return !shutting_down_ && profile_ && browser &&
-         browser->GetProfile() == profile_ &&
-         browser->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
-         !browser->IsDeleteScheduled() && browser->GetTabStripModel();
-}
-
-void SessionBridge::TrackBrowser(BrowserWindowInterface* browser) {
-  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (!ShouldTrackBrowser(browser) || windows_.contains(browser)) {
-    return;
-  }
-
-  TabStripModel* model = browser->GetTabStripModel();
-  if (model_windows_.contains(model)) {
-    return;
-  }
-
-  base::Uuid window_id;
-  do {
-    window_id = base::Uuid::GenerateRandomV4();
-  } while (!window_id.is_valid() || id_windows_.contains(window_id));
-
-  windows_.emplace(
-      browser, WindowState{.window_id = window_id, .tab_strip_model = model});
-  id_windows_.emplace(window_id, browser);
-  model_windows_.emplace(model, browser);
-  model->AddObserver(this);
-
-  if (workspace_service_ && !workspace_service_->ordered_workspaces().empty()) {
-    VLOG(1) << "Ahoi track window: first Workspace until restore metadata";
-    CHECK(workspace_service_->SetActiveWorkspace(
-        window_id, workspace_service_->ordered_workspaces().front().id,
-        WorkspaceActivationSource::kDataReconciliation));
-  }
-
-  for (tabs::TabInterface* tab : *model) {
-    TrackRuntimeTab(model, tab, tab->GetContents());
-  }
-  tab_group_sidebar_adapters_.emplace(
-      model, std::make_unique<extensions::TabGroupSidebarAdapter>(
-                 *this, *browser, base::BindRepeating(
-                     [](SessionBridge* bridge) {
-                       bridge->runtime_presentation_changed_callbacks_.Notify();
-                     }, base::Unretained(this))));
-  // BrowserCollection observers do not have a contractual ordering. Defer
-  // the initial write so SessionService has first registered the new window;
-  // later user-driven workspace changes are still written immediately.
-  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
-      FROM_HERE,
-      base::BindOnce(
-          [](base::WeakPtr<SessionBridge> bridge,
-             base::WeakPtr<BrowserWindowInterface> weak_browser) {
-            if (bridge && weak_browser) {
-              bridge->PersistWindowSessionMetadata(weak_browser.get());
-            }
-          },
-          weak_ptr_factory_.GetWeakPtr(), browser->GetWeakPtr()));
-  PublishCommandItems();
-}
-
-void SessionBridge::UntrackBrowser(BrowserWindowInterface* browser,
-                                   bool tab_strip_model_destroyed) {
-  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  auto window_it = windows_.find(browser);
-  if (window_it == windows_.end()) {
-    return;
-  }
-
-  const base::Uuid window_id = window_it->second.window_id;
-  TabStripModel* model = window_it->second.tab_strip_model;
-  tab_group_sidebar_adapters_.erase(model);
-  if (model && !tab_strip_model_destroyed) {
-    model->RemoveObserver(this);
-  }
-
-  std::vector<tabs::TabInterface*> tabs_to_remove;
-  for (const auto& [tab, runtime] : runtime_tabs_) {
-    if (runtime.tab_strip_model == model) {
-      tabs_to_remove.push_back(tab);
-    }
-  }
-  for (tabs::TabInterface* tab : tabs_to_remove) {
-    RemoveRuntimeTab(tab);
-  }
-
-  if (workspace_service_) {
-    workspace_service_->ForgetWindow(window_id);
-  }
-  model_windows_.erase(model);
-  id_windows_.erase(window_id);
-  windows_.erase(window_it);
-  PublishCommandItems();
-}
-
 void SessionBridge::UpdateRuntimeTabContents(
     tabs::TabInterface* tab,
     content::WebContents* old_contents,
@@ -287,15 +191,11 @@ void SessionBridge::OnTabWillDiscardContents(
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (!shutting_down_) {
     UpdateRuntimeTabContents(tab, old_contents, new_contents);
-    // WillDiscardContents runs inside Chromium's tab mutation path. Defer the
-    // command projection until the replacement WebContents has committed its
-    // discarded state and SQLite-backed tree reads are permitted again.
+    // Defer command projection until the discarded WebContents commits.
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(
                        [](base::WeakPtr<SessionBridge> bridge) {
-                         if (bridge) {
-                           bridge->PublishCommandItems();
-                         }
+                         if (bridge) { bridge->PublishOpenTabCommandItems(); }
                        },
                        weak_ptr_factory_.GetWeakPtr()));
   }
@@ -304,9 +204,7 @@ void SessionBridge::OnTabWillDiscardContents(
 void SessionBridge::OnTabWillDetach(tabs::TabInterface* tab,
                                     tabs::TabInterface::DetachReason reason) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (shutting_down_) {
-    return;
-  }
+  if (shutting_down_) { return; }
   if (reason == tabs::TabInterface::DetachReason::kDelete) {
     ScheduleTemporaryPageClose(tab);
     RemoveRuntimeTab(tab);
@@ -316,9 +214,10 @@ void SessionBridge::OnTabWillDetach(tabs::TabInterface* tab,
   if (it != runtime_tabs_.end()) {
     it->second.tab_strip_model = nullptr;
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE,
-        base::BindOnce(&SessionBridge::RemoveDetachedTabIfStillUnattached,
-                       weak_ptr_factory_.GetWeakPtr(), tab, tab->GetWeakPtr()));
+        FROM_HERE, base::BindOnce(
+                       &SessionBridge::RemoveDetachedTabIfStillUnattached,
+                       weak_ptr_factory_.GetWeakPtr(),
+                       reinterpret_cast<uintptr_t>(tab), tab->GetWeakPtr()));
   }
 }
 
@@ -334,7 +233,7 @@ void SessionBridge::OnTabDidInsert(tabs::TabInterface* tab) {
   }
   TrackBrowser(browser);
   TrackRuntimeTab(browser->GetTabStripModel(), tab, tab->GetContents());
-  PublishCommandItems();
+  ScheduleCommandItemsPublish();
 }
 
 void SessionBridge::OnTabUIChanged(tabs::TabInterface* tab) {
@@ -350,7 +249,7 @@ void SessionBridge::OnTabUIChanged(tabs::TabInterface* tab) {
 
   RuntimeTabState& runtime = runtime_it->second;
   if (runtime.node_id && deferred_metadata_nodes_.contains(*runtime.node_id)) {
-    PublishCommandItems();
+    PublishOpenTabCommandItems();
     return;
   }
   content::WebContents* contents = runtime.web_contents.get();
@@ -391,7 +290,7 @@ void SessionBridge::OnTabUIChanged(tabs::TabInterface* tab) {
       }
     }
   }
-  PublishCommandItems();
+  if (navigated || previous_automatic_title != current_title) { PublishOpenTabCommandItems(); }
 }
 
 base::ScopedClosureRunner SessionBridge::DeferSavedPageMetadataForNodes(
@@ -429,12 +328,11 @@ void SessionBridge::ResumeSavedPageMetadataForNodes(
 }
 
 void SessionBridge::RemoveDetachedTabIfStillUnattached(
-    tabs::TabInterface* tab,
-    base::WeakPtr<tabs::TabInterface> tab_weak_ptr) {
+    uintptr_t tab_key, base::WeakPtr<tabs::TabInterface> tab_weak_ptr) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (shutting_down_) {
-    return;
-  }
+  if (shutting_down_) { return; }
+  // `tab_key` is an opaque map lookup key and is never dereferenced.
+  auto* const tab = reinterpret_cast<tabs::TabInterface*>(tab_key);
   auto it = runtime_tabs_.find(tab);
   if (it == runtime_tabs_.end() || it->second.tab.get() != tab_weak_ptr.get() ||
       it->second.tab_strip_model) {
@@ -462,7 +360,7 @@ void SessionBridge::RemoveDetachedTabIfStillUnattached(
   if (!runtime_tabs_.at(tab).tab_strip_model) {
     RemoveRuntimeTab(tab);
   }
-  PublishCommandItems();
+  ScheduleCommandItemsPublish();
 }
 
 bool SessionBridge::WorkspaceExists(const base::Uuid& workspace_id) const {
@@ -491,7 +389,7 @@ bool SessionBridge::RefreshWorkspaceSnapshot() {
     return false;
   }
   ScheduleTabTreePersistence();
-  PublishCommandItems();
+  ScheduleCommandItemsPublish();
   runtime_presentation_changed_callbacks_.Notify();
   return true;
 }
@@ -615,6 +513,7 @@ void SessionBridge::OnTabStripModelChanged(
     case TabStripModelChange::kMoved: {
       const TabStripModelChange::Move* moved = change.GetMove();
       TrackRuntimeTab(tab_strip_model, moved->tab, moved->contents);
+      ScheduleTemporaryTabOrderSync(tab_strip_model, moved->tab);
       break;
     }
     case TabStripModelChange::kReplaced: {
@@ -626,14 +525,13 @@ void SessionBridge::OnTabStripModelChanged(
   if (selection.active_tab_changed() && selection.new_tab) {
     UpdateLastActiveTab(tab_strip_model, selection.new_tab);
   }
-  PublishCommandItems();
+  if (change.type() == TabStripModelChange::kSelectionOnly) { PublishOpenTabCommandItems(); }
+  else { ScheduleCommandItemsPublish(); }
 }
 
 void SessionBridge::OnTabStripModelDestroyed(TabStripModel* tab_strip_model) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (shutting_down_) {
-    return;
-  }
+  if (shutting_down_) { return; }
   auto model_it = model_windows_.find(tab_strip_model);
   if (model_it != model_windows_.end()) {
     UntrackBrowser(model_it->second,
@@ -653,7 +551,7 @@ void SessionBridge::OnWorkspaceListChanged() {
   ScheduleWorkspaceReconciliation();
   // ADR 0015: a separated Profile's registry members follow its tree.
   session::ReconcileLinkedProfileMembers(profile_);
-  PublishCommandItems();
+  ScheduleCommandItemsPublish();
   NotifyTabTreeSnapshotChanged();
 }
 
@@ -662,11 +560,10 @@ void SessionBridge::OnActiveWorkspaceChanged(const base::Uuid& window_id,
                                              const std::optional<base::Uuid>&,
                                              WorkspaceActivationSource) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  BrowserWindowInterface* browser = FindWindowById(window_id);
-  if (browser) {
+  if (BrowserWindowInterface* browser = FindWindowById(window_id)) {
     PersistWindowSessionMetadata(browser);
   }
-  PublishCommandItems();
+  PublishOpenTabCommandItems();
 }
 
 void SessionBridge::OnTabTreeChanged(const tab_tree::TabTreeChange& change) {
@@ -698,14 +595,9 @@ void SessionBridge::OnTabTreeChanged(const tab_tree::TabTreeChange& change) {
             tab_tree::TabTreeStore::Result::kOk ||
         node.tombstone) {
       // A user moving a saved page back below the separator expects the live
-      // tab to survive as a temporary tab in the same workspace.
-      if (applying_synced_tree_snapshot_) {
-        if (const auto runtime = runtime_tabs_.find(tab);
-            runtime != runtime_tabs_.end()) {
-          runtime->second.shared_binding_invalidated = true;
-        }
-      }
-      UnbindTreeNodeFromTabInternal(tab, /*clear_workspace=*/false);
+      // tab to survive as a temporary tab in the same workspace. Remote
+      // tombstones of temporary pages also schedule a safe close when inactive.
+      HandleTombstonedTabBinding(tab, node_id, applying_synced_tree_snapshot_);
       continue;
     }
     auto runtime = runtime_tabs_.find(tab);
@@ -725,11 +617,16 @@ void SessionBridge::OnTabTreeChanged(const tab_tree::TabTreeChange& change) {
     }
   }
   ScheduleTabTreePersistence();
-  PublishCommandItems();
+  const bool live_bound_rename_only =
+      change.kind == tab_tree::MutationKind::kRenamed &&
+      !change.node_ids.empty() &&
+      std::ranges::all_of(change.node_ids, [this](const base::Uuid& id) {
+        return FindTabByTreeNodeId(id) != nullptr;
+      });
+  if (live_bound_rename_only) { PublishOpenTabCommandItems(); }
+  else { ScheduleCommandItemsPublish(); }
   if (runtime_presentation_changed) {
-    // Store observers can refresh rows before this binding changes. Reproject
-    // after Save/Unsave or a workspace move so stale temporary rows and their
-    // tree suppression cannot survive until an unrelated native tab event.
+    // Reproject after Save/Unsave or workspace move so stale rows cannot linger.
     runtime_presentation_changed_callbacks_.Notify();
   }
   NotifyTabTreeSnapshotChanged();

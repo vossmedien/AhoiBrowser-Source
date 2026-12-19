@@ -374,7 +374,8 @@ TEST_F(SidebarDragImageTest, CaptureKeepsOverlayScrollbarEdges) {
 }
 
 TEST_F(SidebarDragImageTest, OrdinaryHoverKeepsTheExistingCardPixels) {
-  const std::vector<gfx::ImageSkia> pages = {MakeImage(320, 180, SK_ColorRED)};
+  // A capture matching the tile's aspect ratio keeps all card pixels.
+  const std::vector<gfx::ImageSkia> pages = {MakeImage(396, 222, SK_ColorRED)};
   const gfx::ImageSkia hover = CreateSidebarPreviewImage(
       nullptr, nullptr, gfx::ImageSkia(), u"Page", pages);
   const gfx::ImageSkia drag = CreateSidebarDragImage(
@@ -389,7 +390,37 @@ TEST_F(SidebarDragImageTest, OrdinaryHoverKeepsTheExistingCardPixels) {
   }
 }
 
-TEST_F(SidebarDragImageTest, FullViewportKeepsOrdinaryAndDragCropPixels) {
+TEST_F(SidebarDragImageTest, OrdinaryHoverFitsTheEntireViewport) {
+  // Single-card content is 198x111 at (13, 44). Check the four distinct
+  // rims at the centered, aspect-preserving bounds, including odd rounding.
+  constexpr struct {
+    gfx::Size viewport;
+    gfx::Rect tile;
+  } cases[] = {
+      {{1920, 1080}, {13, 44, 197, 111}},
+      {{1600, 1000}, {23, 44, 178, 111}},
+      {{3440, 1440}, {13, 58, 198, 83}},
+      {{640, 1280}, {84, 44, 56, 111}},
+  };
+  for (const auto& [viewport, tile] : cases) {
+    SCOPED_TRACE(viewport.ToString());
+    const auto hover = CreateSidebarPreviewImage(
+        nullptr, nullptr, gfx::ImageSkia(), u"Page",
+        {MakeEdgeMarkedPage(viewport.width(), viewport.height())});
+    ASSERT_FALSE(hover.isNull());
+    ASSERT_EQ(gfx::Size(224, 168), hover.size());
+    const auto& pixels = hover.GetRepresentation(1.0f).GetBitmap();
+    const int x = tile.CenterPoint().x();
+    const int y = tile.CenterPoint().y();
+    EXPECT_TRUE(IsNear(pixels.getColor(tile.x(), y), SK_ColorBLUE));
+    EXPECT_TRUE(IsNear(pixels.getColor(tile.right() - 1, y), SK_ColorGREEN));
+    EXPECT_TRUE(IsNear(pixels.getColor(x, tile.y()), SK_ColorRED));
+    EXPECT_TRUE(IsNear(pixels.getColor(x, tile.bottom() - 1), SK_ColorYELLOW));
+    EXPECT_TRUE(IsNear(pixels.getColor(x, y), SK_ColorWHITE));
+  }
+}
+
+TEST_F(SidebarDragImageTest, FullViewportKeepsDragCropPixels) {
   for (bool portrait : {false, true}) {
     SCOPED_TRACE(portrait);
     SkBitmap bitmap;

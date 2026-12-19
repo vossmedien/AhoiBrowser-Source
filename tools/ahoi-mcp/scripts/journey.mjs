@@ -23,6 +23,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
+import { pngSize } from '../src/qa-image.mjs';
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => {
@@ -99,7 +100,9 @@ const notify = (method, params) => {
 /** Calls one MCP tool and returns its structured payload. */
 async function call(name, toolArgs = {}) {
   const result = await request('tools/call', { name, arguments: toolArgs });
-  return result.structuredContent ?? JSON.parse(result.content[0].text);
+  const value = result.structuredContent ?? JSON.parse(result.content[0].text);
+  const image = result.content.find(item => item.type === 'image');
+  return image ? { ...value, dataBase64: image.data } : value;
 }
 
 /** Calls a tool and reports either its payload or its ACP error code. */
@@ -187,12 +190,7 @@ try {
   // AC-22: create, rename, activate and delete a workspace.
   // AC-10: the app screenshot is the widget's content surface, at most 2 px off
   // the surface `window.list` reports for that window.
-  const pngSize = (base64) => {
-    const bytes = Buffer.from(base64, 'base64');
-    if (bytes.length < 24 || bytes.readUInt32BE(12) !== 0x49484452) return null;
-    return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
-  };
-  const shotSize = pngSize(shot.dataBase64);
+  const shotSize = pngSize(Buffer.from(shot.dataBase64, 'base64'));
   const surfaceBounds = (windows.windows ?? [])
       .find((entry) => entry.id === windowId)?.bounds;
   record('AC-10', 'app.screenshot matches the reported content surface',

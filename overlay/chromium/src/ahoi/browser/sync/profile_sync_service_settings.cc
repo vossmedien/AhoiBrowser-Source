@@ -18,11 +18,17 @@
 #include "ahoi/browser/sync/sync_serialization.h"
 #include "base/functional/bind.h"
 #include "base/json/json_reader.h"
+#include "base/time/time.h"
 #include "chrome/browser/profiles/profile.h"
 #include "components/prefs/pref_service.h"
 
 namespace ahoi::sync {
 namespace {
+
+// Short coalescing window before triggering CloudKit upload for local setting
+// changes (e.g. rapid toggles or slider drags). Local intents and SQLite outbox
+// rows are persisted immediately before this timer fires.
+constexpr base::TimeDelta kBrowserSettingSyncDebounce = base::Milliseconds(150);
 
 bool SameBrowserSettingValue(std::string_view id,
                             std::string_view current_json,
@@ -50,6 +56,9 @@ bool Enabled(const PrefService& prefs, std::string_view id) {
   }
   if (IsExtensionSetupSettingId(id)) {
     return prefs.GetBoolean(kExtensionSetupSyncEnabledPref);
+  }
+  if (IsBrowserSettingsSelectionDefault(prefs, kPermittedSettingIdsPref)) {
+    return IsPermittedProductSettingId(id);
   }
   return std::ranges::any_of(
       prefs.GetList(kPermittedSettingIdsPref), [id](const base::Value& value) {
@@ -124,6 +133,7 @@ void ProfileSyncService::InitializeBrowserSettings() {
 }
 
 void ProfileSyncService::ResetBrowserSettingsWork() {
+  browser_setting_sync_timer_.Stop();
   applying_browser_setting_.reset();
   extension_setup_controller_.reset();
   extension_storage_controller_.reset();
@@ -149,7 +159,36 @@ void ProfileSyncService::OnBrowserSettingsConsentChanged() {
   UpdateBrowserSettingConsent();
   InitializeExtensionStorage();
   RefreshBrowserSettings();
+  if (sync_enabled_ && initialized_ &&
+      (!permitted_setting_ids().empty() || extension_setup_sync_enabled() ||
+       extension_settings_sync_enabled())) {
+    ScheduleBrowserSettingsSync();
+  }
   NotifyObservers();
+}
+
+void ProfileSyncService::RevokeBrowserSettingsConsentForAccountTransition() {
+  if (!profile_ || shutting_down_) {
+    return;
+  }
+  PrefService* prefs = profile_->GetPrefs();
+  const bool was_default =
+      IsBrowserSettingsSelectionDefault(*prefs, kPermittedSettingIdsPref);
+  prefs->SetList(kPermittedSettingIdsPref, base::ListValue());
+  prefs->SetBoolean(kExtensionSetupSyncEnabledPref, false);
+  prefs->SetBoolean(kExtensionSettingsSyncEnabledPref, false);
+  if (was_default) {
+    OnBrowserSettingsConsentChanged();
+  }
+}
+
+void ProfileSyncService::ScheduleBrowserSettingsSync() {
+  if (!profile_ || shutting_down_ || !sync_enabled_ || !initialized_ ||
+      backend_.is_null()) {
+    return;
+  }
+  browser_setting_sync_timer_.Start(FROM_HERE, kBrowserSettingSyncDebounce,
+                                    this, &ProfileSyncService::SyncNow);
 }
 
 void ProfileSyncService::UpdateBrowserSettingConsent() {
@@ -161,6 +200,7 @@ void ProfileSyncService::UpdateBrowserSettingConsent() {
       }
     }
     if (extension_setup_sync_enabled()) {
+      allowed.insert(ExtensionSetupCategoryConsentId());
       allowed.insert(known_extension_setup_ids_.begin(),
                      known_extension_setup_ids_.end());
     }
@@ -275,6 +315,13 @@ void ProfileSyncService::OnBrowserSettingsRead(
           !FitsBrowserSettingWireValue(record.setting_id, *local_value)) {
         continue;
       }
+      if (local_value && SameBrowserSettingValue(record.setting_id,
+                                                 *local_value,
+                                                 record.value_json)) {
+        observed_user_settings_.insert_or_assign(record.setting_id,
+                                                 *local_value);
+        continue;
+      }
       const auto record_scope =
           projection->record_authorizations.find(record.id);
       if (record_scope == projection->record_authorizations.end() ||
@@ -351,7 +398,7 @@ void ProfileSyncService::OnBrowserSettingIntentStored(
   }
   OnBackendState(
       std::move(snapshot));  // Reads the current winner before apply.
-  SyncNow();
+  ScheduleBrowserSettingsSync();
 }
 
 void ProfileSyncService::PublishPermittedProductSetting(std::string setting_id,

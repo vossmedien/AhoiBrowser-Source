@@ -45,6 +45,7 @@ const DEFAULT_SOCKET_HINT =
 const USAGE = `ahoi-mcp ${PACKAGE.version} - MCP stdio bridge for AhoiBrowser (ACP/1)
 
 Usage: ahoi-mcp [options]
+       ahoi-mcp --qa [--list-tools | --save-images]  Disposable headless Ahoi, no ACP profile
 
   --socket <path>   ACP/1 UNIX socket (default: AHOI_CONTROL_SOCKET, else
                     ${DEFAULT_SOCKET_HINT})

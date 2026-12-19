@@ -73,6 +73,12 @@ constexpr PurposeHostException kExceptions[] = {
     {"extension_manifest_fetcher", "clients2.google.com", false},
     {"extension_crx_fetcher", "clients2.google.com", false},
     {"extension_crx_fetcher", "clients2.googleusercontent.com", false},
+    // AhoiBrowser silent Web Store extension installer
+    // (ahoi/browser/extensions/webstore_silent_installer.cc): downloads synced
+    // or control-authorized CWS CRX3 packages from the same two reviewed
+    // extension download hosts, without cookies.
+    {"ahoi_control_webstore_install", "clients2.google.com", false},
+    {"ahoi_control_webstore_install", "clients2.googleusercontent.com", false},
     // A Web Store installation needs no entry: WebstoreInstaller downloads the
     // CRX with the Store page as initiator, which is page traffic.
     //

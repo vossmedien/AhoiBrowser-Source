@@ -14,6 +14,7 @@
 #include "ahoi/browser/ui/sidebar/sidebar_media_indicator.h"
 #include "ahoi/browser/ui/sidebar/sidebar_multi_selection_paint.h"
 #include "ahoi/browser/ui/sidebar/sidebar_runtime_tab_support.h"
+#include "ahoi/browser/ui/sidebar/sidebar_selection_slide.h"
 #include "ahoi/browser/ui/sidebar/sidebar_split_layout.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tab_list_host.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tab_loading_bar.h"
@@ -145,9 +146,7 @@ namespace ahoi::sidebar {
     }
 
     media_indicator_ = AddChildView(std::make_unique<views::ImageView>());
-    media_indicator_->SetImage(media_alert
-                                   ? GetSidebarMediaIndicator(media_alert)
-                                   : std::move(origin_badge));
+    media_indicator_->SetImage(GetSidebarMediaIndicator(media_alert));
     media_indicator_->SetImageSize(gfx::Size(16, 16));
     media_indicator_->SetCanProcessEventsWithinSubtree(false);
     media_indicator_->GetViewAccessibility().SetIsIgnored(true);
@@ -157,6 +156,13 @@ namespace ahoi::sidebar {
     has_audio_alert_ = media_alert == tabs::TabAlert::kAudioPlaying ||
                        media_alert == tabs::TabAlert::kAudioMuting;
     media_indicator_->SetVisible(has_media_indicator_);
+    // Remote-origin device badges share the resting trailing slot with
+    // RemoteTabRowView rather than shifting left into the media-indicator slot.
+    origin_badge_view_ = AddChildView(std::make_unique<views::ImageView>());
+    origin_badge_view_->SetImage(std::move(origin_badge));
+    origin_badge_view_->SetImageSize(gfx::Size(15, 15));
+    origin_badge_view_->SetCanProcessEventsWithinSubtree(false);
+    origin_badge_view_->GetViewAccessibility().SetIsIgnored(true);
     loading_bar_ = AddChildView(CreateSidebarTabLoadingBar());
 
     close_ = AddChildView(CreateTabCloseIconView(active_));
@@ -165,6 +171,7 @@ namespace ahoi::sidebar {
 
     internal::SetOpenTabAccessibility(this, drag_title_, sleeping_, status_text);
     GetViewAccessibility().SetIsSelected(active_);
+    UpdateOriginBadgeVisibility();
     UpdateBackground();
 }
 
@@ -182,13 +189,19 @@ namespace ahoi::sidebar {
 }
 
   void OpenTabRowView::Layout(PassKey) {
-UpdateTitleBounds();
-UpdateSidebarTabLoadingBar(loading_bar_, IsSidebarTabLoading(tab_.get()),
-                           GetLocalBounds());
-}
+    UpdateTitleBounds();
+    UpdateSidebarTabLoadingBar(loading_bar_, IsSidebarTabLoading(tab_.get()),
+                               favicon_view_->bounds());
+  }
 
   void OpenTabRowView::OnPaintBackground(gfx::Canvas* canvas) {
     if (!is_split_segment_) {
+      if (active_ && !dragging_ && !multi_selected_) {
+        auto* slide = OpenTabsSelectionSlide(parent());
+        if (slide && slide->IsMovingTo(this)) {
+          return;
+        }
+      }
       views::View::OnPaintBackground(canvas);
       return;
     }
@@ -200,11 +213,11 @@ UpdateSidebarTabLoadingBar(loading_bar_, IsSidebarTabLoading(tab_.get()),
     if (surface.IsEmpty()) {
       return;
     }
-    cc::PaintFlags fill;
-    fill.setAntiAlias(false);
-    fill.setColor(GetColorProvider()->GetColor(*color));
-    fill.setStyle(cc::PaintFlags::kFill_Style);
-    canvas->DrawRect(surface, fill);
+    const bool workspace_active =
+        !dragging_ && !multi_selected_ && (active_ || search_selected_);
+    appearance::PaintSidebarRowSurface(canvas, this, surface, 0.0f, *color,
+                                       workspace_active,
+                                       /*split_segment=*/true);
 }
 
   bool OpenTabRowView::OnMousePressed(const ui::MouseEvent& event) {
@@ -221,13 +234,13 @@ UpdateSidebarTabLoadingBar(loading_bar_, IsSidebarTabLoading(tab_.get()),
     // #78 P258: the sound indicator mutes and unmutes the tab.
     if (has_audio_alert_ && media_indicator_->GetVisible() &&
         media_indicator_->GetMirroredBounds().Contains(event.location()) &&
-        !CloseBounds().Contains(event.location()) &&
+        !GetMirroredRect(CloseBounds()).Contains(event.location()) &&
         ToggleSidebarTabMuted(tab_.get())) {
       tab_list_press_ = true;
       return true;
     }
     drag_started_since_press_ = false;
-    close_pressed_ = CloseBounds().Contains(event.location());
+    close_pressed_ = GetMirroredRect(CloseBounds()).Contains(event.location());
     return true;
 }
 
@@ -244,7 +257,7 @@ UpdateSidebarTabLoadingBar(loading_bar_, IsSidebarTabLoading(tab_.get()),
       return;
     }
     const bool close =
-        close_pressed_ && CloseBounds().Contains(event.location());
+        close_pressed_ && GetMirroredRect(CloseBounds()).Contains(event.location());
     close_pressed_ = false;
     if (std::exchange(drag_started_since_press_, false) ||
         !GetLocalBounds().Contains(event.location())) {
@@ -259,6 +272,7 @@ UpdateSidebarTabLoadingBar(loading_bar_, IsSidebarTabLoading(tab_.get()),
   void OpenTabRowView::OnMouseEntered(const ui::MouseEvent&) {
     hovered_ = true;
     close_->SetVisible(true);
+    UpdateOriginBadgeVisibility();
     UpdateBackground();
     hover_callback_.Run(tab_, this, true);
 }
@@ -267,6 +281,7 @@ UpdateSidebarTabLoadingBar(loading_bar_, IsSidebarTabLoading(tab_.get()),
     hovered_ = false;
     close_pressed_ = false;
     close_->SetVisible(false);
+    UpdateOriginBadgeVisibility();
     UpdateBackground();
     hover_callback_.Run(tab_, this, false);
 }
@@ -311,10 +326,10 @@ UpdateSidebarTabLoadingBar(loading_bar_, IsSidebarTabLoading(tab_.get()),
       fill.setStyle(cc::PaintFlags::kFill_Style);
       fill.setColor(
           GetColorProvider()->GetColor(visual_style::kDropTargetSurface));
-      canvas->DrawRoundRect(bounds, visual_style::kRowCornerRadius, fill);
+      canvas->DrawRoundRect(bounds, visual_style::kSidebarTabCornerRadius, fill);
       indicator.setStyle(cc::PaintFlags::kStroke_Style);
       indicator.setStrokeWidth(1.5f);
-      canvas->DrawRoundRect(bounds, visual_style::kRowCornerRadius, indicator);
+      canvas->DrawRoundRect(bounds, visual_style::kSidebarTabCornerRadius, indicator);
       indicator.setStrokeWidth(1.0f);
       const float divider_x = bounds.x() + bounds.width() * 0.5f;
       canvas->DrawLine(gfx::PointF(divider_x, bounds.y() + 5.0f),
@@ -335,10 +350,10 @@ UpdateSidebarTabLoadingBar(loading_bar_, IsSidebarTabLoading(tab_.get()),
       fill.setStyle(cc::PaintFlags::kFill_Style);
       fill.setColor(
           GetColorProvider()->GetColor(visual_style::kDropTargetSurface));
-      canvas->DrawRoundRect(bounds, visual_style::kRowCornerRadius, fill);
+      canvas->DrawRoundRect(bounds, visual_style::kSidebarTabCornerRadius, fill);
       indicator.setStyle(cc::PaintFlags::kStroke_Style);
       indicator.setStrokeWidth(1.5f);
-      canvas->DrawRoundRect(bounds, visual_style::kRowCornerRadius, indicator);
+      canvas->DrawRoundRect(bounds, visual_style::kSidebarTabCornerRadius, indicator);
       indicator.setStrokeWidth(1.0f);
 
       constexpr float kInsertionEdgeExtent = 3.0f;
@@ -467,9 +482,49 @@ bool SetOpenTabSplitSegmentPresentation(views::View* view) {
   return true;
 }
 
+bool IsOpenTabRowActiveForTesting(const views::View* view) {
+  const auto* const row = views::AsViewClass<OpenTabRowView>(view);
+  return row && row->active();
+}
+
 void internal::ClearOpenTabRowDropTargetPresentationForView(views::View* view) {
   if (auto* const row = views::AsViewClass<OpenTabRowView>(view)) {
     row->ClearDropTargetPresentation();
+  }
+}
+
+void UpdateOpenTabRowsActiveState(views::View* root,
+                                  const tabs::TabInterface* active_tab,
+                                  bool reduced_motion) {
+  if (!root) {
+    return;
+  }
+  views::View* previous = nullptr;
+  views::View* next = nullptr;
+  // Update accessibility immediately. Only slide between ordinary siblings,
+  // never between panes of a split group or through a remote selection.
+  const auto visit = [&](auto&& self, views::View* view) -> void {
+    if (auto* row = views::AsViewClass<OpenTabRowView>(view)) {
+      const auto tab = row->tab();
+      const bool active = active_tab && tab && tab.get() == active_tab;
+      if (row->parent() == root) {
+        if (row->active()) {
+          previous = row;
+        }
+        if (active) {
+          next = row;
+        }
+      }
+      row->SetActive(active);
+      return;
+    }
+    for (views::View* child : view->children()) {
+      self(self, child);
+    }
+  };
+  visit(visit, root);
+  if (auto* slide = OpenTabsSelectionSlide(root)) {
+    slide->Move(previous, next, !reduced_motion);
   }
 }
 

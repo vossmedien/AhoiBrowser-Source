@@ -163,6 +163,7 @@ bool CloudKitSyncProviderMac::Core::AcknowledgeLastDelivery(
   auto previous_opaque_settings = opaque_setting_records_;
   auto previous_materialized = materialized_bookmark_keys_;
   auto previous_materialized_settings = materialized_setting_keys_;
+  auto previous_extension_setup_ids = extension_setup_materialized_ids_;
   auto previous_quarantine = bookmark_quarantine_ids_;
   auto previous_mutations = last_delivery_mutations_;
   auto previous_token = last_delivery_token_;
@@ -186,6 +187,8 @@ bool CloudKitSyncProviderMac::Core::AcknowledgeLastDelivery(
          it != materialized_setting_keys_.end();) {
       if (it->second == id) {
         opaque_setting_records_.erase(it->first);
+        extension_setup_materialized_ids_.erase(
+            base::Uuid::ParseLowercase(it->first));
         it = materialized_setting_keys_.erase(it);
       } else {
         ++it;
@@ -202,6 +205,7 @@ bool CloudKitSyncProviderMac::Core::AcknowledgeLastDelivery(
   opaque_setting_records_ = std::move(previous_opaque_settings);
   materialized_bookmark_keys_ = std::move(previous_materialized);
   materialized_setting_keys_ = std::move(previous_materialized_settings);
+  extension_setup_materialized_ids_ = std::move(previous_extension_setup_ids);
   bookmark_quarantine_ids_ = std::move(previous_quarantine);
   last_delivery_mutations_ = std::move(previous_mutations);
   last_delivery_token_ = std::move(previous_token);
@@ -219,7 +223,8 @@ void CloudKitSyncProviderMac::Core::LoadCachedChange(NSDictionary* item) {
   }
   if (auto change = DecodeCachedChange(item)) {
     if (change->entity_type == EntityType::kPermittedSetting) {
-      const auto authorization = GetSettingAuthorization(change->entity_id);
+      const auto authorization =
+          GetSettingAuthorizationLocked(change->entity_id);
       if (!authorization || !authorization.Run()) {
         // An older inbox may still contain plaintext from before the opaque
         // setting cache. Do not restore it after consent was withdrawn.
@@ -403,7 +408,8 @@ bool CloudKitSyncProviderMac::Core::PersistInbox() {
       continue;
     }
     if (change.entity_type == EntityType::kPermittedSetting) {
-      const auto authorization = GetSettingAuthorization(change.entity_id);
+      const auto authorization =
+          GetSettingAuthorizationLocked(change.entity_id);
       if (!authorization || !authorization.Run()) {
         continue;
       }

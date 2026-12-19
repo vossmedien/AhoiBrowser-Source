@@ -85,6 +85,8 @@ def mode_environment(mode: str) -> dict[str, str]:
         if mode == "PerformanceDevelopment"
         else "",
     }
+    if cloud == "Production":
+        values["AHOI_SYNC_KEYCHAIN_ACCOUNT"] += ".production"
     if mode in {"DebugLocal", "PerformanceDevelopment"}:
         for name in (
             "AHOI_CLOUDKIT_CONTAINER_ID",
@@ -166,6 +168,11 @@ class MobileSigningModeTests(unittest.TestCase):
         for mode in MODE_CONTRACT:
             with self.subTest(mode=mode):
                 self.assert_preflight_passes(mode)
+
+    def test_production_must_not_use_development_sync_key(self):
+        for mode in ("TestFlightBootstrap", "ReleasePostGrant"):
+            self.assert_preflight_rejects(mode, AHOI_SYNC_KEYCHAIN_ACCOUNT="payload-key")
+        self.assert_preflight_rejects("CloudKitDevelopment", AHOI_SYNC_KEYCHAIN_ACCOUNT="payload-key.production")
 
     def test_debug_local_stays_provider_free_without_entitlements(self):
         environment = mode_environment("DebugLocal")

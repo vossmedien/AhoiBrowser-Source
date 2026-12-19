@@ -32,6 +32,13 @@ class CachedTabThumbnail final {
 
   void Observe(tabs::TabInterface* tab);
   void Refresh(tabs::TabInterface* tab);
+  // Releases Chromium's ThumbnailImage::Subscription while keeping the already
+  // decoded preview image until the next lazy hover/drag resumes observation.
+  void PauseSubscription();
+  bool is_subscribed() const { return subscription_ != nullptr; }
+  // True when paused and the underlying ThumbnailImage was cleared or replaced
+  // since the cached image was decoded.
+  bool IsStaleWhilePaused() const;
   const gfx::ImageSkia& image() const;
 
   // Returns true when `tab` must be captured again before its image is shown:

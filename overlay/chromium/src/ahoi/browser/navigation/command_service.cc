@@ -7,6 +7,7 @@
 #include <set>
 #include <utility>
 
+#include "base/auto_reset.h"
 #include "base/check.h"
 #include "base/i18n/case_conversion.h"
 #include "base/memory/raw_ptr.h"
@@ -127,9 +128,36 @@ void CommandService::RemoveObserver(CommandServiceObserver* observer) {
   observers_.RemoveObserver(observer);
 }
 
+void CommandService::SetPendingRefreshCallback(
+    base::RepeatingClosure callback) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  pending_refresh_callback_ = std::move(callback);
+}
+
 bool CommandService::ReplaceItems(CommandItemType type,
                                   std::vector<CommandItem> items) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  // Existing entries already passed full validation and produce deterministic
+  // normalized_title/search_blob fields. Skip re-indexing and observer
+  // notifications when the snapshot for this category is unchanged.
+  auto existing = index_.find(type);
+  if (existing == index_.end()) {
+    if (items.empty()) {
+      return true;
+    }
+  } else if (existing->second.size() == items.size()) {
+    bool unchanged = true;
+    for (size_t i = 0; i < items.size(); ++i) {
+      if (!(existing->second[i].item == items[i])) {
+        unchanged = false;
+        break;
+      }
+    }
+    if (unchanged) {
+      return true;
+    }
+  }
+
   std::set<std::string> stable_ids;
   std::vector<IndexedItem> replacement;
   replacement.reserve(items.size());
@@ -158,7 +186,11 @@ bool CommandService::ReplaceItems(CommandItemType type,
     replacement.push_back(std::move(indexed));
   }
 
-  index_.insert_or_assign(type, std::move(replacement));
+  if (replacement.empty()) {
+    index_.erase(type);
+  } else {
+    index_.insert_or_assign(type, std::move(replacement));
+  }
   for (auto& observer : observers_) {
     observer.OnCommandIndexChanged(type);
   }
@@ -197,6 +229,10 @@ std::vector<RankedCommand> CommandService::Query(
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (options.max_results == 0u) {
     return {};
+  }
+  if (pending_refresh_callback_ && !flushing_pending_refresh_) {
+    base::AutoReset<bool> flushing(&flushing_pending_refresh_, true);
+    pending_refresh_callback_.Run();
   }
   base::ElapsedTimer query_timer;
 

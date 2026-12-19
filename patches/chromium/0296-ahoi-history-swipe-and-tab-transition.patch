@@ -1,0 +1,615 @@
+diff --git a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper.mm b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper.mm
+--- a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper.mm
++++ b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper.mm
+@@ -25,7 +25,11 @@
+ // Note on naming: We use "touchless" because AppKit's compatibility layer
+ // translates touchscreen swipes into mouse scroll wheel events without
+ // delivering -touches*WithEvent: callbacks.
+-constexpr CGFloat kTouchlessHistorySwipeThreshold = 200.0;
++// Ahoi: 200 pt exceeds a normal 1-finger swipe across an Apple Magic Mouse
++// (~55 mm touch surface). 80 pt matches Ahoi's sidebar workspace swipe
++// threshold while still requiring renderer overscroll confirmation so
++// horizontally scrollable page content is never hijacked.
++constexpr CGFloat kTouchlessHistorySwipeThreshold = 80.0;
+ 
+ // The horizontal distance required to cause the browser to perform a history
+ // navigation.
+@@ -123,6 +127,9 @@
+   // Tracks `-touches*WithEvent:` messages. Set to YES when a "begin" event is
+   // received, and set to NO when an "ended" or "cancelled" event is received.
+   BOOL _receivingTouchEvents;
++  // Set in `-touchesBeganWithEvent:` and consumed by the first subsequent
++  // `NSEventPhaseBegan` scroll so fresh gestures never trigger chained reset.
++  BOOL _touchesBeganForCurrentScroll;
+ 
+   // --- Touch processing ---
+   //
+@@ -258,5 +265,6 @@
+ - (void)touchesBeganWithEvent:(NSEvent*)event {
+   _receivingTouchEvents = YES;
++  _touchesBeganForCurrentScroll = YES;
+ 
+   // Reset state pertaining to previous trackpad gestures.
+   _touchStartPoint = [self averagePositionInTouchEvent:event];
+@@ -274,14 +282,16 @@
+ - (void)touchesCancelledWithEvent:(NSEvent*)event {
+   _receivingTouchEvents = NO;
++  _touchesBeganForCurrentScroll = NO;
+   if (![self processTouchEventForHistorySwiping:event]) {
+     return;
+   }
+ 
+   [self cancelHistorySwipe];
+ }
+ 
+ - (void)touchesEndedWithEvent:(NSEvent*)event {
+   _receivingTouchEvents = NO;
++  _touchesBeganForCurrentScroll = NO;
+   if (![self processTouchEventForHistorySwiping:event]) {
+     return;
+   }
+@@ -445,16 +455,21 @@
+     return NO;
+   }
+ 
+-  _touchlessScrollDelta.width += theEvent.scrollingDeltaX;
+-  _touchlessScrollDelta.height += theEvent.scrollingDeltaY;
+-
+-  BOOL isHorizontalGesture = std::abs(_touchlessScrollDelta.width) >
+-                             std::abs(_touchlessScrollDelta.height);
++  // `_touchlessScrollDelta` is already accumulated for pending Changed events
++  // in -handleScrollWheelEvent: so initial horizontal travel during the async
++  // renderer ACK is preserved without double-counting here.
++  const CGFloat absWidth = std::abs(_touchlessScrollDelta.width);
++  const CGFloat absHeight = std::abs(_touchlessScrollDelta.height);
++  if (absWidth == 0.0 || (absHeight > absWidth * 1.5 && absHeight > 30.0)) {
++    return NO;
++  }
++
++  BOOL isHorizontalGesture = absWidth > absHeight;
+   if (!isHorizontalGesture) {
+     return NO;
+   }
+ 
+-  BOOL isRightScroll = theEvent.scrollingDeltaX < 0;
++  BOOL isRightScroll = _touchlessScrollDelta.width < 0;
+   history_swiper::NavigationDirection direction =
+       isRightScroll ? history_swiper::kForwards : history_swiper::kBackwards;
+   BOOL browserCanMove = [self browserCanNavigateInDirection:direction
+@@ -503,6 +518,24 @@
+   if (theEvent.phase == NSEventPhaseBegan) {
++    const BOOL starting_chained_touch_gesture =
++        _receivingTouchEvents && !_touchesBeganForCurrentScroll &&
++        _recognitionState != history_swiper::kPending;
++    _touchesBeganForCurrentScroll = NO;
+     _recognitionState = history_swiper::kPending;
+     _touchlessScrollDelta = NSZeroSize;
++    // Reset per-gesture renderer ACK state for touchless (Magic Mouse)
++    // gestures — which never receive -touchesBeganWithEvent: — and for chained
++    // trackpad gestures where fingers stayed down after a cancelled/completed
++    // scroll. Fresh trackpad gestures keep ACK state reset in
++    // -touchesBeganWithEvent: so out-of-order overscroll callbacks still work.
++    if (!_receivingTouchEvents || starting_chained_touch_gesture) {
++      _firstScrollUnconsumed = NO;
++      _overscrollTriggeredByRenderer = NO;
++      _waitingForFirstGestureScroll = NO;
++    }
++    if (starting_chained_touch_gesture) {
++      _touchStartPoint = _touchCurrentPoint;
++      _gestureTotalY = 0.0;
++    }
+ 
+     // Since this might or might not be a history swipe, allow propagation by
+     // falling through to the eventual `return NO`.
+@@ -516,6 +549,12 @@
+                              ? theEvent.phase
+                              : theEvent.momentumPhase;
+     if (phase == NSEventPhaseEnded) {
++      // A nested native drag loop can detach the overlay host before gesture
++      // end arrives; cancel instead of navigating a detached WebContents.
++      if (!_historyOverlay || !_historyOverlay.view.superview) {
++        [self cancelHistorySwipe];
++        return YES;
++      }
+       BOOL finished = [self updateTouchlessProgressBar];
+       if (finished) {
+         [self navigateBrowserInDirection:_historySwipeDirection];
+@@ -567,6 +606,14 @@
+     return NO;
+   }
+ 
++  // Preserve initial touchless (Magic Mouse) travel while awaiting the async
++  // renderer overscroll ACK. Events remain unconsumed until both renderer
++  // confirmation flags are true below.
++  if (!_receivingTouchEvents) {
++    _touchlessScrollDelta.width += theEvent.scrollingDeltaX;
++    _touchlessScrollDelta.height += theEvent.scrollingDeltaY;
++  }
++
+   if (!NSEvent.swipeTrackingFromScrollEventsEnabled) {
+     return NO;
+   }
+diff --git a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm
+--- a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm
++++ b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm
+@@ -379,31 +379,28 @@
+       [[HistorySwiperTestDelegate alloc] init];
+   delegate.overlayHost = view_;
+   HistorySwiper* historySwiper =
+       [[HistorySwiper alloc] initWithDelegate:delegate];
+ 
+-  __block NSUInteger subviewCountAtBegan = 0;
+-  __block BOOL trackingStopped = NO;
+-  id event = [OCMockObject mockForClass:[NSEvent class]];
+-  [[[event stub] andDo:^(NSInvocation* invocation) {
+-    __unsafe_unretained void (^handler)(CGFloat, NSEventPhase, BOOL, BOOL*) =
+-        nil;
+-    [invocation getArgument:&handler atIndex:5];
+-    BOOL stop = NO;
+-    handler(0, NSEventPhaseBegan, NO, &stop);
+-    subviewCountAtBegan = view_.subviews.count;
+-    [view_.subviews.firstObject removeFromSuperview];
+-    handler(0.4, NSEventPhaseEnded, NO, &stop);
+-    trackingStopped = stop;
+-  }] trackSwipeEventWithOptions:NSEventSwipeTrackingLockDirection
+-       dampenAmountThresholdMin:-1
+-                            max:1
+-                   usingHandler:[OCMArg any]];
+-
+-  [historySwiper initiateTouchlessHistorySwipe:NO event:event];
++  [historySwiper handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan)];
++  ui::DidOverscrollParams params;
++  params.overscroll_behavior.x = cc::OverscrollBehavior::Type::kAuto;
++  [historySwiper onOverscrolled:params];
++  blink::WebGestureEvent begin_event;
++  begin_event.SetType(blink::WebInputEvent::Type::kGestureScrollBegin);
++  [historySwiper rendererHandledGestureScrollEvent:begin_event consumed:NO];
++  blink::WebGestureEvent update_event;
++  update_event.SetType(blink::WebInputEvent::Type::kGestureScrollUpdate);
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 90.0, 0.0)];
++  const NSUInteger subviewCountAtTracking = view_.subviews.count;
++  [view_.subviews.firstObject removeFromSuperview];
++  [historySwiper handleEvent:scrollWheelEventWithPhase(NSEventPhaseEnded)];
+ 
+-  EXPECT_EQ(1u, subviewCountAtBegan);
+-  EXPECT_TRUE(trackingStopped);
++  EXPECT_EQ(1u, subviewCountAtTracking);
+   EXPECT_EQ(0u, delegate.navigationCount);
+ }
+ 
+ // The detached-host guard must not alter a normal attached Magic Mouse swipe.
+@@ -414,29 +412,113 @@
+       [[HistorySwiperTestDelegate alloc] init];
+   delegate.overlayHost = view_;
+   HistorySwiper* historySwiper =
+       [[HistorySwiper alloc] initWithDelegate:delegate];
+ 
+-  __block NSUInteger subviewCountAtBegan = 0;
+-  id event = [OCMockObject mockForClass:[NSEvent class]];
+-  [[[event stub] andDo:^(NSInvocation* invocation) {
+-    __unsafe_unretained void (^handler)(CGFloat, NSEventPhase, BOOL, BOOL*) =
+-        nil;
+-    [invocation getArgument:&handler atIndex:5];
+-    BOOL stop = NO;
+-    handler(0, NSEventPhaseBegan, NO, &stop);
+-    subviewCountAtBegan = view_.subviews.count;
+-    handler(0.4, NSEventPhaseEnded, NO, &stop);
+-  }] trackSwipeEventWithOptions:NSEventSwipeTrackingLockDirection
+-       dampenAmountThresholdMin:-1
+-                            max:1
+-                   usingHandler:[OCMArg any]];
+-
+-  [historySwiper initiateTouchlessHistorySwipe:NO event:event];
+-
+-  EXPECT_EQ(1u, subviewCountAtBegan);
++  [historySwiper handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan)];
++  ui::DidOverscrollParams params;
++  params.overscroll_behavior.x = cc::OverscrollBehavior::Type::kAuto;
++  [historySwiper onOverscrolled:params];
++  blink::WebGestureEvent begin_event;
++  begin_event.SetType(blink::WebInputEvent::Type::kGestureScrollBegin);
++  [historySwiper rendererHandledGestureScrollEvent:begin_event consumed:NO];
++  blink::WebGestureEvent update_event;
++  update_event.SetType(blink::WebInputEvent::Type::kGestureScrollUpdate);
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++
++  // Pre-ACK and post-ACK deltas combine across the 80 pt Magic Mouse threshold.
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 45.0, 0.0)];
++  const NSUInteger subviewCountAtTracking = view_.subviews.count;
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 40.0, 0.0)];
++  [historySwiper handleEvent:scrollWheelEventWithPhase(NSEventPhaseEnded)];
++
++  EXPECT_EQ(1u, subviewCountAtTracking);
+   EXPECT_EQ(1u, delegate.navigationCount);
+   EXPECT_EQ(0u, view_.subviews.count);
+ }
++
++// Pre-ACK Magic Mouse horizontal scroll deltas must be preserved so a normal
++// 1-finger swipe completes at the 80 pt threshold once overscroll is confirmed,
++// without hijacking horizontally scrollable page content when consumed.
++TEST_F(MacHistorySwiperTest, MagicMousePreAckDeltasAndHorizontalScrollGuard) {
++  HistorySwiperTestDelegate* delegate =
++      [[HistorySwiperTestDelegate alloc] init];
++  delegate.overlayHost = view_;
++  HistorySwiper* historySwiper =
++      [[HistorySwiper alloc] initWithDelegate:delegate];
++
++  // 1) Consumed horizontal scroll (e.g. carousel/table) never navigates.
++  [historySwiper handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan)];
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 50.0, 0.0)];
++  blink::WebGestureEvent begin_event;
++  begin_event.SetType(blink::WebInputEvent::Type::kGestureScrollBegin);
++  [historySwiper rendererHandledGestureScrollEvent:begin_event consumed:NO];
++  blink::WebGestureEvent update_event;
++  update_event.SetType(blink::WebInputEvent::Type::kGestureScrollUpdate);
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:YES];
++  [historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 60.0, 0.0)];
++  [historySwiper handleEvent:scrollWheelEventWithPhase(NSEventPhaseEnded)];
++  EXPECT_EQ(0u, delegate.navigationCount);
++
++  // 2) Unconsumed overscroll at the page edge preserves pre-ACK travel and
++  //    navigates cleanly across the 80 pt threshold.
++  [historySwiper handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan)];
++  EXPECT_FALSE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, -50.0, 0.0)]);
++  ui::DidOverscrollParams params;
++  params.overscroll_behavior.x = cc::OverscrollBehavior::Type::kAuto;
++  [historySwiper onOverscrolled:params];
++  [historySwiper rendererHandledGestureScrollEvent:begin_event consumed:NO];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_TRUE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, -35.0, 0.0)]);
++  [historySwiper handleEvent:scrollWheelEventWithPhase(NSEventPhaseEnded)];
++  EXPECT_EQ(1u, delegate.navigationCount);
++
++  // 3) Next Magic Mouse gesture resets stale ACK/overscroll flags on Began.
++  [historySwiper handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan)];
++  EXPECT_FALSE([historySwiper
++      handleEvent:scrollWheelEventWithPhase(NSEventPhaseChanged,
++                                            NSEventPhaseNone, 90.0, 0.0)]);
++  [historySwiper handleEvent:scrollWheelEventWithPhase(NSEventPhaseEnded)];
++  EXPECT_EQ(1u, delegate.navigationCount);
++}
++
++// A trackpad user who scrolls vertically and then starts a fresh horizontal
++// swipe without lifting fingers receives NSEventPhaseBegan without a new
++// -touchesBeganWithEvent:. The fresh gesture must not be cancelled by stale
++// vertical travel from the earlier scroll.
++TEST_F(MacHistorySwiperTest,
++       TrackpadChainedHorizontalSwipeAfterVerticalScrollNavigates) {
++  startGestureInMiddle();
++  moveGestureInMiddle();
++  onOverscrolled(cc::OverscrollBehavior::Type::kAuto);
++
++  // Large vertical travel cancels the first gesture.
++  moveGestureAtPoint(NSMakePoint(0.5, 0.85));
++  EXPECT_EQ(begin_count_, 0);
++  EXPECT_FALSE(navigated_left_);
++  EXPECT_FALSE(navigated_right_);
++
++  // Without lifting fingers, AppKit starts a fresh scroll gesture.
++  [historySwiper_ handleEvent:scrollWheelEventWithPhase(NSEventPhaseBegan)];
++  rendererACKForBeganEvent();
++  onOverscrolled(cc::OverscrollBehavior::Type::kAuto);
++
++  moveGestureAtPoint(NSMakePoint(0.35, 0.85));
++  endGestureAtPoint(NSMakePoint(0.35, 0.85));
++  EXPECT_TRUE(navigated_left_);
++  EXPECT_FALSE(navigated_right_);
++}
+ 
+ // User starts a swipe but doesn't move.
+ TEST_F(MacHistorySwiperTest, NoSwipe) {
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -106,5 +106,6 @@
+ #include "extensions/common/manifest_handlers/background_info.h"
+ #include "third_party/blink/public/common/features_generated.h"
++#include "third_party/blink/public/common/input/web_mouse_event.h"
+ #include "third_party/blink/public/common/manifest/manifest.h"
+ #include "third_party/blink/public/common/page/drag_operation.h"
+ #include "third_party/blink/public/common/security/protocol_handler_security_level.h"
+@@ -480,6 +481,25 @@
+ #endif
+ }
+ 
++bool BrowserWebContentsDelegate::HandleUnhandledMouseEvent(
++    content::WebContents* source,
++    const blink::WebMouseEvent& event) {
++  if (!source || event.GetType() != blink::WebInputEvent::Type::kMouseUp) {
++    return false;
++  }
++  if (event.button == blink::WebPointerProperties::Button::kBack &&
++      chrome::CanGoBack(source)) {
++    chrome::GoBack(source);
++    return true;
++  }
++  if (event.button == blink::WebPointerProperties::Button::kForward &&
++      chrome::CanGoForward(source)) {
++    chrome::GoForward(source);
++    return true;
++  }
++  return false;
++}
++
+ bool BrowserWebContentsDelegate::ShouldPreserveAbortedURLs(
+     content::WebContents* source) {
+   // Allow failed URLs to stick around in the omnibox on the NTP, but not when
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h
+@@ -77,6 +77,8 @@
+   int GetVirtualKeyboardHeight(content::WebContents* contents) override;
+   void SetTopControlsGestureScrollInProgress(bool in_progress) override;
+   bool CanOverscrollContent() override;
++  bool HandleUnhandledMouseEvent(content::WebContents* source,
++                                 const blink::WebMouseEvent& event) override;
+   bool ShouldPreserveAbortedURLs(content::WebContents* source) override;
+   void SetFocusToLocationBar() override;
+   void PreHandleDragUpdate(const content::DropData& drop_data,
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -16,6 +16,7 @@
+ #include "ahoi/browser/command_bar/quick_window.h"
+ #include "ahoi/browser/developer_toolkit/developer_toolkit_target.h"
+ #include "ahoi/browser/developer_toolkit/developer_toolkit_types.h"
++#include "ahoi/browser/navigation/history_mouse_button.h"
+ #if BUILDFLAG(IS_MAC)
+ #include "ahoi/browser/navigation/keyboard_shortcut_platform_mac.h"
+ #include "ahoi/browser/navigation/keyboard_shortcut_registration.h"
+@@ -34,6 +35,7 @@
+ #include "ahoi/browser/ui/privacy/privacy_mode_controller.h"
+ #include "ahoi/browser/ui/shell/navigation_page_identity.h"
+ #include "ahoi/browser/ui/shell/navigation_surface_controller.h"
++#include "ahoi/browser/ui/shell/tab_switch_animator.h"
+ #include "ahoi/browser/ui/sidebar/browser_sidebar_host.h"
+ #include "ahoi/browser/ui/sidebar/sidebar_edge_reveal_view.h"
+ #include "ahoi/browser/ui/split_drop/split_drop_controller.h"
+@@ -2546,6 +2548,15 @@
+     UpdateFastResizeForContentViews(false);
+     multi_contents_view_->DeprecatedLayoutImmediately();
+     UpdateFastResizeForContentViews(original_fast_resize);
++
++    if (old_contents && old_contents != new_contents && GetWidget() &&
++        GetWidget()->IsVisible() && contents_container() &&
++        contents_container()->layer()) {
++      if (!ahoi_tab_switch_animator_) {
++        ahoi_tab_switch_animator_ = std::make_unique<ahoi::TabSwitchAnimator>();
++      }
++      ahoi_tab_switch_animator_->Start(contents_container()->layer());
++    }
+   } else if (tab_change_in_split_view) {
+     UpdateActiveTabInSplitView();
+   }
+@@ -5720,6 +5731,35 @@
+ 
+   ClientView::OnGestureEvent(event);
+ }
++
++bool BrowserView::OnMousePressed(const ui::MouseEvent& event) {
++  if (ahoi::IsHistoryMouseButtonPress(event)) {
++    return true;
++  }
++  return ClientView::OnMousePressed(event);
++}
++
++void BrowserView::OnMouseReleased(const ui::MouseEvent& event) {
++  const ahoi::HistoryMouseButtonDirection direction =
++      ahoi::ResolveHistoryMouseButtonRelease(event);
++  if (direction != ahoi::HistoryMouseButtonDirection::kNone) {
++    const int command = direction == ahoi::HistoryMouseButtonDirection::kBack
++                            ? IDC_BACK
++                            : IDC_FORWARD;
++    if (chrome::IsCommandEnabled(browser(), command)) {
++      chrome::ExecuteCommandWithDisposition(
++          browser(), command, ui::DispositionFromEventFlags(event.flags()));
++    }
++    return;
++  }
++  ClientView::OnMouseReleased(event);
++}
++
++void BrowserView::CancelAhoiTabSwitchAnimation() {
++  if (ahoi_tab_switch_animator_) {
++    ahoi_tab_switch_animator_->Cancel();
++  }
++}
+ 
+ void BrowserView::ViewHierarchyChanged(
+     const views::ViewHierarchyChangedDetails& details) {
+@@ -5751,7 +5790,8 @@
+                           ? browser_view->vertical_tab_strip_region_view_
+                           : nullptr;
+                   display::Screen* const screen = display::Screen::Get();
+-                  return region && region->GetVisible() && screen &&
++                  return region && region->GetVisible() &&
++                         region->GetCanProcessEventsWithinSubtree() && screen &&
+                          ahoi::sidebar::CanStartBrowserWorkspaceGesture(
+                              region->ahoi_sidebar_tree_view(),
+                              screen->GetCursorScreenPoint());
+@@ -6161,6 +6201,7 @@
+ }
+ 
+ void BrowserView::RemovedFromWidget() {
++  CancelAhoiTabSwitchAnimation();
+ #if BUILDFLAG(IS_MAC)
+   ClearAhoiTabSwitchPreview();
+   if (ahoi_workspace_swipe_event_handler_ && GetWidget()) {
+diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
+--- a/chrome/browser/ui/views/frame/browser_view.h
++++ b/chrome/browser/ui/views/frame/browser_view.h
+@@ -117,6 +117,7 @@
+ class ModalOverlayController;
+ class NavigationSurfaceController;
+ class PrivacyModeController;
++class TabSwitchAnimator;
+ namespace tab_switcher {
+ class TabSwitcherController;
+ }  // namespace tab_switcher
+@@ -302,6 +303,7 @@
+ 
+   // Container for multiple contents container views.
+   views::View* contents_container();
++  void CancelAhoiTabSwitchAnimation();
+   ahoi::ModalOverlayController* ahoi_modal_overlay_controller() {
+     return ahoi_modal_overlay_controller_.get();
+   }
+@@ -799,6 +801,8 @@
+   // views::View:
+   void Layout(PassKey) override;
+   void OnGestureEvent(ui::GestureEvent* event) override;
++  bool OnMousePressed(const ui::MouseEvent& event) override;
++  void OnMouseReleased(const ui::MouseEvent& event) override;
+   void ViewHierarchyChanged(
+       const views::ViewHierarchyChangedDetails& details) override;
+   void AddedToWidget() override;
+@@ -1461,6 +1465,7 @@
+       ahoi_split_drop_controller_;
+   raw_ptr<ahoi::split_drop::SplitDropOverlayView>
+       ahoi_split_drop_overlay_view_ = nullptr;
++  std::unique_ptr<ahoi::TabSwitchAnimator> ahoi_tab_switch_animator_;
+ 
+ #if BUILDFLAG(IS_MAC)
+   // A dedicated non-View native-window event monitor observes horizontal
+diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
+--- a/content/browser/web_contents/web_contents_impl.cc
++++ b/content/browser/web_contents/web_contents_impl.cc
+@@ -4954,6 +4954,9 @@
+       outermost->GetController().GoForward();
+       return true;
+     }
++    if (delegate_ && delegate_->HandleUnhandledMouseEvent(outermost, event)) {
++      return true;
++    }
+   }
+   return false;
+ }
+diff --git a/content/public/browser/web_contents_delegate.cc b/content/public/browser/web_contents_delegate.cc
+--- a/content/public/browser/web_contents_delegate.cc
++++ b/content/public/browser/web_contents_delegate.cc
+@@ -128,6 +128,12 @@
+   return false;
+ }
+ 
++bool WebContentsDelegate::HandleUnhandledMouseEvent(
++    WebContents* source,
++    const blink::WebMouseEvent& event) {
++  return false;
++}
++
+ bool WebContentsDelegate::PreHandleGestureEvent(
+     WebContents* source,
+     const blink::WebGestureEvent& event) {
+diff --git a/content/public/browser/web_contents_delegate.h b/content/public/browser/web_contents_delegate.h
+--- a/content/public/browser/web_contents_delegate.h
++++ b/content/public/browser/web_contents_delegate.h
+@@ -370,6 +370,12 @@
+   virtual bool PreHandleMouseEvent(WebContents* source,
+                                    const blink::WebMouseEvent& event);
+ 
++  // Allows delegates to handle mouse events that were not consumed by the
++  // renderer or WebContentsImpl (for example back-to-opener on mouse side
++  // button release).
++  virtual bool HandleUnhandledMouseEvent(WebContents* source,
++                                         const blink::WebMouseEvent& event);
++
+   // Allows delegates to handle gesture events before sending to the renderer.
+   // Returns true if the |event| was handled and thus shouldn't be processed
+   // by the renderer's event handler. Note that the touch events that create
+diff --git a/ui/events/cocoa/cocoa_event_utils.mm b/ui/events/cocoa/cocoa_event_utils.mm
+--- a/ui/events/cocoa/cocoa_event_utils.mm
++++ b/ui/events/cocoa/cocoa_event_utils.mm
+@@ -27,8 +27,8 @@
+          type == NSEventTypeRightMouseUp;
+ }
+ 
+-bool IsMiddleButtonEvent(NSEvent* event) {
+-  if (event.buttonNumber != 2) {
++bool IsOtherButtonEvent(NSEvent* event, NSInteger button_number) {
++  if (event.buttonNumber != button_number) {
+     return false;
+   }
+ 
+@@ -84,7 +84,9 @@
+   }
+ 
+   flags |= IsRightButtonEvent(event) ? ui::EF_RIGHT_MOUSE_BUTTON : 0;
+-  flags |= IsMiddleButtonEvent(event) ? ui::EF_MIDDLE_MOUSE_BUTTON : 0;
++  flags |= IsOtherButtonEvent(event, 2) ? ui::EF_MIDDLE_MOUSE_BUTTON : 0;
++  flags |= IsOtherButtonEvent(event, 3) ? ui::EF_BACK_MOUSE_BUTTON : 0;
++  flags |= IsOtherButtonEvent(event, 4) ? ui::EF_FORWARD_MOUSE_BUTTON : 0;
+ 
+   if (event.type == NSEventTypeKeyDown && event.ARepeat) {
+     flags |= ui::EF_IS_REPEAT;
+diff --git a/ui/events/cocoa/events_mac.mm b/ui/events/cocoa/events_mac.mm
+--- a/ui/events/cocoa/events_mac.mm
++++ b/ui/events/cocoa/events_mac.mm
+@@ -142,8 +142,16 @@
+       return EF_RIGHT_MOUSE_BUTTON;
+     case NSEventTypeOtherMouseDown:
+     case NSEventTypeOtherMouseUp:
+-    case NSEventTypeOtherMouseDragged:
++    case NSEventTypeOtherMouseDragged: {
++      const NSInteger button_number = platform_event.Get().buttonNumber;
++      if (button_number == 3) {
++        return EF_BACK_MOUSE_BUTTON;
++      }
++      if (button_number == 4) {
++        return EF_FORWARD_MOUSE_BUTTON;
++      }
+       return EF_MIDDLE_MOUSE_BUTTON;
++    }
+     default:
+       break;
+   }
+diff --git a/ui/events/cocoa/events_mac_unittest.mm b/ui/events/cocoa/events_mac_unittest.mm
+--- a/ui/events/cocoa/events_mac_unittest.mm
++++ b/ui/events/cocoa/events_mac_unittest.mm
+@@ -255,6 +255,31 @@
+   EXPECT_EQ(location, gfx::ToFlooredPoint(ui::EventLocationFromNative(
+                           base::apple::OwnedNSEvent(event))));
+ 
++  // Mouse side buttons 3 and 4 map to Back/Forward flags and changed-button
++  // flags instead of being collapsed into middle-click.
++  const struct {
++    CGMouseButton button;
++    int expected_flag;
++  } kSideButtons[] = {
++      {static_cast<CGMouseButton>(3), ui::EF_BACK_MOUSE_BUTTON},
++      {static_cast<CGMouseButton>(4), ui::EF_FORWARD_MOUSE_BUTTON},
++  };
++  for (const auto& entry : kSideButtons) {
++    CGPoint screen_point = cocoa_test_event_utils::ScreenPointFromWindow(
++        Flip(location).ToCGPoint(), test_window());
++    base::apple::ScopedCFTypeRef<CGEventRef> side_down(
++        CGEventCreateMouseEvent(nullptr, kCGEventOtherMouseDown, screen_point,
++                                entry.button));
++    NSEvent* side_event = cocoa_test_event_utils::AttachWindowToCGEvent(
++        side_down.get(), test_window());
++    EXPECT_EQ(ui::EventType::kMousePressed,
++              ui::EventTypeFromNative(base::apple::OwnedNSEvent(side_event)));
++    EXPECT_EQ(entry.expected_flag,
++              ui::EventFlagsFromNative(base::apple::OwnedNSEvent(side_event)));
++    EXPECT_EQ(entry.expected_flag, ui::GetChangedMouseButtonFlagsFromNative(
++                                       base::apple::OwnedNSEvent(side_event)));
++  }
++
+   event = TestMouseEvent(kCGEventRightMouseUp, location, kNoEventFlags);
+   EXPECT_EQ(ui::EventType::kMouseReleased,
+             ui::EventTypeFromNative(base::apple::OwnedNSEvent(event)));

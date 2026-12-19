@@ -348,6 +348,102 @@ TEST(WorkspaceSwipeEventHandlerTest, WheelTiltKeepsCommandScrollForTabs) {
   EXPECT_FALSE(handled);
   EXPECT_EQ(0, workspace_switches);
 }
+
+TEST(WorkspaceSwipeEventHandlerTest,
+     WebContentHorizontalSwipeAndTiltPassThroughToHistorySwiper) {
+  bool in_sidebar = false;
+  std::vector<int> workspace_deltas;
+  WorkspaceSwipeEventHandler handler(
+      base::BindRepeating(
+          [](std::vector<int>* seen, int delta) {
+            seen->push_back(delta);
+            return true;
+          },
+          &workspace_deltas),
+      /*switch_tab_callback=*/{},
+      base::BindRepeating([](bool* allowed) { return *allowed; }, &in_sidebar));
+
+  // Trackpad/Magic Mouse macOS legacy sequence over WebContents must never be
+  // consumed so Chromium's HistorySwiper receives every phase untouched.
+  ui::ScrollEvent may_begin(ui::EventType::kScroll, gfx::PointF(),
+                            gfx::PointF(), base::TimeTicks::Now(), ui::EF_NONE,
+                            0.0f, 0.0f, 0.0f, 0.0f, 2,
+                            ui::EventMomentumPhase::MAY_BEGIN,
+                            ui::ScrollEventPhase::kNone);
+  ui::ScrollEvent changed(ui::EventType::kScroll, gfx::PointF(), gfx::PointF(),
+                          base::TimeTicks::Now(), ui::EF_NONE, 110.0f, 0.0f,
+                          110.0f, 0.0f, 2, ui::EventMomentumPhase::NONE,
+                          ui::ScrollEventPhase::kNone);
+  ui::ScrollEvent ended(ui::EventType::kScroll, gfx::PointF(), gfx::PointF(),
+                        base::TimeTicks::Now(), ui::EF_NONE, 0.0f, 0.0f, 0.0f,
+                        0.0f, 2, ui::EventMomentumPhase::END,
+                        ui::ScrollEventPhase::kNone);
+  for (ui::ScrollEvent* event : {&may_begin, &changed, &ended}) {
+    bool handled = false;
+    handler.OnNativeScrollEvent(event, /*target_is_this_window=*/true,
+                                &handled);
+    EXPECT_FALSE(handled);
+  }
+  EXPECT_TRUE(workspace_deltas.empty());
+
+  // Wheel tilt over WebContents (both left and right) passes through untouched
+  // so HistorySwiper can handle discrete tilt-wheel Back/Forward navigation.
+  for (float tilt_dx : {4.0f, -4.0f}) {
+    ui::ScrollEvent tilt(ui::EventType::kScroll, gfx::PointF(), gfx::PointF(),
+                         base::TimeTicks::Now(), ui::EF_NONE, tilt_dx, 0.0f,
+                         tilt_dx, 0.0f, 2, ui::EventMomentumPhase::NONE,
+                         ui::ScrollEventPhase::kNone);
+    bool tilt_handled = false;
+    handler.OnNativeWheelTilt(&tilt, /*target_is_this_window=*/true,
+                              &tilt_handled);
+    EXPECT_FALSE(tilt_handled);
+  }
+  EXPECT_TRUE(workspace_deltas.empty());
+
+  // Moving back into the Sidebar keeps tilt-wheel workspace switching working
+  // and consumes the event so web history never sees sidebar tilts.
+  in_sidebar = true;
+  {
+    ui::ScrollEvent sidebar_tilt(ui::EventType::kScroll, gfx::PointF(),
+                                 gfx::PointF(), base::TimeTicks::Now(),
+                                 ui::EF_NONE, 4.0f, 0.0f, 4.0f, 0.0f, 2,
+                                 ui::EventMomentumPhase::NONE,
+                                 ui::ScrollEventPhase::kNone);
+    bool sidebar_tilt_handled = false;
+    handler.OnNativeWheelTilt(&sidebar_tilt, /*target_is_this_window=*/true,
+                              &sidebar_tilt_handled);
+    EXPECT_TRUE(sidebar_tilt_handled);
+    EXPECT_EQ((std::vector<int>{-1}), workspace_deltas);
+  }
+  workspace_deltas.clear();
+
+  // Trackpad/Magic Mouse swipes in the Sidebar also keep working with zero
+  // regression.
+  bool sidebar_begin_handled = false;
+  handler.OnNativeScrollEvent(&may_begin, /*target_is_this_window=*/true,
+                              &sidebar_begin_handled);
+  EXPECT_FALSE(sidebar_begin_handled);
+  bool sidebar_update_handled = false;
+  handler.OnNativeScrollEvent(&changed, /*target_is_this_window=*/true,
+                              &sidebar_update_handled);
+  EXPECT_TRUE(sidebar_update_handled);
+  EXPECT_EQ((std::vector<int>{-1}), workspace_deltas);
+  bool sidebar_end_handled = false;
+  handler.OnNativeScrollEvent(&ended, /*target_is_this_window=*/true,
+                              &sidebar_end_handled);
+  EXPECT_TRUE(sidebar_end_handled);
+
+  // Immediately returning to WebContents after a Sidebar swipe must not leak
+  // consumption into the next page gesture.
+  in_sidebar = false;
+  for (ui::ScrollEvent* event : {&may_begin, &changed, &ended}) {
+    bool handled = false;
+    handler.OnNativeScrollEvent(event, /*target_is_this_window=*/true,
+                                &handled);
+    EXPECT_FALSE(handled);
+  }
+  EXPECT_EQ(1u, workspace_deltas.size());
+}
 #endif  // BUILDFLAG(IS_MAC)
 
 }  // namespace

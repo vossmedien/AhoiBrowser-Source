@@ -82,12 +82,13 @@ class SidebarTreeRowView final : public views::View,
   const base::Uuid& node_id() const { return node_id_; }
   size_t row_index() const { return row_index_; }
   bool is_bound() const { return node_id_.is_valid(); }
+  bool is_split_segment() const { return split_segment_count_ > 1; }
   bool is_editing() const { return is_editing_; }
   bool is_folder() const { return type_ == tab_tree::TreeNodeType::kFolder; }
   bool expanded() const { return expanded_; }
   bool is_dragging_for_presentation() const { return dragging_; }
   bool is_native_drag_in_progress() const { return InDrag(); }
-  bool is_split_segment_for_testing() const { return split_segment_count_ > 1; }
+  bool is_split_segment_for_testing() const { return is_split_segment(); }
   bool is_split_drop_target_for_testing() const { return split_drop_target_; }
   bool disclosure_visible_for_testing() const;
   bool uses_open_folder_icon() const {

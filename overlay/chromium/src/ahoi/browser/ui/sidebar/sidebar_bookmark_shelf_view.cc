@@ -694,6 +694,15 @@ bool CanStartBrowserWorkspaceGesture(views::View* sidebar_host,
       !sidebar_host->GetBoundsInScreen().Contains(screen_point)) {
     return false;
   }
+  // An auto-hiding or floating sidebar stays mounted while fading out, but its
+  // ancestor disables event processing immediately so page gestures pass
+  // through to WebContents instead of switching workspaces.
+  for (const views::View* ancestor = sidebar_host; ancestor;
+       ancestor = ancestor->parent()) {
+    if (!ancestor->GetCanProcessEventsWithinSubtree()) {
+      return false;
+    }
+  }
   gfx::Point local_point = screen_point;
   views::View::ConvertPointFromScreen(sidebar_host, &local_point);
   for (views::View* target = sidebar_host->GetEventHandlerForPoint(local_point);

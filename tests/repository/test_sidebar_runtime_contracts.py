@@ -33,7 +33,19 @@ def function(source: str, start: str, end: str) -> str:
 
 
 class SidebarRuntimeContractsTest(unittest.TestCase):
-    def assert_drop_target_height(self, tree_view):
+    def assert_drop_target_height(self, tree_header, tree_view):
+        # 7275fbdb7 keeps a full row only for an empty tree. A non-empty
+        # workspace has a smaller, permanent drop strip below its last row.
+        self.assertIn("static constexpr int kRootAppendDropHeight = 10;", tree_header)
+        self.assertIn(
+            "static constexpr int kEmptyRootDropHeight = SidebarTreeRowView::kRowHeight;",
+            tree_header,
+        )
+        self.assertIn(
+            "if (model().rows().empty() && height == 0 && !UsesDropGhostPresentation()) {"
+            "\n    return gfx::Size(0, kEmptyRootDropHeight);",
+            tree_view,
+        )
         self.assertRegex(
             tree_view,
             r"height = base::saturated_cast<int>\(static_cast<int64_t>\(height\) \+"
@@ -274,8 +286,8 @@ class SidebarRuntimeContractsTest(unittest.TestCase):
             patch, "chrome/browser/ui/views/frame/contents_container_outline.cc"
         )
 
-        # The default stays 36 high; all runtime rows use the shared density.
-        self.assertIn("kSidebarTabRowHeight = 36", style)
+        # The default is 42 high; all runtime rows use the shared density.
+        self.assertIn("kSidebarTabRowHeight = 42", style)
         self.assertNotIn("kTreeRowHeight", style)
         self.assertIn(
             "kRowHeight = visual_style::kSidebarTabRowHeight", tree_row
@@ -292,30 +304,25 @@ class SidebarRuntimeContractsTest(unittest.TestCase):
         self.assertIn("GetSplitRowPreferredHeight(", split_row)
         self.assertIn("visual_data_, density.row_height,", split_row)
         self.assertIn("density.split_pane_minimum_height", split_row)
-        self.assertIn("kSidebarSectionDividerHeight = 28", style)
+        self.assertIn("kSidebarSectionDividerHeight = 24", style)
+        density = text(OVERLAY / "ui/appearance/sidebar_density.h")
+        self.assertIn("visual_style::kSidebarSectionDividerHeight}", density)
+        self.assertIn("kSidebarSplitPaneMinimumHeight, 22}", density)
+        self.assertIn("kSidebarSplitPaneMinimumHeight + 8, 28}", density)
         self.assertIn("CreateSidebarSectionDivider(", host_core)
         self.assertNotIn("gfx::Insets::VH(7, 0)", host_core)
-        self.assertIn("show_remote_tabs = row_count > 0u", device_tabs)
-        # 23401bdd: device tabs are ordinary rows marked by their device icon
-        # (Arc-like); the separate heading stays hidden.
+        # 23401bdd + remote-temp-tab fix: device tabs are ordinary rows marked
+        # by their device icon inside the unified temporary tabs container; the
+        # legacy separate header and container stay hidden.
+        self.assertIn("MergeTemporarySidebarRows(", device_tabs)
+        self.assertIn("ComputeRemoteTabInsertIndex(", device_tabs)
         self.assertIn("remote_tabs_header_->SetVisible(false)", device_tabs)
-        self.assertIn(
-            "remote_tabs_container_->SetVisible(show_remote_tabs)",
-            device_tabs,
-        )
+        self.assertIn("remote_tabs_container_->SetVisible(false)", device_tabs)
         self.assertNotIn(
             "remote_tabs_container_->SetVisible(profile_sync_service_ != nullptr)",
             device_tabs,
         )
-        # c510bfb replaced the empty-tree row-height minimum with a permanent
-        # trailing root-append surface of one row height, so an empty
-        # workspace stays a real drop target without a fake row.
-        self.assertIn(
-            "static constexpr int kRootAppendDropHeight = "
-            "SidebarTreeRowView::kRowHeight;",
-            tree_header,
-        )
-        self.assert_drop_target_height(tree_view)
+        self.assert_drop_target_height(tree_header, tree_view)
         self.assertIn("kSidebarHeaderActionSize = 32", style)
         self.assertIn(
             "kSplitPaneCornerRadius = kContentCardCornerRadius", style
@@ -381,15 +388,7 @@ class SidebarRuntimeContractsTest(unittest.TestCase):
             tree_view,
         )
         self.assertNotIn("if (drag_target_visible_", tree_view)
-        # c510bfb replaced the empty-tree row-height minimum with a permanent
-        # trailing root-append surface of one row height, so an empty
-        # workspace stays a real drop target without a fake row.
-        self.assertIn(
-            "static constexpr int kRootAppendDropHeight = "
-            "SidebarTreeRowView::kRowHeight;",
-            tree_header,
-        )
-        self.assert_drop_target_height(tree_view)
+        self.assert_drop_target_height(tree_header, tree_view)
         set_indicator = function(
             text(OVERLAY / "ui/sidebar/sidebar_tree_view_drop_presentation.cc"),
             "void SidebarTreeView::SetDropIndicator",

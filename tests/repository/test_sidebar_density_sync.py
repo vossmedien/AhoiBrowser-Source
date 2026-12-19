@@ -1,7 +1,7 @@
 """Standard sidebar row height stays in sync across token, density and tests.
 
 Issue #54 (13 November 2026): the user found 32dp tab rows too low; standard
-density uses 36dp again. Compact stays lower, comfortable higher.
+density now has a 40dp surface and a 2dp gap. Compact stays lower, comfortable higher.
 """
 
 import pathlib
@@ -18,7 +18,7 @@ def text(relative: str) -> str:
 
 
 class SidebarDensitySyncTest(unittest.TestCase):
-    STANDARD_ROW_HEIGHT = 36
+    STANDARD_ROW_HEIGHT = 42
 
     def standard_row_height(self) -> int:
         match = re.search(
@@ -28,7 +28,7 @@ class SidebarDensitySyncTest(unittest.TestCase):
         self.assertIsNotNone(match)
         return int(match.group(1))
 
-    def test_standard_rows_are_36_high(self):
+    def test_standard_rows_are_42_high(self):
         self.assertEqual(self.STANDARD_ROW_HEIGHT, self.standard_row_height())
 
     def test_density_variants_bracket_the_standard_row(self):

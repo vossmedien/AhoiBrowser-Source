@@ -332,6 +332,19 @@ TEST_F(SidebarBookmarkShelfViewTest,
 }
 
 TEST_F(SidebarBookmarkShelfViewTest,
+       NonInteractiveSidebarCannotStealPageHistorySwipe) {
+  MountShelf();
+  const gfx::Point inside = host_->GetBoundsInScreen().CenterPoint();
+  EXPECT_TRUE(CanStartBrowserWorkspaceGesture(host_, inside));
+
+  host_->SetCanProcessEventsWithinSubtree(false);
+  EXPECT_FALSE(CanStartBrowserWorkspaceGesture(host_, inside));
+
+  host_->SetCanProcessEventsWithinSubtree(true);
+  EXPECT_TRUE(CanStartBrowserWorkspaceGesture(host_, inside));
+}
+
+TEST_F(SidebarBookmarkShelfViewTest,
        DefaultActivationDoesNotNavigateASavedTab) {
   const GURL destination("https://example.test/bookmark");
   bookmark_model()->AddURL(bookmark_model()->bookmark_bar_node(), 0,

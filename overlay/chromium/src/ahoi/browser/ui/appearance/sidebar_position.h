@@ -8,8 +8,8 @@ class PrefService;
 
 namespace ahoi::appearance {
 
-// The window edge the sidebar sits at. Local presentation only: the fitting
-// side depends on the screen, so it does not take part in browser setup sync.
+// The window edge the sidebar sits at; synced as a portable Ahoi appearance
+// setting (browser_setting_catalog.cc) and applied live across windows.
 inline constexpr char kSidebarPositionPref[] =
     "ahoi.appearance.sidebar_position";
 

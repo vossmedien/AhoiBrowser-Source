@@ -12,7 +12,6 @@
 #include <vector>
 
 #include "ahoi/browser/navigation/workspace_service.h"
-#include "ahoi/browser/session/group_page_close.h"
 #include "ahoi/browser/extensions/tab_group_sidebar_adapter.h"
 #include "ahoi/browser/session/session_bridge.h"
 #include "ahoi/browser/session/session_bridge_factory.h"
@@ -26,7 +25,6 @@
 #include "ahoi/browser/ui/sidebar/sidebar_recent_links_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_runtime_tab_views.h"
 #include "ahoi/browser/ui/sidebar/sidebar_split_tab_operations.h"
-#include "ahoi/browser/ui/sidebar/sidebar_tab_list_host.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tab_thumbnail_cache.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_controller.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view.h"
@@ -125,101 +123,6 @@
 #include "ui/views/widget/widget.h"
 
 namespace ahoi::sidebar {
-
-bool BrowserSidebarHostView::CanDropOnRuntimeTab(
-    std::optional<base::Uuid> source_node_id,
-    std::optional<int> source_runtime_handle,
-    base::WeakPtr<tabs::TabInterface> target,
-    OpenTabDropPosition position) const {
-  if (!discovery_state_.query.empty() || !target || !controller_ ||
-      !session_bridge_ || !tab_strip_model_ ||
-      source_node_id.has_value() == source_runtime_handle.has_value()) {
-    return false;
-  }
-
-  tabs::TabInterface* source = nullptr;
-  if (source_node_id.has_value()) {
-    source = session_bridge_->FindTabByTreeNodeId(*source_node_id);
-    if (!source) {
-      // A center drop can lazily open a durable saved page at the committed
-      // drop boundary. Before/after ordering still requires a live tab
-      // identity and must not mutate the browser during hover validation.
-      const tab_tree::TreeNode* const node =
-          controller_->view_model().GetNode(*source_node_id);
-      if (position != OpenTabDropPosition::kSplit || !node || node->tombstone ||
-          node->type != tab_tree::TreeNodeType::kSavedPage) {
-        return false;
-      }
-    }
-  } else {
-    source = FindTemporaryTab(*source_runtime_handle);
-  }
-  if ((!source && !source_node_id.has_value()) ||
-      (source &&
-       session_bridge_->FindTabStripModelForTab(source) != tab_strip_model_) ||
-      session_bridge_->FindTabStripModelForTab(target.get()) !=
-          tab_strip_model_) {
-    return false;
-  }
-
-  if (!source) {
-    if (!target->IsSplit()) {
-      return true;
-    }
-    const split_tabs::SplitTabData* const target_split =
-        tab_strip_model_->GetSplitData(*target->GetSplit());
-    return target_split &&
-           target_split->ListTabs().size() < tabs::SplitTabCollection::kMaxTabs;
-  }
-
-  // Pane-directed drops only exist on a split-tab segment: the tab lands in
-  // that pane, so the target must be a live split member of this window. The
-  // neutral center and the segment's own outer bands keep their existing
-  // reorder/split/detach meaning.
-  if (const std::optional<split_drop::DropZone> pane_zone =
-          PaneDropZoneForPosition(position);
-      pane_zone.has_value()) {
-    if (source == target.get() || !target->IsSplit()) {
-      return false;
-    }
-    const split_tabs::SplitTabData* const target_split =
-        tab_strip_model_->GetSplitData(*target->GetSplit());
-    if (!target_split) {
-      return false;
-    }
-    if (source->GetSplit() == target->GetSplit()) {
-      return true;
-    }
-    // A pane from another split is rejected by PlacePaneAtDropZone(); only an
-    // unsplit source may grow this group, and never beyond Chromium's limit.
-    return !source->GetSplit().has_value() &&
-           target_split->ListTabs().size() <
-               tabs::SplitTabCollection::kMaxTabs;
-  }
-
-  // Dropping onto the outer edge of the source pane is the only universally
-  // available detach target: an all-temporary split may have no ordinary row
-  // or saved-tree destination. Keep the center reserved for pane reordering.
-  if (source == target.get()) {
-    return CanDetachRuntimeSplitPaneOnSelfDrop(source->IsSplit(), position);
-  }
-
-  if (position != OpenTabDropPosition::kSplit) {
-    return true;
-  }
-  if (source->IsSplit()) {
-    return target->IsSplit() && source->GetSplit() == target->GetSplit();
-  }
-  if (!target->IsSplit()) {
-    return true;
-  }
-  const split_tabs::SplitTabData* target_split =
-      tab_strip_model_->GetSplitData(*target->GetSplit());
-  // This guard mirrors Chromium's collection invariant; Ahoi does not add a
-  // smaller split limit of its own.
-  return target_split &&
-         target_split->ListTabs().size() < tabs::SplitTabCollection::kMaxTabs;
-}
 
 bool BrowserSidebarHostView::DropOnRuntimeTab(
     std::optional<base::Uuid> source_node_id,
@@ -420,6 +323,16 @@ bool BrowserSidebarHostView::DropOnRuntimeTab(
       return false;
     }
   }
+  if (!weak_host || !target || !FindRuntimeTab(source_handle)) {
+    return false;
+  }
+  const std::optional<base::Uuid> ordered_target_id =
+      !session_bridge_->FindTreeNodeIdForTab(target.get())
+          ? session_bridge_->FindSharedTreeNodeIdForTab(target.get())
+          : std::nullopt;
+  session_bridge_->RequestTemporaryTabOrderSync(
+      FindRuntimeTab(source_handle), ordered_target_id,
+      position == OpenTabDropPosition::kBefore);
   rollback_model.ReplaceClosure(base::OnceClosure());
   ScheduleRuntimePresentationRefresh();
   return true;
@@ -667,57 +580,6 @@ void BrowserSidebarHostView::CloseRuntimeTab(
   if (tab) {
     tab->Close();
   }
-}
-
-void BrowserSidebarHostView::CloseAllTemporaryTabs(const ui::Event&) {
-  if (!tab_strip_model_) {
-    return;
-  }
-  const std::optional<base::Uuid> active_workspace =
-      controller_->view_model().workspace_id();
-  std::vector<base::WeakPtr<tabs::TabInterface>> tabs_to_close;
-  for (tabs::TabInterface* tab : *tab_strip_model_) {
-    if (!tab || session_bridge_->FindTreeNodeIdForTab(tab).has_value()) {
-      continue;
-    }
-    const std::optional<base::Uuid> tab_workspace =
-        session_bridge_->GetWorkspaceForTab(tab);
-    if (!active_workspace.has_value() || !tab_workspace.has_value() ||
-        active_workspace == tab_workspace) {
-      tabs_to_close.push_back(tab->GetWeakPtr());
-    }
-  }
-
-  // Ahoi intentionally keeps the browser window and workspace alive when the
-  // last temporary tab is closed. The empty native surface is owned by
-  // BrowserView; never create a synthetic replacement WebContents here.
-  // Handoff 006: ask every page first; one veto keeps all of them open.
-  if (close_all_temporary_ || tabs_to_close.empty() ||
-      !SidebarTabListAccess::BeforeCloseAll(this, tabs_to_close)) {
-    return;
-  }
-  std::vector<content::WebContents*> pages;
-  for (const auto& tab : tabs_to_close) {
-    if (tab) {
-      pages.push_back(tab->GetContents());
-    }
-  }
-  close_all_temporary_ = session::GroupPageClose::Ask(
-      std::move(pages),
-      base::BindOnce(
-          [](base::WeakPtr<BrowserSidebarHostView> view, bool all_agreed) {
-            if (!view) {
-              return;
-            }
-            std::unique_ptr<session::GroupPageClose> group =
-                std::move(view->close_all_temporary_);
-            if (all_agreed && group) {
-              group->ClosePages();
-            } else if (!all_agreed) {
-              SidebarTabListAccess::CloseAllVetoed(view.get());
-            }
-          },
-          weak_ptr_factory_.GetWeakPtr()));
 }
 
 }  // namespace ahoi::sidebar

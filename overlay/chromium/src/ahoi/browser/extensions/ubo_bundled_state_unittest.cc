@@ -66,6 +66,33 @@ TEST(UboBundledStateTest, NeverInstallsASecondIdentity) {
   EXPECT_EQ(UboBundledAction::kConflict, DecideUboBundledAction(inputs));
 }
 
+TEST(UboBundledStateTest, ReauthorizesMv2DisabledHandledBundledCopy) {
+  UboBundledInputs inputs = Ready();
+  inputs.classic_installed = true;
+  inputs.handled_before = true;
+  inputs.handled_version_matches_current = true;
+  inputs.classic_disabled_for_mv2 = true;
+  EXPECT_EQ(UboBundledAction::kReauthorize, DecideUboBundledAction(inputs));
+
+  // Missing any single guard keeps fail-closed conflict or user-removal.
+  UboBundledInputs wrong_version = inputs;
+  wrong_version.handled_version_matches_current = false;
+  EXPECT_EQ(UboBundledAction::kConflict, DecideUboBundledAction(wrong_version));
+
+  UboBundledInputs not_mv2_disabled = inputs;
+  not_mv2_disabled.classic_disabled_for_mv2 = false;
+  EXPECT_EQ(UboBundledAction::kConflict,
+            DecideUboBundledAction(not_mv2_disabled));
+
+  UboBundledInputs with_former = inputs;
+  with_former.former_classic_installed = true;
+  EXPECT_EQ(UboBundledAction::kConflict, DecideUboBundledAction(with_former));
+
+  UboBundledInputs user_removed = inputs;
+  user_removed.user_removed = true;
+  EXPECT_EQ(UboBundledAction::kNone, DecideUboBundledAction(user_removed));
+}
+
 class UboBundledPrefsTest : public ::testing::Test {
  protected:
   void SetUp() override { RegisterUboBundledProfilePrefs(prefs_.registry()); }
@@ -73,8 +100,10 @@ class UboBundledPrefsTest : public ::testing::Test {
 };
 
 TEST_F(UboBundledPrefsTest, RemovalMarkPersistsAndClearsPendingNotice) {
+  EXPECT_FALSE(ReadUboBundledHandledMatchesCurrent(prefs_));
   WriteUboBundledHandled(&prefs_, /*notice_pending=*/true);
   EXPECT_TRUE(ReadUboBundledHandled(prefs_));
+  EXPECT_TRUE(ReadUboBundledHandledMatchesCurrent(prefs_));
   EXPECT_TRUE(ReadUboBundledNoticePending(prefs_));
 
   WriteUboBundledUserRemoved(&prefs_, true);

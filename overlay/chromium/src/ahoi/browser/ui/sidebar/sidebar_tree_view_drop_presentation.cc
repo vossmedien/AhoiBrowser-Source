@@ -116,7 +116,7 @@ void SidebarTreeView::UpdateDropGhostPresentation() {
   drop_ghost_->SetText(source->title);
   drop_ghost_->SetEnabledColor(visual_style::kMutedText);
   drop_ghost_->SetBackground(views::CreateRoundedRectBackground(
-      visual_style::kDropTargetSurface, visual_style::kRowCornerRadius));
+      visual_style::kDropTargetSurface, visual_style::kSidebarTabCornerRadius));
   drop_ghost_->SetBorder(views::CreateEmptyBorder(
       gfx::Insets::VH(0, visual_style::kSidebarTabRowHorizontalInset)));
   drop_ghost_->SetBounds(left, *slot_y, right - left, DropGhostHeight());

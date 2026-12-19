@@ -6,6 +6,7 @@
 
 #include "ahoi/browser/privacy/privacy_mode_service.h"
 #include "ahoi/browser/session/session_bridge.h"
+#include "ahoi/browser/session/session_restore_integration.h"
 #include "ahoi/browser/tab_tree/shared_tab_target_policy.h"
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_link_copy.h"
@@ -44,9 +45,18 @@ namespace {
 
 content::WebContents* GetActivePageActionContents(
     BrowserWindowInterface* browser) {
-  return browser && browser->GetTabStripModel()
-             ? browser->GetTabStripModel()->GetActiveWebContents()
-             : nullptr;
+  content::WebContents* const contents =
+      browser && browser->GetTabStripModel()
+          ? browser->GetTabStripModel()->GetActiveWebContents()
+          : nullptr;
+  // An empty workspace shows no page, but the shared tab model keeps another
+  // workspace's tab active. Copying its link or opening it in reading mode
+  // would act on a page the window does not show.
+  if (contents && session::IsCurrentTabInActiveWorkspaceForNavigation(
+                      browser, contents) == std::make_optional(false)) {
+    return nullptr;
+  }
+  return contents;
 }
 
 std::optional<std::u16string> GetActivePageLinkText(
@@ -386,6 +396,9 @@ BrowserSidebarSplitDropSource BrowserSidebarHostView::MaterializeSavedPage(
       }
       navigation_url = node.url;
       break;
+  }
+  if (tabstrip_index < 0 && node.is_temporary && !node.parent_id.has_value()) {
+    tabstrip_index = ComputeTemporaryPageInsertIndex(node);
   }
   BrowserWindowInterface* const navigation_browser = browser_;
   NavigateParams params(navigation_browser, navigation_url,

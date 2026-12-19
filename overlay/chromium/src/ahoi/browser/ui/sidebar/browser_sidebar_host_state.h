@@ -17,9 +17,12 @@
 
 #include "ahoi/browser/session/linked_profile.h"
 #include "ahoi/browser/session/workspace_directory_order.h"
+#include "ahoi/browser/ui/appearance/sidebar_page_tint.h"
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_types.h"
 #include "ahoi/browser/ui/sidebar/sidebar_menu_builders.h"
+#include "ahoi/browser/ui/sidebar/sidebar_runtime_refresh_gate.h"
 #include "ahoi/browser/ui/sidebar/sidebar_space_theme.h"
+#include "ahoi/browser/ui/sidebar/sidebar_temporary_tab_order.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/task/cancelable_task_tracker.h"
@@ -64,7 +67,11 @@ namespace ahoi::sidebar {
 
 class BrowserSidebarHostView;
 class CachedTabThumbnail;
+class SidebarDiscoveryView;
 class WorkspaceThemeEditorView;
+
+using TemporaryRowOrderByWorkspace =
+    std::map<base::Uuid, std::vector<TemporaryRowOrderEntry>>;
 
 // ADR 0011 step 2 (handoff 048): one switcher over the Workspaces of all
 // Profiles, in the process-wide order. `own` entries belong to this
@@ -119,7 +126,15 @@ struct SidebarDiscoveryState {
   SidebarDiscoveryState();
   ~SidebarDiscoveryState();
 
+  // Remembers `focused` and whether keyboard traversal put focus there.
+  void RememberFocus(views::View& focused, SidebarDiscoveryView& discovery);
+  // Refocuses `view`; only an uncommitted keyboard visit keeps its traversal
+  // reason, so pointer and automatic workspace changes stay ring-free.
+  void RestoreFocus(views::View& view, bool did_activate) const;
+
   views::ViewTracker focus_restore_tracker;
+  bool focus_restore_by_traversal = false;
+  raw_ptr<const SidebarDiscoveryView> focus_restore_discovery = nullptr;
   std::u16string query;
   std::set<int> runtime_tab_handles;
   std::set<std::string> device_tab_ids;
@@ -141,9 +156,33 @@ struct SidebarThumbnailState {
   SidebarThumbnailState();
   ~SidebarThumbnailState();
 
+  void ResetLiveCache();
+
   std::map<int, std::unique_ptr<CachedTabThumbnail>> tab_cache;
+  std::map<int, uint64_t> tab_cache_recency;
+  std::set<int> active_subscription_handles;
+  uint64_t tab_recency = 0;
   std::map<base::Uuid, SavedTabThumbnailSnapshot> saved_snapshots;
   uint64_t saved_recency = 0;
+  base::OneShotTimer release_timer;
+};
+
+// Coalescing, generation tracking and incremental caches for runtime sidebar
+// refreshes and page-tint extraction.
+struct SidebarRuntimeRefreshState {
+  SidebarRuntimeRefreshState();
+  ~SidebarRuntimeRefreshState();
+
+  SidebarRuntimeRefreshGate gate;
+  uint64_t generation = 0;
+  std::vector<std::vector<base::Uuid>> last_presented_split_groups;
+  appearance::SidebarFaviconColorCache favicon_color_cache;
+  base::OneShotTimer coalesce_timer;
+  bool auxiliary_prime_scheduled = false;
+  bool auxiliary_ready = false;
+  // Pages selected on another device; expiry triggers a runtime refresh.
+  std::set<base::Uuid> remote_selected_pages;
+  base::OneShotTimer remote_selection_expiry;
 };
 
 // The hover bubble listing a group's recently opened links.

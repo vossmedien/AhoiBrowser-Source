@@ -12,25 +12,37 @@
 #include "ahoi/browser/menus/menu_icons.h"
 #include "ahoi/browser/ui/appearance/sidebar_density_views.h"
 #include "ahoi/browser/ui/sidebar/sidebar_action_views.h"
+#include "ahoi/browser/ui/sidebar/sidebar_media_indicator.h"
 #include "ahoi/browser/ui/sidebar/sidebar_menu_presence.h"
+#include "ahoi/browser/ui/sidebar/sidebar_multi_selection_paint.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_row_view.h"
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/functional/bind.h"
 #include "base/i18n/icubridge/default_icu_locale.h"
+#include "base/location.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/single_thread_task_runner.h"
 #include "chrome/app/vector_icons/vector_icons.h"
+#include "chrome/grit/generated_resources.h"
 #include "components/vector_icons/vector_icons.h"
 #include "ui/accessibility/ax_enums.mojom.h"
+#include "ui/base/l10n/l10n_util.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/mojom/menu_source_type.mojom.h"
 #include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
+#include "ui/events/event.h"
+#include "ui/events/keycodes/keyboard_codes.h"
+#include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/rounded_corners_f.h"
 #include "ui/menus/simple_menu_model.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/background.h"
+#include "ui/views/border.h"
 #include "ui/views/context_menu_controller.h"
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/image_view.h"
@@ -46,6 +58,7 @@ enum RemoteTabMenuCommand {
   kOpenHere = 1,
   kTakeOver,
   kFocusRemote,
+  kDeleteRemoteTab,
 };
 
 bool UsesGermanUi() {
@@ -77,16 +90,8 @@ class RemoteTabRowView final : public views::Button,
 
  public:
   RemoteTabRowView(RemoteTabRowModel model, RemoteTabRowActions actions)
-      : views::Button(base::BindRepeating(
-            [](base::RepeatingCallback<void(sync::RemoteTabRecord)> callback,
-               sync::RemoteTabRecord tab,
-               const ui::Event&) {
-              if (callback) {
-                callback.Run(std::move(tab));
-              }
-            },
-            actions.open_here,
-            model.tab)),
+      : views::Button(base::BindRepeating(&RemoteTabRowView::OnRowActivated,
+                                          base::Unretained(this))),
         model_(std::move(model)),
         actions_(std::move(actions)) {
     SetFocusBehavior(FocusBehavior::ALWAYS);
@@ -115,7 +120,13 @@ class RemoteTabRowView final : public views::Button,
 
     device_ = AddChildView(std::make_unique<views::ImageView>());
     device_->SetImage(ui::ImageModel::FromVectorIcon(
-        DeviceIcon(model_.device_type), visual_style::kMutedText, 15));
+        DeviceIcon(model_.device_type),
+        model_.selected_elsewhere ? visual_style::kAccent
+                                  : visual_style::kMutedText,
+        15));
+    if (model_.selected_elsewhere) {
+      SetBorder(CreateRemoteSelectionDot());
+    }
     device_->SetImageSize(gfx::Size(15, 15));
     device_->SetCanProcessEventsWithinSubtree(false);
     device_->GetViewAccessibility().SetIsIgnored(true);
@@ -158,7 +169,20 @@ class RemoteTabRowView final : public views::Button,
       return;
     }
     search_selected_ = selected;
-    GetViewAccessibility().SetIsSelected(search_selected_);
+    GetViewAccessibility().SetIsSelected(
+        multi_active_ ? multi_selected_ : search_selected_);
+    UpdateBackground();
+  }
+
+  void SetMultiSelected(bool active, bool selected) {
+    if (multi_active_ == active && multi_selected_ == selected) {
+      return;
+    }
+    multi_active_ = active;
+    multi_selected_ = selected;
+    device_->SetVisible(!multi_selected_);
+    GetViewAccessibility().SetIsSelected(
+        multi_active_ ? multi_selected_ : search_selected_);
     UpdateBackground();
   }
 
@@ -173,23 +197,54 @@ class RemoteTabRowView final : public views::Button,
     const int icon_size =
         visual_style::kSidebarIconSize + density.icon_size_delta;
     appearance::ApplySidebarDensityFont(title_);
-    const gfx::Rect icon_bounds(8, std::max(0, (height() - icon_size) / 2),
+    const gfx::Rect icon_bounds(12, std::max(0, (height() - icon_size) / 2),
                                 icon_size, icon_size);
     if (icon_size_ != icon_size) {
       icon_size_ = icon_size;
+      UpdateBackground();
       favicon_->SetImageSize(gfx::Size(icon_size, icon_size));
       const int device_size = 15 + density.icon_size_delta;
       device_->SetImageSize(gfx::Size(device_size, device_size));
     }
     favicon_->SetBoundsRect(icon_bounds);
     fallback_->SetBoundsRect(icon_bounds);
+    const SidebarTabTrailingLayout trailing = GetSidebarTabTrailingLayout(
+        width(), height(), /*has_media_indicator=*/false,
+        /*overlay_hover_action=*/false);
     const int device_size = 15 + density.icon_size_delta;
-    device_->SetBounds(width() - 25,
-                       std::max(0, (height() - device_size) / 2),
-                       device_size, device_size);
-    title_->SetBounds(30 + density.icon_size_delta, 0,
-                      std::max(0, width() - 62 - density.icon_size_delta),
-                      height());
+    device_->SetBounds(
+        trailing.hover_action.x() +
+            std::max(0, (trailing.hover_action.width() - device_size) / 2),
+        std::max(0, (height() - device_size) / 2), device_size, device_size);
+    gfx::Rect title_bounds = trailing.title;
+    title_bounds.Inset(gfx::Insets::TLBR(0, density.icon_size_delta, 0, 0));
+    title_->SetBoundsRect(title_bounds);
+  }
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    views::Button::PaintButtonContents(canvas);
+    if (multi_selected_ && GetColorProvider()) {
+      const SidebarTabTrailingLayout trailing = GetSidebarTabTrailingLayout(
+          width(), height(), /*has_media_indicator=*/false,
+          /*overlay_hover_action=*/false);
+      PaintSidebarMultiSelection(canvas, GetColorProvider(), GetLocalBounds(),
+                                 trailing.hover_action);
+    }
+  }
+
+  bool OnKeyPressed(const ui::KeyEvent& event) override {
+    if (event.key_code() == ui::VKEY_ESCAPE && multi_active_ &&
+        actions_.clear_multi_selection) {
+      actions_.clear_multi_selection.Run();
+      return true;
+    }
+    if ((event.key_code() == ui::VKEY_BACK ||
+         event.key_code() == ui::VKEY_DELETE) &&
+        actions_.delete_tab) {
+      actions_.delete_tab.Run(model_.tab);
+      return true;
+    }
+    return views::Button::OnKeyPressed(event);
   }
 
   void StateChanged(ButtonState) override { UpdateBackground(); }
@@ -212,7 +267,14 @@ class RemoteTabRowView final : public views::Button,
     if (!GetWidget() || source != this || menu_runner_) {
       return;
     }
-    menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+    if (actions_.show_multi_select_menu &&
+        actions_.show_multi_select_menu.Run(model_.tab, screen_point,
+                                            source_type)) {
+      return;
+    }
+    auto action_menu = std::make_unique<menus::ActionMenuModel>(this);
+    menus::ActionMenuModel& action_menu_ref = *action_menu;
+    menu_model_ = std::move(action_menu);
     // #110: one icon on every row, from the menus' one pipeline.
     const SkColor icon_color = GetColorProvider()->GetColor(ui::kColorMenuIcon);
     menu_model_->AddItemWithIcon(kOpenHere, Text(u"Hier öffnen", u"Open here"),
@@ -229,15 +291,30 @@ class RemoteTabRowView final : public views::Button,
                                         u"Focus on the other device"),
                                    menus::MenuIcon(kDevicesIcon, icon_color));
     }
+    if (actions_.delete_tab && model_.tab.tree_node_id.has_value()) {
+      menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+      const SkColor destructive_color =
+          GetColorProvider()->GetColor(visual_style::kErrorText);
+      menu_model_->AddItemWithIcon(
+          kDeleteRemoteTab,
+          l10n_util::GetStringUTF16(IDS_AHOI_CONTEXT_MOVE_TO_TRASH),
+          menus::MenuIcon(kDeleteIcon, destructive_color));
+      action_menu_ref.SetDestructive(kDeleteRemoteTab);
+    }
     menu_runner_ = std::make_unique<views::MenuRunner>(
         menu_model_.get(),
         views::MenuRunner::HAS_MNEMONICS | views::MenuRunner::CONTEXT_MENU);
+    const base::WeakPtr<RemoteTabRowView> alive =
+        weak_ptr_factory_.GetWeakPtr();
     {
       // The context menu runs nested; the row is its anchor inside the host.
       const ScopedSidebarMenu showing(this);
       menu_runner_->RunMenuAt(GetWidget(), nullptr,
                               gfx::Rect(screen_point, gfx::Size()),
                               views::MenuAnchorPosition::kTopLeft, source_type);
+    }
+    if (!alive) {
+      return;
     }
     menu_runner_.reset();
     menu_model_.reset();
@@ -253,6 +330,9 @@ class RemoteTabRowView final : public views::Button,
       case kFocusRemote:
         return model_.remote_actions_available &&
                !actions_.focus_remote.is_null();
+      case kDeleteRemoteTab:
+        return !actions_.delete_tab.is_null() &&
+               model_.tab.tree_node_id.has_value();
       default:
         return false;
     }
@@ -270,23 +350,50 @@ class RemoteTabRowView final : public views::Button,
       case kFocusRemote:
         actions_.focus_remote.Run(model_.tab);
         return;
+      case kDeleteRemoteTab:
+        // Leave the native menu loop before deleting the node rebuilds rows.
+        base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+            FROM_HERE, base::BindOnce(actions_.delete_tab, model_.tab));
+        return;
       default:
         return;
     }
   }
 
  private:
+  void OnRowActivated(const ui::Event& event) {
+    if (event.IsMouseEvent()) {
+      const ui::MouseEvent& mouse = *event.AsMouseEvent();
+      if (actions_.select && actions_.select.Run(model_.tab, mouse)) {
+        return;
+      }
+      if (mouse.IsCommandDown() || mouse.IsShiftDown()) {
+        return;
+      }
+    }
+    if (actions_.open_here) {
+      actions_.open_here.Run(model_.tab);
+    }
+  }
+
   void UpdateBackground() {
-    const bool selected = search_selected_ || HasFocus();
-    const bool hovered =
-        GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
-    SetBackground(selected  ? views::CreateRoundedRectBackground(
-                                  visual_style::kSelectedSurface,
-                                  visual_style::kRowCornerRadius)
-                  : hovered ? views::CreateRoundedRectBackground(
-                                  visual_style::kHoverSurface,
-                                  visual_style::kRowCornerRadius)
-                            : nullptr);
+    const std::optional<ui::ColorId> color =
+        multi_selected_
+            ? std::make_optional(visual_style::kDropTargetSurface)
+        : (search_selected_ || HasFocus())
+            ? std::make_optional(visual_style::kSelectedSurface)
+        : (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED)
+            ? std::make_optional(visual_style::kHoverSurface)
+            : std::nullopt;
+    SetBackground(
+        color.has_value()
+            ? views::CreateRoundedRectBackground(
+                  *color, gfx::RoundedCornersF(visual_style::kSidebarTabCornerRadius),
+                  gfx::Insets::VH(
+                      appearance::GetSidebarDensityMetricsForView(this)
+                          .row_vertical_inset,
+                      visual_style::kSidebarTabRowHorizontalInset))
+            : nullptr);
     SchedulePaint();
   }
 
@@ -296,16 +403,29 @@ class RemoteTabRowView final : public views::Button,
   raw_ptr<views::View> fallback_ = nullptr;
   raw_ptr<views::Label> title_ = nullptr;
   raw_ptr<views::ImageView> device_ = nullptr;
+  bool multi_active_ = false;
+  bool multi_selected_ = false;
   bool search_selected_ = false;
   int icon_size_ = visual_style::kSidebarIconSize;
   std::unique_ptr<ui::SimpleMenuModel> menu_model_;
   std::unique_ptr<views::MenuRunner> menu_runner_;
+  base::WeakPtrFactory<RemoteTabRowView> weak_ptr_factory_{this};
 };
 
 BEGIN_METADATA(RemoteTabRowView)
 END_METADATA
 
 }  // namespace
+
+RemoteTabRowActions::RemoteTabRowActions() = default;
+RemoteTabRowActions::RemoteTabRowActions(const RemoteTabRowActions&) = default;
+RemoteTabRowActions& RemoteTabRowActions::operator=(
+    const RemoteTabRowActions&) = default;
+RemoteTabRowActions::RemoteTabRowActions(RemoteTabRowActions&&) noexcept =
+    default;
+RemoteTabRowActions& RemoteTabRowActions::operator=(
+    RemoteTabRowActions&&) noexcept = default;
+RemoteTabRowActions::~RemoteTabRowActions() = default;
 
 std::unique_ptr<views::View> CreateRemoteTabRowView(
     RemoteTabRowModel model,
@@ -322,6 +442,12 @@ std::optional<sync::RemoteTabRecord> GetRemoteTabForView(views::View* view) {
 void SetRemoteTabSearchSelected(views::View* view, bool selected) {
   if (auto* row = views::AsViewClass<RemoteTabRowView>(view)) {
     row->SetSearchSelected(selected);
+  }
+}
+
+void SetRemoteTabMultiSelected(views::View* view, bool active, bool selected) {
+  if (auto* row = views::AsViewClass<RemoteTabRowView>(view)) {
+    row->SetMultiSelected(active, selected);
   }
 }
 

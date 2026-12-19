@@ -22,8 +22,26 @@ OUTPUT = ROOT / "fixtures/sync-conformance/setting_values_v3.json"
 SEARCH = "ahoi.browser.default_search_engine"
 BOOLEAN_IDS = [
     "ahoi.appearance.glass_enabled", "ahoi.appearance.sidebar_page_tint_enabled",
+    "ahoi.appearance.bookmark_shelf_visible", "ahoi.appearance.favorites_visible",
+    "ahoi.appearance.sidebar_unread_badge_enabled",
     "ahoi.navigation.floating_auto_hide_enabled",
     "ahoi.navigation.floating_reveal_notch_enabled",
+    "ahoi.navigation.workspace_swipe.enabled",
+    "ahoi.navigation.workspace_swipe.reverse_direction",
+    "ahoi.navigation.cmd_scroll.enabled",
+    "ahoi.navigation.middle_click_autoscroll.enabled",
+    "ahoi.navigation.close_activates_last_used_tab",
+    "ahoi.peek.auto_from_saved_pages",
+    "ahoi.peek.shift_click",
+    "ahoi.command_bar.calculator_enabled",
+    "ahoi.command_bar.new_document_shortcuts_enabled",
+    "ahoi.command_bar.bangs_enabled",
+    "ahoi.command_bar.search_first",
+    "ahoi.privacy.clean_copied_links",
+    "ahoi.developer_toolkit.enabled",
+    "ahoi.developer_toolbar.show_cookie_button",
+    "ahoi.developer_toolbar.show_cache_button",
+    "ahoi.developer_toolbar.show_toolkit_button",
     "browser.show_home_button", "browser.show_forward_button",
     "browser.pin_split_tab_button", "browser.split_view_drag_and_drop_enabled",
     "download.prompt_for_download", "plugins.always_open_pdf_externally",
@@ -32,6 +50,10 @@ BOOLEAN_IDS = [
     "settings.a11y.read_anything.images_enabled",
     "enable_do_not_track", "search.suggest_enabled",
 ]
+SIDEBAR_DENSITY = "ahoi.appearance.sidebar_density"
+SIDEBAR_POSITION = "ahoi.appearance.sidebar_position"
+PRIVACY_MODE = "ahoi.privacy.global_mode"
+STARTUP_MODE = "ahoi.session.startup_mode"
 DELAY = "ahoi.navigation.floating_auto_hide_delay_ms"
 CHARSET = "intl.charset_default"
 FONT = "settings.a11y.read_anything.font_scale"
@@ -41,8 +63,9 @@ SPACING = ["settings.a11y.read_anything.line_spacing",
 PREDICTION = "net.network_prediction_options"
 ROUTING = "ahoi.navigation.link_routing"
 SHORTCUTS = "ahoi.shortcuts.bindings"
-CATALOGUE = sorted([SEARCH, *BOOLEAN_IDS, DELAY, CHARSET, FONT, COLOR, *SPACING, PREDICTION,
-                    ROUTING, SHORTCUTS])
+CATALOGUE = sorted([SEARCH, *BOOLEAN_IDS, SIDEBAR_DENSITY, SIDEBAR_POSITION,
+                    PRIVACY_MODE, STARTUP_MODE, DELAY, CHARSET, FONT, COLOR,
+                    *SPACING, PREDICTION, ROUTING, SHORTCUTS])
 
 # #23: link routing format 1 and shortcut bindings in their native wire shape
 # (navigation_setting_values.cc and its Swift mirror).
@@ -134,6 +157,34 @@ RULES = [
     (PREDICTION, "3", True, "prediction option"),
     (PREDICTION, "4", False, "unknown option"),
     (PREDICTION, "-1", False, "unknown option"),
+    (SIDEBAR_DENSITY, "0", True, "compact density"),
+    (SIDEBAR_DENSITY, "1", True, "standard density"),
+    (SIDEBAR_DENSITY, "2", True, "comfortable density"),
+    (SIDEBAR_DENSITY, "1.0", True, "integral double density"),
+    (SIDEBAR_DENSITY, "-1", False, "below sidebar density range"),
+    (SIDEBAR_DENSITY, "3", False, "above sidebar density range"),
+    (SIDEBAR_DENSITY, "1.5", False, "fraction for sidebar density"),
+    (SIDEBAR_DENSITY, '"compact"', False, "string is not a density enum"),
+    (SIDEBAR_DENSITY, "true", False, "boolean is not a density enum"),
+    (SIDEBAR_POSITION, "0", True, "left sidebar"),
+    (SIDEBAR_POSITION, "1", True, "right sidebar"),
+    (SIDEBAR_POSITION, "0.0", True, "integral double position"),
+    (SIDEBAR_POSITION, "-1", False, "below sidebar position range"),
+    (SIDEBAR_POSITION, "2", False, "above sidebar position range"),
+    (SIDEBAR_POSITION, "0.5", False, "fraction for sidebar position"),
+    (SIDEBAR_POSITION, '"right"', False, "string is not a position enum"),
+    (SIDEBAR_POSITION, "false", False, "boolean is not a position enum"),
+    (PRIVACY_MODE, '"strict"', True, "strict privacy mode"),
+    (PRIVACY_MODE, '"chromium-compatible"', True, "compatible privacy mode"),
+    (PRIVACY_MODE, '"Strict"', False, "privacy mode is case-sensitive"),
+    (PRIVACY_MODE, '"permissive"', False, "unknown privacy mode"),
+    (PRIVACY_MODE, "0", False, "privacy mode must be a string"),
+    (STARTUP_MODE, '"ask"', True, "ask startup mode"),
+    (STARTUP_MODE, '"continue"', True, "continue startup mode"),
+    (STARTUP_MODE, '"empty"', True, "empty startup mode"),
+    (STARTUP_MODE, '"Ask"', False, "startup mode is case-sensitive"),
+    (STARTUP_MODE, '"restore"', False, "unknown startup mode"),
+    (STARTUP_MODE, "1", False, "startup mode must be a string"),
     ("ahoi.unknown.setting", "true", False, "unknown id"),
     ("ahoi.unknown.setting", "null", False, "reset only for a known id"),
     (BOOLEAN_IDS[0], "tru", False, "not JSON"),

@@ -171,6 +171,14 @@ base::WeakPtr<tabs::TabInterface> GetOpenTabForView(views::View* view);
 std::optional<base::Uuid> GetSavedNodeForOpenTabView(views::View* view);
 void SetOpenTabSearchSelected(views::View* view, bool selected);
 void SetOpenTabMultiSelected(views::View* view, bool active, bool selected);
+// Updates the active presentation (including Workspace active pill and icon
+// ink) of every OpenTabRowView below `root` in place without rebuilding rows.
+void UpdateOpenTabRowsActiveState(views::View* root,
+                                  const tabs::TabInterface* active_tab,
+                                  bool reduced_motion = false);
+class SidebarSelectionSlide;
+SidebarSelectionSlide* OpenTabsSelectionSlide(views::View* view);
+bool IsOpenTabRowActiveForTesting(const views::View* view);
 
 // Marks a row created by CreateOpenTabRowView() as one pane of a composite
 // split row. Returns false when `view` is not a runtime tab row.

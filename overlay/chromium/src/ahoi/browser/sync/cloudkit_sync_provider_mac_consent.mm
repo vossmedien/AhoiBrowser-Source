@@ -391,7 +391,7 @@ void CloudKitSyncProviderMac::Core::CompleteDownload(NSError* error,
         continue;
       }
       if (change.entity_type == EntityType::kPermittedSetting) {
-        auto scope = GetSettingAuthorization(change.entity_id);
+        auto scope = GetSettingAuthorizationLocked(change.entity_id);
         if (!scope || !scope.Run())
           continue;
         download_setting_authorizations_.push_back(std::move(scope));
@@ -442,7 +442,7 @@ void CloudKitSyncProviderMac::Core::ScheduleIncomingNotification() {
   std::vector<SyncAuthorization> settings;
   for (const auto& [id, change] : fetched_changes_) {
     if (change.entity_type == EntityType::kPermittedSetting) {
-      auto scope = GetSettingAuthorization(change.entity_id);
+      auto scope = GetSettingAuthorizationLocked(change.entity_id);
       if (scope && scope.Run()) {
         settings.push_back(std::move(scope));
         deliverable = true;

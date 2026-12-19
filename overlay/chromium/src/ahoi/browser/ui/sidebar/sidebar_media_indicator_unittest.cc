@@ -66,6 +66,17 @@ TEST(SidebarMediaIndicatorTest, NarrowSplitCellLayoutRemainsBounded) {
   EXPECT_TRUE(pane_bounds.Contains(layout.hover_action));
 }
 
+TEST(SidebarMediaIndicatorTest, NarrowSplitNeverClosesThroughFavicon) {
+  for (const int width : {48, 56, 64, 72, 92}) {
+    const auto layout = GetSidebarTabTrailingLayout(width, 36, true, true);
+    EXPECT_GE(layout.media_indicator.x(), 16);
+    EXPECT_GE(layout.media_indicator.width(), 16);
+    EXPECT_GE(layout.hover_action.width(), 16);
+    EXPECT_FALSE(layout.hover_action.Intersects(layout.media_indicator));
+    EXPECT_FALSE(layout.media_indicator.IsEmpty());
+  }
+}
+
 TEST(SidebarMediaIndicatorTest, ExtremelyNarrowPaneNeverLeaksTrailingSlots) {
   const SidebarTabTrailingLayout layout =
       GetSidebarTabTrailingLayout(18, 12, true, false);

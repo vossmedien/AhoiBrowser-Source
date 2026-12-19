@@ -247,7 +247,9 @@ source_set("session") {
     "session_bridge_factory.cc",
     "session_bridge_internal.cc",
     "session_bridge_internal.h",
+    "session_bridge_browser_tracking.cc",
     "session_bridge_observers.cc",
+    "session_bridge_tab_order.cc",
     "session_bridge_runtime.cc",
     "session_bridge_session.cc",
     "session_bridge_tab_close.cc",
@@ -315,6 +317,33 @@ source_set("session") {
   ]
 }
 
+source_set("session_bridge_test_support") {
+  testonly = true
+  sources = [
+    "session_bridge_unittest_support.cc",
+    "session_bridge_unittest_support.h",
+  ]
+  public_deps = [
+    ":session",
+    "//ahoi/browser/navigation",
+    "//ahoi/browser/tab_tree",
+    "//base",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/test/base:browser_with_test_window_test",
+    "//url",
+  ]
+  deps = [
+    "//chrome/browser",
+    "//chrome/browser/ui/browser_window:create_browser_window",
+    "//chrome/browser/ui/navigator",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/test/base:test_browser_window",
+    "//content/public/browser",
+    "//testing/gtest",
+    "//ui/base",
+  ]
+}
+
 source_set("unit_tests") {
   testonly = true
   sources = [
@@ -326,11 +355,12 @@ source_set("unit_tests") {
     "portable_workspace_import_plan_unittest.cc",
     "restore_attempt_guard_unittest.cc",
     "session_bridge_tab_binding_unittest.cc",
+    "session_bridge_tab_order_unittest.cc",
     "../extensions/tab_group_sidebar_adapter_unittest.cc",
     "session_bridge_unittest.cc",
+    "session_bridge_command_publish_unittest.cc",
     "session_bridge_close_unittest.cc",
-    "session_bridge_unittest_support.cc",
-    "session_bridge_unittest_support.h",
+    "session_bridge_remote_close_unittest.cc",
     "tab_tree_recovery_unittest.cc",
     "session_bridge_workspace_merge_unittest.cc",
     "session_prefs_unittest.cc",
@@ -350,6 +380,7 @@ source_set("unit_tests") {
     ":linked_profile",
     ":restore_attempt_guard",
     ":session",
+    ":session_bridge_test_support",
     ":session_preferences",
     ":shared_tab_target_policy",
     "//ahoi/browser/extensions:tab_group_sidebar_adapter",

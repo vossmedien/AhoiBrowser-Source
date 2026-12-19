@@ -1,0 +1,224 @@
+diff --git a/chrome/browser/ui/views/media_preview/mic_preview/mic_coordinator.cc b/chrome/browser/ui/views/media_preview/mic_preview/mic_coordinator.cc
+index 2c3134e..6e2e098 100644
+--- a/chrome/browser/ui/views/media_preview/mic_preview/mic_coordinator.cc
++++ b/chrome/browser/ui/views/media_preview/mic_preview/mic_coordinator.cc
+@@ -85,10 +85,31 @@ void MicCoordinator::OnAudioSourceInfosReceived(
+     eligible_mic_ids.insert(*real_communications_device_id);
+   }
+ 
++  const auto real_default_iter =
++      real_default_device_id
++          ? std::ranges::find(device_infos, *real_default_device_id,
++                              &media::AudioDeviceDescription::unique_id)
++          : device_infos.end();
++  bool emitted_real_default = false;
++
+   eligible_device_infos_.clear();
+   for (const auto& device_info : device_infos) {
+-    if (real_default_device_id &&
++    if (real_default_iter != device_infos.end() &&
+         media::AudioDeviceDescription::IsDefaultDevice(device_info.unique_id)) {
++      // Preserve the virtual default device's rank for the real system default
++      // so CoreAudio enumeration order (e.g. a USB dock ahead of the built-in
++      // mic) does not steal index 0 and poison user_preference_ranking.
++      if (!emitted_real_default &&
++          (eligible_mic_ids.empty() ||
++           eligible_mic_ids.contains(real_default_iter->unique_id))) {
++        eligible_device_infos_.emplace_back(*real_default_iter);
++        emitted_real_default = true;
++      }
++      continue;
++    }
++    if (real_default_iter != device_infos.end() &&
++        device_info.unique_id == real_default_iter->unique_id &&
++        emitted_real_default) {
+       continue;
+     }
+     if (real_communications_device_id &&
+@@ -100,6 +121,10 @@ void MicCoordinator::OnAudioSourceInfosReceived(
+         !eligible_mic_ids.contains(device_info.unique_id)) {
+       continue;
+     }
++    if (real_default_iter != device_infos.end() &&
++        device_info.unique_id == real_default_iter->unique_id) {
++      emitted_real_default = true;
++    }
+     eligible_device_infos_.emplace_back(device_info);
+   }
+ 
+diff --git a/chrome/browser/ui/views/media_preview/mic_preview/mic_coordinator_unittest.cc b/chrome/browser/ui/views/media_preview/mic_preview/mic_coordinator_unittest.cc
+index 62c8904..d54e57b 100644
+--- a/chrome/browser/ui/views/media_preview/mic_preview/mic_coordinator_unittest.cc
++++ b/chrome/browser/ui/views/media_preview/mic_preview/mic_coordinator_unittest.cc
+@@ -281,19 +281,51 @@ TEST_F(MicCoordinatorTest, DefaultMicHandling) {
+   // Add another mic marked with `is_system_default`.
+   ASSERT_TRUE(AddFakeInputDevice(
+       {kDeviceName2, kDeviceId2, kGroupId2, /*is_system_default=*/true}));
+-  // The virtual default device should be excluded because the real system
+-  // default was found in the list.
+-  EXPECT_THAT(GetComboboxItems(), ElementsAre(kDeviceName, kDeviceName2));
++  // The virtual default device should be replaced in place by the real system
++  // default so index 0 stays on the OS default microphone when no explicit
++  // preference ranking exists yet.
++  EXPECT_THAT(GetComboboxItems(), ElementsAre(kDeviceName2, kDeviceName));
+   // The system default device should have the secondary text.
+   EXPECT_THAT(GetComboboxSecondaryTexts(),
+-              ElementsAre(std::string{}, kDefaultDeviceName));
++              ElementsAre(kDefaultDeviceName, std::string{}));
+   ASSERT_TRUE(on_bind_stream_factory_future_.WaitAndClear());
+-  EXPECT_EQ(on_input_stream_id_future_.Take(), kDeviceId);
++  EXPECT_EQ(on_input_stream_id_future_.Take(), kDeviceId2);
+ 
+   coordinator_.reset();
+   ExpectHistogramTotalDevices(/*expected_bucket_min_value=*/2);
+ }
+ 
++TEST_F(MicCoordinatorTest, ExplicitPreferenceOverridesSystemDefault) {
++  coordinator_.reset();
++
++  const auto kDefaultDeviceName =
++      l10n_util::GetStringUTF8(IDS_MEDIA_PREVIEW_SYSTEM_DEFAULT_MIC);
++
++  ASSERT_TRUE(AddFakeInputDevice(
++      {/*device_name=*/"default_name",
++       media::AudioDeviceDescription::kDefaultDeviceId, "default_group_id"}));
++  ASSERT_TRUE(AddFakeInputDevice({kDeviceName, kDeviceId, kGroupId}));
++  ASSERT_TRUE(AddFakeInputDevice(
++      {kDeviceName2, kDeviceId2, kGroupId2, /*is_system_default=*/true}));
++
++  InitializeCoordinator({});
++  ASSERT_TRUE(on_bind_stream_factory_future_.WaitAndClear());
++  EXPECT_EQ(on_input_stream_id_future_.Take(), kDeviceId2);
++
++  // Explicit user selection overrides the system default on subsequent prompts.
++  coordinator_->OnAudioSourceChanged(/*selected_index=*/1);
++  ASSERT_TRUE(on_bind_stream_factory_future_.WaitAndClear());
++  EXPECT_EQ(on_input_stream_id_future_.Take(), kDeviceId);
++  coordinator_->UpdateDevicePreferenceRanking();
++
++  InitializeCoordinator({});
++  EXPECT_THAT(GetComboboxItems(), ElementsAre(kDeviceName, kDeviceName2));
++  EXPECT_THAT(GetComboboxSecondaryTexts(),
++              ElementsAre(std::string{}, kDefaultDeviceName));
++  ASSERT_TRUE(on_bind_stream_factory_future_.WaitAndClear());
++  EXPECT_EQ(on_input_stream_id_future_.Take(), kDeviceId);
++}
++
+ #if BUILDFLAG(IS_WIN)
+ TEST_F(MicCoordinatorTest, CommunicationsMicHandling) {
+   EXPECT_EQ(GetComboboxModel().GetItemCount(), 0u);
+diff --git a/chrome/browser/ui/webui/settings/settings_media_devices_selection_handler.cc b/chrome/browser/ui/webui/settings/settings_media_devices_selection_handler.cc
+index f9da09f..73efcd4 100644
+--- a/chrome/browser/ui/webui/settings/settings_media_devices_selection_handler.cc
++++ b/chrome/browser/ui/webui/settings/settings_media_devices_selection_handler.cc
+@@ -6,6 +6,7 @@
+ 
+ #include <stddef.h>
+ 
++#include <algorithm>
+ #include <utility>
+ 
+ #include "base/functional/bind.h"
+@@ -158,15 +159,17 @@ void MediaDevicesSelectionHandler::UpdateDevicesMenu(
+   AllowJavascript();
+ 
+   auto real_default_device_id = media_effects::GetRealDefaultDeviceId(devices);
++  const auto real_default_iter =
++      real_default_device_id.has_value()
++          ? std::ranges::find(devices, *real_default_device_id,
++                              &media::AudioDeviceDescription::unique_id)
++          : devices.end();
++  bool emitted_real_default = false;
+ 
+   std::string selected_device_id;
+   // Build the list of devices to send to JS.
+   base::ListValue device_list;
+-  for (const auto& device : devices) {
+-    if (real_default_device_id.has_value() &&
+-        media::AudioDeviceDescription::IsDefaultDevice(device.unique_id)) {
+-      continue;
+-    }
++  auto append_device = [&](const media::AudioDeviceDescription& device) {
+     if (selected_device_id.empty()) {
+       selected_device_id = device.unique_id;
+     }
+@@ -174,6 +177,27 @@ void MediaDevicesSelectionHandler::UpdateDevicesMenu(
+     entry.Set("name", GetDeviceDisplayName(device));
+     entry.Set("id", device.unique_id);
+     device_list.Append(std::move(entry));
++  };
++  for (const auto& device : devices) {
++    if (real_default_iter != devices.end() &&
++        media::AudioDeviceDescription::IsDefaultDevice(device.unique_id)) {
++      // Preserve the virtual default device's rank for the real system default
++      // when deduplicating so Settings selects the OS default microphone rather
++      // than the first non-default device in CoreAudio enumeration order.
++      if (!emitted_real_default) {
++        append_device(*real_default_iter);
++        emitted_real_default = true;
++      }
++      continue;
++    }
++    if (real_default_iter != devices.end() &&
++        device.unique_id == real_default_iter->unique_id) {
++      if (emitted_real_default) {
++        continue;
++      }
++      emitted_real_default = true;
++    }
++    append_device(device);
+   }
+ 
+   base::Value selected_value(selected_device_id);
+diff --git a/chrome/browser/ui/webui/settings/settings_media_devices_selection_handler_unittest.cc b/chrome/browser/ui/webui/settings/settings_media_devices_selection_handler_unittest.cc
+index 299a15a..fa921d9 100644
+--- a/chrome/browser/ui/webui/settings/settings_media_devices_selection_handler_unittest.cc
++++ b/chrome/browser/ui/webui/settings/settings_media_devices_selection_handler_unittest.cc
+@@ -195,6 +195,47 @@ TEST_F(MediaDevicesSelectionHandlerTest, InitializeCaptureDevices_Mic) {
+       {kUsbDevice, kExpectedIntegratedDevice}, kUsbDevice));
+ }
+ 
++TEST_F(MediaDevicesSelectionHandlerTest,
++       InitializeCaptureDevices_Mic_SystemDefaultNotFirstInEnumeration) {
++  const media::AudioDeviceDescription kDefaultDevice{
++      /*device_name=*/"Default",
++      /*unique_id=*/media::AudioDeviceDescription::kDefaultDeviceId,
++      /*group_id=*/"default_group_id",
++      /*is_system_default=*/true};
++  const media::AudioDeviceDescription kUsbDevice{/*device_name=*/"USB Device",
++                                                 /*unique_id=*/"usb_device",
++                                                 /*group_id=*/"usb_group_id"};
++  const media::AudioDeviceDescription kIntegratedDevice{
++      /*device_name=*/"Integrated Device",
++      /*unique_id=*/"integrated_device",
++      /*group_id=*/"integrated_group_id",
++      /*is_system_default=*/true};
++  const media::AudioDeviceDescription kExpectedIntegratedDevice{
++      /*device_name=*/"Integrated Device (System default)",
++      /*unique_id=*/"integrated_device",
++      /*group_id=*/"integrated_group_id",
++      /*is_system_default=*/true};
++
++  for (const auto& device : {kDefaultDevice, kUsbDevice, kIntegratedDevice}) {
++    fake_audio_service_.AddFakeInputDevice(device);
++  }
++
++  ASSERT_TRUE(WaitForUpdateDevicesMenuCall(kMic));
++
++  // When no preference ranking is stored, replacing the virtual default must
++  // keep the real system default first even if another device precedes it in
++  // platform enumeration order.
++  ASSERT_NO_FATAL_FAILURE(VerifyUpdateDevicesMenu(
++      {kExpectedIntegratedDevice, kUsbDevice}, kExpectedIntegratedDevice));
++
++  SendSetPreferredCaptureDeviceMessage(kMic, kUsbDevice.unique_id);
++  SendInitializeCaptureDevicesMessage(kMic);
++
++  ASSERT_TRUE(WaitForUpdateDevicesMenuCall(kMic));
++  ASSERT_NO_FATAL_FAILURE(VerifyUpdateDevicesMenu(
++      {kUsbDevice, kExpectedIntegratedDevice}, kUsbDevice));
++}
++
+ // Verify that the virtual system default device stays in the list when we can't
+ // map to the real system default. Note that this is only for micrphones as
+ // cameras don't have system defaults.

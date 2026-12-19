@@ -139,6 +139,7 @@ class ResourcePolicyService::TabSignalsObserver final
     BindMediaSessionIfPresent();
     RefreshOwner();
   }
+  void OnVisibilityChanged(content::Visibility) override { RefreshOwner(); }
   void OnAudioStateChanged(bool) override { RefreshOwner(); }
   void DidUpdateAudioMutingState(bool) override { RefreshOwner(); }
   void MediaPictureInPictureChanged(bool) override { RefreshOwner(); }
@@ -623,13 +624,24 @@ void ResourcePolicyService::OnBrowserClosed(BrowserWindowInterface* browser) {
 void ResourcePolicyService::OnTabStripModelChanged(
     TabStripModel* model,
     const TabStripModelChange& change,
-    const TabStripSelectionChange&) {
+    const TabStripSelectionChange& selection) {
   if (shutting_down_ || !models_.contains(model)) {
     return;
   }
   switch (change.type()) {
     case TabStripModelChange::kSelectionOnly:
-      break;
+      // WillDeactivate fires before selection_model_ updates and split siblings
+      // change visibility via OnVisibilityChanged; refresh only the active pair
+      // rather than scanning every tracked tab in the profile.
+      if (GetTabStripRefreshScope(/*is_selection_only=*/true,
+                                  selection.active_tab_changed()) ==
+          TabStripRefreshScope::kActivePairOnly) {
+        if (selection.old_tab) RefreshTab(selection.old_tab);
+        if (selection.new_tab && selection.new_tab != selection.old_tab) {
+          RefreshTab(selection.new_tab);
+        }
+      }
+      return;
     case TabStripModelChange::kInserted:
       for (const auto& inserted : change.GetInsert()->contents) {
         TrackTab(model, inserted.tab);
@@ -658,66 +670,6 @@ void ResourcePolicyService::OnTabStripModelChanged(
 void ResourcePolicyService::OnTabStripModelDestroyed(TabStripModel* model) {
   if (auto it = models_.find(model); it != models_.end()) {
     UntrackBrowser(it->second, /*model_destroyed=*/true);
-  }
-}
-
-void ResourcePolicyService::OnDownloadCreated(content::DownloadManager*,
-                                              download::DownloadItem* item) {
-  if (!item || observed_downloads_.contains(item)) {
-    return;
-  }
-  observed_downloads_.insert(item);
-  download_in_progress_[item] = !item->IsDone();
-  item->AddObserver(this);
-  RefreshAllTabs();
-}
-
-void ResourcePolicyService::ManagerGoingDown(
-    content::DownloadManager* manager) {
-  if (manager != download_manager_) {
-    return;
-  }
-  for (download::DownloadItem* item : observed_downloads_) {
-    item->RemoveObserver(this);
-  }
-  observed_downloads_.clear();
-  download_in_progress_.clear();
-  observing_download_manager_ = false;
-  download_manager_ = nullptr;
-  RefreshAllTabs();
-}
-
-void ResourcePolicyService::OnDownloadUpdated(download::DownloadItem* item) {
-  if (!item) {
-    return;
-  }
-  const bool in_progress = !item->IsDone();
-  auto [it, inserted] = download_in_progress_.try_emplace(item, in_progress);
-  if (!inserted && it->second == in_progress) {
-    return;
-  }
-  it->second = in_progress;
-  RefreshAllTabs();
-}
-
-void ResourcePolicyService::OnDownloadRemoved(download::DownloadItem* item) {
-  auto it = download_in_progress_.find(item);
-  if (it != download_in_progress_.end() && it->second) {
-    it->second = false;
-    RefreshAllTabs();
-  }
-}
-
-void ResourcePolicyService::OnDownloadDestroyed(download::DownloadItem* item) {
-  const auto activity = download_in_progress_.find(item);
-  const bool was_in_progress =
-      activity != download_in_progress_.end() && activity->second;
-  download_in_progress_.erase(item);
-  if (!observed_downloads_.erase(item)) {
-    return;
-  }
-  if (was_in_progress) {
-    RefreshAllTabs();
   }
 }
 

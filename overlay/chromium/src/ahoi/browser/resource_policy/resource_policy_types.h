@@ -122,8 +122,16 @@ struct ResourcePolicyEvidence {
   std::vector<TabPerformanceEvidence> tabs;
 };
 
+enum class TabStripRefreshScope {
+  kNone = 0,
+  kActivePairOnly,
+  kAllTabs,
+};
+
 SleepBlockReason GetPrimaryBlockReason(const CriticalSignals& signals);
 bool HasAutomaticAhoiProtection(const CriticalSignals& signals);
+TabStripRefreshScope GetTabStripRefreshScope(bool is_selection_only,
+                                             bool active_tab_changed);
 std::string_view ToString(TabLifecycleState state);
 std::string_view ToString(SleepBlockReason reason);
 

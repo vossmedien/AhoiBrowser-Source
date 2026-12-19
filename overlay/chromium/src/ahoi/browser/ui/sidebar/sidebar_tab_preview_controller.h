@@ -87,6 +87,13 @@ class SidebarTabPreviewController final {
 
   // Without a callback every preview stays passive, whatever its data offers.
   void SetActionCallback(RunActionCallback run_action);
+  void SetInactiveCallback(base::RepeatingClosure inactive_callback);
+  bool IsActive() const {
+    return target_.has_value() || bubble_widget_ != nullptr;
+  }
+  const std::optional<SidebarTabPreviewTarget>& active_target() const {
+    return target_;
+  }
   void OnSavedPageHover(const base::Uuid& node_id,
                         views::View* anchor,
                         bool hovered);
@@ -118,6 +125,7 @@ class SidebarTabPreviewController final {
   std::optional<SidebarTabPreviewTarget> target_;
   views::ViewTracker anchor_tracker_;
   RunActionCallback run_action_;
+  base::RepeatingClosure inactive_callback_;
   base::OneShotTimer show_timer_;
   base::OneShotTimer hide_timer_;
   // The buttons of the open bubble; empty for a plain preview.

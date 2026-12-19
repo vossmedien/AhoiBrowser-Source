@@ -3,24 +3,22 @@
 
 #include "ahoi/browser/control/handlers/page_actions.h"
 #include "ahoi/browser/control/handlers/page_session.h"
+#include "ahoi/browser/control/handlers/page_screenshot_resize.h"
 #include "ahoi/browser/control/control_protocol.h"
 
 #include <algorithm>
 #include <cstdint>
-#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
-#include "base/base64.h"
-#include "base/containers/span.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/location.h"
 #include "base/functional/bind.h"
+#include "base/task/thread_pool.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "base/values.h"
@@ -36,7 +34,6 @@ namespace {
 // grows by 4/3, so a screenshot must stay well below that.
 constexpr size_t kMaxExpressionBytes = 1024 * 1024;
 constexpr size_t kMaxWaitPatternBytes = 2048;
-constexpr size_t kMaxScreenshotBytes = 3 * 1024 * 1024;
 constexpr size_t kMaxContentBytes = 3 * 1024 * 1024;
 
 // Per-tool budgets for one DevTools round trip. The handlers run on the UI
@@ -173,7 +170,7 @@ void Evaluate(content::WebContents* contents,
       raw_session, params.FindString("frameId"), std::move(command),
       kEvaluateBudget,
       base::BindOnce(
-          [](DeferredCompletion done, std::unique_ptr<PageSession> keepalive,
+          [](DeferredCompletion done, std::unique_ptr<PageSession>,
              PageSession::Outcome outcome) {
             if (outcome.status != PageSession::Status::kOk) {
               std::move(done).Run(
@@ -229,6 +226,12 @@ void Screenshot(content::WebContents* contents,
       return;
     }
   }
+  PageScreenshotOptions options;
+  if (std::optional<ControlResult> error =
+          ReadPageScreenshotOptions(params, &options)) {
+    std::move(done).Run(std::move(*error));
+    return;
+  }
   if (std::optional<ControlResult> rejected = RejectUnsupportedUrl(*contents)) {
     std::move(done).Run(*std::move(rejected));
     return;
@@ -252,43 +255,28 @@ void Screenshot(content::WebContents* contents,
       "Page.captureScreenshot", std::move(command), kScreenshotBudget,
       base::BindOnce(
           [](DeferredCompletion done, std::unique_ptr<PageSession> keepalive,
+             PageScreenshotOptions options,
              PageSession::Outcome outcome) {
             if (outcome.status != PageSession::Status::kOk) {
               std::move(done).Run(
                   FailedOutcome(outcome, "the screenshot failed"));
               return;
             }
-            const std::string* encoded = outcome.value.FindString("data");
+            std::string* encoded = outcome.value.FindString("data");
             if (!encoded || encoded->empty()) {
               std::move(done).Run(ControlResult::Error(
                   "job_failed", "the page returned no screenshot data"));
               return;
             }
-            std::optional<std::vector<uint8_t>> png = base::Base64Decode(*encoded);
-            if (!png || png->empty()) {
-              std::move(done).Run(ControlResult::Error(
-                  "job_failed", "the screenshot payload was not base64"));
-              return;
-            }
-            if (png->size() > kMaxScreenshotBytes) {
-              std::move(done).Run(ControlResult::Error(
-                  "job_failed",
-                  "the screenshot exceeds 3 MiB; capture the viewport"));
-              return;
-            }
-            std::optional<PixelSize> size = ReadPngSize(*png);
-            if (!size) {
-              std::move(done).Run(ControlResult::Error(
-                  "job_failed", "the screenshot payload was not a PNG"));
-              return;
-            }
-            base::DictValue result;
-            result.Set("dataBase64", *encoded);
-            result.Set("width", size->width);
-            result.Set("height", size->height);
-            std::move(done).Run(ControlResult::Success(std::move(result)));
+            base::ThreadPool::PostTaskAndReplyWithResult(
+                FROM_HERE,
+                {base::TaskPriority::USER_VISIBLE,
+                 base::TaskShutdownBehavior::SKIP_ON_SHUTDOWN},
+                base::BindOnce(&BuildPageScreenshotResult,
+                               std::move(*encoded), options),
+                std::move(done));
           },
-          std::move(done), std::move(session)));
+          std::move(done), std::move(session), options));
 }
 
 void Content(content::WebContents* contents,
@@ -560,36 +548,6 @@ void WaitFor(content::WebContents* contents,
                                   WaitExpression(kind, *pattern)),
               base::TimeTicks::Now() + base::Milliseconds(timeout_ms),
               std::move(done));
-}
-
-std::optional<PixelSize> ReadPngSize(base::span<const uint8_t> bytes) {
-  // Signature, IHDR chunk length and type, width, height: 24 bytes.
-  constexpr uint8_t kPngSignature[] = {0x89, 0x50, 0x4E, 0x47,
-                                       0x0D, 0x0A, 0x1A, 0x0A};
-  constexpr size_t kPngHeaderSize = 24;
-  if (bytes.size() < kPngHeaderSize) {
-    return std::nullopt;
-  }
-  if (!std::equal(std::begin(kPngSignature), std::end(kPngSignature),
-                  bytes.begin())) {
-    return std::nullopt;
-  }
-  if (bytes[12] != 'I' || bytes[13] != 'H' || bytes[14] != 'D' ||
-      bytes[15] != 'R') {
-    return std::nullopt;
-  }
-  const auto read_big_endian = [&bytes](size_t offset) {
-    return (static_cast<uint32_t>(bytes[offset]) << 24) |
-           (static_cast<uint32_t>(bytes[offset + 1]) << 16) |
-           (static_cast<uint32_t>(bytes[offset + 2]) << 8) |
-           static_cast<uint32_t>(bytes[offset + 3]);
-  };
-  const uint32_t width = read_big_endian(16);
-  const uint32_t height = read_big_endian(20);
-  if (width == 0 || height == 0 || width > 0x7FFFFFFF || height > 0x7FFFFFFF) {
-    return std::nullopt;
-  }
-  return PixelSize{static_cast<int>(width), static_cast<int>(height)};
 }
 
 }  // namespace ahoi::control

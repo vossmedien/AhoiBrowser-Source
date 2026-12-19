@@ -237,7 +237,7 @@ void BrowserSidebarHostView::OpenSidebarDiscovery() {
   if (views::FocusManager* const focus_manager = GetFocusManager()) {
     views::View* const focused = focus_manager->GetFocusedView();
     if (focused && focused != discovery_view_) {
-      discovery_state_.focus_restore_tracker.SetView(focused);
+      discovery_state_.RememberFocus(*focused, *discovery_view_);
     }
   }
   if (tab_preview_controller_) {
@@ -282,7 +282,7 @@ void BrowserSidebarHostView::CloseSidebarDiscovery() {
     views::View* const restore = discovery_state_.focus_restore_tracker.view();
     if (GetWidget() && GetWidget()->IsActive()) {
       if (restore && restore->IsDrawn()) {
-        restore->RequestFocus();
+        discovery_state_.RestoreFocus(*restore, activation_committed);
       } else if (tree_view_) {
         tree_view_->RequestFocus();
       }
@@ -393,7 +393,7 @@ std::set<std::string> BrowserSidebarHostView::ApplySidebarDiscoveryFilter(
         // Before auxiliary runtime presentation is ready there is no inline
         // remote row to consume this result. Keep it in the supplemental list
         // until the corresponding primary row can actually be rendered.
-        if (runtime_auxiliary_ready_ &&
+        if (runtime_refresh_.auxiliary_ready &&
             ResolveDeviceTabCommand(device_tabs_snapshot_, command.stable_id,
                                     base::Time::Now())) {
           discovery_state_.device_tab_ids.insert(command.stable_id);
@@ -474,7 +474,7 @@ void BrowserSidebarHostView::RebuildSidebarDiscoveryPrimaryResults() {
          .node_id = row.node_id});
   }
 
-  const auto collect_device_rows = [this](auto&& self, views::View* root) {
+  const auto collect_temporary_rows = [this](auto&& self, views::View* root) {
     if (!root) {
       return;
     }
@@ -485,16 +485,6 @@ void BrowserSidebarHostView::RebuildSidebarDiscoveryPrimaryResults() {
            .device_tab_stable_id = tab->device_id.AsLowercaseString() + ":" +
                                    tab->id.AsLowercaseString(),
            .row = root});
-      return;
-    }
-    for (views::View* child : root->children()) {
-      self(self, child);
-    }
-  };
-  collect_device_rows(collect_device_rows, remote_tabs_container_);
-
-  const auto collect_runtime_rows = [this](auto&& self, views::View* root) {
-    if (!root) {
       return;
     }
     if (const base::WeakPtr<tabs::TabInterface> tab = GetOpenTabForView(root)) {
@@ -517,7 +507,8 @@ void BrowserSidebarHostView::RebuildSidebarDiscoveryPrimaryResults() {
       self(self, child);
     }
   };
-  collect_runtime_rows(collect_runtime_rows, open_tabs_container_);
+  collect_temporary_rows(collect_temporary_rows, remote_tabs_container_);
+  collect_temporary_rows(collect_temporary_rows, open_tabs_container_);
 }
 
 bool BrowserSidebarHostView::HandleSidebarDiscoveryPrimaryResult(

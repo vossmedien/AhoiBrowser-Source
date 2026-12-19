@@ -61,6 +61,28 @@ sync::DeviceTabsSnapshot ValidSnapshot() {
   return snapshot;
 }
 
+TEST(SidebarDeviceTabCommandsTest, RemoteSelectionIsScopedToLiveSharedPage) {
+  auto snapshot = ValidSnapshot();
+  auto& tab = snapshot.remote_tabs.front();
+  const auto page = Uuid("55555555-5555-4555-8555-555555555555");
+  tab.tree_node_id = page;
+  const auto local = Uuid("66666666-6666-4666-8666-666666666666");
+  EXPECT_TRUE(CollectRemoteTabSelection(snapshot, local, Now()).pages.empty());
+  tab.selected_in_window = true;
+  const auto active = CollectRemoteTabSelection(snapshot, local, Now());
+  EXPECT_TRUE(active.pages.contains(page));
+  EXPECT_FALSE(active.pages.contains(tab.id));
+  EXPECT_TRUE(CollectRemoteTabSelection(snapshot, local, active.expires_at)
+                  .pages.empty());
+  EXPECT_TRUE(CollectRemoteTabSelection(snapshot, tab.device_id, Now())
+                  .pages.empty());
+  tab.is_incognito = true;
+  EXPECT_TRUE(CollectRemoteTabSelection(snapshot, local, Now()).pages.empty());
+  tab.is_incognito = false;
+  snapshot.devices.front().retired = true;
+  EXPECT_TRUE(CollectRemoteTabSelection(snapshot, local, Now()).pages.empty());
+}
+
 TEST(SidebarDeviceTabCommandsTest, BuildsOpaqueSearchableIdentity) {
   const sync::DeviceTabsSnapshot snapshot = ValidSnapshot();
 
@@ -142,6 +164,68 @@ TEST(SidebarDeviceTabCommandsTest, DuplicateProviderIdentityFailsAtomically) {
   EXPECT_EQ(ResolveDeviceTabCommand(
                 snapshot, std::string(kDeviceId) + ":" + kTabId, Now()),
             nullptr);
+}
+
+TEST(SidebarDeviceTabCommandsTest,
+     IgnoresLocalTabEchoAndDetectsRemotePresentationChanges) {
+  const base::Uuid local_device = Uuid("99999999-9999-4999-8999-999999999999");
+  const base::Uuid local_session = Uuid("88888888-8888-4888-8888-888888888888");
+  const base::Uuid local_tab_id = Uuid("77777777-7777-4777-8777-777777777777");
+
+  sync::DeviceTabsSnapshot previous = ValidSnapshot();
+  previous.devices.push_back({
+      .id = local_device,
+      .type = sync::DeviceType::kMacDesktop,
+      .display_name = "This Mac",
+      .last_seen = Now() - base::Minutes(2),
+  });
+  previous.sessions.push_back({
+      .id = local_session,
+      .device_id = local_device,
+      .started_at = Now() - base::Hours(1),
+      .last_seen = Now() - base::Minutes(2),
+      .active = true,
+  });
+  previous.local_tabs.push_back({
+      .id = local_tab_id,
+      .device_id = local_device,
+      .session_id = local_session,
+      .workspace_id = Uuid(kWorkspaceId),
+      .url = "https://example.test/local",
+      .title = "Local tab",
+      .opened_at = Now() - base::Minutes(10),
+      .last_active = Now() - base::Minutes(2),
+  });
+
+  // Pure local active-tab presence echo and local heartbeat must not trigger a
+  // second sidebar presentation rebuild.
+  sync::DeviceTabsSnapshot local_echo = previous;
+  local_echo.local_tabs.front().last_active = Now();
+  local_echo.devices.back().last_seen = Now();
+  local_echo.sessions.back().last_seen = Now();
+  EXPECT_FALSE(HasRemoteDeviceTabsPresentationChange(previous, local_echo,
+                                                     local_device));
+
+  // Remote tab, remote device, remote session or workspace updates still do.
+  sync::DeviceTabsSnapshot remote_tab_changed = previous;
+  remote_tab_changed.remote_tabs.front().title = "Updated remote title";
+  EXPECT_TRUE(HasRemoteDeviceTabsPresentationChange(
+      previous, remote_tab_changed, local_device));
+
+  sync::DeviceTabsSnapshot remote_session_changed = previous;
+  remote_session_changed.sessions.front().active = false;
+  EXPECT_TRUE(HasRemoteDeviceTabsPresentationChange(
+      previous, remote_session_changed, local_device));
+
+  sync::DeviceTabsSnapshot remote_device_changed = previous;
+  remote_device_changed.devices.front().display_name = "Renamed iPhone";
+  EXPECT_TRUE(HasRemoteDeviceTabsPresentationChange(
+      previous, remote_device_changed, local_device));
+
+  sync::DeviceTabsSnapshot workspace_changed = previous;
+  workspace_changed.workspaces.front().name = "Work";
+  EXPECT_TRUE(HasRemoteDeviceTabsPresentationChange(
+      previous, workspace_changed, local_device));
 }
 
 }  // namespace

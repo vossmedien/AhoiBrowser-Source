@@ -26,6 +26,7 @@ class Layer;
 }  // namespace ui
 
 namespace views {
+class ImageButton;
 class ImageView;
 class Label;
 }  // namespace views
@@ -41,17 +42,17 @@ inline constexpr base::TimeDelta kDomainPillDimDuration =
     base::Milliseconds(300);
 // The seam of light at the card's top edge (#108, board direction B
 // "Lichtnaht"), the counterpart of the sidebar's light edge.
-inline constexpr int kDomainPillSeamWidth = 120;
+inline constexpr int kDomainPillSeamWidth = 112;
 inline constexpr int kDomainPillSeamHeight = 3;
 inline constexpr int kDomainPillTopInset = 4;
 // The badge below it (#106 A): the page's lock or warning and its registrable
 // domain on the row's glass, and the longest domain it shows.
-inline constexpr int kDomainPillBadgeGap = 3;
-inline constexpr int kDomainPillBadgeHeight = 22;
-inline constexpr int kDomainPillMaxTextWidth = 220;
+inline constexpr int kDomainPillBadgeGap = 4;
+inline constexpr int kDomainPillBadgeHeight = 26;
+inline constexpr int kDomainPillMaxTextWidth = 240;
 // Glow and shadow get a margin on the sides and below, inside the view, so
 // nothing cuts them (#107). Only seam and badge take events.
-inline constexpr int kDomainPillShadowMargin = 14;
+inline constexpr int kDomainPillShadowMargin = 8;
 inline constexpr int kDomainPillHoverHeight =
     kDomainPillTopInset + kDomainPillSeamHeight + kDomainPillBadgeGap +
     kDomainPillBadgeHeight;
@@ -77,6 +78,10 @@ class NavigationDomainPillView final : public views::Button,
   METADATA_HEADER(NavigationDomainPillView, views::Button)
 
  public:
+  // Runs the existing browser-owned safe link copy operation. The compact
+  // pill never reads a URL or writes the clipboard itself.
+  using CopyLinkCallback = base::RepeatingCallback<bool()>;
+
   // `entered_callback` runs when the pointer or focus arrives, and
   // `exited_callback` when the pointer leaves.
   NavigationDomainPillView(PressedCallback pressed_callback,
@@ -90,6 +95,7 @@ class NavigationDomainPillView final : public views::Button,
 
   void SetIdentity(const NavigationPageIdentity& identity);
   const NavigationPageIdentity& identity() const { return identity_; }
+  void SetCopyLinkCallback(CopyLinkCallback callback);
 
   // The navigation row's material: the badge's glass, and the seam's on its
   // way into the row.
@@ -127,15 +133,18 @@ class NavigationDomainPillView final : public views::Button,
     return security_icon_;
   }
   views::Label* domain_label_for_testing() const { return domain_label_; }
+  views::ImageButton* copy_button_for_testing() const { return copy_button_; }
 
   // views::Button:
   gfx::Size CalculatePreferredSize(
       const views::SizeBounds& available_size) const override;
   void Layout(PassKey) override;
   void OnMouseEntered(const ui::MouseEvent& event) override;
+  void OnMouseMoved(const ui::MouseEvent& event) override;
   void OnMouseExited(const ui::MouseEvent& event) override;
   void OnFocus() override;
   void OnThemeChanged() override;
+  void StateChanged(ButtonState old_state) override;
   void AnimationProgressed(const gfx::Animation* animation) override;
   void OnPaintBackground(gfx::Canvas* canvas) override;
 
@@ -154,6 +163,7 @@ class NavigationDomainPillView final : public views::Button,
   void UpdateSecurityIcon();
   void UpdateAccessibleName();
   void ApplyMorph();
+  void OnCopyPressed();
 
   base::RepeatingClosure entered_callback_;
   base::RepeatingClosure exited_callback_;
@@ -162,6 +172,8 @@ class NavigationDomainPillView final : public views::Button,
   raw_ptr<SeamView> seam_ = nullptr;
   raw_ptr<views::ImageView> security_icon_ = nullptr;
   raw_ptr<views::Label> domain_label_ = nullptr;
+  raw_ptr<views::ImageButton> copy_button_ = nullptr;
+  CopyLinkCallback copy_link_callback_;
   gfx::RectF morph_target_;
   double navigation_visibility_ = 0.0;
   bool reduced_motion_ = false;

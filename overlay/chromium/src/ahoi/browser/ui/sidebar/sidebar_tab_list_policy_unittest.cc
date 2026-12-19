@@ -17,6 +17,12 @@ TEST(SidebarTabListPolicyTest, CloseAllAsksOnlyFromTheThresholdOn) {
   // The answer of the dialog itself is never asked again.
   EXPECT_FALSE(CloseAllNeedsConfirmation(kCloseAllConfirmThreshold + 20,
                                          /*confirmed=*/true));
+  // Combined local + unopened remote counts cross the same confirmation gate.
+  constexpr size_t kLocalTabs = 2;
+  constexpr size_t kRemoteTabs = kCloseAllConfirmThreshold - kLocalTabs;
+  EXPECT_FALSE(CloseAllNeedsConfirmation(kLocalTabs, /*confirmed=*/false));
+  EXPECT_TRUE(
+      CloseAllNeedsConfirmation(kLocalTabs + kRemoteTabs, /*confirmed=*/false));
 }
 
 TEST(SidebarTabListPolicyTest, MuteAllMutesWhileAnyTabCanStillSound) {

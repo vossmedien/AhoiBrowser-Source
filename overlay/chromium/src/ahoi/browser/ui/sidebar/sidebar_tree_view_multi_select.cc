@@ -4,8 +4,12 @@
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view.h"
 
 #include <algorithm>
+#include <tuple>
+#include <unordered_set>
 
 #include "ahoi/browser/ui/sidebar/sidebar_tree_row_view.h"
+#include "base/time/time.h"
+#include "ui/base/mojom/menu_source_type.mojom.h"
 #include "ui/events/event.h"
 
 namespace ahoi::sidebar {
@@ -131,6 +135,114 @@ void SidebarTreeView::RefreshMultiSelectedRows() {
   if (delegate_) {
     delegate_->OnMultiSelectionChanged();
   }
+}
+
+bool SidebarTreeView::HandleDeleteKeyPressed(bool selected_node_suppressed) {
+  if (editing_node_id_.has_value()) {
+    return false;
+  }
+  if (model().is_search_projection_active()) {
+    return true;
+  }
+  if (!has_multi_selection()) {
+    if (model().selected_node_id().has_value() && !selected_node_suppressed) {
+      const base::Uuid node_id = *model().selected_node_id();
+      if (delegate_ && delegate_->CloseTemporaryPageForDeletion(node_id)) {
+        return true;
+      }
+      const auto result = controller_->DeleteNode(node_id, base::Time::Now());
+      if (result != tab_tree::TabTreeStore::Result::kOk && delegate_) {
+        delegate_->OnMutationFailed(result);
+      }
+    }
+    return true;
+  }
+  const std::vector<base::Uuid> ids = multi_selection();
+  if (ids.empty()) {
+    ClearMultiSelection();
+    return true;
+  }
+  if (delegate_ &&
+      delegate_->DeleteMultiSelectedNodes(ids, multi_selection_revision_)) {
+    return true;
+  }
+  std::vector<base::Uuid> persistent_candidates;
+  bool any_temporary_closed = false;
+  for (const base::Uuid& id : ids) {
+    if (delegate_ && delegate_->CloseTemporaryPageForDeletion(id)) {
+      any_temporary_closed = true;
+      continue;
+    }
+    persistent_candidates.push_back(id);
+  }
+  const std::vector<base::Uuid> roots =
+      FilterTopmostSelectedNodes(model(), persistent_candidates);
+  if (!roots.empty()) {
+    const auto result = controller_->DeleteNodes(roots, base::Time::Now());
+    if (result != tab_tree::TabTreeStore::Result::kOk) {
+      if (delegate_) {
+        delegate_->OnMutationFailed(result);
+      }
+      if (any_temporary_closed) {
+        PruneMultiSelectionToVisibleRows();
+      }
+      return true;
+    }
+  }
+  ClearMultiSelection();
+  return true;
+}
+
+std::optional<base::Uuid> SidebarTreeView::ResolveContextMenuNode(
+    const gfx::Point& screen_point,
+    ui::mojom::MenuSourceType source_type) {
+  if (source_type == ui::mojom::MenuSourceType::kKeyboard) {
+    const std::vector<base::Uuid> selected = multi_selection();
+    return selected.empty() ? model().selected_node_id()
+                            : std::optional<base::Uuid>(selected.front());
+  }
+  gfx::Point local_point = screen_point;
+  views::View::ConvertPointFromScreen(this, &local_point);
+  const std::optional<base::Uuid> node_id = NodeAtPoint(local_point);
+  if (node_id.has_value() &&
+      !(has_multi_selection() && IsMultiSelected(*node_id))) {
+    std::ignore = controller_->SelectNode(*node_id);
+  }
+  return node_id;
+}
+
+std::vector<base::Uuid> FilterTopmostSelectedNodes(
+    const SidebarTreeViewModel& model,
+    const std::vector<base::Uuid>& node_ids) {
+  std::unordered_set<base::Uuid, base::UuidHash> selected;
+  for (const base::Uuid& id : node_ids) {
+    if (id.is_valid() && model.GetNode(id)) {
+      selected.insert(id);
+    }
+  }
+  std::vector<base::Uuid> roots;
+  std::unordered_set<base::Uuid, base::UuidHash> emitted;
+  for (const base::Uuid& id : node_ids) {
+    if (!selected.contains(id) || emitted.contains(id)) {
+      continue;
+    }
+    bool has_selected_ancestor = false;
+    std::unordered_set<base::Uuid, base::UuidHash> visited;
+    const tab_tree::TreeNode* cursor = model.GetNode(id);
+    while (cursor && cursor->parent_id.has_value() &&
+           visited.insert(*cursor->parent_id).second) {
+      if (selected.contains(*cursor->parent_id)) {
+        has_selected_ancestor = true;
+        break;
+      }
+      cursor = model.GetNode(*cursor->parent_id);
+    }
+    if (!has_selected_ancestor) {
+      emitted.insert(id);
+      roots.push_back(id);
+    }
+  }
+  return roots;
 }
 
 }  // namespace ahoi::sidebar

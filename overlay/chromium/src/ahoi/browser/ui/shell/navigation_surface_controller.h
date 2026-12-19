@@ -66,6 +66,7 @@ class NavigationSurfaceController final : public gfx::AnimationDelegate,
   // Chromium's browser UI or replacing its CustomCornersBackground.
   using ApplyBackgroundAppearance =
       base::RepeatingCallback<void(const appearance::SurfaceAppearance&)>;
+  using CopyActivePageLinkCallback = base::RepeatingCallback<bool()>;
 
   NavigationSurfaceController(views::View* host,
                               views::View* top_container,
@@ -102,6 +103,10 @@ class NavigationSurfaceController final : public gfx::AnimationDelegate,
   // A click on the pill reveals the row and runs this to focus the address
   // field.
   void SetFocusLocationCallback(base::RepeatingClosure callback);
+  // Wires the browser-owned safe copy operation to the pill's separate,
+  // keyboard-focusable copy control.
+  void SetCopyActivePageLinkCallback(
+      CopyActivePageLinkCallback callback);
 
   NavigationSurfaceState::State state_for_testing() const {
     return state_.state();
@@ -216,6 +221,7 @@ class NavigationSurfaceController final : public gfx::AnimationDelegate,
   int omnibox_focus_requests_ = 0;
   bool omnibox_popup_visible_ = false;
   bool visible_before_command_press_ = false;
+  bool command_peek_auto_hiding_ = false;
   gfx::SlideAnimation visibility_animation_{this};
   motion::CompositorTransitionTrace visibility_throughput_trace_;
   base::OneShotTimer initial_presentation_timer_;

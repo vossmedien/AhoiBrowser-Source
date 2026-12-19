@@ -11,6 +11,7 @@
 #include "ahoi/browser/ui/appearance/appearance_prefs.h"
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_action_views.h"
+#include "ahoi/browser/ui/sidebar/sidebar_discovery_view.h"
 #include "base/functional/bind.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
@@ -45,8 +46,43 @@ std::u16string SwitcherWorkspaceTitle(const SwitcherWorkspace& workspace,
 SidebarDiscoveryState::SidebarDiscoveryState() = default;
 SidebarDiscoveryState::~SidebarDiscoveryState() = default;
 
+void SidebarDiscoveryState::RememberFocus(views::View& focused,
+                                          SidebarDiscoveryView& discovery) {
+  discovery.set_dismissed_by_pointer(false);
+  focus_restore_discovery = &discovery;
+  focus_restore_tracker.SetView(&focused);
+  const views::FocusManager* const manager = focused.GetFocusManager();
+  focus_restore_by_traversal =
+      manager && manager->focus_change_reason() ==
+                     views::FocusManager::FocusChangeReason::kFocusTraversal;
+}
+
+void SidebarDiscoveryState::RestoreFocus(views::View& view,
+                                         bool did_activate) const {
+  views::FocusManager* const manager = view.GetFocusManager();
+  const bool pointer_dismissal =
+      focus_restore_discovery && focus_restore_discovery->dismissed_by_pointer();
+  if (manager && focus_restore_by_traversal && !did_activate &&
+      !pointer_dismissal && view.IsFocusable()) {
+    manager->SetFocusedViewWithReason(
+        &view, views::FocusManager::FocusChangeReason::kFocusTraversal);
+    return;
+  }
+  view.RequestFocus();
+}
+
 SidebarThumbnailState::SidebarThumbnailState() = default;
 SidebarThumbnailState::~SidebarThumbnailState() = default;
+
+void SidebarThumbnailState::ResetLiveCache() {
+  release_timer.Stop();
+  active_subscription_handles.clear();
+  tab_cache_recency.clear();
+  tab_cache.clear();
+}
+
+SidebarRuntimeRefreshState::SidebarRuntimeRefreshState() = default;
+SidebarRuntimeRefreshState::~SidebarRuntimeRefreshState() = default;
 
 SidebarGroupRecentState::SidebarGroupRecentState() = default;
 SidebarGroupRecentState::~SidebarGroupRecentState() = default;

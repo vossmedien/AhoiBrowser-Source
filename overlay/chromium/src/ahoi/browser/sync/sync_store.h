@@ -10,6 +10,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "ahoi/browser/sync/sync_authorization.h"
@@ -58,6 +59,9 @@ class SyncStore {
   static constexpr int kCurrentSchemaVersion =
       ::ahoi::sync::kCurrentSchemaVersion;
   static constexpr int kLowestSupportedSchemaVersion = kCurrentSchemaVersion;
+  static constexpr size_t kDefaultRetainedNativeTreeReceipts = 5;
+  static constexpr size_t kDefaultRetainedNativeTreeObservations = 5;
+  static constexpr size_t kDefaultRetainedConsumedInboxRows = 100;
 
   SyncStore();
   SyncStore(const SyncStore&) = delete;
@@ -66,6 +70,9 @@ class SyncStore {
 
   [[nodiscard]] bool Initialize(const base::FilePath& path);
   [[nodiscard]] bool InitializeInMemory();
+  // Checkpoints and truncates the WAL back into the main database file on disk.
+  // No-op for in-memory stores.
+  bool Checkpoint();
   // True after Initialize() refused existing bytes of another store schema or
   // an unrelated database. The file is left untouched in that case.
   bool incompatible_schema() const { return incompatible_schema_; }
@@ -145,6 +152,15 @@ class SyncStore {
   // late nodes keep their destination. No CloudKit physical delete is issued.
   [[nodiscard]] Result CompactExpiredTombstones(base::Time now,
                                                 base::TimeDelta retention);
+  // Prunes historical native-tree receipts/observations and already-consumed
+  // sync_inbox rows while preserving active sync_records, tombstones,
+  // watermarks, sync_outbox, sync_quarantine, and any inbox row not yet
+  // reflected in canonical state. Optionally reclaims freed pages on disk.
+  [[nodiscard]] Result PruneMaintenanceData(
+      size_t max_receipts = kDefaultRetainedNativeTreeReceipts,
+      size_t max_observations = kDefaultRetainedNativeTreeObservations,
+      size_t max_inbox_rows = kDefaultRetainedConsumedInboxRows,
+      bool reclaim_disk_space = true);
 
   // Minimal routing metadata retained with deletion watermarks, not complete
   // tombstone payloads. Late Pages can still follow a compacted Workspace
@@ -172,6 +188,7 @@ class SyncStore {
   friend class NativeTreeSyncJournal;
   friend class NativeTreeSyncJournalThemeTest;
   friend class BookmarkSyncAuthorizationTest;
+  friend class SyncStoreWalPruningTest;
 
   struct StoredRecord {
     SyncRecord record;
@@ -221,9 +238,16 @@ class SyncStore {
   [[nodiscard]] bool SetMetadata(const std::string& key,
                                  const std::string& value)
       VALID_CONTEXT_REQUIRED(sequence_checker_);
+  [[nodiscard]] bool PruneNativeTreeJournalInTransaction(
+      std::string_view protected_receipt_id,
+      size_t max_receipts = kDefaultRetainedNativeTreeReceipts,
+      size_t max_observations = kDefaultRetainedNativeTreeObservations)
+      VALID_CONTEXT_REQUIRED(sequence_checker_);
+  void ReclaimFreeSpaceIfNeeded() VALID_CONTEXT_REQUIRED(sequence_checker_);
   void NotifyChanged();
 
   mutable sql::Database db_ GUARDED_BY_CONTEXT(sequence_checker_);
+  bool in_memory_ GUARDED_BY_CONTEXT(sequence_checker_) = false;
   bool incompatible_schema_ = false;
   bool newer_schema_ = false;
   base::ObserverList<SyncStoreObserver> observers_;

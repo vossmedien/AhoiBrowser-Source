@@ -10,11 +10,25 @@
 
 namespace ahoi::sidebar {
 
-void BrowserSidebarHostView::ScheduleRuntimePresentationRefresh() {
-  if (!runtime_refresh_gate_.TrySchedule(IsSidebarDragActive())) {
+void BrowserSidebarHostView::ScheduleRuntimePresentationRefresh(bool coalesce) {
+  const SidebarRuntimeRefreshGate::ScheduleAction action =
+      coalesce
+          ? runtime_refresh_.gate.RequestCoalesced(IsSidebarDragActive())
+          : runtime_refresh_.gate.RequestImmediate(IsSidebarDragActive());
+  if (action == SidebarRuntimeRefreshGate::ScheduleAction::kNone) {
     return;
   }
-  const uint64_t generation = ++runtime_refresh_generation_;
+  const uint64_t generation = ++runtime_refresh_.generation;
+  if (action ==
+      SidebarRuntimeRefreshGate::ScheduleAction::kStartCoalescedTimer) {
+    runtime_refresh_.coalesce_timer.Start(
+        FROM_HERE, kTabMetadataRefreshCoalesceDelay,
+        base::BindOnce(
+            &BrowserSidebarHostView::RunScheduledRuntimePresentationRefresh,
+            weak_ptr_factory_.GetWeakPtr(), generation));
+    return;
+  }
+  runtime_refresh_.coalesce_timer.Stop();
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE,
       base::BindOnce(
@@ -24,11 +38,11 @@ void BrowserSidebarHostView::ScheduleRuntimePresentationRefresh() {
 
 void BrowserSidebarHostView::RunScheduledRuntimePresentationRefresh(
     uint64_t generation) {
-  if (generation != runtime_refresh_generation_) {
+  if (generation != runtime_refresh_.generation) {
     return;
   }
   RefreshRuntimePresentation();
-  if (!runtime_auxiliary_ready_ || !session_bridge_ ||
+  if (!runtime_refresh_.auxiliary_ready || !session_bridge_ ||
       !session_bridge_->is_ready() || !GetWidget()) {
     return;
   }
@@ -49,11 +63,11 @@ void BrowserSidebarHostView::RunScheduledRuntimePresentationRefresh(
 }
 
 void BrowserSidebarHostView::PrimeRuntimeAuxiliaryPresentation() {
-  runtime_auxiliary_prime_scheduled_ = false;
-  if (runtime_auxiliary_ready_) {
+  runtime_refresh_.auxiliary_prime_scheduled = false;
+  if (runtime_refresh_.auxiliary_ready) {
     return;
   }
-  runtime_auxiliary_ready_ = true;
+  runtime_refresh_.auxiliary_ready = true;
   if (profile_sync_service_ && !profile_sync_ui_attached_) {
     // Mark attachment before registering: AddObserver publishes its current
     // snapshots synchronously and may re-enter the sidebar refresh path.
@@ -71,7 +85,7 @@ bool BrowserSidebarHostView::IsSidebarDragActive() const {
 }
 
 void BrowserSidebarHostView::MaybeScheduleDeferredRuntimePresentationRefresh() {
-  if (runtime_refresh_gate_.ConsumeDeferredAfterDrag(IsSidebarDragActive())) {
+  if (runtime_refresh_.gate.ConsumeDeferredAfterDrag(IsSidebarDragActive())) {
     ScheduleRuntimePresentationRefresh();
   }
 }

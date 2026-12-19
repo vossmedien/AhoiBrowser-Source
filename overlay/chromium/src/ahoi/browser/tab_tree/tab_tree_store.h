@@ -114,6 +114,9 @@ class TabTreeStore {
   // Opens an in-memory database, including the UI store whose complete state
   // is mirrored by the profile bridge on its dedicated persistence sequence.
   [[nodiscard]] bool InitializeInMemory();
+  // Checkpoints and truncates the WAL back into the main database file on disk.
+  // No-op for in-memory stores.
+  bool Checkpoint();
 
   void AddObserver(TabTreeObserver* observer);
   void RemoveObserver(TabTreeObserver* observer);
@@ -284,6 +287,7 @@ class TabTreeStore {
       base::RepeatingCallback<bool()> authorization = {});
 
  private:
+  friend class AhoiTabTreePersistenceTest;
   static constexpr char kSyncBaselineReceiptKey[] = "sync_baseline_receipt";
 
   struct NodeSnapshot {
@@ -344,6 +348,7 @@ class TabTreeStore {
       VALID_CONTEXT_REQUIRED(sequence_checker_);
 
   sql::Database db_ GUARDED_BY_CONTEXT(sequence_checker_);
+  bool in_memory_ GUARDED_BY_CONTEXT(sequence_checker_) = false;
   std::set<base::Uuid> archived_node_ids_ GUARDED_BY_CONTEXT(sequence_checker_);
   base::ObserverList<TabTreeObserver> observers_;
   SEQUENCE_CHECKER(sequence_checker_);

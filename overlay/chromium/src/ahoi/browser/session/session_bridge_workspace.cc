@@ -339,7 +339,7 @@ bool SessionBridge::BindTreeNodeToTab(const tab_tree::TreeNode& node,
     UpdateLastActiveTab(runtime.tab_strip_model, tab);
   }
   PersistTabSessionMetadata(tab);
-  PublishCommandItems();
+  ScheduleCommandItemsPublish();
   runtime_presentation_changed_callbacks_.Notify();
   return true;
 }
@@ -425,17 +425,6 @@ std::optional<base::Uuid> SessionBridge::SaveTabAtWorkspaceRoot(
 
 void SessionBridge::UnbindTreeNodeFromTab(tabs::TabInterface* tab) {
   UnbindTreeNodeFromTabInternal(tab, /*clear_workspace=*/true);
-}
-
-tab_tree::TabTreeStore::Result SessionBridge::MakeTabTemporary(
-    tabs::TabInterface* tab) {
-  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  const auto found = runtime_tabs_.find(tab);
-  if (!is_ready() || found == runtime_tabs_.end() || !found->second.node_id) {
-    return tab_tree::TabTreeStore::Result::kNotFound;
-  }
-  return tab_tree_store_->SetPageTemporary(*found->second.node_id, true,
-                                           base::Time::Now());
 }
 
 void SessionBridge::UnbindTreeNodeFromTabInternal(tabs::TabInterface* tab,

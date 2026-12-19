@@ -28,9 +28,13 @@
 #include "chrome/browser/profiles/profile.h"
 #include "components/prefs/pref_service.h"
 #include "content/public/common/content_switches.h"
+#include "extensions/browser/disable_reason.h"
+#include "extensions/browser/extension_prefs.h"
 #include "extensions/browser/extension_registrar.h"
+#include "extensions/browser/extension_registry.h"
 #include "extensions/browser/extension_system.h"
 #include "extensions/browser/uninstall_reason.h"
+#include "extensions/common/extension.h"
 
 #if BUILDFLAG(IS_MAC)
 #include "base/apple/foundation_util.h"
@@ -159,6 +163,12 @@ void UboService::RunBundledPreinstallDecision() {
   const PrefService& prefs = *profile_->GetPrefs();
   const base::FilePath path =
       bundled_package_path_for_testing_.value_or(DefaultBundledPackagePath());
+  auto* ext_prefs = ::extensions::ExtensionPrefs::Get(profile_);
+  const bool classic_disabled_for_mv2 =
+      ext_prefs &&
+      ext_prefs->HasDisableReason(
+          kUboClassicExtensionId,
+          ::extensions::disable_reason::DISABLE_UNSUPPORTED_MANIFEST_VERSION);
   const UboBundledAction action = DecideUboBundledAction({
       .classic_enabled = true,
       .bundle_provisioned = !path.empty(),
@@ -168,6 +178,9 @@ void UboService::RunBundledPreinstallDecision() {
       .former_classic_installed =
           status_.inventory.former_classic_web_store.installed,
       .handled_before = ReadUboBundledHandled(prefs),
+      .handled_version_matches_current =
+          ReadUboBundledHandledMatchesCurrent(prefs),
+      .classic_disabled_for_mv2 = classic_disabled_for_mv2,
       .new_profile = profile_->IsNewProfile(),
   });
   switch (action) {
@@ -182,6 +195,9 @@ void UboService::RunBundledPreinstallDecision() {
     case UboBundledAction::kRecordHandled:
       WriteUboBundledHandled(profile_->GetPrefs(), /*notice_pending=*/false);
       break;
+    case UboBundledAction::kReauthorize:
+      StartBundledInstall(/*with_notice=*/false, /*reauthorize=*/true);
+      return;
     case UboBundledAction::kConflict:
       status_.bundled = UboBundledState::kConflict;
       Publish();
@@ -197,7 +213,7 @@ void UboService::RunBundledPreinstallDecision() {
   Publish();
 }
 
-void UboService::StartBundledInstall(bool with_notice) {
+void UboService::StartBundledInstall(bool with_notice, bool reauthorize) {
   if (!profile_ || IsBusy() || !config_.IsPinnedBootstrapProvisioned()) {
     return;
   }
@@ -206,6 +222,7 @@ void UboService::StartBundledInstall(bool with_notice) {
   ++operation_generation_;
   DeletePreparedPackage();
   bundled_install_ = true;
+  bundled_reauthorize_ = reauthorize;
   bundled_notice_ = with_notice;
   status_.catalog = GetPinnedUboBootstrapCatalogEntry();
   status_.state = UboServiceState::kVerifyingPackage;
@@ -260,6 +277,10 @@ void UboService::OnBundledPackageVerified(
                        UboServiceError::kInvalidPackage);
     return;
   }
+  if (bundled_reauthorize_) {
+    CompleteBundledReauthorization(*result);
+    return;
+  }
   // Recheck after the asynchronous work: the user may have installed or
   // removed a copy meanwhile.
   RefreshInstalledState();
@@ -283,8 +304,85 @@ void UboService::OnBundledPackageVerified(
                      weak_factory_.GetWeakPtr()));
 }
 
+void UboService::CompleteBundledReauthorization(
+    const VerifiedUboPackage& package) {
+  bundled_reauthorize_ = false;
+  DeletePreparedPackage();
+  RefreshInstalledState();
+  const PrefService& prefs = *profile_->GetPrefs();
+  if (ReadUboBundledUserRemoved(prefs)) {
+    ResetUserInstallTracking();
+    status_.state = status_.authorized ? UboServiceState::kUpToDate
+                                       : UboServiceState::kIdle;
+    RefreshBundledState();
+    Publish();
+    return;
+  }
+  if (status_.inventory.former_classic_web_store.installed) {
+    FailBundledInstall(UboBundledState::kConflict,
+                       UboServiceError::kConflictingExtension);
+    return;
+  }
+  auto* registry = ::extensions::ExtensionRegistry::Get(profile_);
+  const ::extensions::Extension* installed =
+      registry ? registry->GetInstalledExtension(kUboClassicExtensionId)
+               : nullptr;
+  if (!installed) {
+    ResetUserInstallTracking();
+    status_.state = UboServiceState::kIdle;
+    RefreshBundledState();
+    Publish();
+    return;
+  }
+  if (status_.authorized) {
+    ResetUserInstallTracking();
+    status_.state = UboServiceState::kUpToDate;
+    RefreshBundledState();
+    Publish();
+    return;
+  }
+  auto* ext_prefs = ::extensions::ExtensionPrefs::Get(profile_);
+  if (!ReadUboBundledHandledMatchesCurrent(prefs) || !ext_prefs ||
+      !ext_prefs->HasDisableReason(
+          kUboClassicExtensionId,
+          ::extensions::disable_reason::DISABLE_UNSUPPORTED_MANIFEST_VERSION)) {
+    FailBundledInstall(UboBundledState::kConflict,
+                       UboServiceError::kConflictingExtension);
+    return;
+  }
+  auto authorization = BeginUboInstallAuthorization(profile_->GetPrefs(),
+                                                    *status_.catalog, package);
+  if (!authorization.has_value()) {
+    FailBundledInstall(UboBundledState::kConflict,
+                       UboServiceError::kConflictingExtension);
+    return;
+  }
+  auto committed = authorization.value()->Commit(*installed);
+  authorization.value().reset();
+  if (!committed.has_value()) {
+    FailBundledInstall(UboBundledState::kConflict,
+                       UboServiceError::kConflictingExtension);
+    return;
+  }
+  if (auto* registrar = ::extensions::ExtensionRegistrar::Get(profile_)) {
+    registrar->RemoveDisableReasonAndMaybeEnable(
+        kUboClassicExtensionId,
+        ::extensions::disable_reason::DISABLE_UNSUPPORTED_MANIFEST_VERSION);
+  }
+  ResetUserInstallTracking();
+  RefreshInstalledState();
+  RecomputeLiteMigrationState();
+  MaybeStartPeriodicChecks();
+  status_.state =
+      status_.authorized ? UboServiceState::kUpToDate : UboServiceState::kIdle;
+  status_.error = UboServiceError::kNone;
+  RefreshBundledState();
+  Publish();
+}
+
 void UboService::FailBundledInstall(UboBundledState state,
                                     UboServiceError error) {
+  bundled_reauthorize_ = false;
   SetError(error);
   status_.bundled = state;
   Publish();
@@ -331,6 +429,7 @@ void UboService::RemoveBundledUbo() {
     // A catalog check, download or verification is still in flight; the
     // user's removal wins over it.
     ++operation_generation_;
+    bundled_reauthorize_ = false;
     ResetUserInstallTracking();
     if (network_) {
       network_->Cancel();

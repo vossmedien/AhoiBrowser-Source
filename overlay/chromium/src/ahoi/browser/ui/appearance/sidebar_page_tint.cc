@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <iterator>
 
 #include "skia/ext/image_operations.h"
 #include "third_party/skia/include/core/SkBitmap.h"
@@ -120,6 +121,55 @@ bool HasVisiblePixel(const SkBitmap& bitmap) {
 
 }  // namespace
 
+bool IsUsefulSidebarPageBrandColor(
+    SkColor color,
+    const std::optional<SkColor>& sidebar_background_color) {
+  return IsUsefulBrandColor(color, sidebar_background_color);
+}
+
+SidebarFaviconColorCache::SidebarFaviconColorCache() = default;
+SidebarFaviconColorCache::~SidebarFaviconColorCache() = default;
+
+std::optional<SkColor> SidebarFaviconColorCache::Extract(
+    const SkBitmap& favicon) {
+  if (!favicon.readyToDraw()) {
+    return std::nullopt;
+  }
+  const uint32_t generation_id = favicon.getGenerationID();
+  if (generation_id == 0) {
+    ++computations_;
+    return ExtractSidebarPageColorFromFavicon(favicon);
+  }
+  const SkIPoint origin = favicon.pixelRefOrigin();
+  const CacheKey key{.generation_id = generation_id,
+                     .width = favicon.width(),
+                     .height = favicon.height(),
+                     .origin_x = origin.x(),
+                     .origin_y = origin.y()};
+  for (auto it = entries_.begin(); it != entries_.end(); ++it) {
+    if (it->key == key) {
+      ++cache_hits_;
+      const std::optional<SkColor> color = it->color;
+      if (std::next(it) != entries_.end()) {
+        std::rotate(it, std::next(it), entries_.end());
+      }
+      return color;
+    }
+  }
+  ++computations_;
+  const std::optional<SkColor> color =
+      ExtractSidebarPageColorFromFavicon(favicon);
+  if (entries_.size() >= kMaxEntries) {
+    entries_.erase(entries_.begin());
+  }
+  entries_.push_back({.key = key, .color = color});
+  return color;
+}
+
+void SidebarFaviconColorCache::Clear() {
+  entries_.clear();
+}
+
 std::optional<SkColor> ExtractSidebarPageColorFromFavicon(
     const SkBitmap& favicon) {
   if (!favicon.readyToDraw()) {
@@ -142,6 +192,19 @@ std::optional<SkColor> ExtractSidebarPageColorFromFavicon(
 
   if (!analysis_bitmap.readyToDraw() || !HasVisiblePixel(analysis_bitmap)) {
     return std::nullopt;
+  }
+  // color_utils::CalculateKMeanColorOfBitmap reads getPixels() as a flat
+  // width * height N32 buffer without honoring rowBytes(); pack strided
+  // sub-bitmaps (e.g. extractSubset sprite tiles) before analysis.
+  if (analysis_bitmap.colorType() != kN32_SkColorType ||
+      analysis_bitmap.rowBytes() != analysis_bitmap.info().minRowBytes()) {
+    SkBitmap packed;
+    if (!packed.tryAllocN32Pixels(analysis_bitmap.width(),
+                                  analysis_bitmap.height()) ||
+        !analysis_bitmap.readPixels(packed.pixmap())) {
+      return std::nullopt;
+    }
+    analysis_bitmap = std::move(packed);
   }
   return color_utils::CalculateKMeanColorOfBitmap(
       analysis_bitmap, analysis_bitmap.height(),

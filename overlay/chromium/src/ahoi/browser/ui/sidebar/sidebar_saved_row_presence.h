@@ -29,11 +29,28 @@ struct SavedRowRuntimeFacts {
 // temporary tab in "Open tabs", so the row would seem to vanish on click.
 // Such a row is hidden until a restored tab binds it again. A page that an
 // archive restore brought back is not such an orphan and stays. Saved pages are
-// never hidden: closing their tab only releases the live WebContents. A
-// temporary page from another device stays visible with its origin, as the
-// shared workspace tab structure requires.
+// never hidden: closing their tab only releases the live WebContents. A root
+// temporary page from another device is also left out of "Saved tabs" so it is
+// presented in the temporary tabs section with its device icon instead (while a
+// temporary page explicitly filed inside a folder stays in that folder).
 bool ShouldHideClosedTemporaryPageRow(const tab_tree::TreeNode& node,
                                       const SavedRowRuntimeFacts& facts);
+
+// Whether this tree node should be presented as a remote temporary tab row in
+// the sidebar's temporary tabs section (below "+ New tab") when no live local
+// tab is bound to it yet.
+bool ShouldPresentRemoteTemporaryPageRow(const tab_tree::TreeNode& node,
+                                         const SavedRowRuntimeFacts& facts);
+
+// Whether "Close all temporary tabs" should tombstone this unopened tree node.
+// Only unparented, non-archived, non-restored temporary pages that are shown as
+// remote temporary tabs (via live remote presence or remote creation) qualify;
+// saved pages, folders, folder-parented temporary pages and hidden local
+// session orphans are never deleted here.
+bool ShouldDeleteUnopenedRemoteTemporaryPageOnCloseAll(
+    const tab_tree::TreeNode& node,
+    const SavedRowRuntimeFacts& facts,
+    bool has_remote_presence);
 
 }  // namespace ahoi::sidebar
 

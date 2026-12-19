@@ -191,6 +191,117 @@ if [ "${build_profile}" = "dev" ] || \
   ahoi_note "portable component runtime: ${component_dylib_count} verified dylibs; ${framework_resource_count} verified framework resources"
 fi
 
+ubo_classic_enabled="$(python3 - "${expected_args_file}" <<'PY'
+import pathlib
+import sys
+
+enabled = "true"
+for raw in pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+    line = raw.split("#", 1)[0].strip()
+    if not line or "=" not in line:
+        continue
+    key, value = (part.strip() for part in line.split("=", 1))
+    if key == "enable_ahoi_ubo_classic":
+        if value not in ("true", "false"):
+            raise SystemExit(f"invalid enable_ahoi_ubo_classic value: {value}")
+        enabled = value
+print(enabled)
+PY
+)"
+bundled_ubo="${app_path}/Contents/Frameworks/AhoiBrowser Framework.framework/Versions/${chromium_version}/Resources/ubo_classic.crx"
+if [ "${ubo_classic_enabled}" = "true" ]; then
+  [ -f "${bundled_ubo}" ] || \
+    ahoi_die "bundled uBlock Origin package missing: ${bundled_ubo}"
+  read -r expected_ubo_sha256 expected_ubo_size <<<"$(python3 - "${AHOI_REPO_ROOT}/config/third-party-pins.json" <<'PY'
+import json
+import pathlib
+import sys
+
+archive = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))[
+    "dependencies"
+]["uBlockOriginClassic"]["archive"]
+print(archive["sha256"], archive["size"])
+PY
+)"
+  actual_ubo_size="$(wc -c <"${bundled_ubo}" | tr -d '[:space:]')"
+  actual_ubo_sha256="$(ahoi_sha256 "${bundled_ubo}")"
+  [ "${actual_ubo_size}" = "${expected_ubo_size}" ] || \
+    ahoi_die "bundled uBlock Origin package size mismatch: ${actual_ubo_size} != ${expected_ubo_size}"
+  [ "${actual_ubo_sha256}" = "${expected_ubo_sha256}" ] || \
+    ahoi_die "bundled uBlock Origin package SHA-256 mismatch: ${actual_ubo_sha256}"
+  ahoi_note "uBlock Origin bundled package: verified (${actual_ubo_sha256})"
+else
+  [ ! -e "${bundled_ubo}" ] || \
+    ahoi_die "unexpected bundled uBlock Origin package when enable_ahoi_ubo_classic is false: ${bundled_ubo}"
+  ahoi_note "uBlock Origin bundled package: disabled by ${build_profile} GN profile"
+fi
+
+# Verify macOS TCC media usage descriptions (Chromium localizes these in
+# Contents/Resources/*.lproj/InfoPlist.strings via infoplist_strings_util.cc)
+# and browser audio-input/camera entitlement configuration.
+for locale in en de; do
+  infoplist_strings="${app_path}/Contents/Resources/${locale}.lproj/InfoPlist.strings"
+  [ -f "${infoplist_strings}" ] || \
+    ahoi_die "localized InfoPlist.strings missing: ${infoplist_strings}"
+  for usage_key in \
+    NSMicrophoneUsageDescription \
+    NSCameraUsageDescription \
+    NSAudioCaptureUsageDescription; do
+    usage_value="$(plutil -extract "${usage_key}" raw "${infoplist_strings}" 2>/dev/null || true)"
+    [ -n "${usage_value}" ] || \
+      ahoi_die "${usage_key} missing in ${locale}.lproj/InfoPlist.strings"
+    printf '%s' "${usage_value}" | grep -q 'AhoiBrowser' || \
+      ahoi_die "${usage_key} in ${locale}.lproj/InfoPlist.strings lacks AhoiBrowser branding"
+  done
+done
+python3 - "${AHOI_REPO_ROOT}/config/macos-entitlements.json" <<'PY'
+import json
+import pathlib
+import sys
+
+policy = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+browser_rule = next(
+    (rule for rule in policy.get("rules", []) if rule.get("id") == "browser-app"),
+    None,
+)
+if browser_rule is None:
+    raise SystemExit("browser-app entitlement rule missing from macos-entitlements.json")
+entitlements = browser_rule.get("entitlements", {})
+for key in (
+    "com.apple.security.device.audio-input",
+    "com.apple.security.device.camera",
+):
+    if entitlements.get(key) is not True:
+        raise SystemExit(f"browser-app entitlement policy missing {key}=true")
+PY
+app_signature_info="$(codesign -d --verbose=4 "${app_path}" 2>&1 || true)"
+if printf '%s\n' "${app_signature_info}" | grep -Eq '^CodeDirectory .*flags=.*\([^)]*runtime[^)]*\)'; then
+  python3 - "${app_path}" <<'PY'
+import plistlib
+import subprocess
+import sys
+
+result = subprocess.run(
+    ["codesign", "-d", "--entitlements", "-", "--xml", sys.argv[1]],
+    capture_output=True,
+    check=True,
+)
+raw = result.stdout
+if not raw.strip():
+    raise SystemExit("Hardened Runtime bundle is missing embedded entitlements")
+entitlements = plistlib.loads(raw)
+for key in (
+    "com.apple.security.device.audio-input",
+    "com.apple.security.device.camera",
+):
+    if entitlements.get(key) is not True:
+        raise SystemExit(f"Hardened Runtime bundle is missing {key}=true")
+PY
+  ahoi_note "macOS media TCC strings and Hardened Runtime audio-input/camera entitlements verified"
+else
+  ahoi_note "macOS media TCC strings verified (entitlements checked against policy; Hardened Runtime signing runs in release signing)"
+fi
+
 ahoi_note "bundle: ${name} ${version} (${identifier})"
 ahoi_note "Ahoi product/build/channel: ${product_version} (${build_number}, ${channel})"
 ahoi_note "Ahoi source: ${source_commit}"

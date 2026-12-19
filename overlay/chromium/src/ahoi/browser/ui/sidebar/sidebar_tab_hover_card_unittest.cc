@@ -285,6 +285,36 @@ TEST_F(SidebarTabHoverCardTest, AnActionRunsForTheHoveredTabAndClosesTheCard) {
   EXPECT_FALSE(card());
 }
 
+TEST_F(SidebarTabHoverCardTest,
+       InactiveCallbackFiresOnlyWhenPreviewOrCardFinishesClosing) {
+  AcceptActions();
+  int inactive_count = 0;
+  controller_->SetInactiveCallback(
+      base::BindLambdaForTesting([&] { ++inactive_count; }));
+
+  EXPECT_FALSE(controller_->IsActive());
+  OpenCard();
+  EXPECT_TRUE(controller_->IsActive());
+  EXPECT_EQ(0, inactive_count);
+
+  // Moving from the row onto the card keeps the preview active.
+  HoverRow(false);
+  HoverCard(true);
+  task_environment()->FastForwardBy(visual_style::kRecentLinksHoverCloseDelay);
+  EXPECT_TRUE(controller_->IsActive());
+  EXPECT_EQ(0, inactive_count);
+
+  // Leaving the card closes it after the bridge delay and notifies once.
+  HoverCard(false);
+  task_environment()->FastForwardBy(visual_style::kRecentLinksHoverCloseDelay);
+  EXPECT_FALSE(controller_->IsActive());
+  EXPECT_EQ(1, inactive_count);
+
+  // Redundant Hide() while already inactive does not re-fire.
+  controller_->Hide();
+  EXPECT_EQ(1, inactive_count);
+}
+
 }  // namespace
 
 }  // namespace ahoi::sidebar

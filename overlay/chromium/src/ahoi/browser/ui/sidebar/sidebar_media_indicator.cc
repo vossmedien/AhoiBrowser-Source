@@ -76,26 +76,32 @@ SidebarTabTrailingLayout GetSidebarTabTrailingLayout(int width,
                                                      int height,
                                                      bool has_media_indicator,
                                                      bool overlay_hover_action) {
-  constexpr int kTitleStart = 30;
-  constexpr int kTrailingRightInset = 4;
+  constexpr int kTitleStart = 40;
+  constexpr int kTrailingRightInset = visual_style::kSidebarTabStatusInset;
   constexpr int kSlotWidth = 24;
   constexpr int kSlotGap = 2;
   constexpr int kTitleTrailingGap = 7;
   const gfx::Rect row_bounds(0, 0, std::max(0, width), std::max(0, height));
   const int action_height = std::min(std::max(0, height),
                                      std::max(32, height - 4));
-  gfx::Rect hover_action(std::max(0, width - kTrailingRightInset - kSlotWidth),
-                         std::max(0, (height - action_height) / 2),
-                         kSlotWidth, action_height);
-  hover_action.Intersect(row_bounds);
-  gfx::Rect media_indicator =
-      has_media_indicator
-          ? gfx::Rect(std::max(0, hover_action.x() - kSlotGap - kSlotWidth), 2,
-                      kSlotWidth, std::max(0, height - 4))
-          : gfx::Rect();
-  media_indicator.Intersect(row_bounds);
+  // Tight split panes reserve separate hit areas for activation, audio and
+  // close. Reduce the outside margin and gap before shrinking the slots.
+  const int slots = has_media_indicator ? 2 : 1;
+  const int slot = std::min(kSlotWidth, row_bounds.width() / (slots + 1));
+  const int extra = row_bounds.width() - slots * slot;
+  const int gap = has_media_indicator ? std::clamp(extra - 24, 0, kSlotGap) : 0;
+  const int inset = std::clamp(extra - gap - 32, 0, kTrailingRightInset);
+  const gfx::Rect hover_action(row_bounds.width() - inset - slot,
+                               (row_bounds.height() - action_height) / 2,
+                               slot, action_height);
+  gfx::Rect media_indicator;
+  if (has_media_indicator) {
+    media_indicator = gfx::Rect(hover_action.x() - gap - slot, 2, slot,
+                                std::max(0, height - 4));
+    media_indicator.Intersect(row_bounds);
+  }
   const int title_end =
-      overlay_hover_action
+      overlay_hover_action && !has_media_indicator
           ? std::max(0, width - kTrailingRightInset)
           : (has_media_indicator ? media_indicator.x() : hover_action.x()) -
                 kTitleTrailingGap;

@@ -89,7 +89,7 @@ bool SidebarTreeRowView::HandleTabListRelease(const ui::MouseEvent& event) {
 
 // P403: rebinding already follows every loading change of a live page
 // (TabChangedAt -> runtime refresh -> OnSplitGroupsChanged), so reading the
-// state here keeps the bar current without its own observer.
+// state here keeps the ring current without its own observer.
 void SidebarTreeRowView::UpdateTabListLoading() {
   const SidebarTabListHooks& hooks = owner_->tab_list_hooks();
   const bool loading = is_bound() && !exiting_ &&
@@ -102,7 +102,7 @@ void SidebarTreeRowView::UpdateTabListLoading() {
   if (!loading_bar_) {
     loading_bar_ = AddChildView(CreateSidebarTabLoadingBar());
   }
-  UpdateSidebarTabLoadingBar(loading_bar_, loading, GetLocalBounds());
+  UpdateSidebarTabLoadingBar(loading_bar_, loading, IconBounds());
 }
 
 }  // namespace ahoi::sidebar

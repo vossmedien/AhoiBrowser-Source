@@ -15,7 +15,13 @@ namespace ahoi::sync {
 namespace {
 constexpr std::string_view kPrefix = "ahoi.extension.";
 constexpr std::string_view kSuffix = ".desired";
+constexpr std::string_view kCategoryConsentSettingId =
+    "ahoi.sync.extension_setup.enabled";
 }  // namespace
+
+base::Uuid ExtensionSetupCategoryConsentId() {
+  return BrowserSettingRecordId(kCategoryConsentSettingId);
+}
 
 std::string ExtensionSetupSettingId(std::string_view extension_id) {
   return std::string(kPrefix) + std::string(extension_id) +

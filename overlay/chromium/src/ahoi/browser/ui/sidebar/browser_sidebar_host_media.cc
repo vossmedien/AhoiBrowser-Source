@@ -12,12 +12,15 @@
 #include "ahoi/browser/ui/appearance/appearance_views.h"
 #include "ahoi/browser/ui/appearance/glass_material.h"
 #include "ahoi/browser/ui/appearance/sidebar_page_tint.h"
+#include "ahoi/browser/ui/appearance/sidebar_workspace_accent.h"
 #include "ahoi/browser/ui/media/media_mini_player_view.h"
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_media_indicator.h"
 #include "ahoi/browser/ui/sidebar/sidebar_media_overlay_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_edge_reveal_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_presentation_state.h"
+#include "ahoi/browser/ui/sidebar/sidebar_runtime_tab_views.h"
+#include "ahoi/browser/ui/sidebar/sidebar_selection_slide.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view.h"
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/functional/bind.h"
@@ -106,6 +109,9 @@ void BrowserSidebarHostView::OnAppearanceChanged(
   high_contrast_ = policy.high_contrast;
   reduced_transparency_ = policy.system_reduce_transparency;
   if (reduced_motion_) {
+    if (auto* slide = OpenTabsSelectionSlide(open_tabs_container_)) {
+      slide->Move(nullptr, nullptr, false);
+    }
     CancelWorkspaceTransition();
   }
   // Docked, the Sidebar rests on the window's native Liquid Glass backdrop
@@ -155,9 +161,12 @@ void BrowserSidebarHostView::OnAppearanceChanged(
 
 // V8 (#39): the active Space's gradient, resolved against this sidebar's own
 // surface and text colours. A Space switch or an edit crossfades; a new
-// appearance snaps, like the page tint above.
+// appearance snaps, like the page tint above. Single-colour Workspaces also
+// project their accent through the sidebar tree for the Top-Aura wash, badge,
+// active tab pills, divider and bottom dots.
 void BrowserSidebarHostView::RefreshSpaceTheme(bool animate) {
   std::optional<themes::SpaceTheme> theme;
+  std::optional<SkColor> workspace_accent;
   std::optional<base::Uuid> active_workspace =
       session_bridge_ && browser_
           ? session_bridge_->GetActiveWorkspaceForWindow(browser_)
@@ -170,11 +179,17 @@ void BrowserSidebarHostView::RefreshSpaceTheme(bool animate) {
               ? FindWorkspace(*active_workspace)
               : nullptr) {
     theme = themes::StoredSpaceTheme(workspace->theme, workspace->accent_argb);
+    workspace_accent =
+        theme.has_value()
+            ? theme->accent()
+            : (workspace->accent_argb.has_value()
+                   ? static_cast<SkColor>(*workspace->accent_argb)
+                   : visual_style::kDefaultAccent);
   }
+  appearance::SetSidebarWorkspaceAccentForView(this, workspace_accent,
+                                               high_contrast_);
   // The edge hint of a hidden sidebar shines in the same Space colour (#106).
-  SetSidebarEdgeHintAppearance(
-      this, theme ? std::optional<SkColor>(theme->accent()) : std::nullopt,
-      reduced_motion_);
+  SetSidebarEdgeHintAppearance(this, workspace_accent, reduced_motion_);
   const ui::ColorProvider* const color_provider = GetColorProvider();
   if (!color_provider || !appearance_signal_source_) {
     space_theme_.Show(std::nullopt, {}, high_contrast_, /*animate=*/false);
@@ -207,21 +222,6 @@ void BrowserSidebarHostView::RefreshPageTint(bool allow_animation) {
     Observe(contents);
   }
 
-  const std::optional<SkColor> theme_color =
-      contents ? contents->GetThemeColor() : std::nullopt;
-  std::optional<SkColor> favicon_color;
-  if (contents) {
-    // The driver exposes only the favicon already accepted for the current
-    // committed entry. Reading it here triggers no fetch, navigation, or page
-    // capture. ResolveSidebarPageTint may use it when a declared theme color is
-    // neutral, so the bounded analysis remains local and privacy-safe.
-    favicon::ContentFaviconDriver* const favicon_driver =
-        favicon::ContentFaviconDriver::FromWebContents(contents);
-    if (favicon_driver && favicon_driver->FaviconIsValid()) {
-      favicon_color = appearance::ExtractSidebarPageColorFromFavicon(
-          favicon_driver->GetFavicon().AsBitmap());
-    }
-  }
   std::optional<SkColor> sidebar_background_color;
   std::optional<SkColor> sidebar_foreground_color;
   std::optional<SkColor> sidebar_muted_foreground_color;
@@ -239,6 +239,27 @@ void BrowserSidebarHostView::RefreshPageTint(bool allow_animation) {
     sidebar_foreground_color = color_provider->GetColor(visual_style::kText);
     sidebar_muted_foreground_color =
         color_provider->GetColor(visual_style::kMutedText);
+  }
+
+  const std::optional<SkColor> theme_color =
+      contents ? contents->GetThemeColor() : std::nullopt;
+  std::optional<SkColor> favicon_color;
+  const bool needs_favicon_color =
+      contents &&
+      (!theme_color.has_value() ||
+       !appearance::IsUsefulSidebarPageBrandColor(*theme_color,
+                                                  sidebar_background_color));
+  if (needs_favicon_color) {
+    // The driver exposes only the favicon already accepted for the current
+    // committed entry. Reading it here triggers no fetch, navigation, or page
+    // capture. Cached by bitmap generation ID so repeated tab switches and
+    // metadata updates avoid rerunning downsampling + KMeans on the UI thread.
+    favicon::ContentFaviconDriver* const favicon_driver =
+        favicon::ContentFaviconDriver::FromWebContents(contents);
+    if (favicon_driver && favicon_driver->FaviconIsValid()) {
+      favicon_color = runtime_refresh_.favicon_color_cache.Extract(
+          favicon_driver->GetFavicon().AsBitmap());
+    }
   }
   const std::optional<SkColor> resolved_tint =
       appearance::ResolveSidebarPageTint(
@@ -269,17 +290,47 @@ void BrowserSidebarHostView::OnPaint(gfx::Canvas* canvas) {
   const gfx::RectF bounds(GetLocalBounds());
   space_theme_.Paint(canvas, bounds, surface_corner_radius_);
   // The gradient's contrast is checked for the rows on it alone; a page
-  // tint on top could undo that, so it stands back for a Space gradient.
-  const std::optional<SkColor> tint_color =
-      sidebar_tint_transition_.current_color();
-  if (!tint_color.has_value() || space_theme_.HasGradient()) {
+  // tint or single-colour wash on top could undo that.
+  if (space_theme_.HasGradient()) {
     return;
   }
-  cc::PaintFlags tint;
-  tint.setAntiAlias(true);
-  tint.setStyle(cc::PaintFlags::kFill_Style);
-  tint.setColor(*tint_color);
-  canvas->DrawRoundRect(bounds, surface_corner_radius_, tint);
+  const std::optional<SkColor> tint_color =
+      sidebar_tint_transition_.current_color();
+  std::optional<appearance::SidebarWorkspaceWash> workspace_wash;
+  const std::optional<SkColor> workspace_accent =
+      appearance::GetSidebarWorkspaceAccentForView(this);
+  if (workspace_accent.has_value() && GetColorProvider() &&
+      appearance_signal_source_) {
+    const ui::ColorProvider* const colors = GetColorProvider();
+    const appearance::SurfaceAppearance surface =
+        appearance::AppearanceResolver::Resolve(
+            appearance::SurfaceRole::kSidebar,
+            appearance_signal_source_->policy());
+    workspace_wash = appearance::ResolveSidebarWorkspaceWash(
+        *workspace_accent, colors->GetColor(surface.background_color),
+        colors->GetColor(visual_style::kText),
+        colors->GetColor(visual_style::kMutedText), high_contrast_,
+        reduced_transparency_, tint_color);
+  }
+  if (reduced_transparency_ && workspace_wash.has_value()) {
+    // Opaque mode already pre-blends any active page tint into the wash stops.
+    appearance::PaintSidebarWorkspaceWash(canvas, bounds,
+                                          surface_corner_radius_,
+                                          *workspace_wash);
+    return;
+  }
+  if (tint_color.has_value()) {
+    cc::PaintFlags tint;
+    tint.setAntiAlias(true);
+    tint.setStyle(cc::PaintFlags::kFill_Style);
+    tint.setColor(*tint_color);
+    canvas->DrawRoundRect(bounds, surface_corner_radius_, tint);
+  }
+  if (workspace_wash.has_value()) {
+    appearance::PaintSidebarWorkspaceWash(canvas, bounds,
+                                          surface_corner_radius_,
+                                          *workspace_wash);
+  }
 }
 
 void BrowserSidebarHostView::RefreshMediaTrackers() {

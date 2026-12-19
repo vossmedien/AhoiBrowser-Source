@@ -3,13 +3,23 @@
 
 #include <optional>
 #include <utility>
+#include <vector>
 
+#include "ahoi/browser/memory/tab_sleeping.h"
+#include "ahoi/browser/session/session_bridge.h"
 #include "ahoi/browser/ui/drag/sidebar_tab_drag_payload.h"
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host.h"
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_runtime_tab_views.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tab_preview_controller.h"
+#include "ahoi/browser/ui/sidebar/sidebar_tab_thumbnail_cache.h"
+#include "ahoi/browser/ui/sidebar/sidebar_tree_controller.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view.h"
+#include "base/uuid.h"
+#include "chrome/browser/ui/thumbnails/thumbnail_image.h"
+#include "chrome/browser/ui/thumbnails/thumbnail_tab_helper.h"
+#include "components/tabs/public/tab_interface.h"
+#include "ui/gfx/image/image_skia.h"
 
 namespace ahoi::sidebar {
 
@@ -65,6 +75,11 @@ void BrowserSidebarHostView::OnSidebarDragStateChanged(
   // Only its background/drop acceptance changes, so saved rows cannot jump.
   open_tabs_container_->SetVisible(true);
   UpdateNewGroupDropTargetVisibility();
+  if (dragged_node_id_.has_value()) {
+    RetainDragThumbnailSubscriptions();
+  } else {
+    ScheduleIdleThumbnailSubscriptionRelease();
+  }
   MaybeScheduleDeferredRuntimePresentationRefresh();
 }
 
@@ -94,6 +109,11 @@ void BrowserSidebarHostView::OnTemporaryTabDragStateChanged(
   SetBrowserSidebarDragRoutingActive(this, IsSidebarDragActive());
   tree_view_->SetDragTargetVisible(IsSidebarDragActive());
   UpdateNewGroupDropTargetVisibility();
+  if (dragged_runtime_tab_handle_.has_value()) {
+    RetainDragThumbnailSubscriptions();
+  } else {
+    ScheduleIdleThumbnailSubscriptionRelease();
+  }
   MaybeScheduleDeferredRuntimePresentationRefresh();
 }
 
@@ -146,6 +166,7 @@ void BrowserSidebarHostView::ResetDragPresentation() {
   open_tabs_header_->SetVisible(has_open_tabs);
   open_tabs_container_->SetVisible(true);
   SetNewGroupDropTargetVisible(new_group_drop_target_, false);
+  ScheduleIdleThumbnailSubscriptionRelease();
   MaybeScheduleDeferredRuntimePresentationRefresh();
 
   if (!had_drag_presentation) {
@@ -153,6 +174,52 @@ void BrowserSidebarHostView::ResetDragPresentation() {
   }
   new_group_drop_target_->SchedulePaint();
   SchedulePaint();
+}
+
+std::vector<gfx::ImageSkia> BrowserSidebarHostView::GetSavedPageDragThumbnails(
+    const base::Uuid& node_id) const {
+  std::vector<gfx::ImageSkia> thumbnails;
+  for (const base::Uuid& grouped_node_id : GetMoveGroupNodeIds(node_id)) {
+    tabs::TabInterface* const tab =
+        session_bridge_->FindTabByTreeNodeId(grouped_node_id);
+    std::vector<gfx::ImageSkia> live = GetCachedDragThumbnails({tab});
+    if (!live.empty() && !live.front().isNull() &&
+        !live.front().size().IsEmpty()) {
+      thumbnails.push_back(std::move(live.front()));
+      continue;
+    }
+    if (tab) {
+      const auto cached =
+          thumbnails_.tab_cache.find(tab->GetHandle().raw_value());
+      if (cached != thumbnails_.tab_cache.end() && cached->second &&
+          cached->second->IsStaleWhilePaused()) {
+        thumbnails.emplace_back();
+        continue;
+      }
+      if (!ahoi::memory::IsTabSleeping(tab)) {
+        ThumbnailTabHelper* const helper =
+            tab->GetContents() ? ThumbnailTabHelper::From(tab) : nullptr;
+        if (helper && helper->thumbnail() && !helper->thumbnail()->has_data()) {
+          thumbnails.emplace_back();
+          continue;
+        }
+      }
+    }
+    const auto snapshot = thumbnails_.saved_snapshots.find(grouped_node_id);
+    const tab_tree::TreeNode* const grouped_node =
+        controller_->view_model().GetNode(grouped_node_id);
+    thumbnails.push_back(snapshot != thumbnails_.saved_snapshots.end() &&
+                                 grouped_node &&
+                                 snapshot->second.url == grouped_node->url &&
+                                 !snapshot->second.image.isNull() &&
+                                 !snapshot->second.image.size().IsEmpty()
+                             ? snapshot->second.image
+                             : gfx::ImageSkia());
+  }
+  if (thumbnails.empty()) {
+    thumbnails.emplace_back();
+  }
+  return thumbnails;
 }
 
 }  // namespace ahoi::sidebar

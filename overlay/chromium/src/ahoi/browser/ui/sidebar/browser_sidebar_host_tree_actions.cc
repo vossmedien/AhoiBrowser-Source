@@ -612,35 +612,6 @@ bool BrowserSidebarHostView::IsSavedPageSleeping(
   return tab && ahoi::memory::IsTabSleeping(tab);
 }
 
-std::vector<gfx::ImageSkia> BrowserSidebarHostView::GetSavedPageDragThumbnails(
-    const base::Uuid& node_id) const {
-  std::vector<gfx::ImageSkia> thumbnails;
-  for (const base::Uuid& grouped_node_id : GetMoveGroupNodeIds(node_id)) {
-    tabs::TabInterface* const tab =
-        session_bridge_->FindTabByTreeNodeId(grouped_node_id);
-    std::vector<gfx::ImageSkia> live = GetCachedDragThumbnails({tab});
-    if (!live.empty() && !live.front().isNull() &&
-        !live.front().size().IsEmpty()) {
-      thumbnails.push_back(std::move(live.front()));
-      continue;
-    }
-    const auto snapshot = thumbnails_.saved_snapshots.find(grouped_node_id);
-    const tab_tree::TreeNode* const grouped_node =
-        controller_->view_model().GetNode(grouped_node_id);
-    thumbnails.push_back(snapshot != thumbnails_.saved_snapshots.end() &&
-                                 grouped_node &&
-                                 snapshot->second.url == grouped_node->url &&
-                                 !snapshot->second.image.isNull() &&
-                                 !snapshot->second.image.size().IsEmpty()
-                             ? snapshot->second.image
-                             : gfx::ImageSkia());
-  }
-  if (thumbnails.empty()) {
-    thumbnails.emplace_back();
-  }
-  return thumbnails;
-}
-
 ui::ImageModel BrowserSidebarHostView::GetSavedPageIcon(
     const tab_tree::TreeNode& node) {
   if (tabs::TabInterface* tab = session_bridge_->FindTabByTreeNodeId(node.id)) {
@@ -677,7 +648,7 @@ ui::ImageModel BrowserSidebarHostView::GetSavedPageMediaIndicator(
     const tab_tree::TreeNode& node) const {
   auto indicator =
       GetMediaIndicatorForTab(session_bridge_->FindTabByTreeNodeId(node.id));
-  return indicator.IsEmpty() && node.is_temporary
+  return indicator.IsEmpty() && (node.is_temporary || IsRemoteTabSelected(node.id))
              ? GetSharedTabOriginIcon(node.id)
              : indicator;
 }

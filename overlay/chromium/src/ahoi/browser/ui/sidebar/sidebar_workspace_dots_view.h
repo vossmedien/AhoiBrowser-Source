@@ -5,6 +5,8 @@
 #define AHOI_BROWSER_UI_SIDEBAR_SIDEBAR_WORKSPACE_DOTS_VIEW_H_
 
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,6 +28,7 @@ struct SidebarWorkspaceDotItem {
   base::Uuid workspace_id;
   std::u16string name;
   bool active = false;
+  std::optional<uint32_t> accent_argb;
 
   bool operator==(const SidebarWorkspaceDotItem&) const = default;
 };

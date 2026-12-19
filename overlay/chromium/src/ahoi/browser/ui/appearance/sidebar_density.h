@@ -12,7 +12,7 @@ namespace ahoi::appearance {
 
 inline constexpr char kSidebarDensityPref[] = "ahoi.appearance.sidebar_density";
 
-// Persisted values; never reorder. Standard preserves the existing geometry.
+// Persisted values; never reorder. The default is standard.
 enum class SidebarDensity { kCompact = 0, kStandard = 1, kComfortable = 2 };
 
 struct SidebarDensityMetrics {
@@ -21,6 +21,7 @@ struct SidebarDensityMetrics {
   int icon_size_delta;
   int row_vertical_inset;
   int split_pane_minimum_height;
+  int section_divider_height;
 };
 
 constexpr SidebarDensity NormalizeSidebarDensity(int value) {
@@ -33,15 +34,16 @@ constexpr SidebarDensityMetrics GetSidebarDensityMetrics(
     SidebarDensity density) {
   switch (density) {
     case SidebarDensity::kCompact:
-      return {32, -1, -2, 1, visual_style::kSidebarSplitPaneMinimumHeight};
+      return {32, -1, -2, 1, visual_style::kSidebarSplitPaneMinimumHeight, 22};
     case SidebarDensity::kComfortable:
-      return {44, 2, 2, 4, visual_style::kSidebarSplitPaneMinimumHeight + 8};
+      return {46, 2, 2, 2, visual_style::kSidebarSplitPaneMinimumHeight + 8, 28};
     case SidebarDensity::kStandard:
       break;
   }
   return {visual_style::kSidebarTabRowHeight, 0, 0,
           visual_style::kSidebarTabRowVerticalInset,
-          visual_style::kSidebarSplitPaneMinimumHeight};
+          visual_style::kSidebarSplitPaneMinimumHeight,
+          visual_style::kSidebarSectionDividerHeight};
 }
 
 SidebarDensity GetSidebarDensity(const PrefService& prefs);

@@ -19,6 +19,7 @@
 #include "ahoi/browser/sync/cloudkit_sync_quarantine.h"
 #include "ahoi/browser/sync/cloudkit_sync_record_codec_mac.h"
 #include "ahoi/browser/sync/cloudkit_sync_util_mac.h"
+#include "ahoi/browser/sync/extension_setup_setting.h"
 #include "ahoi/browser/sync/sync_merge.h"
 #include "ahoi/browser/sync/sync_payload_cryptor.h"
 #include "ahoi/browser/sync/sync_serialization.h"
@@ -53,8 +54,8 @@ class CloudKitSyncProviderMac::Core
   ~Core();
   void SetBookmarkSyncEnabled(bool enabled);
   SyncAuthorization GetSettingAuthorization(const base::Uuid& id) {
-    return setting_authorization_ ? setting_authorization_.Run(id)
-                                  : SyncAuthorization();
+    base::AutoLock guard(lock_);
+    return GetSettingAuthorizationLocked(id);
   }
   void ReceiveRecordForTesting(CKRecord* record);
   base::RepeatingCallback<bool()> MakeDelayedRecordDeliveryForTesting(
@@ -196,6 +197,20 @@ class CloudKitSyncProviderMac::Core
   }
 
  private:
+  SyncAuthorization GetSettingAuthorizationLocked(const base::Uuid& id) const {
+    lock_.AssertAcquired();
+    if (!setting_authorization_) {
+      return {};
+    }
+    auto scope = setting_authorization_.Run(id);
+    if (scope && scope.Run()) {
+      return scope;
+    }
+    if (extension_setup_materialized_ids_.contains(id)) {
+      return setting_authorization_.Run(ExtensionSetupCategoryConsentId());
+    }
+    return {};
+  }
   bool PendingSettingAllowed(CKRecord* record) const {
     lock_.AssertAcquired();
     if (EntityTypeForDataClass(record[@"dataClass"]) !=
@@ -299,6 +314,8 @@ class CloudKitSyncProviderMac::Core
           EntityType::kPermittedSetting) {
         opaque_setting_records_.erase(key);
         materialized_setting_keys_.erase(key);
+        extension_setup_materialized_ids_.erase(
+            base::Uuid::ParseLowercase(key));
       }
     }
     for (CKSyncEngineFailedRecordSave* failure in event.failedRecordSaves) {
@@ -517,6 +534,7 @@ class CloudKitSyncProviderMac::Core
   // provider initialization can materialize them.
   std::map<std::string, __strong CKRecord*> opaque_setting_records_;
   std::map<std::string, std::string> materialized_setting_keys_;
+  std::set<base::Uuid> extension_setup_materialized_ids_;
   std::map<std::string, std::string> materialized_bookmark_keys_;
   std::map<std::string, base::Uuid> bookmark_quarantine_ids_;
   std::set<std::string> upload_acknowledgements_;

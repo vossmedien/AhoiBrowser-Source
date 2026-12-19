@@ -250,7 +250,8 @@ class UboService : public KeyedService,
   void OnLiteUninstallCleanupComplete();
   void MaybeStartBundledPreinstall();
   void RunBundledPreinstallDecision();
-  void StartBundledInstall(bool with_notice);
+  void StartBundledInstall(bool with_notice, bool reauthorize = false);
+  void CompleteBundledReauthorization(const VerifiedUboPackage& package);
   void OnBundledPackageCopied(uint64_t operation_generation,
                               std::optional<base::FilePath> copy);
   void OnBundledPackageVerified(
@@ -285,6 +286,7 @@ class UboService : public KeyedService,
   // Set only while the bundled preinstall runs; cleared on every terminal path
   // in ResetUserInstallTracking().
   bool bundled_install_ = false;
+  bool bundled_reauthorize_ = false;
   bool bundled_decision_pending_ = false;
   bool bundled_notice_ = false;
   // "Entfernen" arrived while an install or the Lite removal was committing;

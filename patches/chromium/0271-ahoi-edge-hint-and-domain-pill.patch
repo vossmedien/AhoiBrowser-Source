@@ -2,15 +2,16 @@ diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/v
 index ab1afc0e21554131c613142deb4fa75d2f64723c..2a11ad0d5b9aa960a1018d5979859e59a4eef99f 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -31,6 +31,7 @@
+@@ -31,6 +31,8 @@
  #include "ahoi/browser/ui/modal_overlay_controller.h"
  #include "ahoi/browser/ui/popup/popup_overlay_controller.h"
++#include "ahoi/browser/ui/sidebar/sidebar_link_copy.h"
  #include "ahoi/browser/ui/privacy/privacy_mode_controller.h"
 +#include "ahoi/browser/ui/shell/navigation_page_identity.h"
  #include "ahoi/browser/ui/shell/navigation_surface_controller.h"
  #include "ahoi/browser/ui/sidebar/browser_sidebar_host.h"
  #include "ahoi/browser/ui/sidebar/sidebar_edge_reveal_view.h"
-@@ -297,6 +298,7 @@
+@@ -297,6 +299,7 @@
  #include "components/javascript_dialogs/app_modal_dialog_controller.h"
  #include "components/javascript_dialogs/app_modal_dialog_queue.h"
  #include "components/javascript_dialogs/app_modal_dialog_view.h"
@@ -18,7 +19,7 @@ index ab1afc0e21554131c613142deb4fa75d2f64723c..2a11ad0d5b9aa960a1018d5979859e59
  #include "components/performance_manager/public/features.h"
  #include "components/permissions/permission_request_manager.h"
  #include "components/prefs/pref_service.h"
-@@ -473,6 +475,18 @@ namespace {
+@@ -473,6 +476,18 @@ namespace {
  // treated as clicks to the frame, rather than clicks to the tab.
  const int kTabShadowSize = 2;
  
@@ -37,10 +38,18 @@ index ab1afc0e21554131c613142deb4fa75d2f64723c..2a11ad0d5b9aa960a1018d5979859e59
  #if BUILDFLAG(IS_CHROMEOS)
  // UMA histograms that record animation smoothness for tab loading animation.
  constexpr char kTabLoadingSmoothnessHistogramName[] =
-@@ -1158,6 +1172,17 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+@@ -1158,6 +1173,25 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
                    background->SetCorners(corners);
                  },
                  weak_ptr_factory_.GetWeakPtr()));
++    ahoi_navigation_surface_controller_->SetCopyActivePageLinkCallback(
++        base::BindRepeating(
++            [](base::WeakPtr<BrowserView> view) {
++              return view && ahoi::sidebar::CopyActivePageLink(
++                                 view->browser_,
++                                 ahoi::sidebar::PageLinkCopyFormat::kUrl);
++            },
++            weak_ptr_factory_.GetWeakPtr()));
 +    // A click on the domain pill focuses the address field like its
 +    // shortcut (#106).
 +    ahoi_navigation_surface_controller_->SetFocusLocationCallback(
@@ -55,7 +64,7 @@ index ab1afc0e21554131c613142deb4fa75d2f64723c..2a11ad0d5b9aa960a1018d5979859e59
  
      vertical_tab_strip_top_corner_ =
          AddChildView(std::make_unique<CustomFloatingCorner>(
-@@ -1601,7 +1626,17 @@ void BrowserView::UpdateAhoiSidebarEdgeRevealView() {
+@@ -1601,7 +1635,17 @@ void BrowserView::UpdateAhoiSidebarEdgeRevealView() {
        vertical_tab_strip_region_view_ &&
        vertical_tab_strip_region_view_->ahoi_sidebar_tree_view() &&
        vertical_tab_strip_region_view_->IsAhoiSidebarHidden();
@@ -74,7 +83,7 @@ index ab1afc0e21554131c613142deb4fa75d2f64723c..2a11ad0d5b9aa960a1018d5979859e59
  }
  
  ahoi::sidebar::SidebarPresentationMode
-@@ -2852,6 +2887,10 @@ void BrowserView::UpdateToolbar(content::WebContents* contents) {
+@@ -2852,6 +2896,10 @@ void BrowserView::UpdateToolbar(content::WebContents* contents) {
    if (GetIsFloatingType() && browser_widget_) {
      browser_widget_->UpdateWindowIcon();
    }
@@ -85,7 +94,7 @@ index ab1afc0e21554131c613142deb4fa75d2f64723c..2a11ad0d5b9aa960a1018d5979859e59
    for (ContentsContainerView* contents_container :
         multi_contents_view_->contents_container_views()) {
      contents_container->mini_toolbar()->UpdateContents();
-@@ -2859,6 +2898,10 @@ void BrowserView::UpdateToolbar(content::WebContents* contents) {
+@@ -2859,6 +2907,10 @@ void BrowserView::UpdateToolbar(content::WebContents* contents) {
  }
  
  bool BrowserView::UpdateToolbarSecurityState() {

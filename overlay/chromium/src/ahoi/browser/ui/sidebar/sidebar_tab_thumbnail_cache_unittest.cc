@@ -248,5 +248,68 @@ TEST_F(SidebarTabThumbnailCacheTest, PrivacyClearStillEmptiesTheCache) {
   EXPECT_TRUE(left_->cache->NeedsFreshCapture(&left_->tab));
 }
 
+TEST_F(SidebarTabThumbnailCacheTest,
+       PauseSubscriptionReleasesObservationAndResumesLazily) {
+  PublishCapture(*left_, gfx::Size(1200, 800));
+  ASSERT_TRUE(left_->cache->is_subscribed());
+
+  // Pausing drops Chromium's ThumbnailImage::Subscription while keeping the
+  // decoded preview image ready for drag/re-hover.
+  left_->cache->PauseSubscription();
+  EXPECT_FALSE(left_->cache->is_subscribed());
+  EXPECT_EQ(gfx::Size(1200, 800), left_->cache->image().size());
+
+  // Resuming with unchanged underlying data re-subscribes without clearing.
+  left_->cache->Observe(&left_->tab);
+  EXPECT_TRUE(left_->cache->is_subscribed());
+  EXPECT_EQ(gfx::Size(1200, 800), left_->cache->image().size());
+
+  // While paused, a background capture does not eagerly push/decode into the
+  // cache and image() never leaks the superseded 1200x800 preview before
+  // hover/drag resumes observation and decodes the replacement.
+  left_->cache->PauseSubscription();
+  SkBitmap updated;
+  updated.allocN32Pixels(640, 480);
+  updated.eraseColor(SK_ColorGREEN);
+  left_->helper->thumbnail()->AssignSkBitmap(updated);
+  task_environment()->RunUntilIdle();
+  EXPECT_TRUE(left_->cache->IsStaleWhilePaused());
+  EXPECT_TRUE(left_->cache->image().isNull());
+
+  left_->cache->Observe(&left_->tab);
+  EXPECT_TRUE(left_->cache->is_subscribed());
+  EXPECT_FALSE(left_->cache->IsStaleWhilePaused());
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return left_->cache->image().size() == gfx::Size(640, 480); }));
+}
+
+TEST_F(SidebarTabThumbnailCacheTest,
+       PrivacyClearWhilePausedDropsStaleImageOnResumeOrHoverCheck) {
+  PublishCapture(*left_, gfx::Size(1200, 800));
+  left_->cache->PauseSubscription();
+  ASSERT_FALSE(left_->cache->is_subscribed());
+
+  left_->helper->thumbnail()->ClearData();
+  // Even before NeedsFreshCapture()/Observe() runs (e.g. a drag gesture that
+  // reads image() first), a privacy-cleared paused thumbnail must never leak.
+  EXPECT_TRUE(left_->cache->IsStaleWhilePaused());
+  EXPECT_TRUE(left_->cache->image().isNull());
+  EXPECT_TRUE(left_->cache->NeedsFreshCapture(&left_->tab));
+  EXPECT_TRUE(left_->cache->image().isNull());
+
+  // Repeat with Observe() first after a paused privacy clear.
+  left_->cache->Observe(&left_->tab);
+  PublishCapture(*left_, gfx::Size(1200, 800));
+  left_->cache->PauseSubscription();
+  left_->helper->thumbnail()->ClearData();
+  EXPECT_TRUE(left_->cache->IsStaleWhilePaused());
+  EXPECT_TRUE(left_->cache->image().isNull());
+  left_->cache->Observe(&left_->tab);
+  EXPECT_TRUE(left_->cache->is_subscribed());
+  EXPECT_FALSE(left_->cache->IsStaleWhilePaused());
+  EXPECT_TRUE(left_->cache->image().isNull());
+  EXPECT_TRUE(left_->cache->NeedsFreshCapture(&left_->tab));
+}
+
 }  // namespace
 }  // namespace ahoi::sidebar

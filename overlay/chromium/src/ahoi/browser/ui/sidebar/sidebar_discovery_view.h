@@ -89,6 +89,10 @@ class SidebarDiscoveryView final : public views::View,
   bool is_open() const { return is_open_; }
   void Reset();
   bool CloseOrClear();
+  // The close button records whether a pointer dismissed discovery, so the
+  // host restores focus without the keyboard traversal ring.
+  void set_dismissed_by_pointer(bool value) { dismissed_by_pointer_ = value; }
+  bool dismissed_by_pointer() const { return dismissed_by_pointer_; }
   // The host rebuilds primary rows asynchronously when tab or sync state
   // changes. Drop the view-side navigation latch before those row identities
   // become invalid so Enter and the next arrow key cannot target stale state.
@@ -133,6 +137,7 @@ class SidebarDiscoveryView final : public views::View,
   const ActivateCommandCallback activate_command_callback_;
   const RestoreCallback restore_callback_;
   const CloseCallback close_callback_;
+  bool dismissed_by_pointer_ = false;
   raw_ptr<views::View> input_shell_ = nullptr;
   raw_ptr<views::View> search_icon_ = nullptr;
   raw_ptr<views::View> primary_surface_ = nullptr;

@@ -15,6 +15,16 @@ std::optional<base::Uuid> SidebarTreeViewDelegate::GetMultiSelectionActiveNode()
   return std::nullopt;
 }
 
+bool SidebarTreeViewDelegate::DeleteMultiSelectedNodes(
+    std::vector<base::Uuid>,
+    uint64_t) {
+  return false;
+}
+
+bool SidebarTreeViewDelegate::IsRemoteTabSelected(const base::Uuid&) const {
+  return false;
+}
+
 bool SidebarTreeViewDelegate::IsSavedPageBookmarked(
     const tab_tree::TreeNode&) const {
   return false;

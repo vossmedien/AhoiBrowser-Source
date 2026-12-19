@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "base/functional/bind.h"
+#include "base/no_destructor.h"
 #include "chrome/browser/ui/thumbnails/thumbnail_tab_helper.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/render_widget_host_view.h"
@@ -28,11 +29,41 @@ void CachedTabThumbnail::Refresh(tabs::TabInterface* tab) {
   ObserveImpl(tab, true);
 }
 
+void CachedTabThumbnail::PauseSubscription() {
+  subscription_.reset();
+}
+
+bool CachedTabThumbnail::IsStaleWhilePaused() const {
+  if (subscription_ || !thumbnail_) {
+    return false;
+  }
+  if (thumbnail_->has_data()) {
+    return thumbnail_->data() != image_data_;
+  }
+  return !image_.isNull() || image_data_ != nullptr;
+}
+
 const gfx::ImageSkia& CachedTabThumbnail::image() const {
+  if (!subscription_ && thumbnail_ &&
+      (!thumbnail_->has_data() || thumbnail_->data() != image_data_)) {
+    static const base::NoDestructor<gfx::ImageSkia> kEmpty;
+    return *kEmpty;
+  }
   return image_;
 }
 
 bool CachedTabThumbnail::NeedsFreshCapture(tabs::TabInterface* tab) {
+  if (thumbnail_ && !thumbnail_->has_data()) {
+    const bool had_image = !image_.isNull();
+    image_ = gfx::ImageSkia();
+    image_data_ = nullptr;
+    presentation_.reset();
+    stale_ = false;
+    if (had_image) {
+      image_changed_callback_.Run();
+    }
+    return true;
+  }
   // Only a visible surface with a size can be copied again; a hidden or
   // crashed tab keeps the image of its last visible geometry.
   content::WebContents* const contents = tab ? tab->GetContents() : nullptr;
@@ -51,7 +82,7 @@ bool CachedTabThumbnail::NeedsFreshCapture(tabs::TabInterface* tab) {
       return true;
     }
   }
-  if (image_.isNull() || image_.size().IsEmpty()) {
+  if (image().isNull() || image().size().IsEmpty()) {
     return true;
   }
   if (!contents || contents->GetVisibility() != content::Visibility::VISIBLE) {
@@ -88,7 +119,38 @@ void CachedTabThumbnail::ObserveImpl(tabs::TabInterface* tab,
   scoped_refptr<ThumbnailImage> thumbnail =
       helper ? helper->thumbnail() : nullptr;
   tab_ = tab ? tab->GetWeakPtr() : nullptr;
-  if (thumbnail == thumbnail_ && subscription_ && !force_refresh) {
+  if (thumbnail == thumbnail_ && !force_refresh) {
+    if (subscription_) {
+      return;
+    }
+    if (!thumbnail_) {
+      return;
+    }
+    const ThumbnailImage::CompressedThumbnailData current_data =
+        thumbnail_->data();
+    const bool had_image = !image_.isNull();
+    bool needs_decode = !stale_ && (image_.isNull() || image_.size().IsEmpty());
+    if (!current_data) {
+      image_ = gfx::ImageSkia();
+      image_data_ = nullptr;
+      presentation_.reset();
+      stale_ = false;
+      needs_decode = false;
+    } else if (current_data != image_data_) {
+      image_ = gfx::ImageSkia();
+      presentation_.reset();
+      stale_ = false;
+      needs_decode = true;
+    }
+    subscription_ = thumbnail_->Subscribe();
+    subscription_->SetUncompressedImageCallback(base::BindRepeating(
+        &CachedTabThumbnail::OnThumbnailAvailable, base::Unretained(this)));
+    if (had_image && image_.isNull()) {
+      image_changed_callback_.Run();
+    }
+    if (needs_decode) {
+      thumbnail_->RequestThumbnailImage();
+    }
     return;
   }
 
@@ -109,8 +171,7 @@ void CachedTabThumbnail::ObserveImpl(tabs::TabInterface* tab,
 
   subscription_ = thumbnail_->Subscribe();
   // A size hint crops the renderer viewport before the callback. Keep the
-  // complete existing capture for split hover; ordinary cards retain their
-  // previous crop in PrepareThumbnail(), after their presentation is known.
+  // complete capture for hover. Only drag cards crop in PrepareThumbnail().
   subscription_->SetUncompressedImageCallback(base::BindRepeating(
       &CachedTabThumbnail::OnThumbnailAvailable, base::Unretained(this)));
   thumbnail_->RequestThumbnailImage();

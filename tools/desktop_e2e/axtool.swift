@@ -13,8 +13,8 @@ import AppKit
 //        axtool menukeys <pid>
 //        axtool eventaccess <pid>
 //        axtool hidready <pid> [element]
-//        axtool tap <pid> [holdMilliseconds]
-//        axtool hidtap <pid> [holdMilliseconds]
+//        axtool tap <pid> [holdMilliseconds] [cmd]
+//        axtool hidtap <pid> [holdMilliseconds] [cmd]
 //        axtool windowid <pid>
 import ApplicationServices
 import Foundation
@@ -288,22 +288,21 @@ case "key":
     }
     print("key \(code)")
 case "tap", "hidtap":
-    // Command alone, down and up, as the flags-changed pair a keyboard sends.
-    // `hidtap` is admitted like every hid command; `tap` is PID-scoped like
-    // `key`, needs no admission and is therefore no evidence of HID delivery.
+    // Command+Shift chord (or `cmd` alone for negative checks) as flags-changed events.
     if args[1] == "hidtap" {
-        guard hidTargetReady(pid) else {
-            print("hidtap refused: input target not ready"); exit(3)
-        }
+        guard hidTargetReady(pid) else { print("hidtap refused: input target not ready"); exit(3) }
     }
     let holdMilliseconds = args.count > 3 ? UInt32(args[3]) ?? 60 : 60
+    let loneCmd = args.count > 4 && args[4] == "cmd"
     let tapSource = CGEventSource(stateID: .hidSystemState)
-    for (down, flags) in [(true, CGEventFlags.maskCommand), (false, CGEventFlags())] {
-        let event = CGEvent(keyboardEventSource: tapSource, virtualKey: 55, keyDown: down)!
-        event.type = .flagsChanged
-        event.flags = flags
-        event.postToPid(pid)
-        if down { usleep(holdMilliseconds * 1000) }
+    let chord: [(CGKeyCode, Bool, CGEventFlags)] = loneCmd
+        ? [(55, true, .maskCommand), (55, false, [])]
+        : [(55, true, .maskCommand), (56, true, [.maskCommand, .maskShift]),
+           (56, false, .maskCommand), (55, false, [])]
+    for (idx, step) in chord.enumerated() {
+        let event = CGEvent(keyboardEventSource: tapSource, virtualKey: step.0, keyDown: step.1)!
+        event.type = .flagsChanged; event.flags = step.2; event.postToPid(pid)
+        if (loneCmd && idx == 0) || (!loneCmd && idx == 1) { usleep(holdMilliseconds * 1000) }
     }
 case "windowid":
     // The frontmost normal window of the app, for `screencapture -l`.

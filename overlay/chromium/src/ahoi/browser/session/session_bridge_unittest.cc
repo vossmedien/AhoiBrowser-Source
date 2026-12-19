@@ -107,6 +107,8 @@ TEST_F(SessionBridgeTest, PersistsAndRebindsNestedPageAfterTabRecreation) {
   FlushPersistence();
   EXPECT_TRUE(base::PathExists(database_path));
   bridge_->Shutdown();
+  // Drain BLOCK_SHUTDOWN WAL persistence posted by Shutdown() before reopen.
+  task_environment()->RunUntilIdle();
 
   tab_tree::TabTreeStore reopened_store;
   ASSERT_TRUE(reopened_store.Initialize(database_path));

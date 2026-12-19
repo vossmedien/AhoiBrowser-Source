@@ -278,11 +278,10 @@ ahoi_check_signing_style() {
 }
 
 ahoi_check_sync_scope() {
-  local source_root="$1"
-  local scope="${AHOI_SYNC_ACCEPTANCE_SCOPE_ID:-}"
-  local public_account
+  local source_root="$1" scope="${AHOI_SYNC_ACCEPTANCE_SCOPE_ID:-}" public_account
   public_account="$(ahoi_public_value "$source_root" AHOI_SYNC_KEYCHAIN_ACCOUNT)"
   if [ -z "$scope" ]; then
+    if [ "$AHOI_CLOUDKIT_CONTAINER_ENVIRONMENT" = Production ]; then public_account+=.production; fi
     ahoi_require_exact_setting AHOI_SYNC_KEYCHAIN_ACCOUNT "$public_account"
     ahoi_require_exact_setting AHOI_CLOUDKIT_ZONE_NAME \
       "$(ahoi_public_value "$source_root" AHOI_CLOUDKIT_ZONE_NAME)"

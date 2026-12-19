@@ -33,6 +33,7 @@ bool CloudKitSyncProviderMac::Core::Initialize() {
       return false;  // Preserve incompatible/corrupt bytes; no silent reset.
     }
     HydrateDeferredBookmarks();
+    HydrateDeferredSettings();
   }
   CKSyncEngineConfiguration* engine_configuration =
       [[CKSyncEngineConfiguration alloc] initWithDatabase:database

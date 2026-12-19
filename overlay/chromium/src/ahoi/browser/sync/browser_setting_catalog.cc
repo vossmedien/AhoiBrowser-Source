@@ -5,6 +5,8 @@
 
 #include <cmath>
 
+#include "ahoi/browser/sync/extension_setup_setting.h"
+#include "ahoi/browser/sync/extension_storage_setting.h"
 #include "ahoi/browser/sync/navigation_setting_values.h"
 
 namespace ahoi::sync {
@@ -18,22 +20,66 @@ using Type = base::Value::Type;
 // observation/apply.
 constexpr BrowserSettingDescriptor kCatalog[] = {
     {kBrowserSearchEngineSettingId, "navigation", Type::STRING, false},
-    // ahoi/browser/ui/appearance/appearance_prefs.{h,cc}:
-    // RegisterProfilePrefs. Preserve all five existing product IDs.
+    // ahoi/browser/ui/appearance/appearance_prefs.{h,cc}, sidebar_density.h,
+    // sidebar_position.h: RegisterProfilePrefs. Preserve all existing IDs and
+    // add portable Ahoi sidebar/appearance choices. `background_motion` and
+    // `favorites_by_workspace` stay device-local.
     {"ahoi.appearance.glass_enabled", "appearance", Type::BOOLEAN, false},
     {"ahoi.appearance.sidebar_page_tint_enabled", "appearance", Type::BOOLEAN,
      false},
+    {"ahoi.appearance.sidebar_density", "appearance", Type::INTEGER, false},
+    {"ahoi.appearance.bookmark_shelf_visible", "appearance", Type::BOOLEAN,
+     false},
+    {"ahoi.appearance.favorites_visible", "appearance", Type::BOOLEAN, false},
+    {"ahoi.appearance.sidebar_unread_badge_enabled", "appearance",
+     Type::BOOLEAN, false},
+    {"ahoi.appearance.sidebar_position", "appearance", Type::INTEGER, false},
     {"ahoi.navigation.floating_auto_hide_enabled", "navigation", Type::BOOLEAN,
      false},
     {"ahoi.navigation.floating_reveal_notch_enabled", "navigation",
      Type::BOOLEAN, false},
     {"ahoi.navigation.floating_auto_hide_delay_ms", "navigation", Type::INTEGER,
      false},
+    // ahoi/browser/navigation/navigation_input_prefs.cc, popup/link_peek.h,
+    // command_bar/command_bar_prefs.h. Numeric gesture thresholds stay local
+    // to each Mac's trackpad/mouse hardware.
+    {"ahoi.navigation.workspace_swipe.enabled", "navigation", Type::BOOLEAN,
+     false},
+    {"ahoi.navigation.workspace_swipe.reverse_direction", "navigation",
+     Type::BOOLEAN, false},
+    {"ahoi.navigation.cmd_scroll.enabled", "navigation", Type::BOOLEAN, false},
+    {"ahoi.navigation.middle_click_autoscroll.enabled", "navigation",
+     Type::BOOLEAN, false},
+    {"ahoi.navigation.close_activates_last_used_tab", "navigation",
+     Type::BOOLEAN, false},
+    {"ahoi.peek.auto_from_saved_pages", "navigation", Type::BOOLEAN, false},
+    {"ahoi.peek.shift_click", "navigation", Type::BOOLEAN, false},
+    {"ahoi.command_bar.calculator_enabled", "navigation", Type::BOOLEAN, false},
+    {"ahoi.command_bar.new_document_shortcuts_enabled", "navigation",
+     Type::BOOLEAN, false},
+    {"ahoi.command_bar.bangs_enabled", "navigation", Type::BOOLEAN, false},
+    {"ahoi.command_bar.search_first", "navigation", Type::BOOLEAN, false},
     // ahoi/browser/navigation/navigation_input_prefs.cc and
     // keyboard_shortcuts.cc (V4.3, #23). Whole-dictionary values in their
     // unchanged native formats; navigation_setting_values.h checks the shape.
     {"ahoi.navigation.link_routing", "navigation", Type::DICT, false},
     {"ahoi.shortcuts.bindings", "navigation", Type::DICT, false},
+    // ahoi/browser/privacy/privacy_mode_service.{h,cc}: global policy and
+    // clean-link copying only; per-origin exceptions stay local.
+    {"ahoi.privacy.global_mode", "privacy", Type::STRING, false},
+    {"ahoi.privacy.clean_copied_links", "privacy", Type::BOOLEAN, false},
+    // ahoi/browser/session/session_prefs.{h,cc}: startup behavior only;
+    // website-session bindings and crash-recovery receipts stay local.
+    {"ahoi.session.startup_mode", "session", Type::STRING, false},
+    // ahoi/browser/developer_toolkit/developer_toolkit_prefs.{h,cc}: toolbar
+    // UI toggles only; developer header profiles keep their opt-in asset path.
+    {"ahoi.developer_toolkit.enabled", "developer", Type::BOOLEAN, false},
+    {"ahoi.developer_toolbar.show_cookie_button", "developer", Type::BOOLEAN,
+     false},
+    {"ahoi.developer_toolbar.show_cache_button", "developer", Type::BOOLEAN,
+     false},
+    {"ahoi.developer_toolbar.show_toolkit_button", "developer", Type::BOOLEAN,
+     false},
 
     // chrome/common/pref_names.h; chrome/browser/ui/browser_ui_prefs.cc.
     // Home target+selector are one configuration: transferring only the
@@ -85,6 +131,11 @@ constexpr BrowserSettingDescriptor kCatalog[] = {
     {"net.network_prediction_options", "network", Type::INTEGER, true},
 };
 
+// ahoi/browser/ui/appearance/sidebar_density.h (kCompact..kComfortable) and
+// sidebar_position.h (kLeft..kRight).
+constexpr int kSidebarDensityValues[] = {0, 1, 2};
+constexpr int kSidebarPositionValues[] = {0, 1};
+
 // Keep equal to ahoi/browser/ui/appearance/appearance_prefs.h, without taking
 // that UI dependency. The native reader clamps to this same inclusive range.
 constexpr double kMinimumAutoHideDelayMs = 100;
@@ -124,6 +175,16 @@ bool IsPermittedCharset(std::string_view charset) {
   return charset == "UTF-8" || charset == "windows-1252";
 }
 
+bool IsPermittedPrivacyGlobalMode(std::string_view mode) {
+  // ahoi/browser/privacy/privacy_mode_service.cc: persisted enum strings.
+  return mode == "strict" || mode == "chromium-compatible";
+}
+
+bool IsPermittedStartupMode(std::string_view mode) {
+  // ahoi/browser/session/session_prefs.cc: persisted enum strings.
+  return mode == "ask" || mode == "continue" || mode == "empty";
+}
+
 }  // namespace
 
 base::span<const BrowserSettingDescriptor> GetBrowserSettingCatalog() {
@@ -141,8 +202,12 @@ const BrowserSettingDescriptor* FindBrowserSetting(std::string_view id) {
 
 bool FitsBrowserSettingWireValue(std::string_view setting_id,
                                  std::string_view value_json) {
-  return FindBrowserSetting(setting_id) &&
-         value_json.size() <= kMaxBrowserSettingWireValueBytes;
+  // Extension records use typed IDs outside the native preference catalog.
+  // IsPortableBrowserSetting validates their payload before enqueueing.
+  return value_json.size() <= kMaxBrowserSettingWireValueBytes &&
+         (FindBrowserSetting(setting_id) ||
+          IsExtensionSetupSettingId(setting_id) ||
+          IsExtensionStorageSettingId(setting_id));
 }
 
 bool ValidateBrowserSettingValue(std::string_view id,
@@ -165,12 +230,20 @@ bool ValidateBrowserSettingValue(std::string_view id,
            ValidateShortcutBindingsSettingValue(value);
   }
   if (descriptor->value_kind == Type::STRING) {
-    if (id == kBrowserSearchEngineSettingId && value.is_string()) {
-      const auto& choice = value.GetString();
+    if (!value.is_string()) {
+      return false;
+    }
+    const auto& choice = value.GetString();
+    if (id == kBrowserSearchEngineSettingId) {
       return choice == "duckDuckGo" || choice == "google" || choice == "bing";
     }
-    return id == "intl.charset_default" && value.is_string() &&
-           IsPermittedCharset(value.GetString());
+    if (id == "intl.charset_default") {
+      return IsPermittedCharset(choice);
+    }
+    if (id == "ahoi.privacy.global_mode") {
+      return IsPermittedPrivacyGlobalMode(choice);
+    }
+    return id == "ahoi.session.startup_mode" && IsPermittedStartupMode(choice);
   }
   if ((descriptor->value_kind != Type::INTEGER &&
        descriptor->value_kind != Type::DOUBLE) ||
@@ -181,6 +254,12 @@ bool ValidateBrowserSettingValue(std::string_view id,
   if (!std::isfinite(number) || (descriptor->value_kind == Type::INTEGER &&
                                  std::trunc(number) != number)) {
     return false;
+  }
+  if (id == "ahoi.appearance.sidebar_density") {
+    return IsOneOf(number, kSidebarDensityValues);
+  }
+  if (id == "ahoi.appearance.sidebar_position") {
+    return IsOneOf(number, kSidebarPositionValues);
   }
   if (id == "ahoi.navigation.floating_auto_hide_delay_ms") {
     return number >= kMinimumAutoHideDelayMs &&

@@ -6,6 +6,7 @@
 
 #include <initializer_list>
 #include <string>
+#include <tuple>
 
 #include "base/check.h"
 #include "sql/meta_table.h"
@@ -14,7 +15,9 @@
 namespace ahoi::tab_tree {
 
 TabTreeStore::TabTreeStore()
-    : db_(sql::DatabaseOptions().set_flush_to_media(true),
+    : db_(sql::DatabaseOptions()
+              .set_wal_mode(true)
+              .set_flush_to_media(false),
           /*tag=*/"AhoiTabTree") {
   // The profile service may construct this store on the UI sequence before
   // transferring it to its dedicated database sequence.
@@ -23,6 +26,9 @@ TabTreeStore::TabTreeStore()
 
 TabTreeStore::~TabTreeStore() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (db_.is_open() && !in_memory_) {
+    std::ignore = db_.CheckpointDatabase(/*truncate=*/true);
+  }
 }
 
 bool TabTreeStore::Initialize(const base::FilePath& path) {
@@ -30,6 +36,7 @@ bool TabTreeStore::Initialize(const base::FilePath& path) {
   if (path.empty() || db_.is_open() || !db_.Open(path)) {
     return false;
   }
+  in_memory_ = false;
 
   if (!InitializeSchema()) {
     db_.Close();
@@ -43,12 +50,21 @@ bool TabTreeStore::InitializeInMemory() {
   if (db_.is_open() || !db_.OpenInMemory()) {
     return false;
   }
+  in_memory_ = true;
 
   if (!InitializeSchema()) {
     db_.Close();
     return false;
   }
   return true;
+}
+
+bool TabTreeStore::Checkpoint() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!IsReady() || in_memory_) {
+    return true;
+  }
+  return db_.CheckpointDatabase(/*truncate=*/true);
 }
 
 bool TabTreeStore::InitializeSchema() {

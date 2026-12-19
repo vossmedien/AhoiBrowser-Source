@@ -147,16 +147,16 @@ TEST_F(ProfileSyncBackendNoStoreTest, SuspendedSyncWritesNoHistory) {
 TEST_F(ProfileSyncBackendNoStoreTest, OpenStoreStillRecordsHistoryVisit) {
   auto backend = MakeBackend(/*profile_active=*/true);
   ASSERT_TRUE(backend->Initialize());
-  const auto state =
+  const auto recorded =
       backend->AddHistoryVisit(kUrl, "Title", base::Time::Now(), "link", 7);
-  ASSERT_TRUE(state);
-  ASSERT_EQ(state->history.size(), 1u);
-  EXPECT_EQ(state->history.front().url, kUrl);
-  EXPECT_EQ(state->history.front().device_id, Id(kDevice));
+  ASSERT_TRUE(recorded.has_value());
+  EXPECT_TRUE(*recorded);
   backend.reset();
   const auto stored = StoredHistory();
   ASSERT_EQ(stored.size(), 1u);
-  EXPECT_EQ(std::get<HistoryRecord>(stored.front()).url, kUrl);
+  const auto& entry = std::get<HistoryRecord>(stored.front());
+  EXPECT_EQ(entry.url, kUrl);
+  EXPECT_EQ(entry.device_id, Id(kDevice));
 }
 
 }  // namespace ahoi::sync

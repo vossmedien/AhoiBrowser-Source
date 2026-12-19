@@ -6,12 +6,14 @@
 
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "ahoi/browser/navigation/tab_mru.h"
@@ -449,6 +451,7 @@ class SessionBridge : public KeyedService,
   // workspace assignment, so it appears below the saved-tree separator.
   [[nodiscard]] tab_tree::TabTreeStore::Result MakeTabTemporary(
       tabs::TabInterface* tab);
+  void RequestTemporaryTabOrderSync(tabs::TabInterface* tab, std::optional<base::Uuid> target_node_id = std::nullopt, bool before_target = true);
 
   tabs::TabInterface* FindTabByTreeNodeId(const base::Uuid& node_id) const;
   // Crest 146 #7: closes the tab bound to `node_id` at most once while that
@@ -466,8 +469,9 @@ class SessionBridge : public KeyedService,
   // intentionally retains its saved-row/payload meaning for native UI callers.
   std::optional<base::Uuid> FindSharedTreeNodeIdForTab(
       const tabs::TabInterface* tab) const;
-  std::optional<base::Uuid> GetPresenceIdForTab(
-      const tabs::TabInterface* tab) const;
+  std::optional<base::Uuid> GetPresenceIdForTab(const tabs::TabInterface* tab) const;
+  bool IsSharedBindingInvalidatedForTab(const tabs::TabInterface* tab) const;
+  std::string GetPresenceStableKeyForTab(const tabs::TabInterface* tab) const;
   std::optional<base::Uuid> GetWorkspaceForTab(
       const tabs::TabInterface* tab) const;
   // Includes temporary and in-flight detached tabs, not just saved-page
@@ -490,6 +494,7 @@ class SessionBridge : public KeyedService,
       const tabs::TabInterface* tab) const;
 
  private:
+  friend class SessionBridgeCommandPublishTest;
   enum class TabTreeLoadStatus { kMissing, kLoaded, kFailed };
 
   struct TabTreeLoadResult {
@@ -513,6 +518,7 @@ class SessionBridge : public KeyedService,
     std::optional<base::Uuid> node_id;
     std::optional<base::Uuid> workspace_id;
     base::Uuid presence_id;
+    size_t presence_generation = 0;
     // Reserved before the deferred SQLite insert; Chromium's session metadata
     // can already retain this identity without doing disk work on insertion.
     base::Uuid pending_node_id;
@@ -525,6 +531,7 @@ class SessionBridge : public KeyedService,
     bool closing_with_deleted_workspace = false;
     std::u16string last_observed_title;
     GURL last_observed_url;
+    base::Time last_activated_at;
     base::CallbackListSubscription tab_ui_change_subscription;
     base::CallbackListSubscription will_discard_contents_subscription;
     base::CallbackListSubscription will_detach_subscription;
@@ -632,17 +639,29 @@ class SessionBridge : public KeyedService,
   void CancelPendingSyncedTabTreeApply();
   bool PublishSyncedTabTreeSnapshot();
   static TabTreeLoadResult LoadTabTreeSnapshot(const base::FilePath& path);
-  static bool PersistTabTreeSnapshot(
-      const base::FilePath& path,
-      tab_tree::TabTreeStore::PersistenceSnapshot snapshot);
+  static bool PersistTabTreeSnapshot(const base::FilePath& path, tab_tree::TabTreeStore::PersistenceSnapshot snapshot);
   void EnsureTreeNodeForTab(tabs::TabInterface* tab);
   void CreateTemporaryNodeForTab(tabs::TabInterface* tab);
   void DeleteClosedTemporaryPage(const base::Uuid& node_id);
   void ScheduleTemporaryPageClose(tabs::TabInterface* tab);
+  void ScheduleTemporaryTabOrderSync(TabStripModel* tab_strip_model, tabs::TabInterface* moved_tab, std::optional<base::Uuid> target_node_id = std::nullopt, bool before_target = true);
+  void SyncTemporaryTabOrder(base::Uuid window_id, base::Uuid workspace_id, base::Uuid source_node_id, std::optional<base::Uuid> target_node_id, bool before_target, uint64_t generation);
+  void HandleTombstonedTabBinding(tabs::TabInterface* tab, const base::Uuid& node_id, bool invalidate_binding);
+  bool CanAutoCloseRemotelyTombstonedTab(tabs::TabInterface* tab) const;
+  void ScheduleCloseRemotelyTombstonedTemporaryTabs(
+      std::vector<base::WeakPtr<tabs::TabInterface>> tabs);
+  void CloseRemotelyTombstonedTemporaryTabs(
+      std::vector<base::WeakPtr<tabs::TabInterface>> tabs);
+  void OnRemoteTombstoneBeforeUnloadAnswered(uint64_t close_id,
+      base::WeakPtr<tabs::TabInterface> tab,
+      bool all_agreed);
   void ScheduleTreeNodeBinding(tabs::TabInterface* tab);
   void UnbindTreeNodeFromTabInternal(tabs::TabInterface* tab,
                                      bool clear_workspace);
   void PublishCommandItems();
+  void PublishOpenTabCommandItems();
+  void ScheduleCommandItemsPublish();
+  void FlushPendingCommandItems();
 
   // Workspace session continuity lives in a separate implementation unit so
   // Chromium session seams do not leak into the persistent tree/runtime code.
@@ -676,8 +695,7 @@ class SessionBridge : public KeyedService,
   void OnTabUIChanged(tabs::TabInterface* tab);
   void ResumeSavedPageMetadataForNodes(std::vector<base::Uuid> node_ids);
   void RemoveDetachedTabIfStillUnattached(
-      tabs::TabInterface* tab,
-      base::WeakPtr<tabs::TabInterface> tab_weak_ptr);
+      uintptr_t tab_key, base::WeakPtr<tabs::TabInterface> tab_weak_ptr);
 
   bool WorkspaceExists(const base::Uuid& workspace_id) const;
   bool RefreshWorkspaceSnapshot();
@@ -710,49 +728,38 @@ class SessionBridge : public KeyedService,
   raw_ptr<WorkspaceService> workspace_service_ = nullptr;
   raw_ptr<CommandService> command_service_ = nullptr;
   std::unique_ptr<tab_tree::TabTreeStore> tab_tree_store_;
-  // Last successful disk commit. Sync may export only matching CURRENT RAM,
-  // never an older disk revision while newer local edits are still pending.
-  std::optional<tab_tree::TabTreeStore::PersistenceSnapshot>
-      durable_tree_snapshot_;
+  // Last successful disk commit. Sync may export only matching CURRENT RAM.
+  std::optional<tab_tree::TabTreeStore::PersistenceSnapshot> durable_tree_snapshot_;
   base::FilePath tab_tree_database_path_;
   scoped_refptr<base::SequencedTaskRunner> persistence_task_runner_;
   base::OneShotTimer persistence_timer_;
+  base::OneShotTimer command_publish_timer_;
   session::TabTreeRecoveryNotice recovery_notice_;
   base::OnceClosure ready_callback_for_testing_;
-  base::ScopedObservation<ProfileBrowserCollection, BrowserCollectionObserver>
-      browser_collection_observation_{this};
+  base::ScopedObservation<ProfileBrowserCollection, BrowserCollectionObserver> browser_collection_observation_{this};
   base::RepeatingClosureList runtime_presentation_changed_callbacks_;
   base::RepeatingCallbackList<void(uint64_t)> shared_tab_capture_callbacks_;
-  base::RepeatingCallbackList<void(const tab_tree::TabTreeSnapshot&)>
-      tab_tree_snapshot_changed_callbacks_;
+  base::RepeatingCallbackList<void(const tab_tree::TabTreeSnapshot&)> tab_tree_snapshot_changed_callbacks_;
   std::shared_ptr<std::atomic<bool>> pending_tree_apply_cancelled_;
-  base::OnceCallback<void(tab_tree::TabTreeStore::Result)>
-      pending_tree_apply_completion_;
-  // Suppress only the synchronous remote publication, never the disk wait or
-  // normal local edits. Common receives its explicit completion/readback.
+  base::OnceCallback<void(tab_tree::TabTreeStore::Result)> pending_tree_apply_completion_;
+  // Suppress only the synchronous remote publication, never disk/local edits.
   bool applying_synced_tree_snapshot_ = false;
-  std::map<BrowserWindowInterface*, WindowState> windows_
-      GUARDED_BY_CONTEXT(sequence_checker_);
-  std::map<base::Uuid, raw_ptr<BrowserWindowInterface>> id_windows_
-      GUARDED_BY_CONTEXT(sequence_checker_);
-  std::map<const TabStripModel*, std::unique_ptr<extensions::TabGroupSidebarAdapter>>
-      tab_group_sidebar_adapters_;
-  std::map<TabStripModel*, raw_ptr<BrowserWindowInterface>> model_windows_
-      GUARDED_BY_CONTEXT(sequence_checker_);
-  std::map<tabs::TabInterface*, RuntimeTabState> runtime_tabs_
-      GUARDED_BY_CONTEXT(sequence_checker_);
-  std::map<base::Uuid, base::WeakPtr<tabs::TabInterface>> closing_node_tabs_
-      GUARDED_BY_CONTEXT(sequence_checker_);
-  std::map<base::Uuid, MergeRuntimeReceipt> merge_runtime_receipts_
-      GUARDED_BY_CONTEXT(sequence_checker_);
-  std::map<base::Uuid, base::WeakPtr<tabs::TabInterface>> node_tabs_
-      GUARDED_BY_CONTEXT(sequence_checker_);
-  std::map<base::Uuid, size_t> deferred_metadata_nodes_
-      GUARDED_BY_CONTEXT(sequence_checker_);
-  std::set<base::Uuid> pending_temporary_closes_
-      GUARDED_BY_CONTEXT(sequence_checker_);
-  std::map<content::WebContents*, base::WeakPtr<tabs::TabInterface>>
-      contents_tabs_ GUARDED_BY_CONTEXT(sequence_checker_);
+  std::optional<std::vector<std::pair<base::Uuid, base::WeakPtr<tabs::TabInterface>>>> synced_tombstoned_temporary_tabs_;
+  uint64_t next_remote_tombstone_close_id_ = 0;
+  std::map<uint64_t, std::unique_ptr<session::GroupPageClose>> remote_tombstone_closes_;
+  std::map<BrowserWindowInterface*, WindowState> windows_ GUARDED_BY_CONTEXT(sequence_checker_);
+  std::map<base::Uuid, raw_ptr<BrowserWindowInterface>> id_windows_ GUARDED_BY_CONTEXT(sequence_checker_);
+  std::map<const TabStripModel*, std::unique_ptr<extensions::TabGroupSidebarAdapter>> tab_group_sidebar_adapters_;
+  std::map<TabStripModel*, raw_ptr<BrowserWindowInterface>> model_windows_ GUARDED_BY_CONTEXT(sequence_checker_);
+  std::map<std::pair<base::Uuid, base::Uuid>, uint64_t> pending_temporary_tab_order_sync_ GUARDED_BY_CONTEXT(sequence_checker_);
+  uint64_t next_temporary_tab_order_sync_generation_ = 0;
+  std::map<tabs::TabInterface*, RuntimeTabState> runtime_tabs_ GUARDED_BY_CONTEXT(sequence_checker_);
+  std::map<base::Uuid, base::WeakPtr<tabs::TabInterface>> closing_node_tabs_ GUARDED_BY_CONTEXT(sequence_checker_);
+  std::map<base::Uuid, MergeRuntimeReceipt> merge_runtime_receipts_ GUARDED_BY_CONTEXT(sequence_checker_);
+  std::map<base::Uuid, base::WeakPtr<tabs::TabInterface>> node_tabs_ GUARDED_BY_CONTEXT(sequence_checker_);
+  std::map<base::Uuid, size_t> deferred_metadata_nodes_ GUARDED_BY_CONTEXT(sequence_checker_);
+  std::set<base::Uuid> pending_temporary_closes_ GUARDED_BY_CONTEXT(sequence_checker_);
+  std::map<content::WebContents*, base::WeakPtr<tabs::TabInterface>> contents_tabs_ GUARDED_BY_CONTEXT(sequence_checker_);
   struct PendingWindowSessionMetadata {
     base::WeakPtr<BrowserWindowInterface> browser;
     session::WindowSessionMetadata metadata;
@@ -761,33 +768,24 @@ class SessionBridge : public KeyedService,
     base::WeakPtr<tabs::TabInterface> tab;
     session::TabSessionMetadata metadata;
   };
-  std::vector<PendingWindowSessionMetadata> pending_window_session_metadata_
-      GUARDED_BY_CONTEXT(sequence_checker_);
-  std::vector<PendingTabSessionMetadata> pending_tab_session_metadata_
-      GUARDED_BY_CONTEXT(sequence_checker_);
-  bool workspace_reconciliation_scheduled_
-      GUARDED_BY_CONTEXT(sequence_checker_) = false;
+  std::vector<PendingWindowSessionMetadata> pending_window_session_metadata_ GUARDED_BY_CONTEXT(sequence_checker_);
+  std::vector<PendingTabSessionMetadata> pending_tab_session_metadata_ GUARDED_BY_CONTEXT(sequence_checker_);
+  bool workspace_reconciliation_scheduled_ GUARDED_BY_CONTEXT(sequence_checker_) = false;
   bool tab_tree_ready_ GUARDED_BY_CONTEXT(sequence_checker_) = false;
   bool persistence_enabled_ GUARDED_BY_CONTEXT(sequence_checker_) = true;
-  bool session_metadata_provider_registered_
-      GUARDED_BY_CONTEXT(sequence_checker_) = false;
+  bool session_metadata_provider_registered_ GUARDED_BY_CONTEXT(sequence_checker_) = false;
   bool shutting_down_ GUARDED_BY_CONTEXT(sequence_checker_) = false;
   SEQUENCE_CHECKER(sequence_checker_);
-  std::map<std::string,
-           std::unique_ptr<extensions::NativeExtensionSetupOperation>>
-      extension_setup_operations_;
+  std::map<std::string, std::unique_ptr<extensions::NativeExtensionSetupOperation>> extension_setup_operations_;
   base::CallbackListSubscription extension_user_settings_subscription_;
-  std::unique_ptr<session::WorkspaceStructureController>
-      workspace_structure_controller_;
+  std::unique_ptr<session::WorkspaceStructureController> workspace_structure_controller_;
   std::unique_ptr<session::GroupPageClose> workspace_deletion_close_;
-  // The agreed pages of a Workspace being converted (handoff 052); closed
-  // only after the new Profile imported the structure.
+  // Agreed pages of a Workspace being converted (handoff 052); closed after import.
   std::unique_ptr<session::GroupPageClose> workspace_conversion_close_;
   bool workspace_conversion_running_ = false;
   // ADR 0015: the window a linked Workspace is presented in afterwards.
   base::WeakPtr<BrowserWindowInterface> workspace_link_source_;
-  // WS-ISO-05: the agreed pages of an item moving to another Profile, and
-  // of a copy removed by its undo.
+  // WS-ISO-05: agreed pages of a cross-level move and of its undo copy removal.
   std::unique_ptr<session::GroupPageClose> cross_level_close_;
   std::unique_ptr<session::GroupPageClose> cross_level_copy_close_;
   session::RestoreAttemptGuard restore_attempt_guard_;

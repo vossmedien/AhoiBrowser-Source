@@ -8,6 +8,7 @@
 
 #include "ahoi/browser/ui/sidebar/sidebar_drag_image.h"
 #include "ahoi/browser/ui/appearance/sidebar_density_views.h"
+#include "ahoi/browser/ui/sidebar/sidebar_media_indicator.h"
 #include "ahoi/browser/ui/sidebar/sidebar_split_layout.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tab_title_label.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_row_view.h"
@@ -48,7 +49,6 @@ constexpr int kLeadingPadding = 8;
 // Expansion is in the folder silhouette; no empty caret column remains.
 constexpr int kIconSlotSize = 24;
 constexpr int kIconTitleSpacing = 8;
-constexpr int kTrailingActionSize = 24;
 
 }  // namespace
 
@@ -89,10 +89,12 @@ gfx::Rect SidebarTreeRowView::DisclosureBounds() const {
 }
 
 gfx::Rect SidebarTreeRowView::IconBounds() const {
-  const int x =
-      kLeadingPadding + base::saturated_cast<int>(depth_) * kIndentWidth;
-  return gfx::Rect(x, std::max(0, (height() - kIconSlotSize) / 2),
-                   kIconSlotSize, kIconSlotSize);
+  const int available = media_indicator_.IsEmpty() ? TrailingActionBounds().x()
+                                                    : MediaIndicatorBounds().x();
+  const int side = std::min(available, kIconSlotSize);
+  const int x = std::min(available - side,
+      kLeadingPadding + base::saturated_cast<int>(depth_) * kIndentWidth);
+  return gfx::Rect(x, std::max(0, (height() - side) / 2), side, side);
 }
 
 gfx::Rect SidebarTreeRowView::TitleBounds() const {
@@ -112,20 +114,14 @@ gfx::Rect SidebarTreeRowView::TitleBounds() const {
 }
 
 gfx::Rect SidebarTreeRowView::MediaIndicatorBounds() const {
-  const gfx::Rect action = TrailingActionBounds();
-  gfx::Rect bounds(std::max(0, action.x() - kTrailingActionSize - 2),
-                   action.y(), kTrailingActionSize, action.height());
-  bounds.Intersect(GetLocalBounds());
-  return bounds;
+  return GetSidebarTabTrailingLayout(width(), height(), true, false)
+      .media_indicator;
 }
 
 gfx::Rect SidebarTreeRowView::TrailingActionBounds() const {
-  gfx::Rect bounds(std::max(0, width() - kTrailingActionSize - 4),
-                   std::max(0, (height() - kTrailingActionSize) / 2),
-                   kTrailingActionSize,
-                   std::min(kTrailingActionSize, std::max(0, height())));
-  bounds.Intersect(GetLocalBounds());
-  return bounds;
+  return GetSidebarTabTrailingLayout(width(), height(),
+                                     !media_indicator_.IsEmpty(), false)
+      .hover_action;
 }
 
 bool SidebarTreeRowView::ShouldShowTrailingAction() const {

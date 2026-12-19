@@ -82,29 +82,29 @@ class CommandBarStyleTest : public views::ViewsTestBase {
 
 TEST(CommandBarPaletteTest, DarkAppearanceUsesTheMockupValues) {
   EXPECT_EQ(GetCommandBarDarkColor(CommandBarColor::kPanel),
-            SkColorSetRGB(0x23, 0x25, 0x29));
+            SkColorSetRGB(0x27, 0x26, 0x31));
   EXPECT_EQ(GetCommandBarDarkColor(CommandBarColor::kInputFill),
-            SkColorSetRGB(0x2C, 0x2E, 0x33));
+            SkColorSetRGB(0x31, 0x30, 0x3A));
   EXPECT_EQ(GetCommandBarDarkColor(CommandBarColor::kText),
-            SkColorSetRGB(0xF2, 0xF2, 0xF4));
+            SkColorSetRGB(0xF3, 0xF2, 0xF7));
   EXPECT_EQ(GetCommandBarDarkColor(CommandBarColor::kMutedText),
-            SkColorSetRGB(0xA7, 0xA9, 0xB0));
+            SkColorSetRGB(0xAE, 0xAD, 0xB7));
   EXPECT_EQ(GetCommandBarDarkColor(CommandBarColor::kSectionText),
-            SkColorSetRGB(0x9A, 0x9C, 0xA3));
+            SkColorSetRGB(0x93, 0x92, 0x9D));
   EXPECT_EQ(GetCommandBarDarkColor(CommandBarColor::kDivider),
-            SkColorSetRGB(0x3A, 0x3D, 0x43));
+            SkColorSetRGB(0x46, 0x45, 0x50));
   EXPECT_EQ(GetCommandBarDarkColor(CommandBarColor::kHover),
-            SkColorSetRGB(0x34, 0x37, 0x3D));
+            SkColorSetRGB(0x3E, 0x3D, 0x47));
   EXPECT_EQ(GetCommandBarDarkColor(CommandBarColor::kSelectedFill),
-            SkColorSetARGB(0x26, 0x2F, 0x8C, 0xFF));
+            SkColorSetARGB(0x2E, 0xA5, 0x9A, 0xEA));
   EXPECT_EQ(GetCommandBarDarkColor(CommandBarColor::kSelectedBorder),
-            SkColorSetARGB(0x66, 0x2F, 0x8C, 0xFF));
+            SkColorSetARGB(0x75, 0xA5, 0x9A, 0xEA));
   EXPECT_EQ(GetCommandBarDarkColor(CommandBarColor::kAcceptText),
-            SkColorSetRGB(0xC9, 0xD6, 0xFF));
+            SkColorSetRGB(0xDE, 0xD9, 0xFF));
   EXPECT_EQ(GetCommandBarDarkColor(CommandBarColor::kKeycapBorder),
-            SkColorSetRGB(0x6E, 0x8F, 0xD6));
+            SkColorSetRGB(0x8F, 0x87, 0xC5));
   EXPECT_EQ(GetCommandBarDarkColor(CommandBarColor::kAddress),
-            SkColorSetRGB(0x9C, 0xC3, 0xFF));
+            SkColorSetRGB(0xB4, 0xAF, 0xFF));
   // The active tab keeps the user's accent in both appearances.
   EXPECT_FALSE(GetCommandBarDarkColor(CommandBarColor::kActiveTabAccent));
 }
@@ -114,7 +114,7 @@ TEST(CommandBarPaletteTest, LightAppearanceFollowsTheSemanticColors) {
   FillProvider(dark, /*dark=*/true);
   ASSERT_TRUE(IsCommandBarDarkAppearance(dark));
   EXPECT_EQ(ResolveCommandBarColor(dark, CommandBarColor::kPanel),
-            SkColorSetRGB(0x23, 0x25, 0x29));
+            SkColorSetRGB(0x27, 0x26, 0x31));
   EXPECT_EQ(ResolveCommandBarColor(dark, CommandBarColor::kActiveTabAccent),
             kSemanticAccent);
 
@@ -134,7 +134,7 @@ TEST(CommandBarGeometryTest, PanelIsSixHundredWideWithTenPadding) {
   EXPECT_EQ(visual_style::kCommandBarPanelInset, 10);
   EXPECT_EQ(visual_style::kCommandBarContentWidth, 580);
   EXPECT_EQ(visual_style::kCommandBarVerticalSpacing, 6);
-  EXPECT_EQ(visual_style::kCommandBarResultSpacing, 6);
+  EXPECT_EQ(visual_style::kCommandBarResultSpacing, 4);
   // Bubble elevation and radius are covered with a widget environment in
   // command_bar_view_pointer_unittest.cc and command_bar_preview_unittest.cc.
 }
@@ -144,11 +144,11 @@ TEST_F(CommandBarStyleTest, RowHeightsFollowTheKind) {
     CommandBarSuggestionKind kind;
     int height;
   } kCases[] = {
-      {CommandBarSuggestionKind::kWebGuessedSite, 44},
-      {CommandBarSuggestionKind::kWebNavigation, 44},
+      {CommandBarSuggestionKind::kWebGuessedSite, 48},
+      {CommandBarSuggestionKind::kWebNavigation, 48},
       {CommandBarSuggestionKind::kInputFallback, 40},
       {CommandBarSuggestionKind::kWebQuery, 38},
-      {CommandBarSuggestionKind::kLocalItem, 40},
+      {CommandBarSuggestionKind::kLocalItem, 46},
   };
   for (const auto& test_case : kCases) {
     const CommandBarSuggestion suggestion = Row(test_case.kind);

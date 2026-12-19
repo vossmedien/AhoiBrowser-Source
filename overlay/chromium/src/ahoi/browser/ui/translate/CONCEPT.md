@@ -28,6 +28,7 @@ die drei Zeilen, mit denen die Anheft-Nadel eingehängt ist.
 | macOS älter als 26.0 | nicht vorhanden |
 | aktiver Tab ist keine Webseite (`http`, `https`, `file`) | verborgen |
 | Webseite | sichtbar |
+| leerer Workspace | sichtbar, deaktiviert; der Tab des anderen Workspace bleibt unberührt |
 
 Unter macOS 26.0 gibt es Apples Übersetzung nur mit eigener Oberfläche des
 Systems; dort fügt Ahoi die Schaltfläche gar nicht erst ein. Die Release-Fassung

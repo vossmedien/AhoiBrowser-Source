@@ -7,6 +7,8 @@
 #include <optional>
 #include <utility>
 
+#include "ahoi/browser/ui/appearance/opaque_palette.h"
+#include "ahoi/browser/ui/appearance/sidebar_workspace_accent.h"
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
@@ -14,7 +16,6 @@
 #include "chrome/app/vector_icons/vector_icons.h"
 #include "chrome/grit/generated_resources.h"
 #include "components/vector_icons/vector_icons.h"
-#include "third_party/skia/include/core/SkRRect.h"
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
@@ -23,12 +24,13 @@
 #include "ui/color/color_provider.h"
 #include "ui/gfx/animation/tween.h"
 #include "ui/gfx/canvas.h"
-#include "ui/gfx/color_utils.h"
+#include "ui/gfx/font.h"
+#include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/rounded_corners_f.h"
 #include "ui/gfx/geometry/size.h"
-#include "ui/gfx/geometry/skia_conversions.h"
 #include "ui/gfx/paint_vector_icon.h"
 #include "ui/gfx/text_utils.h"
 #include "ui/views/accessibility/view_accessibility.h"
@@ -36,9 +38,11 @@
 #include "ui/views/border.h"
 #include "ui/views/controls/button/label_button.h"
 #include "ui/views/controls/focus_ring.h"
+#include "ui/views/controls/highlight_path_generator.h"
 #include "ui/views/controls/image_view.h"
 #include "ui/views/controls/label.h"
 #include "ui/views/controls/separator.h"
+#include "ui/views/focus/focus_manager.h"
 #include "ui/views/layout/box_layout.h"
 #include "ui/views/style/typography.h"
 #include "ui/views/view.h"
@@ -52,162 +56,12 @@ constexpr int kFooterCellHeight = visual_style::kSidebarActionCellHeight;
 // The split cell holds two ordinary-width halves side by side in one row.
 constexpr int kFooterHalfWidth = visual_style::kSidebarActionCellWidth;
 
-class PageFallbackIconView final : public views::View {
-  METADATA_HEADER(PageFallbackIconView, views::View)
-
- public:
-  PageFallbackIconView(bool active, bool new_tab)
-      : active_(active), new_tab_(new_tab) {
-    GetViewAccessibility().SetIsIgnored(true);
-  }
-
-  void OnPaint(gfx::Canvas* canvas) override {
-    views::View::OnPaint(canvas);
-    cc::PaintFlags stroke;
-    stroke.setAntiAlias(true);
-    stroke.setColor(GetColorProvider()->GetColor(
-        active_ ? visual_style::kText : visual_style::kMutedText));
-    stroke.setStrokeWidth(1.5f);
-    stroke.setStrokeCap(cc::PaintFlags::kRound_Cap);
-    stroke.setStyle(cc::PaintFlags::kStroke_Style);
-    if (new_tab_) {
-      const gfx::Point center = GetLocalBounds().CenterPoint();
-      canvas->DrawLine(gfx::PointF(center.x() - 4.0f, center.y()),
-                       gfx::PointF(center.x() + 4.0f, center.y()), stroke);
-      canvas->DrawLine(gfx::PointF(center.x(), center.y() - 4.0f),
-                       gfx::PointF(center.x(), center.y() + 4.0f), stroke);
-      return;
-    }
-
-    const gfx::Point center = GetLocalBounds().CenterPoint();
-    canvas->DrawImageInt(
-        gfx::CreateVectorIcon(
-            vector_icons::kGlobeIcon, 16,
-            GetColorProvider()->GetColor(active_ ? visual_style::kText
-                                                 : visual_style::kMutedText)),
-        center.x() - 8, center.y() - 8);
-  }
-
- private:
-  const bool active_;
-  const bool new_tab_;
-};
-
-class TabCloseIconView final : public views::View {
-  METADATA_HEADER(TabCloseIconView, views::View)
-
- public:
-  explicit TabCloseIconView(bool active) : active_(active) {
-    GetViewAccessibility().SetIsIgnored(true);
-  }
-
-  void OnPaint(gfx::Canvas* canvas) override {
-    views::View::OnPaint(canvas);
-    const gfx::Point center = GetLocalBounds().CenterPoint();
-    cc::PaintFlags stroke;
-    stroke.setAntiAlias(true);
-    stroke.setColor(GetColorProvider()->GetColor(
-        active_ ? visual_style::kText : visual_style::kMutedText));
-    stroke.setStrokeWidth(1.5f);
-    stroke.setStrokeCap(cc::PaintFlags::kRound_Cap);
-    stroke.setStyle(cc::PaintFlags::kStroke_Style);
-    canvas->DrawLine(gfx::PointF(center.x() - 4.0f, center.y() - 4.0f),
-                     gfx::PointF(center.x() + 4.0f, center.y() + 4.0f), stroke);
-    canvas->DrawLine(gfx::PointF(center.x() + 4.0f, center.y() - 4.0f),
-                     gfx::PointF(center.x() - 4.0f, center.y() + 4.0f), stroke);
-  }
-
- private:
-  const bool active_;
-};
-
-BEGIN_METADATA(PageFallbackIconView)
-END_METADATA
-
-BEGIN_METADATA(TabCloseIconView)
-END_METADATA
-
-class WorkspaceDotButton final : public views::Button {
-  METADATA_HEADER(WorkspaceDotButton, views::Button)
-
- public:
-  WorkspaceDotButton(PressedCallback callback,
-                     base::RepeatingCallback<void(bool)> preview_callback,
-                     SkColor accent,
-                     const std::u16string& workspace_name)
-      : views::Button(std::move(callback)),
-        preview_callback_(std::move(preview_callback)),
-        accent_(accent) {
-    SetFocusBehavior(FocusBehavior::ALWAYS);
-    SetHasInkDropActionOnClick(false);
-    SetShowInkDropWhenHotTracked(false);
-    SetPreferredSize(gfx::Size(14, 22));
-    SetAccessibleName(workspace_name);
-    SetTooltipText(workspace_name);
-  }
-
-  WorkspaceDotButton(const WorkspaceDotButton&) = delete;
-  WorkspaceDotButton& operator=(const WorkspaceDotButton&) = delete;
-  ~WorkspaceDotButton() override = default;
-
-  void StateChanged(ButtonState old_state) override {
-    views::Button::StateChanged(old_state);
-    UpdatePreviewState();
-  }
-
-  void OnFocus() override {
-    views::Button::OnFocus();
-    UpdatePreviewState();
-  }
-
-  void OnBlur() override {
-    views::Button::OnBlur();
-    UpdatePreviewState();
-  }
-
-  void PaintButtonContents(gfx::Canvas* canvas) override {
-    const gfx::PointF center{GetLocalBounds().CenterPoint()};
-    cc::PaintFlags fill;
-    fill.setAntiAlias(true);
-    fill.setStyle(cc::PaintFlags::kFill_Style);
-    fill.setColor(GetColorProvider()->GetColor(visual_style::kMutedText));
-    canvas->DrawCircle(center, 3.0f, fill);
-    cc::PaintFlags ring;
-    ring.setAntiAlias(true);
-    ring.setStyle(cc::PaintFlags::kStroke_Style);
-    ring.setStrokeWidth(1.0f);
-    ring.setColor(visual_style::AdaptDefaultAccent(
-        accent_, color_utils::IsDark(GetColorProvider()->GetColor(
-                     visual_style::kChromeSurface))));
-    canvas->DrawCircle(center, 4.0f, ring);
-    views::Button::PaintButtonContents(canvas);
-  }
-
- private:
-  void UpdatePreviewState() {
-    const bool should_preview = HasFocus() ||
-                                GetState() == ButtonState::STATE_HOVERED ||
-                                GetState() == ButtonState::STATE_PRESSED;
-    if (should_preview == previewing_) {
-      return;
-    }
-    previewing_ = should_preview;
-    preview_callback_.Run(previewing_);
-  }
-
-  base::RepeatingCallback<void(bool)> preview_callback_;
-  const SkColor accent_;
-  bool previewing_ = false;
-};
-
-BEGIN_METADATA(WorkspaceDotButton)
-END_METADATA
-
 // Selector pill geometry; PreferredWidth() mirrors this BoxLayout.
 constexpr int kSelectorInset = 8;
 constexpr int kSelectorSpacing = 8;
 constexpr int kSelectorBadgeSize = 22;
-constexpr int kSelectorEditIconSize = 14;
+constexpr int kSelectorBadgeCornerRadius = 6;
+constexpr int kChevronSize = 14;
 
 class WorkspaceSelectorButton final : public views::Button {
   METADATA_HEADER(WorkspaceSelectorButton, views::Button)
@@ -216,10 +70,20 @@ class WorkspaceSelectorButton final : public views::Button {
   explicit WorkspaceSelectorButton(PressedCallback callback)
       : Button(std::move(callback)) {
     SetFocusBehavior(FocusBehavior::ALWAYS);
+    views::InstallRoundRectHighlightPathGenerator(
+        this, gfx::Insets(), visual_style::kRowCornerRadius);
+    auto* ring = views::FocusRing::Get(this);
+    ring->SetColorId(visual_style::kFocusRing);
+    ring->SetHaloInset(2);
+    // Restoring focus after a workspace change is not keyboard traversal.
+    ring->SetHasFocusPredicate(base::BindRepeating([](const views::View* view) {
+      const auto* manager = view->GetFocusManager();
+      return view->HasFocus() && manager && manager->focus_change_reason() ==
+          views::FocusManager::FocusChangeReason::kFocusTraversal;
+    }));
     SetHasInkDropActionOnClick(false);
     SetShowInkDropWhenHotTracked(false);
     SetPreferredSize(gfx::Size(0, visual_style::kSidebarActionCellHeight));
-
     auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
         views::BoxLayout::Orientation::kHorizontal,
         gfx::Insets::VH(6, kSelectorInset), kSelectorSpacing));
@@ -228,15 +92,16 @@ class WorkspaceSelectorButton final : public views::Button {
 
     badge_ = AddChildView(std::make_unique<views::Label>(u"A"));
     badge_->SetSubpixelRenderingEnabled(false);
+    badge_->SetAutoColorReadabilityEnabled(false);
     badge_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
-    badge_->SetPreferredSize(
-        gfx::Size(kSelectorBadgeSize, kSelectorBadgeSize));
-    badge_->SetEnabledColor(visual_style::kAccent);
-    badge_->SetBackground(views::CreateRoundedRectBackground(
-        visual_style::kRestingControlSurface, 5));
+    badge_->SetPreferredSize(gfx::Size(kSelectorBadgeSize, kSelectorBadgeSize));
+    badge_->SetFontList(
+        badge_->font_list().DeriveWithWeight(gfx::Font::Weight::BOLD));
     badge_->GetViewAccessibility().SetIsIgnored(true);
 
     title_ = AddChildView(std::make_unique<views::Label>(u"Ahoi"));
+    title_->SetFontList(title_->font_list().DeriveWithSizeDelta(3)
+                            .DeriveWithWeight(gfx::Font::Weight::SEMIBOLD));
     title_->SetSubpixelRenderingEnabled(false);
     title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     title_->SetElideBehavior(gfx::ELIDE_TAIL);
@@ -244,23 +109,16 @@ class WorkspaceSelectorButton final : public views::Button {
     title_->GetViewAccessibility().SetIsIgnored(true);
     layout->SetFlexForView(title_, 1);
 
-    // The hover-only edit icon keeps its slot while hidden, so hovering
-    // never re-elides the name.
-    edit_icon_ = AddChildView(std::make_unique<views::ImageView>());
-    edit_icon_->SetImageSize(
-        gfx::Size(kSelectorEditIconSize, kSelectorEditIconSize));
-    edit_icon_->SetCanProcessEventsWithinSubtree(false);
-    edit_icon_->GetViewAccessibility().SetIsIgnored(true);
+    // The chevron keeps its slot while the name elides.
+    disclosure_ = AddChildView(std::make_unique<views::ImageView>());
+    disclosure_->SetImageSize(
+        gfx::Size(kChevronSize, kChevronSize));
+    disclosure_->SetCanProcessEventsWithinSubtree(false);
+    disclosure_->GetViewAccessibility().SetIsIgnored(true);
 
-    dots_ = AddChildView(std::make_unique<views::View>());
-    auto* dots_layout =
-        dots_->SetLayoutManager(std::make_unique<views::BoxLayout>(
-            views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 1));
-    dots_layout->set_cross_axis_alignment(
-        views::BoxLayout::CrossAxisAlignment::kCenter);
-    dots_->SetVisible(false);
     GetViewAccessibility().SetRole(ax::mojom::Role::kButton);
-    UpdateBackground();
+    SetBackground(std::make_unique<SelectorBackground>());
+    ApplyWorkspacePresentation(active_name_, active_icon_, active_accent_argb_);
   }
 
   WorkspaceSelectorButton(const WorkspaceSelectorButton&) = delete;
@@ -275,10 +133,9 @@ class WorkspaceSelectorButton final : public views::Button {
           gfx::Size(kSelectorBadgeSize, kSelectorBadgeSize));
       private_badge_->GetViewAccessibility().SetIsIgnored(true);
       badge_->SetVisible(false);
-      edit_icon_->SetVisible(false);
+      disclosure_->SetVisible(false);
     }
     SetWorkspace(name, std::u16string(), std::nullopt);
-    UpdateBackground();
   }
 
   void SetWorkspace(const std::u16string& name,
@@ -288,9 +145,6 @@ class WorkspaceSelectorButton final : public views::Button {
     active_icon_ = icon;
     active_accent_argb_ = accent_argb;
     UpdateTooltip();
-    if (preview_index_.has_value()) {
-      return;
-    }
     ApplyWorkspacePresentation(name, icon, accent_argb);
   }
 
@@ -302,64 +156,33 @@ class WorkspaceSelectorButton final : public views::Button {
       private_badge_->SetImage(ui::ImageModel::FromVectorIcon(
           kIncognitoIcon, visual_style::kText, 16));
       SetAccessibleName(name);
+      UpdateBackground();
       return;
     }
     badge_->SetText(
         icon.empty() ? name.substr(0, std::min<size_t>(1, name.size())) : icon);
-    SkColor accent = accent_argb.value_or(visual_style::kDefaultAccent);
-    if (const ui::ColorProvider* provider = GetColorProvider()) {
-      accent = visual_style::AdaptDefaultAccent(
-          accent, color_utils::IsDark(
-                      provider->GetColor(visual_style::kChromeSurface)));
-    }
-    badge_->SetEnabledColor(accent);
-    badge_->SetBackground(views::CreateRoundedRectBackground(
-        visual_style::kRestingControlSurface, 5));
+    const appearance::SidebarWorkspaceAccentTokens tokens =
+        ResolveTokens(accent_argb);
+    badge_->SetEnabledColor(tokens.badge_foreground);
+    badge_->SetBackground(appearance::CreateSidebarRoundedSurfaceBackground(
+        tokens.badge_fill, SK_ColorTRANSPARENT, kSelectorBadgeCornerRadius));
     SetAccessibleName(
         name + l10n_util::GetStringUTF16(IDS_AHOI_WORKSPACE_SWITCH_SUFFIX));
+    UpdateBackground();
   }
 
-  void SetIndicators(std::vector<WorkspaceSelectorIndicator> indicators,
-                     base::RepeatingCallback<void(size_t)> activate_callback) {
-    preview_index_.reset();
-    indicators_ = std::move(indicators);
-    dots_->RemoveAllChildViews();
-    for (size_t index = 0; index < indicators_.size(); ++index) {
-      const WorkspaceSelectorIndicator& indicator = indicators_[index];
-      auto dot = std::make_unique<WorkspaceDotButton>(
-          base::BindRepeating(
-              [](base::RepeatingCallback<void(size_t)> callback, size_t index,
-                 const ui::Event&) { callback.Run(index); },
-              activate_callback, indicator.workspace_index),
-          base::BindRepeating(&WorkspaceSelectorButton::SetPreviewVisible,
-                              base::Unretained(this), index),
-          indicator.accent_argb.value_or(visual_style::kDefaultAccent),
-          indicator.name);
-      dots_->AddChildView(std::move(dot));
-    }
-    dots_->SetVisible(show_indicators_ && !indicators_.empty());
-    ApplyWorkspacePresentation(active_name_, active_icon_, active_accent_argb_);
-    InvalidateLayout();
-  }
-
-  // Width that shows the active name in full; a hover preview of another
-  // workspace never changes it, so the header cannot flip under the pointer.
-  int PreferredWidth(bool with_indicators) const {
+  // Width that shows the active name in full.
+  int PreferredWidth() const {
     int width = 2 * kSelectorInset + kSelectorBadgeSize +
                 gfx::GetStringWidth(active_name_, title_->font_list()) +
                 kSelectorSpacing;
     if (!private_badge_) {
-      width += kSelectorSpacing + kSelectorEditIconSize;
-    }
-    if (with_indicators && !indicators_.empty()) {
-      width += kSelectorSpacing + dots_->GetPreferredSize().width();
+      width += kSelectorSpacing + kChevronSize;
     }
     return width + 1;  // Subpixel text rounding.
   }
 
-  void SetFit(bool show_indicators, bool name_elided) {
-    show_indicators_ = show_indicators;
-    dots_->SetVisible(show_indicators_ && !indicators_.empty());
+  void SetFit(bool name_elided) {
     name_elided_ = name_elided;
     UpdateTooltip();
   }
@@ -371,32 +194,69 @@ class WorkspaceSelectorButton final : public views::Button {
 
   void OnThemeChanged() override {
     views::Button::OnThemeChanged();
-    // The default accent has a dark-theme partner; repaint the badge. A
-    // hover preview reapplies the active workspace when it ends.
-    if (!preview_index_.has_value()) {
-      ApplyWorkspacePresentation(active_name_, active_icon_,
-                                 active_accent_argb_);
-    }
+    ApplyWorkspacePresentation(active_name_, active_icon_, active_accent_argb_);
   }
 
  private:
-  void SetPreviewVisible(size_t index, bool visible) {
-    if (visible && index < indicators_.size()) {
-      preview_index_ = index;
-      const WorkspaceSelectorIndicator& indicator = indicators_[index];
-      ApplyWorkspacePresentation(indicator.name, indicator.icon,
-                                 indicator.accent_argb);
-      return;
+  // Resolve the workspace palette at paint time for live contrast changes.
+  class SelectorBackground final : public views::Background {
+   public:
+    void Paint(gfx::Canvas* canvas, views::View* view) const override {
+      const auto* selector = views::AsViewClass<WorkspaceSelectorButton>(view);
+      const ui::ColorProvider* const provider = view->GetColorProvider();
+      if (!selector || !provider) {
+        return;
+      }
+      const bool hovered = selector->GetState() == ButtonState::STATE_HOVERED ||
+                           selector->GetState() == ButtonState::STATE_PRESSED;
+      SkColor fill = provider->GetColor(
+          hovered ? visual_style::kRestingControlHoverSurface
+                  : visual_style::kRestingControlSurface);
+      if (!selector->private_badge_) {
+        const appearance::SidebarWorkspaceAccentTokens tokens =
+            selector->ResolveTokens(selector->active_accent_argb_);
+        const SkColor tinted =
+            hovered ? tokens.selector_hover_fill : tokens.selector_fill;
+        if (SkColorGetA(tinted) > 0u) {
+          fill = hovered ? tinted : SK_ColorTRANSPARENT;
+        }
+      }
+      const gfx::RectF bounds(view->GetLocalBounds());
+      cc::PaintFlags fill_flags;
+      fill_flags.setAntiAlias(true);
+      fill_flags.setStyle(cc::PaintFlags::kFill_Style);
+      fill_flags.setColor(fill);
+      canvas->DrawRoundRect(bounds, visual_style::kRowCornerRadius, fill_flags);
     }
-    if (!visible && preview_index_ == index) {
-      preview_index_.reset();
-      ApplyWorkspacePresentation(active_name_, active_icon_,
-                                 active_accent_argb_);
+
+    void OnViewThemeChanged(views::View* view) override {
+      view->SchedulePaint();
     }
+
+    std::optional<gfx::RoundedCornersF> GetRoundedCornerRadii() const override {
+      return gfx::RoundedCornersF(visual_style::kRowCornerRadius);
+    }
+  };
+
+  appearance::SidebarWorkspaceAccentTokens ResolveTokens(
+      std::optional<uint32_t> accent_argb) const {
+    const SkColor accent = accent_argb.value_or(visual_style::kDefaultAccent);
+    if (const ui::ColorProvider* const provider = GetColorProvider()) {
+      return appearance::ResolveSidebarWorkspaceAccent(
+          accent, provider->GetColor(visual_style::kChromeSurface),
+          provider->GetColor(visual_style::kSelectedSurface),
+          provider->GetColor(visual_style::kText),
+          provider->GetColor(visual_style::kMutedText),
+          appearance::GetSidebarHighContrastForView(this));
+    }
+    const appearance::OpaquePalette& fallback =
+        appearance::GetOpaquePalette(/*dark=*/false);
+    return appearance::ResolveSidebarWorkspaceAccent(
+        accent, fallback.frame, fallback.selection, fallback.primary_text,
+        fallback.secondary_text, /*high_contrast=*/false);
   }
 
-  // Only an elided name needs a tooltip; the accessible name always carries
-  // the full name.
+  // The accessible name always carries the full name.
   void UpdateTooltip() {
     SetTooltipText(name_elided_ ? active_name_ : std::u16string());
   }
@@ -404,29 +264,24 @@ class WorkspaceSelectorButton final : public views::Button {
   void UpdateBackground() {
     const bool hovered = GetState() == ButtonState::STATE_HOVERED ||
                          GetState() == ButtonState::STATE_PRESSED;
-    edit_icon_->SetImage(
-        hovered && !private_badge_
-            ? ui::ImageModel::FromVectorIcon(
-                  kEditIcon, visual_style::kMutedText, kSelectorEditIconSize)
-            : ui::ImageModel());
-    SetBackground(views::CreateRoundedRectBackground(
-        hovered ? visual_style::kRestingControlHoverSurface
-                : visual_style::kRestingControlSurface,
-        visual_style::kRowCornerRadius));
+    disclosure_->SetImage(
+        private_badge_
+            ? ui::ImageModel()
+            : ui::ImageModel::FromVectorIcon(
+                  vector_icons::kKeyboardArrowDownIcon,
+                  hovered ? visual_style::kText : visual_style::kMutedText,
+                  kChevronSize));
+    SchedulePaint();
   }
 
   raw_ptr<views::Label> badge_ = nullptr;
   raw_ptr<views::ImageView> private_badge_ = nullptr;
   raw_ptr<views::Label> title_ = nullptr;
-  raw_ptr<views::ImageView> edit_icon_ = nullptr;
-  raw_ptr<views::View> dots_ = nullptr;
-  bool show_indicators_ = true;
+  raw_ptr<views::ImageView> disclosure_ = nullptr;
   bool name_elided_ = false;
   std::u16string active_name_ = u"Ahoi";
   std::u16string active_icon_ = u"A";
   std::optional<uint32_t> active_accent_argb_;
-  std::vector<WorkspaceSelectorIndicator> indicators_;
-  std::optional<size_t> preview_index_;
 };
 
 BEGIN_METADATA(WorkspaceSelectorButton)
@@ -443,17 +298,11 @@ class SidebarActionButton final : public views::Button {
       int preferred_width = visual_style::kSidebarActionCellWidth,
       int preferred_height = visual_style::kSidebarActionCellHeight,
       int icon_size = 19,
-      bool draw_idle_shape = false,
-      float hover_top_radius = visual_style::kControlCornerRadius,
-      float hover_bottom_radius = visual_style::kControlCornerRadius,
-      std::optional<ui::ColorId> idle_fill = std::nullopt,
-      std::optional<ui::ColorId> hover_fill = std::nullopt)
-      : views::Button(std::move(callback)),
-        hover_top_radius_(hover_top_radius),
-        hover_bottom_radius_(hover_bottom_radius),
-        idle_fill_(idle_fill),
-        hover_fill_(hover_fill) {
+      bool header = false)
+      : views::Button(std::move(callback)), header_(header) {
     SetFocusBehavior(FocusBehavior::ALWAYS);
+    views::InstallRoundRectHighlightPathGenerator(
+        this, gfx::Insets(), visual_style::kControlCornerRadius);
     views::FocusRing::Get(this)->SetColorId(visual_style::kFocusRing);
     views::FocusRing::Get(this)->SetHaloInset(2);
     SetAnimateOnStateChange(true);
@@ -467,10 +316,6 @@ class SidebarActionButton final : public views::Button {
             icon, visual_style::kMutedText, icon_size)));
     icon_->SetCanProcessEventsWithinSubtree(false);
     icon_->GetViewAccessibility().SetIsIgnored(true);
-    if (draw_idle_shape) {
-      SetBorder(views::CreateRoundedRectBorder(
-          1, visual_style::kControlCornerRadius, visual_style::kDivider));
-    }
   }
 
   SidebarActionButton(const SidebarActionButton&) = delete;
@@ -483,11 +328,11 @@ class SidebarActionButton final : public views::Button {
   }
 
   void PaintButtonContents(gfx::Canvas* canvas) override {
-    const SkColor idle =
-        idle_fill_ ? GetColorProvider()->GetColor(*idle_fill_)
-                   : SK_ColorTRANSPARENT;
+    const SkColor idle = header_ ? GetColorProvider()->GetColor(
+        visual_style::kRestingControlSurface) : SK_ColorTRANSPARENT;
     const SkColor hovered = GetColorProvider()->GetColor(
-        hover_fill_.value_or(visual_style::kHoverSurface));
+        header_ ? visual_style::kRestingControlHoverSurface
+                : visual_style::kHoverSurface);
     cc::PaintFlags fill;
     fill.setAntiAlias(true);
     fill.setStyle(cc::PaintFlags::kFill_Style);
@@ -495,31 +340,20 @@ class SidebarActionButton final : public views::Button {
         GetState() == STATE_PRESSED ? 1.0 : hover_animation().GetCurrentValue(),
         idle, hovered));
 
-    const SkVector radii[4] = {
-        {hover_top_radius_, hover_top_radius_},
-        {hover_top_radius_, hover_top_radius_},
-        {hover_bottom_radius_, hover_bottom_radius_},
-        {hover_bottom_radius_, hover_bottom_radius_},
-    };
-    canvas->sk_canvas()->drawRRect(
-        SkRRect::MakeRectRadii(gfx::RectToSkRect(GetLocalBounds()), radii),
-        fill);
+    canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()),
+                          visual_style::kControlCornerRadius, fill);
     views::Button::PaintButtonContents(canvas);
   }
 
  private:
   raw_ptr<views::ImageView> icon_ = nullptr;
-  const float hover_top_radius_;
-  const float hover_bottom_radius_;
-  const std::optional<ui::ColorId> idle_fill_, hover_fill_;
+  const bool header_;
 };
 
 BEGIN_METADATA(SidebarActionButton)
 END_METADATA
 
 // Two independently actionable halves side by side in one dock row.
-// A narrow transparent gap separates their borderless filled shapes; each half
-// retains its own focus, tooltip, accessible name and native button semantics.
 class SidebarSplitActionCell final : public views::View {
   METADATA_HEADER(SidebarSplitActionCell, views::View)
 
@@ -538,18 +372,10 @@ class SidebarSplitActionCell final : public views::View {
     GetViewAccessibility().SetRole(ax::mojom::Role::kGroup);
     top_ = AddChildView(std::make_unique<SidebarActionButton>(
         std::move(top_callback), top_icon, std::move(top_name),
-        kFooterHalfWidth, kFooterCellHeight, 16,
-        /*draw_idle_shape=*/false, visual_style::kControlCornerRadius,
-        visual_style::kControlCornerRadius,
-        visual_style::kRestingControlSurface,
-        visual_style::kRestingControlHoverSurface));
+        kFooterHalfWidth, kFooterCellHeight, 16));
     bottom_ = AddChildView(std::make_unique<SidebarActionButton>(
         std::move(bottom_callback), bottom_icon, std::move(bottom_name),
-        kFooterHalfWidth, kFooterCellHeight, 16,
-        /*draw_idle_shape=*/false, visual_style::kControlCornerRadius,
-        visual_style::kControlCornerRadius,
-        visual_style::kRestingControlSurface,
-        visual_style::kRestingControlHoverSurface));
+        kFooterHalfWidth, kFooterCellHeight, 16));
   }
 
   SidebarSplitActionCell(const SidebarSplitActionCell&) = delete;
@@ -679,15 +505,6 @@ END_METADATA
 
 }  // namespace
 
-std::unique_ptr<views::View> CreatePageFallbackIconView(bool active,
-                                                        bool new_tab) {
-  return std::make_unique<PageFallbackIconView>(active, new_tab);
-}
-
-std::unique_ptr<views::View> CreateTabCloseIconView(bool active) {
-  return std::make_unique<TabCloseIconView>(active);
-}
-
 std::unique_ptr<views::Button> CreateWorkspaceSelectorButton(
     views::Button::PressedCallback callback) {
   return std::make_unique<WorkspaceSelectorButton>(std::move(callback));
@@ -709,27 +526,14 @@ void SetWorkspaceSelectorPresentation(views::Button* button,
   }
 }
 
-int GetWorkspaceSelectorPreferredWidth(const views::Button* button,
-                                       bool with_indicators) {
+int GetWorkspaceSelectorPreferredWidth(const views::Button* button) {
   const auto* selector = views::AsViewClass<WorkspaceSelectorButton>(button);
-  return selector ? selector->PreferredWidth(with_indicators) : 0;
+  return selector ? selector->PreferredWidth() : 0;
 }
 
-void SetWorkspaceSelectorFit(views::Button* button,
-                             bool show_indicators,
-                             bool name_elided) {
+void SetWorkspaceSelectorFit(views::Button* button, bool name_elided) {
   if (auto* selector = views::AsViewClass<WorkspaceSelectorButton>(button)) {
-    selector->SetFit(show_indicators, name_elided);
-  }
-}
-
-void SetWorkspaceSelectorIndicators(
-    views::Button* button,
-    std::vector<WorkspaceSelectorIndicator> indicators,
-    base::RepeatingCallback<void(size_t)> activate_callback) {
-  if (auto* selector = views::AsViewClass<WorkspaceSelectorButton>(button)) {
-    selector->SetIndicators(std::move(indicators),
-                            std::move(activate_callback));
+    selector->SetFit(name_elided);
   }
 }
 
@@ -740,10 +544,7 @@ std::unique_ptr<views::View> CreateSidebarActionButton(
   return std::make_unique<SidebarActionButton>(
       std::move(callback), icon, std::move(accessible_name),
       visual_style::kSidebarActionCellWidth, kFooterCellHeight,
-      /*icon_size=*/17, /*draw_idle_shape=*/false,
-      visual_style::kControlCornerRadius, visual_style::kControlCornerRadius,
-      visual_style::kRestingControlSurface,
-      visual_style::kRestingControlHoverSurface);
+      /*icon_size=*/17);
 }
 
 std::unique_ptr<views::View> CreateSidebarHeaderActionButton(
@@ -754,10 +555,7 @@ std::unique_ptr<views::View> CreateSidebarHeaderActionButton(
       std::move(callback), icon, std::move(accessible_name),
       /*preferred_width=*/visual_style::kSidebarHeaderActionSize,
       /*preferred_height=*/visual_style::kSidebarHeaderActionSize,
-      /*icon_size=*/15,
-      /*draw_idle_shape=*/false,
-      /*hover_top_radius=*/visual_style::kControlCornerRadius,
-      /*hover_bottom_radius=*/visual_style::kControlCornerRadius);
+      /*icon_size=*/17, /*header=*/true);
 }
 
 void SetSidebarHeaderActionToggleState(views::View* button, bool checked) {

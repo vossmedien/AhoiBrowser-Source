@@ -123,10 +123,21 @@ void ProfileSyncService::ApplyExtensionSetupProjection(
   if (!extension_setup_controller_) {
     return;
   }
+  const auto lifetime = weak_ptr_factory_.GetWeakPtr();
+  // Wait for native extension readiness before dispatching restore requests so
+  // an early startup SQLite read does not latch kPending before
+  // NotifyNativeExtensionSetupReady().
+  if (!ui_bridge_->ReadNativeExtensionSetup().complete) {
+    return;
+  }
+  if (!lifetime || shutting_down_ || !extension_setup_sync_enabled() ||
+      !sync_enabled_ || !ui_bridge_ || !extension_setup_controller_ ||
+      !projection.authorization.Run()) {
+    return;
+  }
   const auto pending =
       profile_->GetPrefs()->GetDict(kBrowserSettingIntentsPref).Clone();
   const auto retry = std::exchange(extension_setup_retry_, std::nullopt);
-  const auto lifetime = weak_ptr_factory_.GetWeakPtr();
   for (const auto& record : projection.records) {
     const auto desired = DecodeExtensionSetupSetting(record);
     const auto current = projection.record_authorizations.find(record.id);

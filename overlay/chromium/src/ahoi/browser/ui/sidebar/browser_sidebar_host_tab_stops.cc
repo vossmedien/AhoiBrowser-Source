@@ -11,6 +11,7 @@
 #include "ahoi/browser/tab_tree/tab_tree_model.h"
 #include "ahoi/browser/tab_tree/tab_tree_store.h"
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_view.h"
+#include "ahoi/browser/ui/sidebar/sidebar_temporary_tab_order.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tab_stops.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view_model.h"
 #include "base/uuid.h"
@@ -59,7 +60,7 @@ std::optional<size_t> FindShownRow(const SidebarTreeViewModel& model,
 
 // Mirrors RefreshRuntimePresentation() and SidebarTreeView::BuildVisualRows():
 // saved rows (and all-saved splits) in tree order, then temporary rows and
-// splits with a temporary pane in tab strip order.
+// splits with a temporary pane in the synchronised temporary-tree order.
 SidebarTabStops BuildSidebarTabStops(const SidebarTreeViewModel& model,
                                      SessionBridge& bridge,
                                      TabStripModel& tab_strip_model) {
@@ -77,7 +78,11 @@ SidebarTabStops BuildSidebarTabStops(const SidebarTreeViewModel& model,
   const std::vector<SidebarTreeViewModel::Row>& rows = model.rows();
   std::vector<std::vector<int>> tabs_by_row(rows.size());
   std::vector<bool> row_is_stop(rows.size(), false);
-  std::vector<std::vector<int>> temporary_stops;
+  struct TemporaryStop {
+    std::vector<int> handles;
+    LiveTemporaryRowUnit unit;
+  };
+  std::vector<TemporaryStop> temporary_stops;
   std::set<split_tabs::SplitTabId> visited_splits;
 
   for (tabs::TabInterface* tab : tab_strip_model) {
@@ -116,7 +121,18 @@ SidebarTabStops BuildSidebarTabStops(const SidebarTreeViewModel& model,
     if (saved_nodes.size() < unit.size()) {
       // A temporary row, or a split with a temporary pane, which the host
       // presents in the temporary section.
-      temporary_stops.push_back(std::move(handles));
+      std::vector<TemporaryRowOrderEntry> members;
+      members.reserve(unit.size());
+      bool pinned = false;
+      for (tabs::TabInterface* pane : unit) {
+        members.emplace_back(bridge.FindSharedTreeNodeIdForTab(pane),
+                             pane->GetHandle().raw_value());
+        const int pane_index = tab_strip_model.GetIndexOfTab(pane);
+        pinned |= pane_index >= 0 && tab_strip_model.IsTabPinned(pane_index);
+      }
+      temporary_stops.push_back(
+          {.handles = std::move(handles),
+           .unit = LiveTemporaryRowUnit(std::move(members), -1, -1, pinned)});
       continue;
     }
 
@@ -161,8 +177,28 @@ SidebarTabStops BuildSidebarTabStops(const SidebarTreeViewModel& model,
       stops.AddHiddenTabs(std::move(tabs_by_row[row]));
     }
   }
-  for (std::vector<int>& temporary_stop : temporary_stops) {
-    stops.AddStop(std::move(temporary_stop));
+  std::vector<base::Uuid> canonical_temporary_ids;
+  if (workspace && bridge.tab_tree_store()) {
+    std::vector<tab_tree::TreeNode> roots;
+    if (bridge.tab_tree_store()->GetChildren(*workspace, std::nullopt,
+                                             &roots) ==
+        tab_tree::TabTreeStore::Result::kOk) {
+      for (const tab_tree::TreeNode& node : roots) {
+        if (!node.tombstone && node.is_temporary && !node.parent_id) {
+          canonical_temporary_ids.push_back(node.id);
+        }
+      }
+    }
+  }
+  std::vector<LiveTemporaryRowUnit> temporary_units;
+  temporary_units.reserve(temporary_stops.size());
+  for (const TemporaryStop& stop : temporary_stops) {
+    temporary_units.push_back(stop.unit);
+  }
+  for (size_t index :
+       CanonicalLiveTemporaryUnitOrder(temporary_units,
+                                       canonical_temporary_ids)) {
+    stops.AddStop(std::move(temporary_stops[index].handles));
   }
   return stops;
 }

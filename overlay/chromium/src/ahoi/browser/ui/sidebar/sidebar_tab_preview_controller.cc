@@ -126,6 +126,11 @@ void SidebarTabPreviewController::SetActionCallback(
   run_action_ = std::move(run_action);
 }
 
+void SidebarTabPreviewController::SetInactiveCallback(
+    base::RepeatingClosure inactive_callback) {
+  inactive_callback_ = std::move(inactive_callback);
+}
+
 void SidebarTabPreviewController::OnSavedPageHover(const base::Uuid& node_id,
                                                    views::View* anchor,
                                                    bool hovered) {
@@ -169,12 +174,16 @@ void SidebarTabPreviewController::Refresh() {
 }
 
 void SidebarTabPreviewController::Hide() {
+  const bool was_active = IsActive();
   target_.reset();
   anchor_tracker_.SetView(nullptr);
   anchor_tracker_.SetIsDeletingCallback(base::OnceClosure());
   show_timer_.Stop();
   hide_timer_.Stop();
   CloseBubble();
+  if (was_active && inactive_callback_) {
+    inactive_callback_.Run();
+  }
 }
 
 void SidebarTabPreviewController::Request(SidebarTabPreviewTarget target,

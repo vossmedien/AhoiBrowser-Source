@@ -3,8 +3,11 @@
 
 #include "ahoi/browser/ui/appearance/sidebar_page_tint.h"
 
+#include <tuple>
+
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/skia/include/core/SkBitmap.h"
+#include "third_party/skia/include/core/SkRect.h"
 
 namespace ahoi::appearance {
 namespace {
@@ -96,6 +99,75 @@ TEST(SidebarPageTintTest, RejectsMissingAndFullyTransparentFavicons) {
   favicon.allocN32Pixels(16, 16);
   favicon.eraseColor(SK_ColorTRANSPARENT);
   EXPECT_FALSE(ExtractSidebarPageColorFromFavicon(favicon).has_value());
+}
+
+TEST(SidebarPageTintTest, UsefulBrandColorPredicateSkipsNeutralAndCloseColors) {
+  const SkColor light_bg = SkColorSetRGB(0xf0, 0xf2, 0xf4);
+  EXPECT_TRUE(
+      IsUsefulSidebarPageBrandColor(SkColorSetRGB(0x22, 0x88, 0xee), light_bg));
+  EXPECT_FALSE(
+      IsUsefulSidebarPageBrandColor(SK_ColorWHITE, light_bg));
+  EXPECT_FALSE(
+      IsUsefulSidebarPageBrandColor(SK_ColorGRAY, light_bg));
+  EXPECT_FALSE(
+      IsUsefulSidebarPageBrandColor(SK_ColorTRANSPARENT, light_bg));
+  // Saturated color that is still too close to the sidebar background.
+  EXPECT_FALSE(
+      IsUsefulSidebarPageBrandColor(SkColorSetRGB(0xe2, 0xe8, 0xf2), light_bg));
+}
+
+TEST(SidebarPageTintTest, FaviconColorCacheReusesGenerationIdAndTracksEdits) {
+  SidebarFaviconColorCache cache;
+
+  SkBitmap favicon;
+  favicon.allocN32Pixels(64, 64);
+  favicon.eraseColor(SkColorSetRGB(0x22, 0x88, 0xee));
+
+  const std::optional<SkColor> first = cache.Extract(favicon);
+  ASSERT_TRUE(first.has_value());
+  EXPECT_EQ(SkColorSetRGB(0x22, 0x88, 0xee), *first);
+  EXPECT_EQ(1u, cache.computations_for_testing());
+  EXPECT_EQ(0u, cache.cache_hits_for_testing());
+
+  // Repeated extraction on the same bitmap hits the generation-ID cache.
+  const std::optional<SkColor> second = cache.Extract(favicon);
+  EXPECT_EQ(first, second);
+  EXPECT_EQ(1u, cache.computations_for_testing());
+  EXPECT_EQ(1u, cache.cache_hits_for_testing());
+
+  // Mutating pixels advances SkBitmap::getGenerationID() and recomputes.
+  favicon.eraseColor(SkColorSetRGB(0xee, 0x44, 0x22));
+  const std::optional<SkColor> third = cache.Extract(favicon);
+  ASSERT_TRUE(third.has_value());
+  EXPECT_EQ(SkColorSetRGB(0xee, 0x44, 0x22), *third);
+  EXPECT_EQ(2u, cache.computations_for_testing());
+  EXPECT_EQ(1u, cache.cache_hits_for_testing());
+
+  // Distinct subsets sharing one SkPixelRef / generationID must not collide.
+  SkBitmap sheet;
+  sheet.allocN32Pixels(32, 16);
+  sheet.eraseArea(SkIRect::MakeXYWH(0, 0, 16, 16),
+                  SkColorSetRGB(0x22, 0xaa, 0x44));
+  sheet.eraseArea(SkIRect::MakeXYWH(16, 0, 16, 16),
+                  SkColorSetRGB(0xdd, 0x33, 0x77));
+  SkBitmap left_icon;
+  SkBitmap right_icon;
+  ASSERT_TRUE(sheet.extractSubset(&left_icon, SkIRect::MakeXYWH(0, 0, 16, 16)));
+  ASSERT_TRUE(
+      sheet.extractSubset(&right_icon, SkIRect::MakeXYWH(16, 0, 16, 16)));
+  ASSERT_EQ(left_icon.getGenerationID(), right_icon.getGenerationID());
+  EXPECT_EQ(SkColorSetRGB(0x22, 0xaa, 0x44), cache.Extract(left_icon));
+  EXPECT_EQ(SkColorSetRGB(0xdd, 0x33, 0x77), cache.Extract(right_icon));
+
+  // Eviction keeps memory strictly bounded at kMaxEntries.
+  for (size_t i = 0; i < SidebarFaviconColorCache::kMaxEntries + 12; ++i) {
+    SkBitmap distinct;
+    distinct.allocN32Pixels(8, 8);
+    distinct.eraseColor(SkColorSetRGB(0x30, static_cast<U8CPU>(40 + (i % 180)),
+                                      0xcc));
+    std::ignore = cache.Extract(distinct);
+  }
+  EXPECT_LE(cache.size_for_testing(), SidebarFaviconColorCache::kMaxEntries);
 }
 
 }  // namespace

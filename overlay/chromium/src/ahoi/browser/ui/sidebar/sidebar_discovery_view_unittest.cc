@@ -13,11 +13,14 @@
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/events/event.h"
 #include "ui/events/keycodes/keyboard_codes.h"
+#include "ui/events/event_utils.h"
 #include "ui/gfx/geometry/insets.h"
+#include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/focus_ring.h"
 #include "ui/views/controls/textfield/textfield.h"
+#include "ui/views/test/button_test_api.h"
 #include "ui/views/test/views_test_base.h"
 
 namespace ahoi::sidebar {
@@ -118,6 +121,34 @@ TEST_F(SidebarDiscoveryViewTest, EmptyEscapeDefersClosingUntilDispatchEnds) {
 
   task_environment()->RunUntilIdle();
   EXPECT_EQ(close_count, 1);
+}
+
+TEST_F(SidebarDiscoveryViewTest, CloseButtonRecordsPointerDismissal) {
+  int close_count = 0;
+  std::unique_ptr<SidebarDiscoveryView> view = CreateView(&close_count);
+  view->Open();
+  views::Button* const close = view->close_button_for_testing();
+  ASSERT_NE(close, nullptr);
+
+  const ui::MouseEvent click(ui::EventType::kMousePressed, gfx::Point(),
+                             gfx::Point(), ui::EventTimeForNow(),
+                             ui::EF_LEFT_MOUSE_BUTTON, ui::EF_LEFT_MOUSE_BUTTON);
+  // Clearing a query is no dismissal, so a later Esc keeps the keyboard ring.
+  view->search_field_for_testing()->SetText(u"project");
+  views::test::ButtonTestApi(close).NotifyClick(click);
+  EXPECT_TRUE(view->search_field_for_testing()->GetText().empty());
+  EXPECT_FALSE(view->dismissed_by_pointer());
+  task_environment()->RunUntilIdle();
+  EXPECT_EQ(close_count, 0);
+
+  views::test::ButtonTestApi(close).NotifyClick(click);
+  EXPECT_TRUE(view->dismissed_by_pointer());
+  task_environment()->RunUntilIdle();
+  EXPECT_EQ(close_count, 1);
+
+  views::test::ButtonTestApi(close).NotifyClick(
+      ui::KeyEvent(ui::EventType::kKeyPressed, ui::VKEY_SPACE, ui::EF_NONE));
+  EXPECT_FALSE(view->dismissed_by_pointer());
 }
 
 TEST_F(SidebarDiscoveryViewTest, FirstEscapeClearsQueryWithoutClosing) {

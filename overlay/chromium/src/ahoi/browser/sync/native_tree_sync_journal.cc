@@ -261,8 +261,7 @@ bool NativeTreeSyncJournal::ReconcileLocal(
         "SELECT payload FROM sync_native_tree_receipts WHERE receipt_id=?"));
     receipt.BindString(0, native.baseline_receipt);
     if (!receipt.Step()) {
-      return false;  // Unknown store/receipt: preserve native data, no
-                     // guessing.
+      return false;  // Unknown store/receipt: preserve native data.
     }
     auto value = base::JSONReader::ReadDict(receipt.ColumnString(0),
                                             base::JSON_PARSE_RFC);
@@ -296,8 +295,7 @@ bool NativeTreeSyncJournal::ReconcileLocal(
       const auto deleted = store_->ReadDeletionWatermark(
           GetEntityType(local), GetEntityId(local), &watermark);
       if (deleted == SyncStore::Result::kOk || observed) {
-        continue;  // A missing/compacted shared row is not a new native
-                   // creation.
+        continue;  // Missing/compacted shared row is not a new creation.
       }
       if (deleted != SyncStore::Result::kNotFound) {
         return false;
@@ -371,8 +369,7 @@ bool NativeTreeSyncJournal::ReconcileLocal(
       continue;
     }
     if (!Authorized(write_authorization)) {
-      return false;  // Local intent remains durably in Native Store, not
-                     // erased.
+      return false;  // Local intent stays durably in Native Store.
     }
     if (found == SyncStore::Result::kOk) {
       clock->Observe(GetVersion(previous).stamp);
@@ -543,11 +540,11 @@ bool NativeTreeSyncJournal::ReconcileLocal(
       "VALUES(?,?)"));
   observed.BindString(0, native.baseline_receipt);
   observed.BindString(1, *observed_payload);
-  if (!observed.Run() || !Authorized(read_authorization) ||
+  if (!observed.Run() ||
+      !store_->PruneNativeTreeJournalInTransaction(native.baseline_receipt) ||
+      !Authorized(read_authorization) ||
       (!changes.empty() && !Authorized(write_authorization)) ||
-      !transaction.Commit()) {
-    return false;
-  }
+      !transaction.Commit()) { return false; }
   // Native observation, local field mutations and outbox share one commit.
   // Repeated captures cannot re-author an already accepted local intent over a
   // later remote value while native application/readback is still pending.
@@ -589,7 +586,8 @@ std::optional<std::string> NativeTreeSyncJournal::PlanProjection(
       "INSERT INTO sync_native_tree_receipts(receipt_id,payload) VALUES(?,?)"));
   receipt.BindString(0, id);
   receipt.BindString(1, *payload);
-  if (!receipt.Run() || !Authorized(authorization) || !transaction.Commit()) {
+  if (!receipt.Run() || !store_->PruneNativeTreeJournalInTransaction({}) ||
+      !Authorized(authorization) || !transaction.Commit()) {
     return std::nullopt;
   }
   // The receipt is prepared before Native apply. Unused receipts are harmless;

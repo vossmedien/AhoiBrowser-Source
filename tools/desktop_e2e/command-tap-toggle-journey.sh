@@ -1,8 +1,9 @@
 #!/bin/bash
 # usage: command-tap-toggle-journey.sh <App.app> <outdir>
-# A lone tap of Command toggles the floating navigation; a hold reveals it only
-# while held, and a shortcut with Command never toggles it. HID modifier events,
-# PID-scoped AX reads of the address field, window captures as visible evidence.
+# A lone tap of Command+Shift toggles the floating navigation; a hold reveals
+# it only while held; lone Command never reveals it; and shortcuts with Command
+# or Command+Shift never toggle it. HID modifier events, PID-scoped AX reads of
+# the address field, window captures as visible evidence.
 # Exits 0 only when every input arrived and every state matches.
 # A foreign system alert closes the HID admission, and such a dialog is not ours
 # to touch. AHOI_E2E_PID_INPUT=1 then posts the tap events to the PID; the verdict
@@ -37,7 +38,7 @@ capture() { screencapture -x -o -l"$("$AX" windowid "$PID")" "$OUT/$1.png" 2>> "
 tap() {
   for attempt in 1 2 3 4 5; do
     "$AX" activate "$PID" > /dev/null; sleep 0.3
-    "$AX" "$TAP" "$PID" "${1:-60}" >> "$OUT/steps.txt" && return 0
+    "$AX" "$TAP" "$PID" "${1:-60}" ${2:+"$2"} >> "$OUT/steps.txt" && return 0
     sleep 1
   done
   echo "hidtap gave up" >> "$OUT/steps.txt"; return 1
@@ -45,6 +46,8 @@ tap() {
 DELIVERED=1
 
 START=$(field_shown start); capture start
+# Command alone must never reveal the address bar.
+tap 60 cmd || DELIVERED=0; sleep 1; LONE_CMD=$(field_shown lone-cmd); capture lone-cmd
 tap || DELIVERED=0; sleep 1; OPENED=$(field_shown opened); capture opened
 sleep 4; STAYED=$(field_shown stayed); capture stayed
 tap || DELIVERED=0; sleep 1; CLOSED=$(field_shown closed); capture closed
@@ -62,11 +65,11 @@ if [ "$TAP" = hidtap ]; then
   SHORTCUT=$(field_shown shortcut); capture shortcut
 fi
 RESULT=fail
-if [ "$DELIVERED" = 1 ] && [ "$START" = 0 ] && [ "$OPENED" -ge 1 ] && [ "$STAYED" -ge 1 ] &&
+if [ "$DELIVERED" = 1 ] && [ "$START" = 0 ] && [ "$LONE_CMD" = 0 ] && [ "$OPENED" -ge 1 ] && [ "$STAYED" -ge 1 ] &&
    [ "$CLOSED" = 0 ] && [ "$DURING_HOLD" -ge 1 ] && [ "$AFTER_HOLD" = 0 ] &&
    { [ "$SHORTCUT" = n/a ] || [ "$SHORTCUT" = 0 ]; }; then
   RESULT=pass
 fi
-echo "result=$RESULT input=$TAP delivered=$DELIVERED start=$START opened=$OPENED stayed=$STAYED closed=$CLOSED duringHold=$DURING_HOLD afterHold=$AFTER_HOLD shortcut=$SHORTCUT" | tee "$OUT/verdict.txt"
+echo "result=$RESULT input=$TAP delivered=$DELIVERED start=$START loneCmd=$LONE_CMD opened=$OPENED stayed=$STAYED closed=$CLOSED duringHold=$DURING_HOLD afterHold=$AFTER_HOLD shortcut=$SHORTCUT" | tee "$OUT/verdict.txt"
 kill "$PID" 2>/dev/null
 [ "$RESULT" = pass ]

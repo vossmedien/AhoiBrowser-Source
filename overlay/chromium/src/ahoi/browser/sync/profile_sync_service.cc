@@ -170,9 +170,8 @@ void ProfileSyncService::StartBackend() {
   NotifyObservers();
   UpdateSharedTabNativeSupport();
 
-  // Capture the current local tree as part of the explicit opt-in even if no
-  // subsequent sidebar mutation occurs. It stays pending until SQLite is
-  // ready and does not depend on CloudKit provider availability.
+  // Capture the current local tree on explicit opt-in without waiting for UI
+  // mutations; stays pending until SQLite is ready (independent of CloudKit).
   if (ui_bridge_) {
     tab_tree::TabTreeSnapshot snapshot;
     if (ui_bridge_->ExportTabTreeSnapshot(&snapshot)) {
@@ -191,6 +190,7 @@ void ProfileSyncService::StopBackend() {
   StopSharedTabs();
   StopBookmarkSync();
   publish_timer_.Stop();
+  history_sync_timer_.Stop();
   sync_timer_.Stop();
   history_task_tracker_.TryCancelAll();
   backend_weak_ptr_factory_.InvalidateWeakPtrs();
@@ -375,6 +375,7 @@ void ProfileSyncService::RequestSync(bool user_initiated) {
   if (shutting_down_ || !initialized_ || !sync_enabled_ || backend_.is_null()) {
     return;
   }
+  history_sync_timer_.Stop();
   backend_.AsyncCall(&ProfileSyncBackend::SyncNow)
       .WithArgs(base::BindPostTaskToCurrentDefault(
                     base::BindOnce(&ProfileSyncService::OnSyncCompleted,
@@ -471,6 +472,7 @@ void ProfileSyncService::Shutdown() {
   }
   shutting_down_ = true;
   publish_timer_.Stop();
+  history_sync_timer_.Stop();
   sync_timer_.Stop();
   history_task_tracker_.TryCancelAll();
   sync_pref_registrar_.RemoveAll();
@@ -527,9 +529,7 @@ void ProfileSyncService::OnAccountTransitionConfirmed(
   if (confirmed && !allow_local_upload && profile_ && !shutting_down_) {
     // The backend committed the user's no-upload choice. Preserve local
     // values/intents while revoking the former account's category consent.
-    profile_->GetPrefs()->SetList(kPermittedSettingIdsPref, base::ListValue());
-    profile_->GetPrefs()->SetBoolean(kExtensionSetupSyncEnabledPref, false);
-    profile_->GetPrefs()->SetBoolean(kExtensionSettingsSyncEnabledPref, false);
+    RevokeBrowserSettingsConsentForAccountTransition();
   }
   OnCloudKitRecoveryConfirmed(confirmed);
 }
@@ -546,9 +546,7 @@ void ProfileSyncService::OnSyncEnabledPrefChanged() {
   if (enabled) {
     StartBackend();
   } else {
-    // Opting out of the local sync authority also revokes receive mode. The
-    // approved local keys remain so the user can deliberately re-enable after
-    // transport recovery without repeating pairing.
+    // Revoke receive mode on opt-out while keeping approved local keys.
     profile_->GetPrefs()->SetBoolean(kRemoteControlEnabledPref, false);
     StopBackend();
   }
@@ -591,6 +589,7 @@ void ProfileSyncService::OnBackendState(
   }
   backend_ready_ = true;
   SetSharedTabState(state->shared_tabs);
+  RetryDetachedWindowSelectionClears();
   const bool first_initialization = !initialized_;
   initialized_ = true;
   const bool transport_changed = transport_status_ != state->transport;
@@ -629,20 +628,6 @@ void ProfileSyncService::OnBackendSnapshot(
   }
   snapshot_ = std::move(*snapshot);
   NotifyObservers();
-}
-
-void ProfileSyncService::OnTabTreeSnapshotChanged(
-    const tab_tree::TabTreeSnapshot& snapshot) {
-  if (shutting_down_ || !sync_enabled_ || backend_.is_null() || !ui_bridge_) {
-    return;
-  }
-  std::ignore = snapshot;  // Export the current tree and receipt atomically.
-  ++native_tree_revision_;
-  native_tree_cancelled_->store(true, std::memory_order_release);
-  native_tree_cancelled_ = std::make_shared<std::atomic<bool>>(false);
-  CancelSharedTabCapture();
-  capture_after_projection_ = true;
-  RefreshSharedTabProjection();
 }
 
 void ProfileSyncService::ApplyDomainState(const SyncStateSnapshot& state) {

@@ -175,6 +175,21 @@ class ExtensionInstallRepositoryContractTest(unittest.TestCase):
         self.assertIn("Ahoi never installs Lite itself", doc)
         self.assertIn("Classic wish", doc)
 
+    def test_background_sync_auto_installs_cws_with_guards_and_keeps_ubo_bundled(self):
+        operation = NATIVE_OPERATION.read_text(encoding="utf-8")
+        start = operation.split("void Start() override {")[1]
+        self.assertIn("StartWebstoreSilentInstall(", start)
+        self.assertIn("options.activation_authorization = authorization_;", start)
+        self.assertIn("options.install_disabled = !desired.enabled;", start)
+        # Pinned uBO Classic must still be rejected before the CWS route.
+        self.assertLess(
+            start.index("desired.source != sync::ExtensionInstallSource::kChromeWebStore"),
+            start.index("StartWebstoreSilentInstall("),
+        )
+        # Non-ordinary disable causes (e.g. permission escalation) still require confirmation.
+        self.assertIn("if (!ordinary_disable)", start)
+        self.assertIn("Finish(Disposition::kNeedsConfirmation);", start)
+
 
 if __name__ == "__main__":
     unittest.main()

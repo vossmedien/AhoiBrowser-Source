@@ -74,6 +74,10 @@ class ProfileSyncBackend : public SyncStoreObserver {
       SharedTabNativeSupport support);
   void BeginSharedTabCapture(uint64_t generation);
   SharedTabCaptureResult ApplySharedTabCapture(SharedTabCaptureRequest request);
+  // A detached window remains as retained Presence, but cannot remain the
+  // selected window on another device.
+  SharedTabCaptureResult ClearDetachedWindowSelection(
+      const std::string& window_key);
   std::optional<SharedTabProjection> ReadSharedTabProjection();
   std::optional<PreparedSharedTabProjection> PrepareSharedTabProjection(
       NativeTreeSyncSnapshot native,
@@ -81,11 +85,14 @@ class ProfileSyncBackend : public SyncStoreObserver {
   std::optional<SyncStateSnapshot> MergeLocalTabTree(
       tab_tree::TabTreeSnapshot snapshot,
       bool initial_merge);
-  std::optional<SyncStateSnapshot> AddHistoryVisit(std::string url,
-                                                   std::string title,
-                                                   base::Time visit_time,
-                                                   std::string transition,
-                                                   int64_t visit_id);
+  // Persists one local history visit without reading back the full sync state.
+  // Returns nullopt on failure/no store, false when skipped as local-only,
+  // and true when written and queued for debounced upload.
+  std::optional<bool> AddHistoryVisit(std::string url,
+                                      std::string title,
+                                      base::Time visit_time,
+                                      std::string transition,
+                                      int64_t visit_id);
   std::optional<SyncStateSnapshot> TombstoneHistory(
       std::vector<std::string> urls,
       base::Time begin,
@@ -149,7 +156,9 @@ class ProfileSyncBackend : public SyncStoreObserver {
   // Reads the live store on this sequence; SQLite's exclusive lock blocks a
   // second connection while the backend is open.
   friend class ProfileSyncServiceTest;
+  friend class ProfileSyncServiceSettingsTest;
   friend class ProfileSyncBackendAccountTransitionTest;
+  friend class ProfileSyncBackendPerfTest;
 
   template <typename Record>
   bool Put(const Record& record);

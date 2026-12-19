@@ -7,9 +7,12 @@
 
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/i18n/icubridge/default_icu_locale.h"
-#include "third_party/skia/include/core/SkColor.h"
+#include "base/time/time.h"
+#include "ui/base/metadata/metadata_header_macros.h"
+#include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/gfx/animation/animation.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/paint_throbber.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/controls/progress_bar.h"
 
@@ -17,17 +20,55 @@ namespace ahoi::sidebar {
 
 namespace {
 
-constexpr int kLoadingBarHeight = 2;
-// Inside the row's rounded surface, clear of its corner radius.
-constexpr int kLoadingBarInset = visual_style::kSidebarTabRowHorizontalInset + 8;
+// Keep the native progress role and animation clock. Only the small area
+// around the favicon repaints. A quick navigation never flashes a spinner.
+class TabLoadingRing final : public views::ProgressBar {
+  METADATA_HEADER(TabLoadingRing, views::ProgressBar)
+
+ public:
+  void VisibilityChanged(views::View*, bool visible) override {
+    const bool animate = visible && GetVisible() &&
+                         !gfx::Animation::PrefersReducedMotion();
+    if (animate && GetValue() >= 0) {
+      started_ = base::TimeTicks::Now();
+    }
+    SetValue(animate ? -1.0 : 0.0);
+    // A stationary arc is still indeterminate. Never announce a percentage.
+    GetViewAccessibility().RemoveValue();
+  }
+
+  void AddedToWidget() override {
+    GetViewAccessibility().RemoveValue();
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    constexpr float kStroke = 1.65f;
+    if (GetValue() >= 0) {
+      gfx::PaintThrobberSpinning(canvas, GetLocalBounds(), GetForegroundColor(),
+                                 base::Milliseconds(160), kStroke);
+      return;
+    }
+    const auto elapsed = base::TimeTicks::Now() - started_ -
+                         base::Milliseconds(120);
+    if (elapsed.is_negative()) {
+      return;
+    }
+    gfx::PaintThrobberSpinningWithSweepEasedIn(
+        canvas, GetLocalBounds(), GetForegroundColor(), elapsed, kStroke);
+  }
+
+ private:
+  base::TimeTicks started_;
+};
+
+BEGIN_METADATA(TabLoadingRing)
+END_METADATA
 
 }  // namespace
 
 std::unique_ptr<views::ProgressBar> CreateSidebarTabLoadingBar() {
-  auto bar = std::make_unique<views::ProgressBar>();
-  bar->SetPreferredHeight(kLoadingBarHeight);
+  auto bar = std::make_unique<TabLoadingRing>();
   bar->SetForegroundColor(visual_style::kAccent);
-  bar->SetBackgroundColor(SK_ColorTRANSPARENT);
   bar->SetCanProcessEventsWithinSubtree(false);
   bar->GetViewAccessibility().SetName(
       SidebarTabListText(u"Seite lädt", u"Page is loading"));
@@ -37,20 +78,21 @@ std::unique_ptr<views::ProgressBar> CreateSidebarTabLoadingBar() {
 
 void UpdateSidebarTabLoadingBar(views::ProgressBar* bar,
                                 bool loading,
-                                const gfx::Rect& row_bounds) {
+                                const gfx::Rect& icon_bounds) {
   if (!bar) {
     return;
   }
-  if (bar->GetVisible() != loading) {
-    bar->SetVisible(loading);
-    // Indeterminate while moving; a still, full line for reduced motion.
-    bar->SetValue(loading && !gfx::Animation::PrefersReducedMotion() ? -1.0
-                                                                     : 1.0);
+  // Runtime icons follow sidebar density. Saved pages use a 24 DIP slot
+  // with tree indentation. Keep both centered without changing title bounds.
+  if (!loading || icon_bounds.width() < 12 || icon_bounds.height() < 12) {
+    bar->SetVisible(false);
+    return;
   }
-  bar->SetBounds(kLoadingBarInset,
-                 std::max(0, row_bounds.height() - kLoadingBarHeight - 3),
-                 std::max(0, row_bounds.width() - 2 * kLoadingBarInset),
-                 kLoadingBarHeight);
+  const int diameter = std::min(28, icon_bounds.width() + 10);
+  const gfx::Point center = icon_bounds.CenterPoint();
+  bar->SetBounds(center.x() - diameter / 2, center.y() - diameter / 2,
+                 diameter, diameter);
+  bar->SetVisible(true);
 }
 
 std::u16string SidebarTabListText(std::u16string_view german,

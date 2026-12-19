@@ -509,7 +509,9 @@ def runtime_build_settings(
         "AHOI_CLOUDKIT_CONTAINER_ENVIRONMENT": contract["cloudKitEnvironment"],
         "AHOI_APS_ENVIRONMENT": contract["apsEnvironment"],
         "AHOI_SYNC_KEYCHAIN_SERVICE": runtime["syncKeychainService"],
-        "AHOI_SYNC_KEYCHAIN_ACCOUNT": runtime["syncKeychainAccount"],
+        # Separate the Production claim from existing Development keys.
+        "AHOI_SYNC_KEYCHAIN_ACCOUNT": runtime["syncKeychainAccount"] + (
+            ".production" if profile_name == "cloudkit-production" else ""),
         "AHOI_SYNC_KEYCHAIN_ACCESS_GROUP": identity["keychainAccessGroups"][0],
         "AHOI_SYNC_KEY_VERSION": runtime["syncKeyVersion"],
         "AHOI_COMMAND_KEYCHAIN_SERVICE": runtime["commandKeychainService"],
@@ -566,9 +568,7 @@ def main() -> int:
     )
     parser.add_argument("--relative-path", required=True)
     parser.add_argument(
-        "--signing-profile",
-        choices=sorted(SIGNING_PROFILES),
-        default="provider-free",
+        "--signing-profile", choices=sorted(SIGNING_PROFILES), default="provider-free"
     )
     parser.add_argument("--provisioning-profile", type=pathlib.Path)
     parser.add_argument("--app", type=pathlib.Path)

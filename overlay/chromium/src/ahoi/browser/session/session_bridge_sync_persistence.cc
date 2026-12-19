@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
+#include <set>
 #include <utility>
+#include <vector>
 
 #include "ahoi/browser/session/session_bridge.h"
 #include "ahoi/browser/session/workspace_structure_controller.h"
@@ -182,6 +184,7 @@ void SessionBridge::OnSyncedTabTreePersisted(
       // Workspace/Sidebar/runtime notifications remain on their normal path;
       // user changes during the disk wait were never suppressed or overwritten.
       base::AutoReset<bool> applying(&applying_synced_tree_snapshot_, true);
+      synced_tombstoned_temporary_tabs_.emplace();
       result =
           tab_tree_store_->ReplacePersistenceSnapshot(projected, authorization);
       if (result == Store::Result::kOk && !PublishSyncedTabTreeSnapshot()) {
@@ -189,6 +192,31 @@ void SessionBridge::OnSyncedTabTreePersisted(
         if (tab_tree_store_->ReplacePersistenceSnapshot(before) !=
             Store::Result::kOk) {
           persistence_enabled_ = false;
+        }
+      }
+      auto tombstoned_temporary_tabs =
+          std::move(*synced_tombstoned_temporary_tabs_);
+      synced_tombstoned_temporary_tabs_.reset();
+      if (result == Store::Result::kOk && !tombstoned_temporary_tabs.empty()) {
+        // ReconcileTabTreeRecords clears parent_id on tombstoned descendants of
+        // a deleted folder; preserve folder-parented temporary tabs using the
+        // pre-projection tree snapshot as well.
+        std::set<base::Uuid> previously_parented;
+        for (const tab_tree::TreeNode& prior : before.tree.nodes) {
+          if (prior.parent_id.has_value()) {
+            previously_parented.insert(prior.id);
+          }
+        }
+        std::vector<base::WeakPtr<tabs::TabInterface>> tabs_to_close;
+        tabs_to_close.reserve(tombstoned_temporary_tabs.size());
+        for (auto& [node_id, weak_tab] : tombstoned_temporary_tabs) {
+          if (!previously_parented.contains(node_id)) {
+            tabs_to_close.push_back(std::move(weak_tab));
+          }
+        }
+        if (!tabs_to_close.empty()) {
+          ScheduleCloseRemotelyTombstonedTemporaryTabs(
+              std::move(tabs_to_close));
         }
       }
     }

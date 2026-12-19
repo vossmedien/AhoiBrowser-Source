@@ -40,10 +40,10 @@ class NavigationSurfaceState final {
     kAuthPrompt,
     kActiveDrag,
     kFullscreen,
-    // The browser window's Command modifier is held down. This is only a
-    // reveal lease: it never moves focus or opens the omnibox popup.
+    // The browser window's Command+Shift reveal chord is held down. This is
+    // only a reveal lease: it never moves focus or opens the omnibox popup.
     kCommandHeld,
-    // A tap of the Command key left the surface open; the next tap ends this.
+    // A tap of Command+Shift left the surface open; the next tap ends this.
     kCommandToggled,
     // The full-screen shortcut expires on return to a normal window.
     kFullscreenShortcut,

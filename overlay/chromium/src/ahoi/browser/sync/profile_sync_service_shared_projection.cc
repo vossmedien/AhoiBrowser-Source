@@ -1,7 +1,10 @@
 // Copyright 2026 The AhoiBrowser Authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <atomic>
+#include <memory>
 #include <set>
+#include <tuple>
 #include <utility>
 
 #include "ahoi/browser/sync/linked_workspace_membership.h"
@@ -201,6 +204,20 @@ void ProfileSyncService::FinishSharedTabProjection() {
   if (std::exchange(shared_projection_requested_, false)) {
     RefreshSharedTabProjection();
   }
+}
+
+void ProfileSyncService::OnTabTreeSnapshotChanged(
+    const tab_tree::TabTreeSnapshot& snapshot) {
+  if (shutting_down_ || !sync_enabled_ || backend_.is_null() || !ui_bridge_) {
+    return;
+  }
+  std::ignore = snapshot;  // Export the current tree and receipt atomically.
+  ++native_tree_revision_;
+  native_tree_cancelled_->store(true, std::memory_order_release);
+  native_tree_cancelled_ = std::make_shared<std::atomic<bool>>(false);
+  CancelSharedTabCapture();
+  capture_after_projection_ = true;
+  RefreshSharedTabProjection();
 }
 
 }  // namespace ahoi::sync

@@ -76,7 +76,8 @@ class CloudKitSyncProviderMac final : public SyncProvider {
       const base::FilePath& state_path,
       std::unique_ptr<SyncPayloadCryptor> cryptor,
       bool bookmark_sync_enabled = false,
-      std::string verified_account_record_name = {});
+      std::string verified_account_record_name = {},
+      SettingAuthorizationSource setting_authorization = {});
   void ReceiveRecordForTesting(CKRecord* record);
   base::RepeatingCallback<bool()> MakeDelayedRecordDeliveryForTesting(
       CKRecord* record);

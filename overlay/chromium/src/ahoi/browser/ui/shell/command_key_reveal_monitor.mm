@@ -22,9 +22,16 @@ namespace ahoi {
 
 namespace {
 
-constexpr NSEventModifierFlags kOtherModifiers = NSEventModifierFlagShift |
-                                                 NSEventModifierFlagControl |
-                                                 NSEventModifierFlagOption;
+constexpr NSEventModifierFlags kOtherModifiers =
+    NSEventModifierFlagControl | NSEventModifierFlagOption;
+
+CommandRevealModifiers ToRevealModifiers(NSEventModifierFlags flags) {
+  return {
+      .command = (flags & NSEventModifierFlagCommand) != 0,
+      .shift = (flags & NSEventModifierFlagShift) != 0,
+      .other = (flags & kOtherModifiers) != 0,
+  };
+}
 
 }  // namespace
 
@@ -45,7 +52,7 @@ struct CommandKeyRevealMonitor::Impl {
   }
 
   // The browser window or one of its child windows (bubbles, the command
-  // bar, popups): Command held over any of them belongs to this window.
+  // bar, popups): Command+Shift held over any of them belongs to this window.
   bool BelongsToBrowser(NSWindow* candidate) const {
     NSWindow* const browser = window;
     for (NSWindow* w = candidate; w && browser; w = w.parentWindow) {
@@ -57,21 +64,18 @@ struct CommandKeyRevealMonitor::Impl {
   }
 
   void HandleFlagsChanged(NSEventModifierFlags flags) {
-    const bool held = (flags & NSEventModifierFlagCommand) != 0;
-    const bool other_modifier = (flags & kOtherModifiers) != 0;
-    const base::TimeTicks now = base::TimeTicks::Now();
-    if (held && !command_down) {
-      detector.OnPressed(now);
-    }
-    if (other_modifier) {
-      detector.Interrupt();
-    }
-    const bool released = !held && command_down;
-    command_down = held;
-    if (released && detector.OnReleased(now)) {
+    const CommandRevealTransition transition = chord_state.OnModifiersChanged(
+        ToRevealModifiers(flags), base::TimeTicks::Now());
+    if (transition.tapped) {
       tapped.Run();
     }
-    held_changed.Run(held);
+    held_changed.Run(transition.held);
+  }
+
+  void HandleOtherInput() {
+    if (chord_state.OnOtherInput()) {
+      held_changed.Run(false);
+    }
   }
 
   // Key status moved to a window outside this browser window (another
@@ -79,17 +83,16 @@ struct CommandKeyRevealMonitor::Impl {
   // monitor, so the press is dropped.
   void FocusLeft() {
     focus_inside = false;
-    detector.Interrupt();
-    command_down = false;
+    chord_state.ResetOnFocusLeft();
     held_changed.Run(false);
   }
 
-  // Key status came back from outside: Command may have changed meanwhile.
+  // Key status came back from outside: modifiers may have changed meanwhile.
   void FocusEntered() {
     focus_inside = true;
-    detector.Interrupt();
-    command_down = (NSEvent.modifierFlags & NSEventModifierFlagCommand) != 0;
-    held_changed.Run(command_down);
+    const bool held = chord_state.ResetOnFocusEntered(
+        ToRevealModifiers(NSEvent.modifierFlags));
+    held_changed.Run(held);
   }
 
   void OnResignedKey() {
@@ -122,8 +125,7 @@ struct CommandKeyRevealMonitor::Impl {
   NSWindow* __weak window = nil;
   HeldChangedCallback held_changed;
   base::RepeatingClosure tapped;
-  CommandTapDetector detector;
-  bool command_down = false;
+  CommandRevealChordState chord_state;
   bool focus_inside = false;
   id __strong flags_monitor = nil;
   id __strong input_monitor = nil;
@@ -159,12 +161,16 @@ CommandKeyRevealMonitor::CommandKeyRevealMonitor(
                                        const bool mine =
                                            impl->BelongsToBrowser(target);
                                        if (TracesCommandKey()) {
+                                         const CommandRevealModifiers mods =
+                                             ToRevealModifiers(
+                                                 event.modifierFlags);
                                          LOG(WARNING)
                                              << "ahoi-command-key flags="
-                                             << (event.modifierFlags &
-                                                         NSEventModifierFlagCommand
-                                                     ? "cmd"
-                                                     : "none")
+                                             << (mods.command && mods.shift
+                                                     ? "cmd+shift"
+                                                 : mods.command ? "cmd"
+                                                 : mods.shift   ? "shift"
+                                                                : "none")
                                              << " raw=0x" << std::hex
                                              << static_cast<uint64_t>(
                                                     event.modifierFlags)
@@ -186,23 +192,24 @@ CommandKeyRevealMonitor::CommandKeyRevealMonitor(
                                      return event;
                                    }];
 
-  // A key or button used while Command is down makes it a shortcut or a
-  // Command-click, wherever that event lands.
+  // A key or button used while Command+Shift is down makes it a shortcut or a
+  // modified click, wherever that event lands.
   impl_->input_monitor = [NSEvent
       addLocalMonitorForEventsMatchingMask:(NSEventMaskKeyDown |
                                             NSEventMaskLeftMouseDown |
                                             NSEventMaskRightMouseDown |
                                             NSEventMaskOtherMouseDown)
                                    handler:^NSEvent*(NSEvent* event) {
-                                     impl->detector.Interrupt();
+                                     impl->HandleOtherInput();
                                      return event;
                                    }];
 
-  // Cmd-Tab releases Command while another application is active, so this
-  // window's local monitor never sees that transition. Dropping the state
-  // when key status leaves the window keeps the surface from staying pinned
-  // open by a key that is no longer held. Key status moving to one of the
-  // window's own child windows is not leaving it.
+  // App-switching or system shortcuts (such as Cmd-Shift-4) release modifiers
+  // while another window or overlay is active, so this window's local monitor
+  // never sees that transition. Dropping the state when key status leaves the
+  // window keeps the surface from staying pinned open by a chord that is no
+  // longer held. Key status moving to one of the window's own child windows is
+  // not leaving it.
   impl_->resign_key_observer = [NSNotificationCenter.defaultCenter
       addObserverForName:NSWindowDidResignKeyNotification
                   object:nil
@@ -220,8 +227,8 @@ CommandKeyRevealMonitor::CommandKeyRevealMonitor(
                 }
               }];
 
-  // The reverse transition also has no flags-changed event: Cmd-Tab back into
-  // the window can leave Command held while the window becomes key.
+  // The reverse transition also has no flags-changed event: Cmd-Shift-Tab back
+  // into the window can leave the chord held while the window becomes key.
   impl_->become_key_observer = [NSNotificationCenter.defaultCenter
       addObserverForName:NSWindowDidBecomeKeyNotification
                   object:nil
@@ -234,12 +241,16 @@ CommandKeyRevealMonitor::CommandKeyRevealMonitor(
                 impl->OnBecameKey(notification.object);
               }];
 
-  // Attaching while Command is already down must reveal immediately, and a
-  // reattached view must not inherit a stale lease from before the detach.
+  // Attaching to the active window while Command+Shift is already down must
+  // reveal immediately, and a reattached view must not inherit a stale lease
+  // from before the detach. An inactive window waits for OnBecameKey so a
+  // release outside this window cannot leave kCommandHeld stuck.
   impl_->focus_inside = impl_->BelongsToBrowser(NSApp.keyWindow);
-  impl_->command_down =
-      (NSEvent.modifierFlags & NSEventModifierFlagCommand) != 0;
-  impl_->held_changed.Run(impl_->command_down);
+  const bool held = impl_->focus_inside
+                        ? impl_->chord_state.ResetOnFocusEntered(
+                              ToRevealModifiers(NSEvent.modifierFlags))
+                        : false;
+  impl_->held_changed.Run(held);
 }
 
 CommandKeyRevealMonitor::~CommandKeyRevealMonitor() = default;

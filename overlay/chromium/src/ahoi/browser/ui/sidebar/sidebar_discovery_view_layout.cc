@@ -211,8 +211,13 @@ SidebarDiscoveryView::SidebarDiscoveryView(
   input_layout->SetFlexForView(search_field_, 1);
   close_button_ = input_shell->AddChildView(
       std::make_unique<SidebarDiscoveryCloseButton>(base::BindRepeating(
-          [](base::WeakPtr<SidebarDiscoveryView> view, const ui::Event&) {
+          [](base::WeakPtr<SidebarDiscoveryView> view, const ui::Event& event) {
             if (view) {
+              // A press on a non-empty query only clears it; only a pointer
+              // press that closes discovery counts as a pointer dismissal.
+              view->set_dismissed_by_pointer(
+                  view->search_field_->GetText().empty() &&
+                  (event.IsMouseEvent() || event.IsGestureEvent()));
               view->CloseOrClear();
             }
           },

@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <map>
+#include <string>
+#include <string_view>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -207,6 +210,146 @@ SyncStore::Result SyncStore::CompactExpiredTombstones(
     return Result::kDatabaseError;
   }
   NotifyChanged();
+  return Result::kOk;
+}
+
+bool SyncStore::Checkpoint() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!IsReady() || in_memory_) {
+    return true;
+  }
+  return db_.CheckpointDatabase(/*truncate=*/true);
+}
+
+bool SyncStore::PruneNativeTreeJournalInTransaction(
+    std::string_view protected_receipt_id,
+    size_t max_receipts,
+    size_t max_observations) {
+  const std::string protected_id(protected_receipt_id);
+  sql::Statement prune_observations(db_.GetUniqueStatement(
+      "DELETE FROM sync_native_tree_observations "
+      "WHERE (?='' OR receipt_id<>?) AND rowid NOT IN ("
+      "SELECT rowid FROM sync_native_tree_observations "
+      "ORDER BY rowid DESC LIMIT ?)"));
+  prune_observations.BindString(0, protected_id);
+  prune_observations.BindString(1, protected_id);
+  prune_observations.BindInt64(2, static_cast<int64_t>(max_observations));
+  if (!prune_observations.Run()) {
+    return false;
+  }
+
+  // Always retain receipts still referenced by a retained observation as well
+  // as the active baseline receipt and newest planned receipts, so cancelled
+  // projections can never evict the native store's current baseline.
+  sql::Statement prune_receipts(db_.GetUniqueStatement(
+      "DELETE FROM sync_native_tree_receipts "
+      "WHERE (?='' OR receipt_id<>?) "
+      "AND receipt_id NOT IN ("
+      "SELECT receipt_id FROM sync_native_tree_observations) "
+      "AND rowid NOT IN ("
+      "SELECT rowid FROM sync_native_tree_receipts "
+      "ORDER BY rowid DESC LIMIT ?)"));
+  prune_receipts.BindString(0, protected_id);
+  prune_receipts.BindString(1, protected_id);
+  prune_receipts.BindInt64(2, static_cast<int64_t>(max_receipts));
+  return prune_receipts.Run();
+}
+
+void SyncStore::ReclaimFreeSpaceIfNeeded() {
+  if (!IsReady() || in_memory_) {
+    return;
+  }
+  int auto_vacuum = 0;
+  {
+    sql::Statement query(db_.GetUniqueStatement("PRAGMA auto_vacuum"));
+    if (query.Step()) {
+      auto_vacuum = query.ColumnInt(0);
+    }
+  }
+  int64_t freelist_count = 0;
+  {
+    sql::Statement query(db_.GetUniqueStatement("PRAGMA freelist_count"));
+    if (query.Step()) {
+      freelist_count = query.ColumnInt64(0);
+    }
+  }
+  int64_t page_count = 0;
+  {
+    sql::Statement query(db_.GetUniqueStatement("PRAGMA page_count"));
+    if (query.Step()) {
+      page_count = query.ColumnInt64(0);
+    }
+  }
+  // 2 = INCREMENTAL. Activating incremental auto_vacuum on an existing
+  // auto_vacuum=NONE database requires a one-time VACUUM; run it on fresh tiny
+  // databases or when >= 1 MiB (256 x 4 KiB pages) is reclaimable.
+  constexpr int kAutoVacuumIncremental = 2;
+  constexpr int64_t kVacuumFreelistThresholdPages = 256;
+  constexpr int64_t kFreshDatabaseMaxPages = 32;
+  constexpr int64_t kIncrementalVacuumFreelistThresholdPages = 64;
+  if (auto_vacuum != kAutoVacuumIncremental &&
+      (freelist_count >= kVacuumFreelistThresholdPages ||
+       page_count <= kFreshDatabaseMaxPages)) {
+    if (db_.Execute("PRAGMA auto_vacuum=2")) {
+      std::ignore = db_.Vacuum();
+    }
+  } else if (auto_vacuum == kAutoVacuumIncremental &&
+             freelist_count >= kIncrementalVacuumFreelistThresholdPages) {
+    std::ignore = db_.Execute("PRAGMA incremental_vacuum(512)");
+  }
+  std::ignore = db_.CheckpointDatabase(/*truncate=*/true);
+}
+
+SyncStore::Result SyncStore::PruneMaintenanceData(size_t max_receipts,
+                                                  size_t max_observations,
+                                                  size_t max_inbox_rows,
+                                                  bool reclaim_disk_space) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!IsReady()) {
+    return Result::kNotInitialized;
+  }
+  {
+    sql::Transaction transaction(&db_);
+    if (!transaction.Begin()) {
+      return Result::kDatabaseError;
+    }
+    if (!PruneNativeTreeJournalInTransaction({}, max_receipts,
+                                             max_observations)) {
+      return Result::kDatabaseError;
+    }
+    // Prune only consumed sync_inbox rows beyond the recent deduplication
+    // window that are already reflected in sync_records or
+    // sync_deletion_watermarks at an equal or newer version. Never touch
+    // unprocessed inbox rows, sync_outbox, sync_quarantine, sync_records, or
+    // sync_tombstones.
+    sql::Statement prune_inbox(db_.GetUniqueStatement(
+        "DELETE FROM sync_inbox "
+        "WHERE rowid NOT IN ("
+        "SELECT rowid FROM sync_inbox ORDER BY received_at DESC, rowid DESC "
+        "LIMIT ?) "
+        "AND ("
+        "EXISTS (SELECT 1 FROM sync_records r "
+        "WHERE r.entity_type=sync_inbox.entity_type "
+        "AND r.entity_id=sync_inbox.entity_id "
+        "AND (r.model_version,r.version_physical,r.version_logical,"
+        "r.version_device)>=(sync_inbox.version_model,"
+        "sync_inbox.version_physical,sync_inbox.version_logical,"
+        "sync_inbox.version_device)) "
+        "OR EXISTS (SELECT 1 FROM sync_deletion_watermarks w "
+        "WHERE w.entity_type=sync_inbox.entity_type "
+        "AND w.entity_id=sync_inbox.entity_id "
+        "AND (w.version_model,w.version_physical,w.version_logical,"
+        "w.version_device)>=(sync_inbox.version_model,"
+        "sync_inbox.version_physical,sync_inbox.version_logical,"
+        "sync_inbox.version_device)))"));
+    prune_inbox.BindInt64(0, static_cast<int64_t>(max_inbox_rows));
+    if (!prune_inbox.Run() || !transaction.Commit()) {
+      return Result::kDatabaseError;
+    }
+  }
+  if (reclaim_disk_space && !in_memory_) {
+    ReclaimFreeSpaceIfNeeded();
+  }
   return Result::kOk;
 }
 

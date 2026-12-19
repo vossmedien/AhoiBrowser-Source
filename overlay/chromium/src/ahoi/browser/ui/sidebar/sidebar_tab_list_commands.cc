@@ -31,6 +31,7 @@
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
+#include "chrome/browser/ui/tabs/tab_muted_utils.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/common/webui_url_constants.h"
 #include "components/tabs/public/tab_interface.h"
@@ -41,6 +42,7 @@
 #include "ui/base/window_open_disposition.h"
 #include "ui/events/event.h"
 #include "ui/events/keycodes/keyboard_codes.h"
+#include "ui/views/view_utils.h"
 #include "url/gurl.h"
 
 namespace ahoi::sidebar {
@@ -362,6 +364,43 @@ bool SidebarTabListAccess::MoveActiveTab(BrowserSidebarHostView* host,
     return true;
   }
   return false;
+}
+
+bool SidebarTabListAccess::RunCommand(BrowserSidebarHostView* host,
+                                      std::string_view id) {
+  if (id == shortcuts::kCloseAllTabs) {
+    host->CloseAllTemporaryTabs(
+        ui::KeyEvent(ui::EventType::kKeyPressed, ui::VKEY_UNKNOWN, ui::EF_NONE));
+    return true;
+  }
+  if (id == shortcuts::kToggleMuteAllTabs && host->tab_strip_model_) {
+    size_t muted = 0;
+    size_t unmuted = 0;
+    for (tabs::TabInterface* tab : *host->tab_strip_model_) {
+      if (content::WebContents* contents = tab ? tab->GetContents() : nullptr) {
+        ++(contents->IsAudioMuted() ? muted : unmuted);
+      }
+    }
+    const MuteAllAction action = DecideMuteAll(unmuted, muted);
+    if (action == MuteAllAction::kNone) {
+      return false;
+    }
+    for (tabs::TabInterface* tab : *host->tab_strip_model_) {
+      if (content::WebContents* contents = tab ? tab->GetContents() : nullptr) {
+        SetTabAudioMuted(contents, action == MuteAllAction::kMuteAll,
+                         TabMutedReason::kAudioIndicator,
+                         /*extension_id=*/std::string());
+      }
+    }
+    return true;
+  }
+  return RunListCommand(host, id);
+}
+
+bool RunBrowserSidebarTabListCommand(views::View* sidebar_host,
+                                     std::string_view command_id) {
+  auto* host = views::AsViewClass<BrowserSidebarHostView>(sidebar_host);
+  return host && SidebarTabListAccess::RunCommand(host, command_id);
 }
 
 }  // namespace ahoi::sidebar

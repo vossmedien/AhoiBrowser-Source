@@ -188,7 +188,9 @@ bool BrowserSidebarHostView::IsCommandIdEnabled(int command_id) const {
                                   command_id == kMoveFavoriteEarlier ? -1 : 1);
   }
   if (context_.scope == ContextMenuScope::kMultiSelection) {
-    if (command_id == kMultiCloseTabsCommand && close_all_temporary_) {
+    if ((command_id == kMultiCloseTabsCommand ||
+         command_id == kMultiDeleteCommand) &&
+        close_all_temporary_) {
       return false;
     }
     // The menu builder already filters actions for this selection. These IDs

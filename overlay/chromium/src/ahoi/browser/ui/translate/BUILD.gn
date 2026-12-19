@@ -26,22 +26,50 @@ source_set("translate_toolbar_button") {
     "translation_notice.cc",
     "translation_notice.h",
   ]
-  public_deps = [ "//ui/views" ]
+  public_deps = [
+    "//base",
+    "//ui/views",
+  ]
   deps = [
     ":translate_strings",
     "//ahoi/browser/translate:tab_helper",
     "//ahoi/browser/ui:visual_style",
-    "//base",
     "//base:i18n",
     "//chrome/app/vector_icons",
     "//chrome/browser/ui/browser_window",
     "//chrome/browser/ui/tabs:tab_strip",
     "//chrome/browser/ui/tabs:tab_strip_model_observer",
+    "//chrome/browser/ui/views/frame:browser_view_header",
     "//chrome/browser/ui/views/toolbar",
     "//content/public/browser",
     "//ui/accessibility",
     "//ui/base",
     "//ui/gfx",
+  ]
+}
+
+# The button needs a real Browser, so these run in ahoi_sidebar_tree_unittests
+# on Chromium's unit test support instead of the light target below.
+source_set("translate_toolbar_button_unit_tests") {
+  testonly = true
+  sources = [ "translate_toolbar_button_unittest.cc" ]
+  deps = [
+    ":translate_strings",
+    ":translate_toolbar_button",
+    "//ahoi/browser/session:session_bridge_test_support",
+    "//ahoi/browser/translate:tab_helper",
+    "//base",
+    "//base/test:test_support",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/navigator",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//content/public/browser",
+    "//testing/gtest",
+    "//ui/base",
+    "//ui/events",
+    "//ui/views",
+    "//ui/views:test_support",
+    "//url",
   ]
 }
 

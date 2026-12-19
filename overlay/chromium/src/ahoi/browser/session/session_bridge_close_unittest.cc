@@ -89,6 +89,8 @@ TEST_F(SessionBridgeTest, ClosingTheOnlyWindowKeepsSavedTabsAfterRestart) {
       profile()->GetPath().AppendASCII(kTabTreeDatabaseFilename);
   FlushPersistence();
   bridge_->Shutdown();
+  // Drain BLOCK_SHUTDOWN WAL persistence posted by Shutdown() before reopen.
+  task_environment()->RunUntilIdle();
 
   tab_tree::TabTreeStore reopened_store;
   ASSERT_TRUE(reopened_store.Initialize(database_path));

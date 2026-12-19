@@ -31,6 +31,7 @@ struct NavigationPageIdentity {
   // page), empty where the page has no host.
   std::u16string domain;
   Security security = Security::kNone;
+  bool web_page = false;
 
   bool operator==(const NavigationPageIdentity&) const = default;
 };

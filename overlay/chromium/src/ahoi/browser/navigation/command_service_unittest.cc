@@ -3,11 +3,13 @@
 
 #include "ahoi/browser/navigation/command_service.h"
 
+#include <map>
 #include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "base/functional/bind.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/time/time.h"
 #include "components/omnibox/browser/autocomplete_scheme_classifier.h"
@@ -365,6 +367,81 @@ TEST(CommandServiceTest, TenThousandItemIndexReturnsBoundedResults) {
 
   const std::vector<RankedCommand> results = service.Query(u"project", 20u);
   EXPECT_EQ(results.size(), 20u);
+}
+
+class CountingCommandObserver final : public CommandServiceObserver {
+ public:
+  void OnCommandIndexChanged(CommandItemType type) override {
+    ++counts[type];
+    ++total;
+  }
+
+  std::map<CommandItemType, int> counts;
+  int total = 0;
+};
+
+TEST(CommandServiceTest, ReplaceItemsSkipsNotificationWhenCategoryUnchanged) {
+  CommandService service;
+  CountingCommandObserver observer;
+  service.AddObserver(&observer);
+
+  // Empty-on-empty replacement is a no-op.
+  ASSERT_TRUE(service.ReplaceItems(CommandItemType::kWorkspace, {}));
+  EXPECT_EQ(observer.total, 0);
+
+  const CommandItem ws1 =
+      MakeItem(CommandItemType::kWorkspace, "ws-1", u"Work", 100);
+  const CommandItem ws2 =
+      MakeItem(CommandItemType::kWorkspace, "ws-2", u"Personal", 100);
+  ASSERT_TRUE(service.ReplaceItems(CommandItemType::kWorkspace, {ws1, ws2}));
+  EXPECT_EQ(observer.total, 1);
+  EXPECT_EQ(observer.counts[CommandItemType::kWorkspace], 1);
+
+  // Identical snapshot skips re-indexing and observer notification.
+  ASSERT_TRUE(service.ReplaceItems(CommandItemType::kWorkspace, {ws1, ws2}));
+  EXPECT_EQ(observer.total, 1);
+
+  // Invalid replacement leaves existing snapshot intact and notifies nobody.
+  CommandItem invalid = ws1;
+  invalid.title = u"   ";
+  EXPECT_FALSE(service.ReplaceItems(CommandItemType::kWorkspace, {invalid}));
+  EXPECT_EQ(observer.total, 1);
+
+  // Actual mutation notifies once.
+  CommandItem renamed = ws2;
+  renamed.title = u"Private";
+  ASSERT_TRUE(
+      service.ReplaceItems(CommandItemType::kWorkspace, {ws1, renamed}));
+  EXPECT_EQ(observer.total, 2);
+
+  // Clearing to empty notifies once; subsequent ClearItems is a no-op.
+  ASSERT_TRUE(service.ReplaceItems(CommandItemType::kWorkspace, {}));
+  EXPECT_EQ(observer.total, 3);
+  service.ClearItems(CommandItemType::kWorkspace);
+  EXPECT_EQ(observer.total, 3);
+
+  service.RemoveObserver(&observer);
+}
+
+TEST(CommandServiceTest, QueryInvokesPendingRefreshCallbackBeforeReading) {
+  CommandService service;
+  int flush_calls = 0;
+  service.SetPendingRefreshCallback(base::BindRepeating(
+      [](CommandService* target, int* calls) {
+        ++(*calls);
+        EXPECT_TRUE(target->ReplaceItems(
+            CommandItemType::kSavedPage,
+            {MakeItem(CommandItemType::kSavedPage, "flushed-page",
+                      u"Flushed target", 120)}));
+      },
+      &service, &flush_calls));
+
+  const std::vector<RankedCommand> results =
+      service.Query(u"flushed target", 10u);
+  EXPECT_EQ(flush_calls, 1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results.front().item.stable_id, "flushed-page");
+  service.SetPendingRefreshCallback({});
 }
 
 }  // namespace

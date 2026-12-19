@@ -101,6 +101,22 @@ TEST_F(CommandBarViewPointerTest, RowsReceiveThePointerOverTheirLabels) {
   }
 }
 
+TEST_F(CommandBarViewPointerTest, PointerMotionKeepsSelectedKeycapStable) {
+  view_->SetInitialQuery(u"project", /*prefer_input_fallback=*/false);
+  auto* row = view_->row_for_testing(0);
+  ASSERT_TRUE(row);
+  views::View* keycap = row->children().back();
+  ASSERT_TRUE(keycap->GetVisible());
+  int changes = 0;
+  auto subscription = keycap->AddVisibleChangedCallback(
+      base::BindRepeating([](int* count) { ++*count; }, &changes));
+  view_->HoverResultForTesting(0, gfx::Point(1, 1));
+  view_->HoverResultForTesting(0, gfx::Point(60, 10));
+  view_->HoverResultForTesting(0, gfx::Point(110, 10));
+  EXPECT_EQ(0, changes);
+  EXPECT_TRUE(keycap->GetVisible());
+}
+
 // Option+Return opens the accepted address as a split, Shift+Return as a
 // preview; plain Return keeps the bar's own disposition.
 TEST_F(CommandBarViewPointerTest, ReturnModifiersOverrideTheDisposition) {

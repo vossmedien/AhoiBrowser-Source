@@ -14,6 +14,14 @@ namespace ahoi::sync::serialization_internal {
 
 using Dict = base::DictValue;
 
+void SetTarget(Dict& dict,
+               const std::optional<SharedTabTargetKind>& kind,
+               const std::optional<std::string>& local_scheme);
+bool ReadTarget(const Dict& dict,
+                bool folder,
+                std::optional<SharedTabTargetKind>* kind,
+                std::optional<std::string>* local_scheme);
+
 // Shared wire primitives. Keep existing entities' timestamp, clock and JSON
 // semantics here so new domains cannot diverge from the established wire
 // format.

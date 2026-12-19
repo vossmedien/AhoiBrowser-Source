@@ -30,44 +30,26 @@ class Background;
 
 namespace ahoi {
 
-// The command bar's colour roles (design "Befehlsleiste – Vorschau rechts",
-// 8 November 2026). In dark appearance every role resolves to the mockup's
-// exact value; in light appearance (and for roles without a mockup value) it
-// resolves to the semantic visual_style role, so light, the user's main
-// colour and Increase Contrast stay with the ColorProvider.
-//
+// Dark surfaces use the command palette in GetCommandBarDarkColor.
+// Light surfaces and semantic roles follow the active ColorProvider.
 // The Ahoi ColorIds (kColorAhoi*) are declared in Chromium's
 // chrome_color_id.h, which is patched outside this tree, so these roles are
 // resolved here against the active ColorProvider instead.
 enum class CommandBarColor {
-  // Panel and preview card surface: #232529.
   kPanel,
-  // Input field and preview thumbnail area: #2c2e33.
   kInputFill,
-  // Primary text, website and verbatim titles, selected titles: #f2f2f4.
   kText,
-  // Titles of tabs, saved pages and history: #ececef.
   kLocalTitle,
-  // Titles of the engine's query suggestions: #dcdde1.
   kQueryText,
-  // Second lines, trailing kind labels, footer hints: #a7a9b0.
   kMutedText,
-  // Group headers: #9a9ca3.
   kSectionText,
-  // The hairline between the web and the local group: #3a3d43.
   kDivider,
-  // The hairline above the footer hints: #34373d.
   kFooterDivider,
-  // A hovered row: #34373d.
   kHover,
-  // The selected row: #2f8cff at 0x26 alpha, inset 1 px #2f8cff at 0x66.
   kSelectedFill,
   kSelectedBorder,
-  // Trailing label of the search for the typed text and the ↵ keycap:
-  // #c9d6ff on a #6e8fd6 outline.
   kAcceptText,
   kKeycapBorder,
-  // The preview card's address line: #9cc3ff.
   kAddress,
   // The round disc behind an engine icon: white.
   kIconDisc,

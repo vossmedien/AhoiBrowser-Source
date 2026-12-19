@@ -42,7 +42,8 @@ int SidebarMediaOverlayView::scroll_bottom_inset_for_testing() const {
 
 void SidebarMediaOverlayView::Layout(PassKey) {
   const gfx::Rect bounds = GetContentsBounds();
-  scroll_view_->SetBoundsRect(bounds);
+  // Only the floating player is inset. The scroll thumb uses the outer edge.
+  scroll_view_->SetBoundsRect(GetLocalBounds());
 
   int overlay_height = 0;
   if (media_overlay_->GetVisible()) {

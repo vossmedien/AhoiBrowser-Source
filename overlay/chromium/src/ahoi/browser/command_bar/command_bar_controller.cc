@@ -79,9 +79,7 @@ bool IsPageItem(CommandItemType type) {
          type == CommandItemType::kHistory;
 }
 
-// Page rows read "title / domain or visit time ... kind" (design A,
-// 7 November 2026). Commands, folders and Workspaces keep their trailing
-// text (for example a shortcut).
+// Only page rows use the trailing kind label. Commands keep their shortcuts.
 void PresentPageItem(const CommandItem& item,
                      CommandBarSuggestion& suggestion) {
   if (!IsPageItem(item.type)) {
@@ -115,25 +113,28 @@ constexpr size_t kMaximumIndexedCandidates = 64u;
 constexpr base::TimeDelta kHistoryRefreshInterval = base::Seconds(30);
 
 const gfx::VectorIcon* GetCommandIcon(std::string_view stable_id) {
-  if (stable_id == "browser.downloads") {
+  if (stable_id == "page.copy-link")
+    return &vector_icons::kLinkIcon;
+  if (stable_id == "page.copy-markdown-link")
+    return &vector_icons::kContentCopyIcon;
+  if (stable_id == "page.reading-mode")
+    return &vector_icons::kDescriptionIcon;
+  if (stable_id == "page.open-in-browser")
+    return &vector_icons::kOpenInNewFlippableIcon;
+  if (stable_id == "browser.downloads")
     return &vector_icons::kDownloadIcon;
-  }
-  if (stable_id == "browser.history") {
+  if (stable_id == "browser.history")
     return &vector_icons::kHistoryIcon;
-  }
-  if (stable_id == "browser.settings") {
+  if (stable_id == "browser.settings")
     return &vector_icons::kSettingsIcon;
-  }
   if (stable_id == "browser.reload" ||
       stable_id == "browser.reload-bypassing-cache" ||
       stable_id == "developer.clear-site-cache" ||
       stable_id == "developer.reset-page") {
     return &vector_icons::kRefreshIcon;
   }
-  if (stable_id == "developer.reveal-passwords") {
-    return &vector_icons::kPasswordManagerIcon;
-  }
-  if (stable_id.starts_with("http-auth.")) {
+  if (stable_id == "developer.reveal-passwords" ||
+      stable_id.starts_with("http-auth.")) {
     return &vector_icons::kPasswordManagerIcon;
   }
   if (stable_id == "developer.toggle-images" ||
@@ -141,8 +142,6 @@ const gfx::VectorIcon* GetCommandIcon(std::string_view stable_id) {
       stable_id == "developer.screenshot-full-page") {
     return &vector_icons::kPhotoIcon;
   }
-  // ADR 0012: moving a node into another Workspace, and a whole Workspace
-  // joining another one (by default as one folder named after it).
   if (stable_id.starts_with(internal::kMoveToWorkspaceCommandPrefix)) {
     return &vector_icons::kArrowRightAltIcon;
   }

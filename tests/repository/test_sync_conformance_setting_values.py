@@ -41,7 +41,7 @@ class SettingValueVectorsTest(unittest.TestCase):
 
     def test_catalogue_matches_both_platform_sources(self):
         catalogue = set(self.document()["catalogueIds"])
-        self.assertEqual(len(catalogue), 26)
+        self.assertEqual(len(catalogue), 49)
         self.assertEqual(cpp_ids(), catalogue)
         self.assertEqual(swift_ids(), catalogue)
 

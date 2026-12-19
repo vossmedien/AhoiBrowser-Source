@@ -1,8 +1,240 @@
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+index c92aa4b10590eaea39f58a7f1c228509f3ae6a57..e5eaf2d53322a2d485387a4d82337a6be135f9dd 100644
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -149,6 +149,59 @@ actions::ActionItem* FindAction(actions::ActionId action_id,
+   return actions::ActionManager::Get().FindAction(action_id, root_action_item);
+ }
+ 
++// An empty Ahoi workspace shows no page, while the shared tab model keeps
++// another workspace's tab active. Commands that read or act on the shown page
++// must not reach that hidden tab.
++bool IsAhoiEmptyWorkspaceShown(const BrowserWindowInterface* browser) {
++  const BrowserView* const browser_view =
++      BrowserView::GetBrowserViewForBrowser(browser);
++  return browser_view && browser_view->IsAhoiEmptyStateVisible();
++}
++
++bool IsAhoiPageCommand(int id) {
++  switch (id) {
++    case IDC_BACK:
++    case IDC_FORWARD:
++    case IDC_RELOAD:
++    case IDC_RELOAD_BYPASSING_CACHE:
++    case IDC_RELOAD_CLEARING_CACHE:
++    case IDC_STOP:
++    case IDC_HOME:
++    case IDC_CLOSE_TAB:
++    case IDC_WINDOW_CLOSE_OTHER_TABS:
++    case IDC_WINDOW_CLOSE_TABS_TO_RIGHT:
++    case IDC_MOVE_TAB_TO_NEW_WINDOW:
++    case IDC_DUPLICATE_TAB:
++    case IDC_WINDOW_MUTE_SITE:
++    case IDC_WINDOW_PIN_TAB:
++    case IDC_WINDOW_GROUP_TAB:
++    case IDC_COPY_URL:
++    case IDC_BOOKMARK_THIS_TAB:
++    case IDC_READING_LIST_MENU_ADD_TAB:
++    case IDC_SHARING_HUB:
++    case IDC_SEND_TAB_TO_SELF:
++    case IDC_QRCODE_GENERATOR:
++    case IDC_SAVE_PAGE:
++    case IDC_PRINT:
++    case IDC_BASIC_PRINT:
++    case IDC_FIND:
++    case IDC_FIND_NEXT:
++    case IDC_FIND_PREVIOUS:
++    case IDC_VIEW_SOURCE:
++    case IDC_SHOW_TRANSLATE:
++    case IDC_SHOW_READING_MODE:
++    case IDC_SHOW_READING_MODE_KEYBOARD:
++    case IDC_ZOOM_PLUS:
++    case IDC_ZOOM_NORMAL:
++    case IDC_ZOOM_MINUS:
++    case IDC_INSTALL_PWA:
++    case IDC_CREATE_SHORTCUT:
++      return true;
++    default:
++      return false;
++  }
++}
++
+ #if BUILDFLAG(IS_CHROMEOS)
+ bool IsLockedForOnTask(BrowserWindowInterface* browser) {
+   if (features::IsUseUnifiedLockedStateControllerEnabled()) {
+@@ -524,6 +577,9 @@ bool BrowserCommandController::SupportsCommand(int id) const {
+ }
+ 
+ bool BrowserCommandController::IsCommandEnabled(int id) const {
++  if (IsAhoiPageCommand(id) && IsAhoiEmptyWorkspaceShown(browser_)) {
++    return false;
++  }
+   return command_updater_->IsCommandEnabled(id);
+ }
+ 
+@@ -1147,6 +1203,26 @@ void BrowserCommandController::UpdateCommandsForTabState() {
+     return;
+   }
+ 
++  // IsCommandEnabled() refuses page commands in an empty Ahoi workspace. The
++  // toolbar buttons observe the updater, so disable theirs here as well;
++  // leaving the empty state calls TabStateChanged() and recomputes them.
++  // The updater writes the action items: the pinned copy-link, print,
++  // translate and send-tab buttons invoke their item for the active tab
++  // without asking the command controller, and a disabled item refuses.
++  const bool empty_workspace = IsAhoiEmptyWorkspaceShown(browser_);
++  if (auto* const copy_url_action = FindAction(kActionCopyUrl, browser_)) {
++    copy_url_action->SetEnabled(!empty_workspace && CanCopyUrl(browser_));
++  }
++  if (empty_workspace) {
++    for (const int id : {IDC_BACK, IDC_FORWARD, IDC_RELOAD,
++                         IDC_RELOAD_BYPASSING_CACHE, IDC_RELOAD_CLEARING_CACHE,
++                         IDC_SHOW_TRANSLATE, IDC_SEND_TAB_TO_SELF}) {
++      command_updater_->UpdateCommandEnabled(id, false);
++    }
++    UpdatePrintingState();
++    return;
++  }
++
+   content::WebContents* current_web_contents =
+       browser_->tab_strip_model()->GetActiveWebContents();
+   if (!current_web_contents) {  // May be NULL during tab restore.
+@@ -1657,10 +1733,14 @@ void BrowserCommandController::UpdatePrintingState() {
+     return;
+   }
+ 
+-  command_updater_->UpdateCommandEnabled(IDC_PRINT, CanPrint(browser_));
++  // A hidden tab of another workspace can still change its printing state;
++  // an empty Ahoi workspace has no page to print.
++  const bool page_shown = !IsAhoiEmptyWorkspaceShown(browser_);
++  command_updater_->UpdateCommandEnabled(IDC_PRINT,
++                                         page_shown && CanPrint(browser_));
+ #if BUILDFLAG(ENABLE_PRINTING)
+   command_updater_->UpdateCommandEnabled(IDC_BASIC_PRINT,
+-                                         CanBasicPrint(browser_));
++                                         page_shown && CanBasicPrint(browser_));
+ #endif
+ }
+ 
+@@ -1721,6 +1801,12 @@ void BrowserCommandController::UpdateReloadStopState(bool is_loading,
+     return;
+   }
+ 
++  // An empty Ahoi workspace shows no page: a hidden tab of another
++  // workspace that loads must not turn its reload button into stop.
++  if (IsAhoiEmptyWorkspaceShown(browser_)) {
++    is_loading = false;
++    force = true;
++  }
+   window()->UpdateReloadStopState(is_loading, force);
+   command_updater_->UpdateCommandEnabled(IDC_STOP, is_loading);
+   UpdateCloseFindOrStop();
+diff --git a/chrome/browser/ui/cocoa/handoff_observer.h b/chrome/browser/ui/cocoa/handoff_observer.h
+index 1dd535664732195e90f1abd2ff9c967b15713138..4d1047ef8ca203647c0d3393e297c500fca0db37 100644
+--- a/chrome/browser/ui/cocoa/handoff_observer.h
++++ b/chrome/browser/ui/cocoa/handoff_observer.h
+@@ -7,6 +7,7 @@
+ 
+ #import <Cocoa/Cocoa.h>
+ 
++#include "base/callback_list.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/scoped_observation.h"
+ #include "chrome/browser/ui/browser_window/public/browser_collection_observer.h"
+@@ -66,13 +67,20 @@ class HandoffObserver : public BrowserCollectionObserver,
+   // Makes this object stop observing the WebContents.
+   void StopObservingWebContents();
+ 
+-  // Returns the active WebContents. May return nullptr.
++  // Returns the active WebContents. May return nullptr, also while an empty
++  // Ahoi workspace shows no page and another workspace's tab stays active.
+   content::WebContents* GetActiveWebContents();
+ 
++  // Offers the shown page again after a workspace switch.
++  void OnAhoiEmptyStateChanged();
++
+   // This pointer is always up to date, and points to the most recently
+   // activated browser, or nullptr if no browsers exist.
+   raw_ptr<BrowserWindowInterface> active_browser_ = nullptr;
+ 
++  // Follows the active browser's empty Ahoi workspace surface.
++  base::CallbackListSubscription ahoi_empty_state_subscription_;
++
+   // TODO(crbug.com/495682093): remove when the HandoffObserver is no
+   // longer outliving the GlobalBrowserCollection it observes.
+   base::ScopedObservation<GlobalBrowserCollection,
+diff --git a/chrome/browser/ui/cocoa/handoff_observer.mm b/chrome/browser/ui/cocoa/handoff_observer.mm
+index eddabd9a1c4fefb90315a4a8105c686625dc3be5..6ac7431ae075bc042e437b3ada1426013f1e3f58 100644
+--- a/chrome/browser/ui/cocoa/handoff_observer.mm
++++ b/chrome/browser/ui/cocoa/handoff_observer.mm
+@@ -8,6 +8,7 @@
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
++#include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "content/public/browser/navigation_entry.h"
+ #include "content/public/browser/navigation_handle.h"
+ #include "content/public/browser/web_contents.h"
+@@ -68,12 +69,23 @@ void HandoffObserver::SetActiveBrowser(BrowserWindowInterface* active_browser) {
+     active_browser_->GetTabStripModel()->RemoveObserver(this);
+     StopObservingWebContents();
+   }
++  ahoi_empty_state_subscription_ = {};
+ 
+   active_browser_ = active_browser;
+ 
+   if (active_browser_) {
+     active_browser_->GetTabStripModel()->AddObserver(this);
+-    content::WebContents* web_contents = GetActiveWebContents();
++    if (BrowserView* const browser_view =
++            BrowserView::GetBrowserViewForBrowser(active_browser_)) {
++      ahoi_empty_state_subscription_ =
++          browser_view->RegisterAhoiEmptyStateChanged(
++              base::BindRepeating(&HandoffObserver::OnAhoiEmptyStateChanged,
++                                  base::Unretained(this)));
++    }
++    // Observe the active tab also while an empty workspace hides it, so its
++    // page changes reach Handoff once the workspace shows it again.
++    content::WebContents* web_contents =
++        active_browser_->GetTabStripModel()->GetActiveWebContents();
+     if (web_contents) {
+       StartObservingWebContents(web_contents);
+     }
+@@ -95,5 +107,17 @@ content::WebContents* HandoffObserver::GetActiveWebContents() {
+     return nullptr;
+   }
+ 
++  // An empty Ahoi workspace shows no page; the tab model's active tab belongs
++  // to another workspace there and must not be offered to other devices.
++  const BrowserView* const browser_view =
++      BrowserView::GetBrowserViewForBrowser(active_browser_);
++  if (browser_view && browser_view->IsAhoiEmptyStateVisible()) {
++    return nullptr;
++  }
++
+   return active_browser_->GetTabStripModel()->GetActiveWebContents();
+ }
++
++void HandoffObserver::OnAhoiEmptyStateChanged() {
++  [delegate_ handoffContentsChanged:GetActiveWebContents()];
++}
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 5a1cc3403f2fbd71e76d4e095401520411dccdb1..291fae994a517418949fbd5ee17feabdf2394734 100644
+index c29f17dac3e3dc16d79a151fbd569aaff792a4a2..3ab61c6afb19a7b2615d561c300fc8442a7a0f02 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -1685,6 +1685,14 @@ void BrowserView::SetAhoiEmptyStateVisible(bool visible,
+@@ -1668,6 +1668,11 @@ bool BrowserView::IsAhoiBrowserSurface() const {
+          vertical_tab_strip_region_view_->ahoi_sidebar_tree_view();
+ }
+ 
++bool BrowserView::IsAhoiEmptyStateVisible() const {
++  return multi_contents_view_ &&
++         multi_contents_view_->IsAhoiEmptyStateVisibleForTesting();
++}
++
+ void BrowserView::BeginAhoiSidebarTabDrag(
+     const ahoi::drag::SidebarTabDragPayload& payload) {
+   views::View* const sidebar_host =
+@@ -1694,6 +1699,14 @@ void BrowserView::SetAhoiEmptyStateVisible(bool visible,
    const bool was_visible =
        multi_contents_view_->IsAhoiEmptyStateVisibleForTesting();
    multi_contents_view_->SetAhoiEmptyStateVisible(visible);
@@ -17,27 +249,302 @@ index 5a1cc3403f2fbd71e76d4e095401520411dccdb1..291fae994a517418949fbd5ee17feabd
  
    // Empty workspaces change the rendered context without changing native tabs.
    // Reuse native panel caching/reconciliation and avoid duplicate tab events.
-@@ -2895,7 +2903,10 @@ void BrowserView::UpdateToolbar(content::WebContents* contents) {
+@@ -1734,6 +1747,36 @@ void BrowserView::SetAhoiEmptyStateVisible(bool visible,
+       UpdateUIForContents(active_contents, /*should_layout_immediately=*/false);
+     }
+   }
++
++  // The tab model keeps its active tab across this switch, so nothing else
++  // refreshes the surfaces that name or act on the shown page. Entering the
++  // empty state clears the omnibox, its page actions, the window title and
++  // the page commands; leaving it restores them for the active tab at once.
++  // The constructor sets the initial state before the widget exists; the
++  // first title and toolbar update come with the widget then.
++  if (was_visible != visible && !native_tab_change && browser_ &&
++      browser_widget_) {
++    content::WebContents* const active =
++        browser_->GetTabStripModel()->GetActiveWebContents();
++    UpdateToolbar(active);
++    UpdateTitleBar();
++    UpdateAccessibleNameForRootView();
++    UpdateAccessibleURLForRootView(visible || !active ? GURL()
++                                                      : active->GetURL());
++    if (auto* const commands =
++            chrome::BrowserCommandController::From(browser_.get())) {
++      commands->TabStateChanged();
++      // The reload button shows stop only for a shown page that loads.
++      commands->LoadingStateChanged(active && active->IsLoading(),
++                                    /*force=*/true);
++    }
++    ahoi_empty_state_changed_callbacks_.Notify();
++  }
++}
++
++base::CallbackListSubscription BrowserView::RegisterAhoiEmptyStateChanged(
++    base::RepeatingClosure callback) {
++  return ahoi_empty_state_changed_callbacks_.Add(std::move(callback));
+ }
+ 
+ views::LabelButton* BrowserView::GetGlicButton() {
+@@ -2892,19 +2935,30 @@ void BrowserView::UpdateReloadStopState(bool is_loading, bool force) {
+   if (reload_button) {
+     reload_button->ChangeMode(mode, force);
+   }
++  // ChangeMode() enables the button; an empty Ahoi workspace has no page to
++  // reload, and its reload command stays disabled.
++  if (toolbar_ && IsAhoiEmptyStateVisible()) {
++    if (views::View* const reload_view =
++            toolbar_->GetViewByID(VIEW_ID_RELOAD_BUTTON)) {
++      reload_view->SetEnabled(false);
++    }
++  }
+ }
+ 
+ void BrowserView::UpdateToolbar(content::WebContents* contents) {
+   // We may end up here during destruction.
+   if (toolbar_) {
+-    toolbar_->Update(contents);
++    // A hidden tab of another workspace may still load and report changes;
++    // the empty surface's toolbar keeps showing no page.
++    toolbar_->Update(IsAhoiEmptyStateVisible() ? nullptr : contents);
+   }
+   if (GetIsFloatingType() && browser_widget_) {
+     browser_widget_->UpdateWindowIcon();
    }
    if (ahoi_navigation_surface_controller_) {
      ahoi_navigation_surface_controller_->SetPageIdentity(
 -        GetAhoiPageIdentity(browser_.get()));
-+        multi_contents_view_ &&
-+                multi_contents_view_->IsAhoiEmptyStateVisibleForTesting()
-+            ? ahoi::NavigationPageIdentity()
-+            : GetAhoiPageIdentity(browser_.get()));
++        IsAhoiEmptyStateVisible() ? ahoi::NavigationPageIdentity()
++                                  : GetAhoiPageIdentity(browser_.get()));
    }
    for (ContentsContainerView* contents_container :
         multi_contents_view_->contents_container_views()) {
-@@ -2906,7 +2917,10 @@ void BrowserView::UpdateToolbar(content::WebContents* contents) {
+@@ -2915,7 +2969,8 @@ void BrowserView::UpdateToolbar(content::WebContents* contents) {
  bool BrowserView::UpdateToolbarSecurityState() {
    if (ahoi_navigation_surface_controller_) {
      ahoi_navigation_surface_controller_->SetPageIdentity(
 -        GetAhoiPageIdentity(browser_.get()));
-+        multi_contents_view_ &&
-+                multi_contents_view_->IsAhoiEmptyStateVisibleForTesting()
-+            ? ahoi::NavigationPageIdentity()
-+            : GetAhoiPageIdentity(browser_.get()));
++        IsAhoiEmptyStateVisible() ? ahoi::NavigationPageIdentity()
++                                  : GetAhoiPageIdentity(browser_.get()));
    }
    // We may end up here during destruction.
    if (toolbar_) {
+@@ -3531,6 +3586,11 @@ void BrowserView::DidFinishNavigation(
+ }
+ 
+ void BrowserView::DidStopLoading() {
++  // A hidden tab of another workspace that finishes loading must not name
++  // the empty workspace's document.
++  if (IsAhoiEmptyStateVisible()) {
++    return;
++  }
+   if (content::WebContents* contents = GetActiveWebContents()) {
+     UpdateAccessibleURLForRootView(contents->GetURL());
+   }
+@@ -4313,9 +4373,15 @@ bool BrowserView::CanActivate() const {
+ }
+ 
+ std::u16string BrowserView::GetWindowTitle() const {
++  // An empty workspace shows no page, so its title must not name the tab that
++  // stays active in the shared tab model for another workspace.
+   std::u16string title =
+-      WindowMetadataController::From(browser_.get())
+-          ->GetWindowTitleForCurrentTab(true /* include_app_name */);
++      IsAhoiEmptyStateVisible()
++          ? WindowMetadataController::From(browser_.get())
++                ->GetWindowTitleFromWebContents(true /* include_app_name */,
++                                                nullptr)
++          : WindowMetadataController::From(browser_.get())
++                ->GetWindowTitleForCurrentTab(true /* include_app_name */);
+ #if BUILDFLAG(IS_MAC)
+   bool any_tab_playing_audio = false;
+   bool any_tab_playing_muted_audio = false;
+@@ -4353,13 +4419,18 @@ std::u16string BrowserView::GetAccessibleWindowTitleForChannelAndProfile(
+   // like playing audio or network error.
+   int active_index = browser_->GetTabStripModel()->active_index();
+   std::u16string title;
+-  if (active_index > -1) {
++  if (active_index > -1 && !IsAhoiEmptyStateVisible()) {
+     title = tabs::GetAccessibleTabLabel(
+         browser_->GetTabStripModel()->GetActiveTab(),
+         /*is_for_tab=*/false);
+   } else {
+-    title = WindowMetadataController::From(browser_.get())
+-                ->GetWindowTitleForCurrentTab(false /* include_app_name */);
++    title = IsAhoiEmptyStateVisible()
++                ? WindowMetadataController::From(browser_.get())
++                      ->GetWindowTitleFromWebContents(
++                          false /* include_app_name */, nullptr)
++                : WindowMetadataController::From(browser_.get())
++                      ->GetWindowTitleForCurrentTab(
++                          false /* include_app_name */);
+   }
+ 
+   // Add the name of the browser, unless this is an app window.
+@@ -6700,7 +6771,9 @@ bool BrowserView::IsAhoiDeveloperToolbarSurfaceShowing(
+ }
+ 
+ bool BrowserView::CanExecuteAhoiDeveloperAction() const {
+-  if (!browser_) {
++  // Site data and cache actions target the shown page; an empty workspace
++  // shows none, only another workspace's hidden active tab.
++  if (!browser_ || IsAhoiEmptyStateVisible()) {
+     return false;
+   }
+   if (ahoi_developer_toolkit_controller_) {
+diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
+index 5acd929c66060475bca60173a03f2535be21fc56..679cc60fc4ddd385456ff327c6117dd7fb5c36b2 100644
+--- a/chrome/browser/ui/views/frame/browser_view.h
++++ b/chrome/browser/ui/views/frame/browser_view.h
+@@ -337,6 +337,16 @@ class BrowserView : public BrowserWindow,
+ 
+   void SetAhoiEmptyStateVisible(bool visible, bool native_tab_change = false);
+ 
++  // True while the empty surface replaces the page. The tab model can still
++  // hold another workspace's active tab then; surfaces that name or act on
++  // the shown page (omnibox, title, page commands) must ignore that tab.
++  bool IsAhoiEmptyStateVisible() const;
++
++  // Runs `callback` after a workspace switch shows or hides the empty
++  // surface, for observers outside the view that name the shown page.
++  base::CallbackListSubscription RegisterAhoiEmptyStateChanged(
++      base::RepeatingClosure callback);
++
+   // Makes drags originating from a WebContents split-pane handle publish the
+   // same visible sidebar targets and lifecycle state as sidebar-row drags.
+   void BeginAhoiSidebarTabDrag(
+@@ -1371,6 +1381,9 @@ class BrowserView : public BrowserWindow,
+   std::unique_ptr<ahoi::NavigationSurfaceController>
+       ahoi_navigation_surface_controller_;
+ 
++  // Notified when a workspace switch shows or hides the empty surface.
++  base::RepeatingClosureList ahoi_empty_state_changed_callbacks_;
++
+   // The view responsible for housing the contents of the vertical tab strip.
+   raw_ptr<VerticalTabStripRegionView> vertical_tab_strip_region_view_ = nullptr;
+   raw_ptr<VerticalTabStripBackgroundBlurBackdrop>
+diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+index fd5454215bb47b0c1b8b6f96bb820dd0cf404ed8..ad5624db654b675f9720904a0f1e8a9eecdf045a 100644
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+@@ -605,6 +605,10 @@ void LocationBarView::Init() {
+         views::Button::STATE_NORMAL,
+         ui::ImageModel::FromVectorIcon(vector_icons::kContentCopyIcon,
+                                        kColorOmniboxActionIcon, 18));
++    copy_url_button->SetImageModel(
++        views::Button::STATE_DISABLED,
++        ui::ImageModel::FromVectorIcon(vector_icons::kContentCopyIcon,
++                                       kColorToolbarButtonIconDisabled, 18));
+     // IDS_COPY_URL is a menu label and may contain a platform mnemonic marker
+     // (for example "&URL kopieren"). Tooltips and accessible names are plain
+     // text surfaces and must never expose that accelerator syntax.
+@@ -1265,6 +1269,10 @@ void LocationBarView::Update(WebContents* contents) {
+   }
+   UpdateAhoiDeveloperButtons();
+   UpdateAhoiPrivacyButton();
++  if (ahoi_copy_url_button_) {
++    // Copying names the shown page; an empty Ahoi workspace shows none.
++    ahoi_copy_url_button_->SetEnabled(GetWebContents() != nullptr);
++  }
+ 
+   {
+     base::AutoReset<bool> in_update(&in_update_, skip_redundant_updates);
+@@ -2993,7 +3001,9 @@ bool LocationBarView::in_popup_state_transition() const {
+ }
+ 
+ page_actions::PageActionController* LocationBarView::GetPageActionController() {
+-  if (!browser_) {
++  // GetWebContents() is null while an empty Ahoi workspace shows no page;
++  // the tab that stays active for another workspace keeps its page actions.
++  if (!browser_ || !GetWebContents()) {
+     return nullptr;
+   }
+ 
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+index 45a9b7a0c541a2e76262936259a2c6e0c03fadbc..ca355e3c328d3cfa965c2190158f452ca2d0b1d9 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+@@ -19,6 +19,7 @@
+ #include "base/metrics/histogram_functions.h"
+ #include "base/metrics/user_metrics.h"
+ #include "base/metrics/user_metrics_action.h"
++#include "base/no_destructor.h"
+ #include "base/notimplemented.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/trace_event/trace_event.h"
+@@ -67,6 +68,7 @@
+ #include "chrome/browser/ui/tabs/tab_strip_prefs.h"
+ #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
+ #include "chrome/browser/ui/toolbar/app_menu_model.h"
++#include "chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.h"
+ #include "chrome/browser/ui/toolbar/chrome_labs/chrome_labs_prefs.h"
+ #include "chrome/browser/ui/toolbar/chrome_labs/chrome_labs_utils.h"
+ #include "chrome/browser/ui/ui_features.h"
+@@ -130,6 +132,7 @@
+ #include "components/contextual_tasks/public/features.h"
+ #include "components/feature_engagement/public/feature_constants.h"
+ #include "components/omnibox/browser/location_bar_model.h"
++#include "components/omnibox/browser/location_bar_model_impl.h"
+ #include "components/prefs/pref_service.h"
+ #include "components/safe_browsing/core/common/features.h"
+ #include "components/send_tab_to_self/features.h"
+@@ -137,6 +140,7 @@
+ #include "components/strings/grit/components_strings.h"
+ #include "content/public/browser/render_view_host.h"
+ #include "content/public/browser/web_contents.h"
++#include "content/public/common/content_constants.h"
+ #include "third_party/skia/include/core/SkPath.h"
+ #include "third_party/skia/include/core/SkPathBuilder.h"
+ #include "ui/accessibility/ax_node_data.h"
+@@ -190,6 +194,25 @@ DEFINE_UI_CLASS_PROPERTY_KEY(ActionItemEngagedIndicatorStyle,
+ 
+ namespace {
+ 
++// An empty Ahoi workspace shows no page, while the shared tab model keeps
++// another workspace's tab active. Its omnibox reads this model, which names
++// no page: no URL, no security state, no page icon.
++class AhoiNoPageLocationBarModelDelegate
++    : public ChromeLocationBarModelDelegate {
++ public:
++  content::WebContents* GetActiveWebContents() const override {
++    return nullptr;
++  }
++  bool ShouldDisplayURL() const override { return false; }
++};
++
++LocationBarModel* GetAhoiNoPageLocationBarModel() {
++  static base::NoDestructor<AhoiNoPageLocationBarModelDelegate> delegate;
++  static base::NoDestructor<LocationBarModelImpl> model(
++      delegate.get(), content::kMaxURLDisplayChars);
++  return model.get();
++}
++
+ // Gets the display mode for a given browser.
+ ToolbarView::DisplayMode GetDisplayMode(BrowserWindowInterface* browser) {
+   // Checked in this order because even tabbed PWAs use the CUSTOM_TAB
+@@ -1437,14 +1460,25 @@ views::LabelButton* ToolbarView::GetGlicButton() {
+ // ToolbarView, LocationBarView::Delegate implementation:
+ 
+ WebContents* ToolbarView::GetWebContents() {
++  // The location bar, its page actions and its copy button act on the shown
++  // page; an empty Ahoi workspace shows none.
++  if (browser_view_ && browser_view_->IsAhoiEmptyStateVisible()) {
++    return nullptr;
++  }
+   return browser_->GetTabStripModel()->GetActiveWebContents();
+ }
+ 
+ LocationBarModel* ToolbarView::GetLocationBarModel() {
++  if (browser_view_ && browser_view_->IsAhoiEmptyStateVisible()) {
++    return GetAhoiNoPageLocationBarModel();
++  }
+   return LocationBarModel::From(browser_.get());
+ }
+ 
+ const LocationBarModel* ToolbarView::GetLocationBarModel() const {
++  if (browser_view_ && browser_view_->IsAhoiEmptyStateVisible()) {
++    return GetAhoiNoPageLocationBarModel();
++  }
+   return LocationBarModel::From(browser_.get());
+ }
+ 

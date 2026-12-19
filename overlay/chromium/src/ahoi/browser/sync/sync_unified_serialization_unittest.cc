@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 
+#include "ahoi/browser/sync/browser_setting_catalog.h"
 #include "ahoi/browser/sync/extension_setup_setting.h"
 #include "ahoi/browser/sync/extension_storage_setting.h"
 #include "ahoi/browser/sync/sync_merge.h"
@@ -98,6 +99,13 @@ TEST_F(UnifiedSyncGoldenTest, EveryEntityRoundTripsTheSameCanonicalBytes) {
       ASSERT_TRUE(desired);
       auto typed = EncodeExtensionSetupSetting(*desired, setting->version);
       ASSERT_TRUE(typed);
+      EXPECT_TRUE(FitsBrowserSettingWireValue(typed->setting_id,
+                                              typed->value_json));
+      EXPECT_FALSE(FitsBrowserSettingWireValue(
+          typed->setting_id,
+          std::string(kMaxBrowserSettingWireValueBytes + 1, ' ')));
+      EXPECT_FALSE(FitsBrowserSettingWireValue(typed->setting_id + ".unknown",
+                                               typed->value_json));
       typed->field_versions = setting->field_versions;
       EXPECT_EQ(*setting, *typed);
     }
@@ -107,6 +115,8 @@ TEST_F(UnifiedSyncGoldenTest, EveryEntityRoundTripsTheSameCanonicalBytes) {
       ASSERT_TRUE(desired);
       auto typed = EncodeExtensionStorageSetting(*desired, setting->version);
       ASSERT_TRUE(typed);
+      EXPECT_TRUE(FitsBrowserSettingWireValue(typed->setting_id,
+                                              typed->value_json));
       typed->field_versions = setting->field_versions;
       EXPECT_EQ(*setting, *typed);
     }

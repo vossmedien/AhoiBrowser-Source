@@ -208,9 +208,9 @@ TEST_F(SidebarFavoritesViewTest,
   auto favorites = favorites_->parent()->RemoveChildViewT(favorites_.get());
   auto* host = widget_->SetContentsView(std::make_unique<views::View>());
   auto* section = host->AddChildView(std::make_unique<views::View>());
-  section->SetBounds(0, 0, 208, 60);
+  section->SetBounds(0, 0, 208, 62);
   section->AddChildView(std::move(favorites));
-  favorites_->SetBounds(0, 20, 208, 36);
+  favorites_->SetBounds(0, 20, 208, 42);
   views::test::RunScheduledLayout(widget_.get());
 
   const gfx::Point tile =
@@ -227,8 +227,8 @@ TEST_F(SidebarFavoritesViewTest, SquaresFallbackAXAndKeyboardActivation) {
   auto* button = views::AsViewClass<views::ImageButton>(
       favorites_->item_at_for_testing(0));
   ASSERT_TRUE(button);
-  EXPECT_EQ(gfx::Size(36, 36), button->GetPreferredSize());
-  EXPECT_GT(favorites_->GetHeightForWidth(208), 36);
+  EXPECT_EQ(gfx::Size(42, 42), button->GetPreferredSize());
+  EXPECT_GT(favorites_->GetHeightForWidth(208), 42);
   EXPECT_FALSE(CanStartBrowserWorkspaceGesture(
       favorites_->parent(), favorites_->GetBoundsInScreen().CenterPoint()));
   EXPECT_FALSE(button->GetImage(views::Button::STATE_NORMAL).isNull());
@@ -433,8 +433,7 @@ TEST_F(SidebarFavoritesViewTest,
   RunLayoutAndWaitForFrame();
   auto* last_sparse = favorites_->item_at_for_testing(1);
   auto* add = favorites_->add_button_for_testing();
-  EXPECT_EQ(last_sparse->GetBoundsInScreen().right() +
-                visual_style::kBookmarkShelfSpacing,
+  EXPECT_EQ(last_sparse->GetBoundsInScreen().right() + 8,
             add->GetBoundsInScreen().x());
   EXPECT_EQ(gfx::Size(42, 42), add->size());
   EXPECT_EQ(42, favorites_->GetPreferredSize(views::SizeBounds(208, 600)).height());
@@ -459,9 +458,9 @@ TEST_F(SidebarFavoritesViewTest,
     auto* last = favorites_->item_at_for_testing(items_.size() - 1);
     EXPECT_GE(add->parent()->height(), add->bounds().bottom());
     EXPECT_GT(last->y(), first->y());
-    EXPECT_EQ(first->y(), favorites_->item_at_for_testing(4)->y());
     if (width == 184) {
-      EXPECT_GT(favorites_->item_at_for_testing(5)->y(), first->y());
+      EXPECT_EQ(first->y(), favorites_->item_at_for_testing(2)->y());
+      EXPECT_GT(favorites_->item_at_for_testing(3)->y(), first->y());
     } else {
       // Six per row at most, however wide the sidebar becomes.
       EXPECT_EQ(first->y(), favorites_->item_at_for_testing(5)->y());
@@ -469,8 +468,7 @@ TEST_F(SidebarFavoritesViewTest,
     }
     for (views::View* child : add->parent()->children()) {
       EXPECT_EQ(child->width(), child->height());
-      EXPECT_GE(child->width(), 32);
-      EXPECT_LE(child->width(), 42);
+      EXPECT_EQ(42, child->width());
       EXPECT_GE(child->x(), 0);
       EXPECT_LE(child->bounds().right(), width);
     }
@@ -491,9 +489,9 @@ TEST_F(SidebarFavoritesViewTest,
   ASSERT_TRUE(scroll->contents()->layer());
   for (int width : {212, 184}) {
     SCOPED_TRACE(width);
-    // Fill the third row up to its last column (six at 212, five at 184).
-    items_.resize(width == 212 ? 17 : 14);
-    widget_->SetSize(gfx::Size(width, 134));
+    // Fill the third row up to its last column (four at 212, three at 184).
+    items_.resize(width == 212 ? 11 : 8);
+    widget_->SetSize(gfx::Size(width, 142));
     favorites_->Refresh();
     RunLayoutAndWaitForFrame();
     auto* add = favorites_->add_button_for_testing();

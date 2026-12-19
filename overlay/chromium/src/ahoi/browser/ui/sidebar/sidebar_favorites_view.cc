@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <set>
 
+#include "ahoi/browser/ui/appearance/sidebar_workspace_accent.h"
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
@@ -39,10 +40,12 @@
 namespace ahoi::sidebar {
 namespace {
 
-constexpr int kTileSize = 36;
-constexpr int kMaximumTileSize = visual_style::kSidebarActionCellWidth;
-// Arc-like quick access: up to six tiles per row, never narrower than 32dp.
-constexpr int kMinimumTileSize = 32;
+// The compact favorite cards follow the accepted native sidebar preview. Their
+// geometry is local: bookmark-shelf rows and footer actions keep their own
+// established metrics.
+constexpr int kTileSize = 42;
+constexpr int kTileGap = 8;
+constexpr float kTileCornerRadius = 12.0f;
 constexpr int kMaximumColumns = 6;
 
 // A local 16dp power glyph; Chromium's component icon set has no power icon.
@@ -124,21 +127,25 @@ class FavoriteButton final : public views::ImageButton {
     // ConfigureVectorImageButton leaves Chromium's red placeholder ink color.
     views::InkDrop::Get(this)->SetBaseColor(visual_style::kMutedText);
     views::InstallRoundRectHighlightPathGenerator(
-        this, gfx::Insets(), visual_style::kBookmarkShelfCornerRadius);
+        this, gfx::Insets(), kTileCornerRadius);
     SetFocusBehavior(FocusBehavior::ALWAYS);
     SetRequestFocusOnPress(true);
     SetPreferredSize(gfx::Size(kTileSize, kTileSize));
     views::FocusRing::Get(this)->SetColorId(visual_style::kFocusRing);
     // Keep the complete focus outline inside the scroll viewport.
     views::FocusRing::Get(this)->SetHaloInset(2);
-    Update(icon, name, false);
+    Update(icon, name, false, /*force_update=*/true);
   }
 
   bool OnKeyPressed(const ui::KeyEvent& event) override;
 
   void Update(const ui::ImageModel& icon,
               const std::u16string& name,
-              bool active) {
+              bool active,
+              bool force_update = false) {
+    if (!force_update && icon_ == icon && name_ == name && active_ == active) {
+      return;
+    }
     icon_ = icon;
     name_ = name;
     active_ = active;
@@ -156,7 +163,7 @@ class FavoriteButton final : public views::ImageButton {
     views::InstallRoundRectHighlightPathGenerator(
         this, gfx::Insets(),
         quiet_ ? kAddTileCornerRadius
-               : visual_style::kBookmarkShelfCornerRadius);
+               : kTileCornerRadius);
     // The tile paints its own translucent hover/press tint; an additional
     // ink-drop highlight would stack into the dark block of issue #50.
     views::InkDrop::Get(this)->SetMode(
@@ -170,9 +177,7 @@ class FavoriteButton final : public views::ImageButton {
 
   void StateChanged(ButtonState old_state) override {
     views::ImageButton::StateChanged(old_state);
-    if (quiet_) {
-      UpdatePresentation();
-    }
+    if (quiet_) UpdatePresentation();
   }
 
   void DisarmClose() {
@@ -194,18 +199,14 @@ class FavoriteButton final : public views::ImageButton {
 
   void OnFocus() override {
     views::ImageButton::OnFocus();
-    if (quiet_) {
-      UpdatePresentation();
-    }
+    if (quiet_) UpdatePresentation();
     ScrollRectToVisible(GetLocalBounds());
   }
 
   void OnBlur() override {
     DisarmClose();
     views::ImageButton::OnBlur();
-    if (quiet_) {
-      UpdatePresentation();
-    }
+    if (quiet_) UpdatePresentation();
   }
 
  private:
@@ -250,15 +251,13 @@ class FavoriteButton final : public views::ImageButton {
       UpdateQuietPresentation();
       return;
     }
-    SetBackground(views::CreateRoundedRectBackground(
-        active_ ? visual_style::kSelectedSurface : visual_style::kRaisedSurface,
-        visual_style::kBookmarkShelfCornerRadius));
-    SetBorder(active_ ? views::CreatePaddedBorder(
-                            views::CreateRoundedRectBorder(
-                                1, visual_style::kBookmarkShelfCornerRadius,
-                                visual_style::kAccent),
-                            gfx::Insets(7))
-                      : views::CreateEmptyBorder(gfx::Insets(8)));
+    SetBackground(active_
+                      ? appearance::CreateSidebarActiveFavoriteBackground(
+                            kTileCornerRadius)
+                      : views::CreateRoundedRectBackground(
+                            visual_style::kRestingControlSurface,
+                            kTileCornerRadius));
+    SetBorder(views::CreateEmptyBorder(gfx::Insets(8)));
   }
 
   void UpdateQuietPresentation() {
@@ -353,8 +352,7 @@ SidebarFavoritesView::SidebarFavoritesView(
   scroll->SetVerticalScrollBarMode(
       views::ScrollView::ScrollBarMode::kHiddenButEnabled);
   // Large collections scroll vertically rather than displacing tabs/footer.
-  scroll->ClipHeightTo(kTileSize, 3 * kMaximumTileSize +
-                                      2 * visual_style::kBookmarkShelfSpacing);
+  scroll->ClipHeightTo(kTileSize, 3 * kTileSize + 2 * kTileGap);
   scroll->SetContents(std::move(grid));
   scroll->RegisterPostLayoutCallback(base::BindRepeating(
       &SidebarFavoritesView::OnScrollViewLayout, weak_ptr_factory_.GetWeakPtr()));
@@ -421,23 +419,22 @@ views::ProposedLayout SidebarFavoritesView::CalculateProposedLayout(
     const views::SizeBounds& size_bounds) const {
   const int width = std::max(
       0, size_bounds.width().value_or(visual_style::kSidebarContentWidth));
-  const int gap = visual_style::kBookmarkShelfSpacing;
+  const int gap = kTileGap;
   const int count = static_cast<int>(items_->children().size());
   const int columns = std::max(
       1, std::min({count, kMaximumColumns,
-                   (width + gap) / (kMinimumTileSize + gap)}));
-  const int tile =
-      std::clamp((width - (columns - 1) * gap) / columns, 0, kMaximumTileSize);
+                   (width + gap) / (kTileSize + gap)}));
   const int rows = (count + columns - 1) / columns;
   views::ProposedLayout layout;
   layout.host_size = gfx::Size(width, size_bounds.height().value_or(std::max(
-                                          0, rows * (tile + gap) - gap)));
+                                          0, rows * (kTileSize + gap) - gap)));
   int index = 0;
   for (views::View* child : items_->children()) {
     layout.child_layouts.emplace_back(
         child, true,
-        gfx::Rect((index % columns) * (tile + gap),
-                  (index / columns) * (tile + gap), tile, tile));
+        gfx::Rect((index % columns) * (kTileSize + gap),
+                  (index / columns) * (kTileSize + gap), kTileSize,
+                  kTileSize));
     ++index;
   }
   return layout;
@@ -479,60 +476,74 @@ void SidebarFavoritesView::OnTreeReset() {
   scroll_->SetVisible(false);
   ScheduleRefresh();
 }
-
 void SidebarFavoritesView::OnTabTreeChanged(const tab_tree::TabTreeChange&) {
   ScheduleRefresh();
 }
-
-void SidebarFavoritesView::OnRowsInserted(size_t, size_t) {
-  ScheduleRefresh();
-}
-
-void SidebarFavoritesView::OnRowsRemoved(size_t, size_t) {
-  ScheduleRefresh();
-}
-
-void SidebarFavoritesView::OnRowsChanged(size_t, size_t) {
-  ScheduleRefresh();
+void SidebarFavoritesView::OnRowsInserted(size_t, size_t) { ScheduleRefresh(); }
+void SidebarFavoritesView::OnRowsRemoved(size_t, size_t) { ScheduleRefresh(); }
+void SidebarFavoritesView::OnRowsChanged(size_t, size_t) { ScheduleRefresh(); }
+void SidebarFavoritesView::OnThemeChanged() {
+  views::View::OnThemeChanged();
+  has_rendered_state_ = false;
 }
 
 void SidebarFavoritesView::Refresh() {
   refresh_scheduled_ = false;
-  const std::vector<Item> items = items_callback_.Run();
-  add_button_->SetEnabled(can_add_current_.Run());
+  std::vector<Item> raw_items = items_callback_.Run();
+  std::vector<Item> normalized;
   std::set<Key> desired;
-  size_t position = 0;
-  for (const auto& item : items) {
+  for (Item& item : raw_items) {
     const Key key{item.workspace_id, item.node_id};
-    if (!key.first.is_valid() || !key.second.is_valid() ||
-        !desired.insert(key).second) {
-      continue;
+    if (key.first.is_valid() && key.second.is_valid() &&
+        desired.insert(key).second) {
+      normalized.push_back(std::move(item));
     }
+  }
+  const bool can_add = can_add_current_.Run();
+  const ThemeSignature theme{
+      .workspace_accent = appearance::GetSidebarWorkspaceAccentForView(this),
+      .high_contrast = appearance::GetSidebarHighContrastForView(this),
+      .german = base::i18n::GetDefaultIcuLocale().language_subtag() == "de",
+      .color_provider_key = reinterpret_cast<uintptr_t>(GetColorProvider())};
+  if (has_rendered_state_ && scroll_->GetVisible() &&
+      can_add == rendered_can_add_ && theme == rendered_theme_ &&
+      normalized == rendered_items_) {
+    return;
+  }
+  ++refresh_apply_count_;
+  const bool theme_changed = !has_rendered_state_ || theme != rendered_theme_;
+  bool layout_changed =
+      !has_rendered_state_ || !scroll_->GetVisible() || theme_changed;
+  add_button_->SetEnabled(can_add);
+  size_t position = 0;
+  for (const auto& item : normalized) {
+    const Key key{item.workspace_id, item.node_id};
     auto found = buttons_.find(key);
     views::ImageButton* button;
     if (found == buttons_.end()) {
       auto created = std::make_unique<FavoriteButton>(
-          base::BindRepeating(
-              [](ActivateCallback action, Key key, const ui::Event&) {
-                action.Run(key.first, key.second);
-              },
-              activate_callback_, key),
+          base::BindRepeating([](ActivateCallback a, Key k, const ui::Event&) {
+            a.Run(k.first, k.second);
+          }, activate_callback_, key),
           item.icon, item.title,
-          base::BindRepeating(
-              [](ActivateCallback action, Key key) {
-                action.Run(key.first, key.second);
-              },
-              close_callback_, key));
+          base::BindRepeating([](ActivateCallback a, Key k) {
+            a.Run(k.first, k.second);
+          }, close_callback_, key));
       created->set_context_menu_controller(this);
       created->GetViewAccessibility().SetHasPopup(ax::mojom::HasPopup::kMenu);
       button = items_->AddChildView(std::move(created));
       buttons_.emplace(key, button);
+      layout_changed = true;
     } else {
       button = found->second;
     }
     static_cast<FavoriteButton*>(button)->Update(item.icon, item.title,
-                                               item.active);
-    items_->ReorderChildView(button, position++);
+                                                 item.active, theme_changed);
+    if (items_->GetIndexOf(button) != position) {
+      items_->ReorderChildView(button, position);
+      layout_changed = true;
+    }
+    ++position;
   }
   for (auto it = buttons_.begin(); it != buttons_.end();) {
     if (desired.contains(it->first)) {
@@ -540,23 +551,29 @@ void SidebarFavoritesView::Refresh() {
       continue;
     }
     if (it->second->HasFocus()) {
-      if (add_button_->GetEnabled()) {
-        add_button_->RequestFocus();
-      } else if (GetFocusManager()) {
-        // An empty Space has no current tab to add. Keep keyboard focus on
-        // another tile or the existing header/footer instead of losing it.
-        GetFocusManager()->AdvanceFocus(false);
-      }
+      if (add_button_->GetEnabled()) add_button_->RequestFocus();
+      else if (GetFocusManager()) GetFocusManager()->AdvanceFocus(false);
     }
     items_->RemoveChildViewT(it->second.get());
     it = buttons_.erase(it);
+    layout_changed = true;
   }
-  items_->ReorderChildView(add_button_, items_->children().size() - 1);
+  const size_t add_position = items_->children().size() - 1;
+  if (items_->GetIndexOf(add_button_) != add_position) {
+    items_->ReorderChildView(add_button_, add_position);
+    layout_changed = true;
+  }
+  rendered_items_ = std::move(normalized);
+  rendered_can_add_ = can_add;
+  rendered_theme_ = theme;
+  has_rendered_state_ = true;
   scroll_->SetVisible(true);
-  scroll_->InvalidateLayout();
-  PreferredSizeChanged();
+  if (layout_changed) {
+    ++layout_invalidation_count_;
+    scroll_->InvalidateLayout();
+    PreferredSizeChanged();
+  }
 }
-
 void SidebarFavoritesView::ShowContextMenuForViewImpl(
     views::View* source,
     const gfx::Point& point,
@@ -571,16 +588,12 @@ void SidebarFavoritesView::ShowContextMenuForViewImpl(
     }
   }
 }
-
 views::View* SidebarFavoritesView::item_at_for_testing(size_t index) const {
   return index < buttons_.size() ? items_->children()[index] : nullptr;
 }
-
 views::Button* SidebarFavoritesView::add_button_for_testing() const {
   return add_button_;
 }
-
 BEGIN_METADATA(SidebarFavoritesView)
 END_METADATA
-
 }  // namespace ahoi::sidebar

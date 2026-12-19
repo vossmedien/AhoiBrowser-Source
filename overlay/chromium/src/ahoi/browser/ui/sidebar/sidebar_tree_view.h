@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "ahoi/browser/ui/sidebar/sidebar_selection_slide.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tab_list_hooks.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_controller.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_row_view.h"
@@ -78,8 +79,11 @@ class SidebarTreeView final : public views::View,
   METADATA_HEADER(SidebarTreeView, views::View)
 
  public:
-  // Always reserved, so entering a native drag cannot move the tab lists.
-  static constexpr int kRootAppendDropHeight = SidebarTreeRowView::kRowHeight;
+  // Compact permanent trailing drop strip below saved rows so entering a native
+  // drag cannot shift the tab lists while keeping the saved/open boundary tight.
+  // An empty saved tree keeps a full row height for its drop hint viewport.
+  static constexpr int kRootAppendDropHeight = 10;
+  static constexpr int kEmptyRootDropHeight = SidebarTreeRowView::kRowHeight;
   // Open ring that leads the single insertion stroke (#99, direction B).
   static constexpr int kInsertionRingDiameter = 8;
 
@@ -246,6 +250,9 @@ class SidebarTreeView final : public views::View,
   // BrowserSidebarHostView owns the accessibility policy. Keep the tree's
   // animation duration derived from that single policy input.
   void SetReducedMotion(bool reduced_motion);
+  bool IsSlidingTo(const views::View* row) const {
+    return selection_slide_.IsMovingTo(row);
+  }
   bool IsSearchProjectionActiveForRow() const {
     return model().is_search_projection_active();
   }
@@ -327,6 +334,10 @@ class SidebarTreeView final : public views::View,
   std::vector<base::Uuid> visible_node_order() const;
   bool HandleMultiSelectClick(const base::Uuid& node_id,
                               const ui::MouseEvent& event);
+  bool HandleDeleteKeyPressed(bool selected_node_suppressed);
+  std::optional<base::Uuid> ResolveContextMenuNode(
+      const gfx::Point& screen_point,
+      ui::mojom::MenuSourceType source_type);
 
  private:
   struct FolderReveal {
@@ -513,6 +524,7 @@ class SidebarTreeView final : public views::View,
                    bool animate,
                    bool was_materialized,
                    std::optional<int> entry_origin);
+  SidebarSelectionSlide selection_slide_{*this};
   bool reduced_motion_ = false;
   bool row_bounds_animation_pending_ = false;
   bool in_batch_update_ = false;
@@ -532,6 +544,13 @@ class SidebarTreeView final : public views::View,
   bool selection_reveal_task_pending_ = false;
   base::WeakPtrFactory<SidebarTreeView> weak_ptr_factory_{this};
 };
+
+// Reduces `node_ids` to the highest disjoint tree roots in `model` (preserving
+// order and deduplicating) so selecting a folder and its descendants never
+// passes overlapping roots to TabTreeStore::DeleteNodesAtomically().
+std::vector<base::Uuid> FilterTopmostSelectedNodes(
+    const SidebarTreeViewModel& model,
+    const std::vector<base::Uuid>& node_ids);
 
 }  // namespace ahoi::sidebar
 

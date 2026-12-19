@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <utility>
 
 #include "ahoi/browser/ui/shell/navigation_domain_pill_view.h"
 #include "ahoi/browser/ui/shell/navigation_surface_diagnostics.h"
@@ -18,6 +19,13 @@
 #include "ui/views/view.h"
 
 namespace ahoi {
+
+void NavigationSurfaceController::SetCopyActivePageLinkCallback(
+    CopyActivePageLinkCallback callback) {
+  if (domain_pill_) {
+    domain_pill_->SetCopyLinkCallback(std::move(callback));
+  }
+}
 
 bool NavigationSurfaceController::CommandKeyRevealAllowed() const {
   return navigation_preferences_.reveal_notch_enabled &&
@@ -36,12 +44,20 @@ void NavigationSurfaceController::OnCommandKeyHeldChanged(bool held) {
   if (held && !CommandKeyRevealAllowed()) {
     return;
   }
-  if (held &&
-      !state_.IsReasonActive(NavigationSurfaceState::Reason::kCommandHeld)) {
+  using Reason = NavigationSurfaceState::Reason;
+  const bool was_held = state_.IsReasonActive(Reason::kCommandHeld);
+  if (held && !was_held) {
     visible_before_command_press_ =
         state_.state() != NavigationSurfaceState::State::kHidden;
   }
-  state_.SetReasonActive(NavigationSurfaceState::Reason::kCommandHeld, held);
+  if (held) {
+    command_peek_auto_hiding_ = false;
+  }
+  state_.SetReasonActive(Reason::kCommandHeld, held);
+  if (!held) {
+    command_peek_auto_hiding_ = was_held && !visible_before_command_press_ &&
+                                state_.IsAutoHideScheduled();
+  }
 }
 
 void NavigationSurfaceController::UpdateAutoHide() {
@@ -56,11 +72,18 @@ bool NavigationSurfaceController::ToggleAddressBarFromShortcut() {
     return false;
   }
   using Reason = NavigationSurfaceState::Reason;
-  // Holding Command can reveal the row before dispatch. A rebound shortcut
-  // without Command must instead use the current visibility.
-  const bool visible = state_.IsReasonActive(Reason::kCommandHeld)
-                           ? visible_before_command_press_
-                           : state_.state() != NavigationSurfaceState::State::kHidden;
+  // Holding Command+Shift can reveal the row before dispatch, and adding
+  // Option or pressing the shortcut key may release kCommandHeld into
+  // auto-hide right before the accelerator runs. Use the pre-peek visibility
+  // in both cases so the shortcut opens a previously hidden bar.
+  const bool from_command_peek =
+      state_.IsReasonActive(Reason::kCommandHeld) ||
+      (command_peek_auto_hiding_ && state_.IsAutoHideScheduled() &&
+       !state_.HasActiveReason());
+  const bool visible =
+      from_command_peek
+          ? visible_before_command_press_
+          : state_.state() != NavigationSurfaceState::State::kHidden;
   ToggleCommandReveal(visible, Reason::kFullscreenShortcut);
   return true;
 }
@@ -88,6 +111,7 @@ void NavigationSurfaceController::OnCommandKeyTapped() {
 void NavigationSurfaceController::ToggleCommandReveal(
     bool already_visible,
     NavigationSurfaceState::Reason reason) {
+  command_peek_auto_hiding_ = false;
   using Reason = NavigationSurfaceState::Reason;
   if (already_visible || state_.IsReasonActive(Reason::kCommandToggled) ||
       state_.IsReasonActive(Reason::kFullscreenShortcut)) {
@@ -177,6 +201,7 @@ void NavigationSurfaceController::OnStateChanged(
   }
   motion_hold_active_ = false;
   if (state == NavigationSurfaceState::State::kHidden) {
+    command_peek_auto_hiding_ = false;
     lingering_diagnostic_timer_.Stop();
     visibility_animation_.SetSlideDuration(
         visual_style::kNavigationSurfaceHideDuration *

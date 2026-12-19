@@ -255,6 +255,9 @@ struct RemoteTabRecord {
   std::string title;
   base::Time opened_at;
   base::Time last_active;
+  // Optional presence hint, versioned atomically with last_active. Never a
+  // command to activate or navigate a tab on a receiving device.
+  bool selected_in_window = false;
   bool pinned = false;
   bool is_incognito = false;
   bool tombstone = false;

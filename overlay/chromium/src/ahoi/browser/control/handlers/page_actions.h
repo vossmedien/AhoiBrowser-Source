@@ -9,7 +9,6 @@
 #include "ahoi/browser/control/control_server.h"
 #include "ahoi/browser/control/control_types.h"
 #include "ahoi/browser/control/handlers/page_session.h"
-#include "base/containers/span.h"
 #include "base/functional/callback.h"
 #include "base/time/time.h"
 
@@ -44,11 +43,6 @@ namespace ahoi::control {
 // All functions are pure: they hold no state between calls, so two calls never
 // share a session, a command id or a result.
 
-struct PixelSize {
-  int width = 0;
-  int height = 0;
-};
-
 // `page.evaluate` — runs `expression` in the tab's main world.
 // Params: `expression` (1 .. 1048576 bytes, required), `awaitPromise`
 // (bool, default true).
@@ -59,7 +53,10 @@ void Evaluate(content::WebContents* contents,
               DeferredCompletion done);
 
 // `page.screenshot` — PNG of the viewport or of the whole page.
-// Params: `fullPage` (bool, default false), `format` (`"png"` only, default).
+// Params: `fullPage` (bool, default false), `format` (`"png"` only, default),
+// `maxWidth` (1..16384, optional) and `maxBytes` (1024..3000000, optional).
+// The optional bounds preserve the complete captured frame, reducing it only
+// after CDP replies and off the UI sequence.
 // Result: `{"dataBase64": <string>, "width": <int>, "height": <int>}`.
 void Screenshot(content::WebContents* contents,
                 const ControlParams& params,
@@ -94,11 +91,6 @@ using WaitProbe = base::RepeatingCallback<void(
 void RunWaitLoop(WaitProbe probe,
                  base::TimeTicks deadline,
                  DeferredCompletion done);
-
-// Reads width and height from a PNG's IHDR chunk. Returns `std::nullopt` for
-// data that is not a PNG or is shorter than its header. Used for the screenshot
-// result and covered directly by the unit test.
-std::optional<PixelSize> ReadPngSize(base::span<const uint8_t> bytes);
 
 }  // namespace ahoi::control
 

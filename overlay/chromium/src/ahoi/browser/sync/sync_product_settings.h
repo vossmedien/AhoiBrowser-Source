@@ -35,12 +35,20 @@ bool ApplyPermittedProductSetting(PrefService* prefs,
                                   std::string_view setting_id,
                                   std::string_view value_json);
 
-// One-time catalogue growth (#23). Consent is a stored ID list, so a profile
-// that had selected every supported product setting ("all" on the settings
-// page) would otherwise silently miss IDs added later. Such a complete
-// selection gains the newly catalogued IDs; a partial or empty selection stays
-// as it is. `revision_pref` (integer) records that the step ran. Returns true
-// when the selection changed.
+// True while `selection_pref` has no explicit user or policy override, meaning
+// the default-on settings-sync policy (all supported catalogue entries once
+// Ahoi Sync is enabled) applies.
+bool IsBrowserSettingsSelectionDefault(const PrefService& prefs,
+                                       const char* selection_pref);
+
+// One-time catalogue growth (#23, settings-sync expansion). Consent is a stored
+// ID list when the user customized or persisted a selection, so a profile that
+// had selected every supported product setting ("all" on the settings page)
+// would otherwise silently miss IDs added later. Such a complete selection
+// gains the newly catalogued IDs; a partial or empty explicit selection stays
+// as it is. Untouched default profiles already inherit the full supported
+// catalogue dynamically. `revision_pref` (integer) records that the step ran.
+// Returns true when the stored selection changed.
 bool ExtendCompletePermittedSelection(PrefService* prefs,
                                       const char* selection_pref,
                                       const char* revision_pref,

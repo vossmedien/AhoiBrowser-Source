@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "ahoi/browser/ui/appearance/sidebar_workspace_accent.h"
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/functional/bind.h"
 #include "base/i18n/rtl.h"
@@ -21,6 +22,7 @@
 #include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/rect_f.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/focus_ring.h"
@@ -42,9 +44,12 @@ constexpr int kDotStripHeight = 20;
 constexpr int kDotSlotMaximumWidth = 18;
 constexpr int kDotSlotMinimumWidth = 4;
 constexpr int kDotStripMaximumWidth = 132;
-constexpr float kDotRadius = 2.5f;
+constexpr float kDotRadius = 3.0f;
 constexpr float kEmphasizedDotRadius = 3.5f;
 constexpr float kActiveDotRadius = 4.0f;
+constexpr float kActivePillWidth = 14.0f;
+constexpr float kActivePillHeight = 6.0f;
+constexpr int kActivePillMinimumSlotWidth = 14;
 // Radii follow the slot width, so compacted dots never overlap each other.
 constexpr float kMinimumDotRadius = 1.5f;
 // Arrow keys move focus inside this group (radio-button style), so Tab enters
@@ -63,7 +68,8 @@ class WorkspaceDotButton final : public views::Button {
                      PressedCallback callback)
       : views::Button(std::move(callback)),
         strip_(strip),
-        active_(item.active) {
+        active_(item.active),
+        accent_argb_(item.accent_argb) {
     // Dots scale with their slot: a compacted strip keeps dots inside their
     // own hit area instead of painting over the neighbour.
     const float scale =
@@ -126,30 +132,56 @@ class WorkspaceDotButton final : public views::Button {
 
   // views::Button:
   void PaintButtonContents(gfx::Canvas* canvas) override {
+    const ui::ColorProvider* const colors = GetColorProvider();
+    if (!colors) {
+      return;
+    }
+    const bool high_contrast = appearance::GetSidebarHighContrastForView(this);
+    std::optional<appearance::SidebarWorkspaceAccentTokens> tokens;
+    if (!high_contrast) {
+      tokens = appearance::ResolveSidebarWorkspaceAccent(
+          accent_argb_.value_or(visual_style::kDefaultAccent),
+          colors->GetColor(visual_style::kChromeSurface),
+          colors->GetColor(visual_style::kSelectedSurface),
+          colors->GetColor(visual_style::kText),
+          colors->GetColor(visual_style::kMutedText), /*high_contrast=*/false);
+    }
     const ButtonState state = GetState();
     const bool emphasized = HasFocus() || state == ButtonState::STATE_HOVERED ||
                             state == ButtonState::STATE_PRESSED;
-    float radius = dot_radius_;
-    ui::ColorId color = visual_style::kMutedText;
-    if (active_) {
-      radius = active_radius_;
-      color = visual_style::kAccent;
-    } else if (emphasized) {
-      radius = emphasized_radius_;
-      color = visual_style::kText;
-    }
     cc::PaintFlags fill;
     fill.setAntiAlias(true);
     fill.setStyle(cc::PaintFlags::kFill_Style);
-    fill.setColor(GetColorProvider()->GetColor(color));
-    canvas->DrawCircle(gfx::PointF(GetLocalBounds().CenterPoint()), radius,
-                       fill);
+    const gfx::PointF center(GetLocalBounds().CenterPoint());
+    if (active_) {
+      fill.setColor(high_contrast ? colors->GetColor(visual_style::kAccent)
+                                  : tokens->dot_active);
+      if (width() >= kActivePillMinimumSlotWidth) {
+        const float pill_width =
+            std::min(kActivePillWidth, static_cast<float>(width()) - 4.0f);
+        const gfx::RectF pill(center.x() - pill_width / 2.0f,
+                              center.y() - kActivePillHeight / 2.0f, pill_width,
+                              kActivePillHeight);
+        canvas->DrawRoundRect(pill, kActivePillHeight / 2.0f, fill);
+      } else {
+        canvas->DrawCircle(center, active_radius_, fill);
+      }
+    } else if (emphasized) {
+      fill.setColor(high_contrast ? colors->GetColor(visual_style::kText)
+                                  : tokens->dot_active);
+      canvas->DrawCircle(center, emphasized_radius_, fill);
+    } else {
+      fill.setColor(high_contrast ? colors->GetColor(visual_style::kMutedText)
+                                  : tokens->dot_inactive);
+      canvas->DrawCircle(center, dot_radius_, fill);
+    }
     views::Button::PaintButtonContents(canvas);
   }
 
  private:
   const raw_ptr<SidebarWorkspaceDotsView> strip_;
   const bool active_;
+  const std::optional<uint32_t> accent_argb_;
   float dot_radius_ = kDotRadius;
   float emphasized_radius_ = kEmphasizedDotRadius;
   float active_radius_ = kActiveDotRadius;

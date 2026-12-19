@@ -34,8 +34,15 @@ UboBundledAction DecideUboBundledAction(const UboBundledInputs& inputs) {
     return UboBundledAction::kNone;
   }
   if (inputs.classic_installed) {
-    return inputs.classic_authorized ? UboBundledAction::kRecordHandled
-                                     : UboBundledAction::kConflict;
+    if (inputs.classic_authorized) {
+      return UboBundledAction::kRecordHandled;
+    }
+    if (!inputs.former_classic_installed &&
+        inputs.handled_version_matches_current &&
+        inputs.classic_disabled_for_mv2) {
+      return UboBundledAction::kReauthorize;
+    }
+    return UboBundledAction::kConflict;
   }
   if (inputs.former_classic_installed) {
     return UboBundledAction::kConflict;
@@ -57,6 +64,11 @@ bool ReadUboBundledUserRemoved(const PrefService& prefs) {
 bool ReadUboBundledHandled(const PrefService& prefs) {
   return prefs.FindPreference(kUboBundledHandledVersionPref) &&
          !prefs.GetString(kUboBundledHandledVersionPref).empty();
+}
+
+bool ReadUboBundledHandledMatchesCurrent(const PrefService& prefs) {
+  return prefs.FindPreference(kUboBundledHandledVersionPref) &&
+         prefs.GetString(kUboBundledHandledVersionPref) == kUboClassicVersion;
 }
 
 bool ReadUboBundledNoticePending(const PrefService& prefs) {

@@ -10,8 +10,13 @@
 
 #include "ahoi/browser/sync/extension_setup_types.h"
 #include "ahoi/browser/sync/sync_model.h"
+#include "base/uuid.h"
 
 namespace ahoi::sync {
+
+// Category-level consent identifier for receiving previously unseen remote
+// extension-setup records before their dynamic UUIDs exist in SQLite.
+base::Uuid ExtensionSetupCategoryConsentId();
 
 // Typed setup configuration in the EXISTING format3 PermittedSetting class,
 // never the device-specific observed inventory. One atomic value_json group

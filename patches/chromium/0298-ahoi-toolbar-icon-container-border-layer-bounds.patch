@@ -1,0 +1,161 @@
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_icon_container_view.cc b/chrome/browser/ui/views/toolbar/toolbar_icon_container_view.cc
+--- a/chrome/browser/ui/views/toolbar/toolbar_icon_container_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_icon_container_view.cc
+@@ -237,7 +237,14 @@ views::FlexLayout* ToolbarIconContainerView::GetTargetLayoutManager() {
+ void ToolbarIconContainerView::OnBoundsChanged(
+     const gfx::Rect& previous_bounds) {
+   const gfx::Rect bounds = GetLocalBounds();
+-  border_.layer()->SetBounds(ConvertRectToWidget(bounds));
++  // `border_.layer()` is attached via `AddLayerToRegion()`, so it shares
++  // `layer()->parent()`'s coordinate space rather than the widget root layer
++  // when an ancestor (such as Ahoi's floating `ToolbarView`) paints to its own
++  // layer. `View::SetBoundsRect()` updates `layer()->bounds()` before calling
++  // `OnBoundsChanged()`, so copying it keeps the border aligned in both
++  // layered and non-layered toolbars.
++  border_.layer()->SetBounds(
++      layer() ? layer()->bounds() : ConvertRectToWidget(bounds));
+   border_.layer()->SchedulePaint(bounds);
+ }
+ 
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_button_unittest.cc b/chrome/browser/ui/views/toolbar/toolbar_button_unittest.cc
+--- a/chrome/browser/ui/views/toolbar/toolbar_button_unittest.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_button_unittest.cc
+@@ -6,5 +6,6 @@
+ 
+ #include <memory>
+ #include <utility>
++#include <vector>
+ 
+ #include "base/memory/raw_ptr.h"
+@@ -14,6 +15,7 @@
+ #include "chrome/browser/ui/layout_constants.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/tabs/test_tab_strip_model_delegate.h"
++#include "chrome/browser/ui/views/toolbar/toolbar_icon_container_view.h"
+ #include "chrome/test/base/testing_profile.h"
+ #include "chrome/test/views/chrome_views_test_base.h"
+ #include "components/vector_icons/vector_icons.h"
+@@ -26,6 +28,8 @@
+ #include "ui/base/mojom/menu_source_type.mojom.h"
+ #include "ui/base/pointer/touch_ui_controller.h"
+ #include "ui/base/ui_base_features.h"
++#include "ui/compositor/layer.h"
++#include "ui/gfx/geometry/rect.h"
+ #include "ui/menus/simple_menu_model.h"
+ #include "ui/views/controls/button/button.h"
+ #include "ui/views/controls/menu/menu_runner.h"
+@@ -293,3 +297,114 @@ TEST_F(ToolbarButtonActionViewInterfaceTest, TestActionChanged) {
+   EXPECT_TRUE(toolbar_button->GetVectorIconsHasValueForTesting());
+   EXPECT_FALSE(toolbar_button->GetEnabled());
+ }
++
++namespace {
++
++class TestToolbarIconContainerView : public ToolbarIconContainerView {
++ public:
++  explicit TestToolbarIconContainerView(bool uses_highlight)
++      : ToolbarIconContainerView(uses_highlight) {}
++  TestToolbarIconContainerView(const TestToolbarIconContainerView&) = delete;
++  TestToolbarIconContainerView& operator=(
++      const TestToolbarIconContainerView&) = delete;
++  ~TestToolbarIconContainerView() override = default;
++
++  void UpdateAllIcons() override {}
++};
++
++}  // namespace
++
++// Regression test for Ahoi's floating layered ToolbarView: with many pinned
++// extensions, ToolbarIconContainerView's hover RoundRectBorder layer must stay
++// in its parent layer's coordinate space (`toolbar->layer()`) instead of using
++// widget coordinates, which shifted the pill border down and right across the
++// divider, avatar, and app menu buttons.
++TEST_F(ToolbarButtonViewsTest,
++       ToolbarIconContainerBorderTracksLayeredFloatingToolbarBounds) {
++  std::unique_ptr<views::Widget> widget =
++      CreateTestWidget(views::Widget::InitParams::WIDGET_OWNS_NATIVE_WIDGET);
++  widget->SetBounds(gfx::Rect(0, 0, 1200, 800));
++
++  auto* root = widget->SetContentsView(std::make_unique<views::View>());
++  root->SetBounds(0, 0, 1200, 800);
++
++  // Mirror Ahoi's layered TopContainerView (offset by the sidebar) and layered
++  // floating ToolbarView (inset inside the content card).
++  auto* top_container = root->AddChildView(std::make_unique<views::View>());
++  top_container->SetPaintToLayer();
++  top_container->SetBounds(284, 0, 916, 70);
++
++  auto* toolbar = top_container->AddChildView(std::make_unique<views::View>());
++  toolbar->SetPaintToLayer();
++  toolbar->SetBounds(24, 24, 868, 46);
++
++  auto* container = toolbar->AddChildView(
++      std::make_unique<TestToolbarIconContainerView>(/*uses_highlight=*/true));
++  for (int i = 0; i < 10; ++i) {
++    auto* pinned = container->AddChildView(std::make_unique<ToolbarButton>());
++    pinned->SetPreferredSize(gfx::Size(28, 28));
++    container->ObserveButton(pinned);
++  }
++  auto main_item = std::make_unique<ToolbarButton>();
++  main_item->SetPreferredSize(gfx::Size(28, 28));
++  container->AddMainItem(main_item.release());
++
++  auto* divider = toolbar->AddChildView(std::make_unique<views::View>());
++  auto* avatar = toolbar->AddChildView(std::make_unique<views::View>());
++  auto* app_menu = toolbar->AddChildView(std::make_unique<views::View>());
++
++  const gfx::Rect container_bounds(380, 6, 360, 34);
++  container->SetBoundsRect(container_bounds);
++  divider->SetBounds(748, 13, 2, 20);
++  avatar->SetBounds(758, 9, 28, 28);
++  app_menu->SetBounds(794, 9, 28, 28);
++
++  const std::vector<ui::Layer*> extra_layers =
++      container->GetLayersInOrder(views::ViewLayer::kExclude);
++  ASSERT_EQ(1u, extra_layers.size());
++  ui::Layer* const border_layer = extra_layers.front();
++  EXPECT_EQ(toolbar->layer(), container->layer()->parent());
++  EXPECT_EQ(toolbar->layer(), border_layer->parent());
++  EXPECT_EQ(container->layer()->bounds(), border_layer->bounds());
++  EXPECT_EQ(container_bounds, border_layer->bounds());
++  EXPECT_NE(container->ConvertRectToWidget(container->GetLocalBounds()),
++            border_layer->bounds());
++  EXPECT_TRUE(toolbar->GetLocalBounds().Contains(border_layer->bounds()));
++  EXPECT_FALSE(border_layer->bounds().Intersects(divider->bounds()));
++  EXPECT_FALSE(border_layer->bounds().Intersects(avatar->bounds()));
++  EXPECT_FALSE(border_layer->bounds().Intersects(app_menu->bounds()));
++
++  // Resizing the container (e.g. pinning another extension) keeps the border
++  // layer aligned with the container layer and clear of trailing controls.
++  const gfx::Rect resized_bounds(352, 6, 388, 34);
++  container->SetBoundsRect(resized_bounds);
++  EXPECT_EQ(container->layer()->bounds(), border_layer->bounds());
++  EXPECT_EQ(resized_bounds, border_layer->bounds());
++  EXPECT_TRUE(toolbar->GetLocalBounds().Contains(border_layer->bounds()));
++  EXPECT_FALSE(border_layer->bounds().Intersects(divider->bounds()));
++}
++
++TEST_F(ToolbarButtonViewsTest,
++       ToolbarIconContainerBorderTracksNonLayeredToolbarBounds) {
++  std::unique_ptr<views::Widget> widget =
++      CreateTestWidget(views::Widget::InitParams::WIDGET_OWNS_NATIVE_WIDGET);
++  widget->SetBounds(gfx::Rect(0, 0, 1000, 600));
++
++  auto* root = widget->SetContentsView(std::make_unique<views::View>());
++  root->SetBounds(0, 0, 1000, 600);
++
++  auto* toolbar = root->AddChildView(std::make_unique<views::View>());
++  toolbar->SetBounds(40, 20, 800, 46);
++
++  auto* container = toolbar->AddChildView(
++      std::make_unique<TestToolbarIconContainerView>(/*uses_highlight=*/true));
++  container->SetBounds(300, 6, 360, 34);
++
++  const std::vector<ui::Layer*> extra_layers =
++      container->GetLayersInOrder(views::ViewLayer::kExclude);
++  ASSERT_EQ(1u, extra_layers.size());
++  ui::Layer* const border_layer = extra_layers.front();
++  EXPECT_EQ(widget->GetLayer(), border_layer->parent());
++  EXPECT_EQ(container->layer()->bounds(), border_layer->bounds());
++  EXPECT_EQ(gfx::Rect(340, 26, 360, 34), border_layer->bounds());
++}

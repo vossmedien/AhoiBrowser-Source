@@ -557,6 +557,19 @@
             "type": "boolean",
             "default": false
           },
+          "maxWidth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16384,
+            "description": "Maximale Bildbreite; verkleinert proportional ohne Beschnitt."
+          },
+          "maxBytes": {
+            "type": "integer",
+            "minimum": 1024,
+            "maximum": 3000000,
+            "default": 3000000,
+            "description": "Maximale PNG-Bytezahl; bleibt unter dem ACP-Nachrichtenlimit."
+          },
           "format": {
             "enum": [
               "png"

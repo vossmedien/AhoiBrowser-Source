@@ -33,6 +33,10 @@ class SidebarTreeViewDelegate {
   virtual std::vector<base::Uuid> GetMultiSelectionRowOrder() const;
   virtual std::optional<base::Uuid> GetMultiSelectionActiveNode() const;
   virtual void OnMultiSelectionChanged() {}
+  // Deletes/closes every row in an active multi-selection (both persistent
+  // tree items and live temporary tabs). Returns true when handled.
+  virtual bool DeleteMultiSelectedNodes(std::vector<base::Uuid> node_ids,
+                                        uint64_t selection_revision);
 
   virtual void ActivateSavedPage(const tab_tree::TreeNode&) {}
   // Search forces matching ancestor paths open without changing the normal
@@ -92,6 +96,7 @@ class SidebarTreeViewDelegate {
   // discarded/sleeping instance. Kept separate from `running` so a sleeping
   // tab remains a first-class saved page in the tree.
   virtual bool IsSavedPageSleeping(const base::Uuid&) const = 0;
+  virtual bool IsRemoteTabSelected(const base::Uuid& node_id) const;
   // Native Chromium bookmarks are independent from a page's saved/temporary
   // tree state. Embedders without a BookmarkModel have no such decoration.
   virtual bool IsSavedPageBookmarked(const tab_tree::TreeNode&) const;

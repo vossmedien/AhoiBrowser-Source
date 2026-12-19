@@ -14,6 +14,9 @@ using Security = NavigationPageIdentity::Security;
 TEST(NavigationPageIdentityTest, ShowsTheRegistrableDomainWithItsLock) {
   const NavigationPageIdentity identity = ResolveNavigationPageIdentity(
       GURL("https://kunden.hafen.ahoi.dev/a?b"), security_state::SECURE);
+  EXPECT_TRUE(identity.web_page);
+  EXPECT_FALSE(ResolveNavigationPageIdentity(GURL("chrome://settings/"),
+                                             security_state::NONE).web_page);
   EXPECT_EQ(identity.domain, u"ahoi.dev");
   EXPECT_EQ(identity.security, Security::kSecure);
 }

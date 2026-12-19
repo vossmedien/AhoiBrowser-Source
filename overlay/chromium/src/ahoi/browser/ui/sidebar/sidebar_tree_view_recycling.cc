@@ -63,6 +63,9 @@ void SidebarTreeView::RecycleRow(const base::Uuid& node_id) {
       row->is_dragging_for_presentation()) {
     return;
   }
+  if (selection_slide_.IsMovingTo(row)) {
+    selection_slide_.Move(nullptr, nullptr, false);
+  }
   materialized_rows_.erase(found);
   exiting_rows_.erase(node_id);
   row_bounds_animator_.StopAnimatingView(row);

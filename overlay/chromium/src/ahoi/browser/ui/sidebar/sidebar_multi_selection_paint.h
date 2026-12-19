@@ -4,6 +4,11 @@
 #ifndef AHOI_BROWSER_UI_SIDEBAR_SIDEBAR_MULTI_SELECTION_PAINT_H_
 #define AHOI_BROWSER_UI_SIDEBAR_SIDEBAR_MULTI_SELECTION_PAINT_H_
 
+#include <memory>
+
+namespace views {
+class Border;
+}
 namespace gfx {
 class Canvas;
 class Rect;
@@ -13,6 +18,9 @@ class ColorProvider;
 }
 
 namespace ahoi::sidebar {
+// A zero-inset marker keeps remote activity independent of local selection.
+std::unique_ptr<views::Border> CreateRemoteSelectionDot();
+
 // Both saved and runtime rows use the same outline and optional check badge.
 void PaintSidebarMultiSelection(gfx::Canvas* canvas,
                                 const ui::ColorProvider* colors,

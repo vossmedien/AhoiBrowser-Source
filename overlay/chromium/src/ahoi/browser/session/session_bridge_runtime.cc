@@ -40,6 +40,8 @@ namespace ahoi {
 
 namespace {
 
+constexpr base::TimeDelta kCommandPublishCoalesceDelay = base::Milliseconds(150);
+
 GURL SanitizeCommandUrl(const GURL& url) {
   if (!url.is_valid() || url.is_empty()) {
     return GURL();
@@ -134,6 +136,9 @@ void SessionBridge::TrackRuntimeTab(TabStripModel* model,
   runtime.last_observed_url = current_url;
   runtime.last_observed_title =
       session_internal::GetRuntimeTabTitle(tab, current_url);
+  if (tab->IsActivated()) {
+    runtime.last_activated_at = base::Time::Now();
+  }
   PersistTabSessionMetadata(tab);
 }
 
@@ -162,7 +167,7 @@ void SessionBridge::RemoveRuntimeTab(tabs::TabInterface* tab) {
     }
   }
   runtime_tabs_.erase(runtime_it);
-  PublishCommandItems();
+  ScheduleCommandItemsPublish();
 }
 
 void SessionBridge::ScheduleTemporaryPageClose(tabs::TabInterface* tab) {
@@ -321,7 +326,25 @@ void SessionBridge::ScheduleTreeNodeBinding(tabs::TabInterface* tab) {
                      weak_ptr_factory_.GetWeakPtr(), tab->GetWeakPtr()));
 }
 
-void SessionBridge::PublishCommandItems() {
+void SessionBridge::ScheduleCommandItemsPublish() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (shutting_down_ || !command_service_ || !workspace_service_) {
+    return;
+  }
+  command_publish_timer_.Start(
+      FROM_HERE, kCommandPublishCoalesceDelay,
+      base::BindOnce(&SessionBridge::PublishCommandItems,
+                     weak_ptr_factory_.GetWeakPtr()));
+}
+
+void SessionBridge::FlushPendingCommandItems() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (command_publish_timer_.IsRunning()) {
+    PublishCommandItems();
+  }
+}
+
+void SessionBridge::PublishOpenTabCommandItems() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (shutting_down_ || !command_service_ || !workspace_service_) {
     return;
@@ -329,8 +352,8 @@ void SessionBridge::PublishCommandItems() {
 
   std::vector<CommandItem> open_tabs;
   open_tabs.reserve(runtime_tabs_.size());
-  for (const auto& entry : runtime_tabs_) {
-    const RuntimeTabState& runtime = entry.second;
+  for (auto& entry : runtime_tabs_) {
+    RuntimeTabState& runtime = entry.second;
     tabs::TabInterface* tab = runtime.tab.get();
     content::WebContents* contents = runtime.web_contents.get();
     if (!tab || !contents) {
@@ -340,6 +363,10 @@ void SessionBridge::PublishCommandItems() {
     const GURL url = SanitizeCommandUrl(original_url);
     if (!url.is_valid() || url.is_empty()) {
       continue;
+    }
+    const bool active = tab->IsActivated();
+    if (active && runtime.last_activated_at.is_null()) {
+      runtime.last_activated_at = base::Time::Now();
     }
     open_tabs.push_back({
         .type = CommandItemType::kOpenTab,
@@ -354,13 +381,23 @@ void SessionBridge::PublishCommandItems() {
         .secondary_text = base::UTF8ToUTF16(url.spec()),
         .keywords = {base::UTF8ToUTF16(url.spec())},
         .url = url,
-        .priority = tab->IsActivated() ? 300 : 200,
-        .last_used = tab->IsActivated() ? base::Time::Now() : base::Time(),
+        .priority = active ? 300 : 200,
+        .last_used = active ? runtime.last_activated_at : base::Time(),
         .sleeping = contents->WasDiscarded(),
     });
   }
   CHECK(command_service_->ReplaceItems(CommandItemType::kOpenTab,
                                        std::move(open_tabs)));
+}
+
+void SessionBridge::PublishCommandItems() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  command_publish_timer_.Stop();
+  if (shutting_down_ || !command_service_ || !workspace_service_) {
+    return;
+  }
+
+  PublishOpenTabCommandItems();
 
   // Saved pages remain command-bar destinations even when no live Chromium tab
   // is bound to them. Walk the durable tree iteratively so unlimited nesting

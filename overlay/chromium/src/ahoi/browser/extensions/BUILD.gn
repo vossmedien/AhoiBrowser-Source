@@ -86,6 +86,7 @@ source_set("native_setup_operation") {
   ]
   deps = [
     ":native_setup_inventory",
+    ":webstore_silent_install",
     "//base",
     "//chrome/browser/extensions",
     "//chrome/browser/profiles:profile",
@@ -179,6 +180,7 @@ source_set("webstore_silent_install") {
 source_set("unit_tests") {
   testonly = true
   sources = [
+    "native_extension_setup_operation_unittest.cc",
     "ubo_authorization_unittest.cc",
     "ubo_bundled_state_unittest.cc",
     "ubo_catalog_unittest.cc",
@@ -189,9 +191,11 @@ source_set("unit_tests") {
     "ubo_service_unittest_support.h",
   ]
   deps = [
+    ":native_setup_operation",
     ":policy",
     ":service",
     "//base/test:test_support",
+    "//chrome/browser/extensions:test_extension_system",
     "//chrome/test:test_support",
     "//components/sync_preferences:test_support",
     "//content/test:test_support",

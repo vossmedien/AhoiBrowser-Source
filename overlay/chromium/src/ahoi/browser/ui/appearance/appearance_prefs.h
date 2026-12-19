@@ -24,11 +24,12 @@ namespace ahoi::appearance {
 inline constexpr char kGlassEnabledPref[] = "ahoi.appearance.glass_enabled";
 inline constexpr char kSidebarPageTintEnabledPref[] =
     "ahoi.appearance.sidebar_page_tint_enabled";
-// Local presentation only; neither pref participates in browser setup sync.
+// Synced sidebar visibility choices (browser_setting_catalog.cc).
 inline constexpr char kSidebarBookmarkShelfVisiblePref[] =
     "ahoi.appearance.bookmark_shelf_visible";
 inline constexpr char kSidebarFavoritesVisiblePref[] =
     "ahoi.appearance.favorites_visible";
+// Local only: references workspace-local tree node UUIDs.
 inline constexpr char kSidebarFavoritesPref[] =
     "ahoi.appearance.favorites_by_workspace";
 // Shows the unread count a page announces in front of its title ("(3) Inbox")

@@ -100,19 +100,21 @@ void BuildTabMenu(const TabMenuSpec& spec,
             kStarIcon, color);
   }
 
-  // The page and where it lives: the everyday actions.
-  model.AddSeparator(ui::NORMAL_SEPARATOR);
   if (spec.page_actions) {
     AddItem(model, kCopyActivePageLink, Text(IDS_AHOI_COPY_ACTIVE_PAGE_LINK),
             vector_icons::kLinkIcon, color);
   }
-  if (spec.open && spec.split) {
-    AppendSplitSubmenu(spec, model, submenus, delegate, color);
-  }
+
+  // Put the destinations together, between direct actions and closing.
+  model.AddSeparator(ui::NORMAL_SEPARATOR);
   if (spec.move_to) {
     model.AddSubMenuWithIcon(kMoveTo, Text(IDS_AHOI_CONTEXT_MOVE_TO),
                              spec.move_to.get(),
                              menus::MenuIcon(kMoveGroupIcon, color));
+  }
+
+  if (spec.open && spec.split) {
+    AppendSplitSubmenu(spec, model, submenus, delegate, color);
   }
 
   // "Mehr ›": the rarer actions, grouped as on the first level before.
@@ -209,6 +211,7 @@ void AppendSidebarViewItems(ui::SimpleMenuModel& model,
   AddCheck(model, kToggleSidebarPosition,
            SidebarMenuText(u"Seitenleiste rechts", u"Sidebar on the right"),
            kDockToRightIcon, color);
+  model.AddSeparator(ui::NORMAL_SEPARATOR);
   AddCheck(model, kToggleBookmarkShelf,
            SidebarMenuText(u"Lesezeichen", u"Bookmarks"), kBookmarkManagerIcon,
            color);
@@ -216,7 +219,7 @@ void AppendSidebarViewItems(ui::SimpleMenuModel& model,
            SidebarMenuText(u"Schnelleinstiege", u"Quick access"),
            kRocketLaunchIcon, color);
   AddCheck(model, kToggleUnreadBadges,
-           SidebarMenuText(u"Ungelesen-Zahl am Tab", u"Unread count on tabs"),
+           SidebarMenuText(u"Ungelesene Einträge", u"Unread counts"),
            vector_icons::kNotificationsIcon, color);
   model.AddSeparator(ui::NORMAL_SEPARATOR);
   // A hidden sidebar opens this menu only while it is revealed at the window

@@ -160,8 +160,9 @@ void BrowserSidebarHostView::AddedToWidget() {
     // the bounded tint now instead of retaining the pre-Widget fallback alpha.
     RefreshPageTint();
     RefreshSpaceTheme(/*animate=*/false);
-    if (!runtime_auxiliary_ready_ && !runtime_auxiliary_prime_scheduled_) {
-      runtime_auxiliary_prime_scheduled_ = true;
+    if (!runtime_refresh_.auxiliary_ready &&
+        !runtime_refresh_.auxiliary_prime_scheduled) {
+      runtime_refresh_.auxiliary_prime_scheduled = true;
       // Enrich only after the compositor confirms that the local TabStrip
       // projection reached the screen. A timer remains as a hidden-window
       // fallback so background windows still acquire thumbnails and sync.

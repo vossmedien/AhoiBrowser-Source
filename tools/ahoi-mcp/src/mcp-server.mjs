@@ -1,6 +1,7 @@
 // Minimal MCP server over stdio: newline-delimited JSON-RPC 2.0 on stdin and
 // stdout. Only the tool surface is implemented (initialize, tools/list,
 // tools/call, ping); nothing else is ever written to stdout.
+import { createHash } from 'node:crypto';
 import readline from 'node:readline';
 import { JSON_RPC, McpError } from './errors.mjs';
 
@@ -17,7 +18,7 @@ const NO_RESPONSE = Symbol('no-response');
 const INSTRUCTIONS = [
   'Steuert AhoiBrowser über die lokale Kontrollfläche (ACP/1).',
   'Jedes Tool liefert ein JSON-Objekt im Textfeld; Screenshots kommen als',
-  'Base64-PNG. Fehler nennen den stabilen ACP-Code in error.data.acpCode.',
+  'MCP-Bild mit Metadaten. Fehler nennen den stabilen ACP-Code in error.data.acpCode.',
   'Die Steuerung muss in den AhoiBrowser-Einstellungen aktiviert sein.',
 ].join(' ');
 
@@ -26,10 +27,12 @@ export class McpStdioServer {
     tools,
     callTool,
     serverInfo,
+    instructions = INSTRUCTIONS,
     input = process.stdin,
     output = process.stdout,
     log = () => {},
   }) {
+    this.instructions = instructions;
     this.tools = tools;
     this.toolsByName = new Map(tools.map((tool) => [tool.name, tool]));
     this.callTool = callTool;
@@ -160,7 +163,7 @@ export class McpStdioServer {
       protocolVersion,
       capabilities: { tools: { listChanged: false } },
       serverInfo: this.serverInfo,
-      instructions: INSTRUCTIONS,
+      instructions: this.instructions,
     };
   }
 
@@ -196,7 +199,7 @@ export class McpStdioServer {
         { acpCode: 'invalid_params' },
       );
     }
-    return toolResult(await this.callTool(name, args));
+    return toolResult(name, await this.callTool(name, args), args);
   }
 
   /** Emits one MCP notification (no id, no response). */
@@ -213,11 +216,27 @@ export class McpStdioServer {
   }
 }
 
-function toolResult(result) {
-  const value = result === undefined ? null : result;
-  const payload = {
-    content: [{ type: 'text', text: JSON.stringify(value) ?? 'null' }],
-  };
+const IMAGE_TOOLS = new Set([
+  'app.screenshot', 'window.snapshot', 'page.screenshot', 'qa.capture', 'qa.interact',
+]);
+
+function toolResult(name, result, args) {
+  const images = [];
+  function separate(method, value) {
+    if (!IMAGE_TOOLS.has(method) || typeof value?.dataBase64 !== 'string') return value;
+    const { dataBase64, ...meta } = value;
+    const buffer = Buffer.from(dataBase64, 'base64');
+    images.push({ type: 'image', data: dataBase64, mimeType: meta.mimeType || 'image/png' });
+    return { ...meta, contentIndex: images.length, bytes: buffer.length,
+      sha256: createHash('sha256').update(buffer).digest('hex') };
+  }
+  let value = separate(name, result ?? null);
+  if (name === 'batch' && Array.isArray(value?.results)) {
+    value = { ...value, results: value.results.map((step, index) =>
+      step?.ok && step.result ? { ...step,
+        result: separate(args.steps?.[index]?.method, step.result) } : step) };
+  }
+  const payload = { content: [{ type: 'text', text: JSON.stringify(value) }, ...images] };
   if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
     payload.structuredContent = value;
   }

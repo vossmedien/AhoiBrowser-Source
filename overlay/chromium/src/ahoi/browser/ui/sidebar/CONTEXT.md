@@ -18,7 +18,11 @@ geöffnete Tabs, Footer, Suche, Kontextmenüs.
   (Default `true`) blendet sie aus.
 - `sidebar_action_views*` — Kopf-, Abschnitts- und Footer-Aktionen (Suche, Mehr-Menü,
   „+ Neuer Tab“, Footer-Zeile).
+- `sidebar_selection_slide.*` — pro Liste eine bewegte Auswahlfläche für benachbarte,
+  sichtbare Tabs. Nur die lokale Auswahl steuert sie.
 - `sidebar_runtime_*` — Zeilen der geöffneten Tabs, Drop-Ziele, Split-Zeilen.
+- `sidebar_temporary_tab_*` — stabile Zusammenführung und Einfügeposition lokaler und
+  ungeöffneter Remote-Temporary-Tabs (inkl. Live-Einheiten aus `TabStripModel`).
 - `sidebar_discovery_*` — die lokale Suche der Sidebar.
 - `sidebar_control_indicator_view.*` — die ruhige Zeile „Steuerung aktiv · N" über
   dem Footer. Sie liest nur `ControlServer::connected_client_count()` und trennt auf

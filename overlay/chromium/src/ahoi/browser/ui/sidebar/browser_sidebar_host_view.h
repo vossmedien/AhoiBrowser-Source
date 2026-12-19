@@ -36,7 +36,6 @@
 #include "ahoi/browser/ui/sidebar/sidebar_favorites_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_presentation_state.h"
 #include "ahoi/browser/ui/sidebar/sidebar_recent_links_view.h"
-#include "ahoi/browser/ui/sidebar/sidebar_runtime_refresh_gate.h"
 #include "ahoi/browser/ui/sidebar/sidebar_runtime_tab_views.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tab_preview_controller.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_controller.h"
@@ -187,7 +186,6 @@ class BrowserSidebarHostView final
       WorkspaceActivationSource source);
   void StartWorkspaceTransition(int delta, bool active_web_contents_changed);
   void CancelWorkspaceTransition();
-  void UpdateWorkspaceSelectorIndicators();
   void RememberActiveTabForWorkspace(
       const std::optional<base::Uuid>& workspace_id);
   tabs::TabInterface* FindRuntimeTab(int runtime_tab_handle) const;
@@ -208,12 +206,19 @@ class BrowserSidebarHostView final
   void ReconcileWorkspaceSurfaceAfterRestore();
   bool FocusActiveRuntimeTabRow(tabs::TabInterface* active);
   void SynchronizeSelection();
-  void ScheduleRuntimePresentationRefresh();
+  void ScheduleRuntimePresentationRefresh(bool coalesce = false);
   void RunScheduledRuntimePresentationRefresh(uint64_t generation);
   void PrimeRuntimeAuxiliaryPresentation();
   bool IsSidebarDragActive() const;
   void MaybeScheduleDeferredRuntimePresentationRefresh();
+  void InitializeTabPreviewController();
   void RefreshThumbnailCache();
+  void EnsureTabThumbnailSubscription(tabs::TabInterface* tab,
+                                      std::set<int>* keep_handles);
+  void KeepOnlyThumbnailSubscriptions(const std::set<int>& keep_handles);
+  void ScheduleIdleThumbnailSubscriptionRelease();
+  void ReleaseIdleThumbnailSubscriptions();
+  void RetainDragThumbnailSubscriptions();
   void OnTabThumbnailChanged(int runtime_tab_handle);
   void RefreshMediaTrackers();
   void RefreshMiniPlayerSources();
@@ -249,14 +254,20 @@ class BrowserSidebarHostView final
   sync::LocalTabCapture BuildSharedTabCapture(uint64_t generation) const;
   void PublishRequestedSharedTabCapture(uint64_t generation);
   ui::ImageModel GetSharedTabOriginIcon(const base::Uuid& node_id) const;
-  std::u16string GetSharedTabOriginText(const base::Uuid& node_id) const;
+  std::u16string GetSharedTabOriginText(const base::Uuid& id, bool temp) const;
   bool HasProjectedSharedPage(const sync::RemoteTabRecord& tab) const;
   void PublishDeviceTabCommands();
   void RefreshRemoteTabPresentation();
   ui::ImageModel GetFaviconForUrl(const GURL& page_url);
+  int ComputeTemporaryPageInsertIndex(const tab_tree::TreeNode& page);
   bool OpenRemoteTab(sync::RemoteTabRecord tab);
   void ActivateRuntimeTab(base::WeakPtr<tabs::TabInterface> tab);
   void CloseRuntimeTab(base::WeakPtr<tabs::TabInterface> tab);
+  std::vector<base::Uuid> CollectUnopenedRemoteTemporaryNodeIds(
+      const std::optional<base::Uuid>& active_workspace) const;
+  bool DeleteUnopenedRemoteTemporaryNodes(
+      const std::optional<base::Uuid>& workspace_id,
+      const std::vector<base::Uuid>& node_ids);
   void CloseAllTemporaryTabs(const ui::Event&);
   bool CanDropOnRuntimeTab(std::optional<base::Uuid> source_node_id,
                            std::optional<int> source_runtime_handle,
@@ -351,102 +362,73 @@ class BrowserSidebarHostView final
 
   // SidebarTreeViewDelegate:
   void ActivateSavedPage(const tab_tree::TreeNode& node) override;
-
   void ActivateFolderSearchResult(const tab_tree::TreeNode& node) override;
-
   BrowserSidebarSplitDropSource MaterializeSavedPage(
       const tab_tree::TreeNode& node,
       bool require_local_model,
       bool use_saved_home = false, int tabstrip_index = -1);
-
   bool CanSplitSavedPages(const base::Uuid& source_node_id,
                           const base::Uuid& target_node_id) const override;
-
   bool SplitSavedPages(const base::Uuid& source_node_id,
                        const base::Uuid& target_node_id) override;
-
   bool CanReorderSavedSplitPanes(
       const base::Uuid& source_node_id,
       const base::Uuid& target_node_id) const override;
-
   bool ReorderSavedSplitPanes(const base::Uuid& source_node_id,
                               const base::Uuid& target_node_id) override;
-
   std::vector<std::vector<base::Uuid>> GetSplitSavedPageGroups() const override;
-
   std::optional<split_tabs::SplitTabVisualData> GetSplitSavedPageVisualData(
       const std::vector<base::Uuid>& node_ids) const override;
-
   bool ResizeSavedPageSplit(const std::vector<base::Uuid>& node_ids,
                             size_t divider_index,
                             double ratio,
                             bool done_resizing) override;
-
   bool ResizeSidebarSplit(split_tabs::SplitTabId split_id,
                           size_t divider_index,
                           double ratio,
                           bool done_resizing);
-
   std::vector<base::Uuid> GetMoveGroupNodeIds(
       const base::Uuid& source_node_id) const override;
-
   bool CanExtractSavedSplitPaneForDrop(
       const base::Uuid& source_node_id,
       const std::optional<base::Uuid>& target_node_id) const override;
-
   bool ExtractSavedSplitPaneAfterDrop(
       const base::Uuid& source_node_id) override;
-
   bool CanSaveTemporaryTab(
       int runtime_tab_handle,
       const SidebarTreeController::DropTarget& target) override;
-
   bool SaveTemporaryTab(
       int runtime_tab_handle,
       const SidebarTreeController::DropTarget& target) override;
-
   bool CanSaveAndSplitTemporaryTab(
       int runtime_tab_handle,
       const base::Uuid& target_node_id) const override;
-
   bool SaveAndSplitTemporaryTab(int runtime_tab_handle,
                                 const base::Uuid& target_node_id) override;
-
   bool CanReorderTemporarySplitPane(
       int runtime_tab_handle,
       const base::Uuid& target_node_id) const override;
-
   bool ReorderTemporarySplitPane(int runtime_tab_handle,
                                  const base::Uuid& target_node_id) override;
-
   bool IsSavedPageRunning(const base::Uuid& node_id) const override;
-
+  bool IsRemoteTabSelected(const base::Uuid& node_id) const override;
+  void RefreshRemoteTabSelection();
   bool IsSavedPageSleeping(const base::Uuid& node_id) const override;
-
   bool IsSavedPageBookmarked(const tab_tree::TreeNode& node) const override;
-
   std::vector<gfx::ImageSkia> GetSavedPageDragThumbnails(
       const base::Uuid& node_id) const override;
-
   ui::ImageModel GetSavedPageIcon(const tab_tree::TreeNode& node) override;
-
   ui::ImageModel GetSavedPageMediaIndicator(
       const tab_tree::TreeNode& node) const override;
-
   std::u16string GetSavedPageStatusText(
       const tab_tree::TreeNode& node) const override;
-
   void PerformSavedPageTrailingAction(const base::Uuid& node_id) override;
   bool CloseTemporaryPageForDeletion(const base::Uuid& node_id) override;
-
   void OnSidebarDragStateChanged(
       std::optional<base::Uuid> dragged_node_id) override;
-
   void OnTemporaryTabDragStateChanged(
       std::optional<int> runtime_tab_handle) override;
-
   void OnSidebarDropTargetClaimed() override;
-
   void UpdateNewGroupDropTargetVisibility();
 
   // Clears all host-owned drag presentation. This is intentionally tied to
@@ -513,8 +495,7 @@ class BrowserSidebarHostView final
   bool CrossLevelMoveTakesActiveTab(const std::vector<base::Uuid>& roots);
   // Adds the other Profiles' Workspaces to the "Move to" menu, creating it
   // if needed. Returns whether the menu has any item.
-  bool AppendCrossLevelMoveItems(std::vector<base::Uuid> roots,
-                                 bool has_menu);
+  bool AppendCrossLevelMoveItems(std::vector<base::Uuid> roots, bool has_menu);
   bool RunCrossLevelMoveCommand(int command_id);
   bool ShowMultiSelectionMenu(const base::Uuid& node_id,
                               const gfx::Point& screen_point,
@@ -522,14 +503,18 @@ class BrowserSidebarHostView final
   bool RunMultiSelectionCommand(int command_id);
   void CloseMultiSelectedTabs(std::vector<base::Uuid> ids, uint64_t revision);
   void CompleteMultiSelectionClose(uint64_t selection_revision);
+  bool DeleteMultiSelectedNodes(std::vector<base::Uuid> node_ids,
+                                uint64_t selection_revision) override;
   std::vector<base::Uuid> GetMultiSelectionRowOrder() const override;
   std::optional<base::Uuid> GetMultiSelectionActiveNode() const override;
   void OnMultiSelectionChanged() override;
   bool OnRuntimeMultiSelect(base::WeakPtr<tabs::TabInterface> tab,
                             const ui::MouseEvent& event);
+  bool OnRemoteTabMultiSelect(const sync::RemoteTabRecord& tab,
+                              const ui::MouseEvent& event);
+  void DeleteRemoteTab(const sync::RemoteTabRecord& tab);
   bool RunOtherProfileMediaCommand(int command_id);  // WS-ISO-18
-  // Explains a refusal, or asks for confirmation in `presenter` (the window
-  // the user looks at) and then moves. `follow`: the window follows.
+  // Explains a refusal or asks for confirmation in `presenter`, then moves.
   void RequestCrossLevelMove(std::vector<base::Uuid> roots,
                              const SwitcherWorkspace& target,
                              bool follow,
@@ -611,24 +596,17 @@ class BrowserSidebarHostView final
   void OnTabOrganizationDialogClosed();
 
   bool RequestWorkspaceDialogClose();
-
   void CloseWorkspaceDialogNow();
-
   void OnWorkspaceDialogClosed();
   // Blurs a dialog Widget and detaches its text input client so destroying it
   // cannot trip NativeWidgetMac's focus check. `remove_views` also destroys
   // its views: only from a posted task, never from its own button handling.
   static void PrepareDialogWidgetForDestruction(views::Widget* widget,
                                                 bool remove_views = false);
-
   void ShowCreateGroupDialog(const base::Uuid& source_node_id);
-
   void ShowGroupCustomizationDialog(const base::Uuid& folder_node_id);
-
   void CopyAllLinksInGroup(const base::Uuid& folder_node_id);
-
   void CopyAllLinksInWorkspace(const base::Uuid& workspace_id);
-
   void ShowCreateGroupDialogForTemporaryTab(int runtime_tab_handle);
 
   void ShowCreateRootGroupDialog();
@@ -752,13 +730,10 @@ class BrowserSidebarHostView final
   std::optional<int> dragged_runtime_tab_handle_;
   base::ScopedObservation<views::Widget, views::WidgetObserver>
       widget_drag_observation_{this};
-  SidebarRuntimeRefreshGate runtime_refresh_gate_;
-  uint64_t runtime_refresh_generation_ = 0;
+  SidebarRuntimeRefreshState runtime_refresh_;
   uint64_t workspace_surface_generation_ = 0;
   base::CallbackListSubscription session_restored_subscription_;
   bool session_restore_notified_ = false;
-  bool runtime_auxiliary_prime_scheduled_ = false;
-  bool runtime_auxiliary_ready_ = false;
   // Split ratio notifications are synchronous. Suppressing the ordinary
   // runtime rebuild while a sidebar ResizeArea owns mouse capture keeps that
   // source View alive until its final commit.
@@ -767,6 +742,7 @@ class BrowserSidebarHostView final
   raw_ptr<sync::ProfileSyncService> profile_sync_service_ = nullptr;
   bool profile_sync_ui_attached_ = false;
   sync::DeviceTabsSnapshot device_tabs_snapshot_;
+  TemporaryRowOrderByWorkspace temporary_row_order_by_workspace_;
   SidebarGroupDialogState group_dialog_;
   SidebarWorkspaceDialogState workspace_dialog_;
   SidebarContextMenuState context_;

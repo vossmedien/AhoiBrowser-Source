@@ -20,7 +20,9 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
   registry->RegisterListPref(kPermittedSettingIdsPref);
   registry->RegisterIntegerPref(kPermittedSettingCatalogRevisionPref, 0);
   registry->RegisterDictionaryPref(kBrowserSettingIntentsPref);
-  registry->RegisterBooleanPref(kExtensionSetupSyncEnabledPref, false);
+  // Explicit user decision (2026-12-16): extension setup sync defaults on once
+  // Ahoi Sync is enabled; it remains gated on kSyncEnabledPref and revocable.
+  registry->RegisterBooleanPref(kExtensionSetupSyncEnabledPref, true);
   registry->RegisterBooleanPref(kExtensionSettingsSyncEnabledPref, false);
   registry->RegisterListPref(kDeveloperAssetOptInIdsPref);
   registry->RegisterBooleanPref(kRemoteControlEnabledPref, false);

@@ -190,23 +190,7 @@ BrowserSidebarHostView::BrowserSidebarHostView(
           command_service_, TabRestoreServiceFactory::GetForProfile(profile));
     }
   }
-  tab_preview_controller_ = std::make_unique<SidebarTabPreviewController>(
-      base::BindRepeating(
-          [](base::WeakPtr<BrowserSidebarHostView> host,
-             const SidebarTabPreviewTarget& target)
-              -> std::optional<SidebarTabPreviewData> {
-            return host ? host->ResolveTabPreviewData(target) : std::nullopt;
-          },
-          weak_ptr_factory_.GetWeakPtr()),
-      base::BindRepeating(
-          [](base::WeakPtr<BrowserSidebarHostView> host,
-             const SidebarTabPreviewTarget& target, const views::View* anchor) {
-            return host && host->ValidateTabPreviewAnchor(target, anchor);
-          },
-          weak_ptr_factory_.GetWeakPtr()));
-  tab_preview_controller_->SetActionCallback(
-      base::BindRepeating(&BrowserSidebarHostView::RunTabCardAction,
-                          weak_ptr_factory_.GetWeakPtr()));
+  InitializeTabPreviewController();
 
   SetPreferredSize(gfx::Size(visual_style::kSidebarWidthDefault, 480));
   // The appearance resolver installs the themed opaque/glass surface after
@@ -227,7 +211,7 @@ BrowserSidebarHostView::BrowserSidebarHostView(
       views::BoxLayout::CrossAxisAlignment::kStretch);
 
   // The header keeps the workspace name readable: secondary actions move
-  // into the selector's menu and the dots hide before the name elides.
+  // into the selector's menu before the name elides.
   auto workspace_header = std::make_unique<SidebarWorkspaceHeaderView>();
   auto workspace_selector_host = std::make_unique<views::View>();
   workspace_selector_host->SetPreferredSize(
@@ -315,8 +299,8 @@ BrowserSidebarHostView::BrowserSidebarHostView(
   auto favorites_section = std::make_unique<views::View>();
   auto* favorites_layout =
       favorites_section->SetLayoutManager(std::make_unique<views::BoxLayout>(
-          views::BoxLayout::Orientation::kVertical, gfx::Insets(),
-          visual_style::kBookmarkShelfVerticalInset));
+          views::BoxLayout::Orientation::kVertical,
+          gfx::Insets::TLBR(6, 4, 8, 4)));
   favorites_layout->set_cross_axis_alignment(
       views::BoxLayout::CrossAxisAlignment::kStretch);
   favorites_view_ =
@@ -360,14 +344,10 @@ BrowserSidebarHostView::BrowserSidebarHostView(
 
   const bool german_sidebar =
       base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
-  const auto add_section_gap = [&]() {
-    auto gap = std::make_unique<views::View>();
-    gap->SetPreferredSize(gfx::Size(0, visual_style::kSidebarSectionSpacing));
-    tabs_surface->AddChildView(std::move(gap));
-  };
   // WP-14: the three areas carry no section headings any more. The host's
-  // section spacing separates favorites, bookmarks and the tab surface, and the
-  // divider below separates saved pages from open tabs.
+  // section spacing separates favorites, bookmarks and the tab surface; below
+  // saved pages, the tree's compact trailing drop strip flows straight into
+  // the section divider without an extra spacer view.
   auto tree = std::make_unique<SidebarTreeView>(
       controller_.get(), this,
       l10n_util::GetStringUTF16(IDS_AHOI_SIDEBAR_TREE_ACCESSIBLE_NAME),
@@ -376,8 +356,7 @@ BrowserSidebarHostView::BrowserSidebarHostView(
   SidebarTabListAccess::Install(this);
   tabs_surface->AddChildView(std::move(tree));
 
-  add_section_gap();
-  // The divider keeps its hairline and the "Close all" action; only the
+  // The divider keeps its subtle hairline and the "Close all" action; only the
   // section name is gone, so the action stays reachable without a heading.
   open_tabs_header_ = tabs_surface->AddChildView(CreateSidebarSectionDivider(
       base::BindRepeating(&BrowserSidebarHostView::CloseAllTemporaryTabs,
@@ -385,12 +364,12 @@ BrowserSidebarHostView::BrowserSidebarHostView(
       german_sidebar ? u"Alle schließen" : u"Close all", std::u16string(),
       german_sidebar ? u"Alle nicht angehefteten Tabs schließen"
                      : u"Close all unpinned tabs"));
-  // Design 2026-11-07: a fixed "+ Neuer Tab" row heads the temporary tabs.
   // It is a sibling of open_tabs_container_, which is rebuilt on refresh.
   tabs_surface->AddChildView(CreateSidebarNewTabRow(
       base::BindRepeating(&BrowserSidebarHostView::RunBrowserCommand,
                           weak_ptr_factory_.GetWeakPtr(), IDC_NEW_TAB),
-      gfx::RemoveAccelerator(l10n_util::GetStringUTF16(IDS_NEW_TAB))));
+      gfx::RemoveAccelerator(l10n_util::GetStringUTF16(IDS_NEW_TAB)),
+      profile->GetPrefs()));
 
   auto open_tabs = CreateOpenTabsDropTargetView(
       base::BindRepeating(&BrowserSidebarHostView::CanDropOpenTabToTemporary,
@@ -436,28 +415,24 @@ BrowserSidebarHostView::BrowserSidebarHostView(
       views::BoxLayout::CrossAxisAlignment::kStretch);
   remote_tabs_container_ = tabs_surface->AddChildView(std::move(remote_tabs));
   remote_tabs_container_->SetVisible(false);
-  // Cross-device rows are part of the tab list, not a detached management
-  // page. Keep them immediately below the saved tree and above temporary
-  // local tabs; the latter may flex into otherwise unused sidebar height.
-  tabs_surface->ReorderChildView(remote_tabs_header_, 3);
-  tabs_surface->ReorderChildView(remote_tabs_container_, 4);
+  // Cross-device temporary rows belong inside the temporary tabs section,
+  // directly below "+ New tab" and above local temporary tabs; the latter may
+  // flex into otherwise unused sidebar height.
+  const size_t open_tabs_index =
+      tabs_surface->GetIndexOf(open_tabs_container_).value();
+  tabs_surface->ReorderChildView(remote_tabs_header_, open_tabs_index);
+  tabs_surface->ReorderChildView(remote_tabs_container_, open_tabs_index + 1);
   auto* const mini_player_scroll_inset =
       tabs_surface->AddChildView(std::make_unique<views::View>());
   mini_player_scroll_inset->SetPreferredSize(gfx::Size());
 
   auto scroll = std::make_unique<views::ScrollView>();
-  // ScrollView owns an additional viewport (and, with layered scrolling, a
-  // contents layer). Clearing only this View's Background leaves those inner
-  // surfaces filled with the default theme color after a theme change, making
-  // the lower half of the sidebar look like a separate opaque panel.
+  // Clear the viewport and contents layers as well as the outer surface.
   scroll->SetBackgroundColor(std::nullopt);
   scroll->SetDrawOverflowIndicator(false);
   scroll->SetHorizontalScrollBarMode(
       views::ScrollView::ScrollBarMode::kDisabled);
-  // Re-query SidebarTabsSurfaceView with the live viewport width on every
-  // layout pass. Without this, ScrollView keeps the contents' former preferred
-  // width after a native sidebar resize, so the separator and "Clear all"
-  // action remain at their old x position and are clipped by the new viewport.
+  // Re-query the live viewport width on resize to keep "Clear all" visible.
   scroll->SetUseContentsPreferredSize(true);
   scroll->SetContents(std::move(tabs_surface));
   auto media_overlay =
@@ -502,6 +477,10 @@ BrowserSidebarHostView::BrowserSidebarHostView(
     layout->SetFlexForView(media_overlay_view_, 1, /*use_min_size=*/false);
   }
 
+#if BUILDFLAG(IS_MAC)
+  ConfigureSidebarTabScroll(*scroll_view_, *media_overlay_view_, discovery_view_);
+#endif
+
   // AC-58, P12, Z7: while an ACP client is connected the sidebar shows a calm
   // "Control active · Claude Code, Codex" line above the Workspace strip; a
   // click offers "Disconnect <name>" per client and "Disconnect all clients".
@@ -543,8 +522,8 @@ BrowserSidebarHostView::BrowserSidebarHostView(
           control_profile)));
 
   // WP-14: the Workspace slider closes the scrolling surface above the footer.
-  // It follows the selector's switcher order (ADR 0011 step 2) and activates
-  // through the same Workspace path as the selector's own dots.
+  // It follows the switcher order (ADR 0011 step 2) and shows each Workspace
+  // in its own colour.
   AddChildView(std::make_unique<SidebarWorkspaceDotsView>(
       base::BindRepeating(
           [](base::WeakPtr<BrowserSidebarHostView> host) {
@@ -561,7 +540,8 @@ BrowserSidebarHostView::BrowserSidebarHostView(
               items.push_back(SidebarWorkspaceDotItem{
                   .workspace_id = switcher[index].key.workspace_id,
                   .name = switcher[index].name,
-                  .active = active == index});
+                  .active = active == index,
+                  .accent_argb = switcher[index].accent_argb});
             }
             return items;
           },
@@ -647,7 +627,6 @@ BrowserSidebarHostView::BrowserSidebarHostView(
           &BrowserSidebarHostView::PublishRequestedSharedTabCapture,
           weak_ptr_factory_.GetWeakPtr()));
   ActivateInitialWorkspace();
-  UpdateWorkspaceSelectorIndicators();
   SynchronizeSelection();
   // Project the local TabStrip/session state before attaching remote sync.
   // CloudKit transport, device snapshots and thumbnail work must never hold

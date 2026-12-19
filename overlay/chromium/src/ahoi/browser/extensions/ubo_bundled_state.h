@@ -36,6 +36,11 @@ struct UboBundledInputs {
   bool former_classic_installed = false;
   // A bundled version was already handled in this profile.
   bool handled_before = false;
+  // The handled version matches the bundled version currently shipped.
+  bool handled_version_matches_current = false;
+  // Classic is currently disabled with DISABLE_UNSUPPORTED_MANIFEST_VERSION
+  // (e.g. after running a build with enable_ahoi_ubo_classic = false).
+  bool classic_disabled_for_mv2 = false;
   bool new_profile = false;
 };
 
@@ -43,6 +48,12 @@ enum class UboBundledAction {
   kNone,
   // Classic is installed and authorized; record the version as handled.
   kRecordHandled,
+  // Classic was previously handled at the current bundled version, then
+  // revoked and disabled for MV2 by a disabled/OSS build; verify the bundle
+  // and installed copy, re-commit authorization and clear the MV2 disable
+  // reason without losing user settings or silently reinstalling over another
+  // copy.
+  kReauthorize,
   // Install silently; no notice (a profile created by this version).
   kInstall,
   // Install silently and show the one-time notice with "Entfernen" (an
@@ -59,6 +70,7 @@ UboBundledAction DecideUboBundledAction(const UboBundledInputs& inputs);
 
 bool ReadUboBundledUserRemoved(const PrefService& prefs);
 bool ReadUboBundledHandled(const PrefService& prefs);
+bool ReadUboBundledHandledMatchesCurrent(const PrefService& prefs);
 bool ReadUboBundledNoticePending(const PrefService& prefs);
 void WriteUboBundledUserRemoved(PrefService* prefs, bool removed);
 void WriteUboBundledHandled(PrefService* prefs, bool notice_pending);

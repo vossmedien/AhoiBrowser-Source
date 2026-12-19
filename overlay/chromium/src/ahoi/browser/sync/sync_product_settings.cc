@@ -10,6 +10,7 @@
 
 #include "ahoi/browser/sync/browser_setting_catalog.h"
 #include "ahoi/browser/sync/navigation_setting_values.h"
+#include "base/containers/span.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/no_destructor.h"
@@ -126,25 +127,23 @@ bool ApplyPermittedProductSetting(PrefService* prefs,
   return true;
 }
 
-bool ExtendCompletePermittedSelection(PrefService* prefs,
-                                      const char* selection_pref,
-                                      const char* revision_pref,
-                                      ProductSettingSupport is_supported) {
-  constexpr int kRevision = 1;
-  constexpr std::string_view kAddedInRevision1[] = {
-      kLinkRoutingSettingId, kShortcutBindingsSettingId};
-  const auto supports = [prefs, &is_supported](std::string_view id) {
-    return is_supported ? is_supported.Run(id)
-                        : IsSupportedProductSetting(*prefs, id);
-  };
-  // A profile without the navigation prefs keeps the step for a later start.
-  if (prefs->GetInteger(revision_pref) >= kRevision ||
-      !std::ranges::all_of(kAddedInRevision1, [&supports](std::string_view id) {
-        return supports(id);
-      })) {
-    return false;
-  }
-  prefs->SetInteger(revision_pref, kRevision);
+bool IsBrowserSettingsSelectionDefault(const PrefService& prefs,
+                                       const char* selection_pref) {
+  const auto* pref = prefs.FindPreference(selection_pref);
+  return pref && pref->IsDefaultValue();
+}
+
+namespace {
+
+template <typename Supports>
+bool ExtendSelectionStep(PrefService* prefs,
+                         const char* selection_pref,
+                         const char* revision_pref,
+                         int target_revision,
+                         base::span<const std::string_view> added,
+                         base::span<const std::string_view> later,
+                         const Supports& supports) {
+  prefs->SetInteger(revision_pref, target_revision);
   const base::ListValue& selected = prefs->GetList(selection_pref);
   const auto contains = [&selected](std::string_view id) {
     return std::ranges::any_of(selected, [id](const base::Value& value) {
@@ -153,7 +152,7 @@ bool ExtendCompletePermittedSelection(PrefService* prefs,
   };
   bool any_earlier = false;
   for (std::string_view id : GetPermittedProductSettingIds()) {
-    if (std::ranges::contains(kAddedInRevision1, id) ||
+    if (std::ranges::contains(added, id) || std::ranges::contains(later, id) ||
         !supports(id)) {
       continue;
     }
@@ -167,7 +166,7 @@ bool ExtendCompletePermittedSelection(PrefService* prefs,
   }
   base::ListValue updated = selected.Clone();
   bool changed = false;
-  for (std::string_view id : kAddedInRevision1) {
+  for (std::string_view id : added) {
     if (supports(id) && !contains(id)) {
       updated.Append(id);
       changed = true;
@@ -175,6 +174,69 @@ bool ExtendCompletePermittedSelection(PrefService* prefs,
   }
   if (changed) {
     prefs->SetList(selection_pref, std::move(updated));
+  }
+  return changed;
+}
+
+}  // namespace
+
+bool ExtendCompletePermittedSelection(PrefService* prefs,
+                                      const char* selection_pref,
+                                      const char* revision_pref,
+                                      ProductSettingSupport is_supported) {
+  constexpr int kRevision = 2;
+  constexpr std::string_view kAddedInRevision1[] = {
+      kLinkRoutingSettingId, kShortcutBindingsSettingId};
+  constexpr std::string_view kAddedInRevision2[] = {
+      "ahoi.appearance.sidebar_density",
+      "ahoi.appearance.bookmark_shelf_visible",
+      "ahoi.appearance.favorites_visible",
+      "ahoi.appearance.sidebar_unread_badge_enabled",
+      "ahoi.appearance.sidebar_position",
+      "ahoi.navigation.workspace_swipe.enabled",
+      "ahoi.navigation.workspace_swipe.reverse_direction",
+      "ahoi.navigation.cmd_scroll.enabled",
+      "ahoi.navigation.middle_click_autoscroll.enabled",
+      "ahoi.navigation.close_activates_last_used_tab",
+      "ahoi.peek.auto_from_saved_pages",
+      "ahoi.peek.shift_click",
+      "ahoi.command_bar.calculator_enabled",
+      "ahoi.command_bar.new_document_shortcuts_enabled",
+      "ahoi.command_bar.bangs_enabled",
+      "ahoi.command_bar.search_first",
+      "ahoi.privacy.global_mode",
+      "ahoi.privacy.clean_copied_links",
+      "ahoi.session.startup_mode",
+      "ahoi.developer_toolkit.enabled",
+      "ahoi.developer_toolbar.show_cookie_button",
+      "ahoi.developer_toolbar.show_cache_button",
+      "ahoi.developer_toolbar.show_toolkit_button",
+  };
+  const auto supports = [prefs, &is_supported](std::string_view id) {
+    return is_supported ? is_supported.Run(id)
+                        : IsSupportedProductSetting(*prefs, id);
+  };
+  // Untouched default profiles inherit the full supported catalogue dynamically
+  // without materializing a static list into the user preference store.
+  if (IsBrowserSettingsSelectionDefault(*prefs, selection_pref)) {
+    if (prefs->GetInteger(revision_pref) < kRevision) {
+      prefs->SetInteger(revision_pref, kRevision);
+    }
+    return false;
+  }
+  bool changed = false;
+  if (prefs->GetInteger(revision_pref) < 1 &&
+      std::ranges::all_of(kAddedInRevision1, supports)) {
+    changed |= ExtendSelectionStep(prefs, selection_pref, revision_pref, 1,
+                                   kAddedInRevision1, kAddedInRevision2,
+                                   supports);
+  }
+  if (prefs->GetInteger(revision_pref) < 2 &&
+      std::ranges::any_of(kAddedInRevision2, supports)) {
+    changed |= ExtendSelectionStep(prefs, selection_pref, revision_pref, 2,
+                                   kAddedInRevision2,
+                                   base::span<const std::string_view>(),
+                                   supports);
   }
   return changed;
 }

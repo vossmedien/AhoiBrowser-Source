@@ -384,7 +384,7 @@ bool SessionBridge::ApplyTabSessionMetadataNow(
                        }
                      },
                      weak_ptr_factory_.GetWeakPtr(), tab->GetWeakPtr()));
-  PublishCommandItems();
+  ScheduleCommandItemsPublish();
   if (mapping_changed && !restored_node) {
     runtime_presentation_changed_callbacks_.Notify();
   }
@@ -470,6 +470,7 @@ void SessionBridge::UpdateLastActiveTab(TabStripModel* model,
   VLOG(1) << "Ahoi last-used record: index " << model->GetIndexOfTab(tab)
           << " url=" << url;
   RestoreLastActiveTabFlag(tab, /*last_active=*/true);
+  runtime_it->second.last_activated_at = base::Time::Now();
   if (auto window = model_windows_.find(model); window != model_windows_.end()) {
     if (auto state = windows_.find(window->second); state != windows_.end()) {
       state->second.mru.RecordActivation(tab->GetHandle().raw_value());

@@ -29,10 +29,9 @@ void SetOpenTabAccessibility(views::View* row,
                             const std::u16string& status_text);
 
 // Typed bridge into the private runtime-row implementation. The public tree
-// traversal lives in the support translation unit and never assumes that a
+// traversal never assumes that a
 // composite split child is itself a row.
 void ClearOpenTabRowDropTargetPresentationForView(views::View* view);
-
 // The crescent shown for a sleeping (discarded) tab in its status slot.
 void PaintSleepingTabStatus(gfx::Canvas* canvas,
                             const views::View& row,

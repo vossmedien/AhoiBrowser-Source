@@ -14,6 +14,7 @@
 #include "ahoi/browser/ui/sidebar/sidebar_tab_title_label.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view.h"
 #include "ahoi/browser/ui/appearance/sidebar_density_views.h"
+#include "ahoi/browser/ui/appearance/sidebar_workspace_accent.h"
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/check.h"
 #include "base/i18n/break_iterator.h"
@@ -380,8 +381,8 @@ void SidebarTreeRowView::UpdateSplitGroupClipPath() {
                        visual_style::kSidebarTabRowHorizontalInset));
   SkPathBuilder clip_builder;
   clip_builder.addRRect(SkRRect::MakeRectXY(gfx::RectFToSkRect(local_clip),
-                                            visual_style::kRowCornerRadius,
-                                            visual_style::kRowCornerRadius));
+                                            visual_style::kSidebarTabCornerRadius,
+                                            visual_style::kSidebarTabCornerRadius));
   // A shared split bubble can extend beyond this segment. During a fold its
   // changing row height must still clip all glyphs/children to that row, rather
   // than allowing the explicit group path to replace View's ordinary bounds
@@ -488,42 +489,38 @@ void SidebarTreeRowView::OnPaintBackground(gfx::Canvas* canvas) {
                                : visual_style::kSidebarTabRowHorizontalInset));
 
   std::optional<ui::ColorId> surface_color;
-  if (dragging_) {
+  if (dragging_ || split_drop_target_) {
+    // Split drop reads as the future split group; the trailing half tints below.
     surface_color = visual_style::kHoverSurface;
-  } else if (split_drop_target_) {
-    // The whole row reads as the future split group; the incoming trailing
-    // half is tinted separately below.
-    surface_color = visual_style::kHoverSurface;
-  } else if (drop_position_ == SidebarTreeController::DropPosition::kInside) {
-    surface_color = visual_style::kDropTargetSurface;
-  } else if (multi_selected_) {
+  } else if (drop_position_ == SidebarTreeController::DropPosition::kInside ||
+             multi_selected_) {
     surface_color = visual_style::kDropTargetSurface;
   } else if (selected_) {
     surface_color = visual_style::kSelectedSurface;
-  } else if (is_bound() && owner_->IsExactSearchMatchForRow(node_id_)) {
-    // Keep hierarchy context quiet while making the actual query hits
-    // scannable. Selection and hover still take precedence above/below.
-    surface_color = visual_style::kHoverSurface;
-  } else if (hovered_) {
+  } else if ((is_bound() && owner_->IsExactSearchMatchForRow(node_id_)) ||
+             hovered_) {
     surface_color = visual_style::kHoverSurface;
   }
-  if (surface_color.has_value()) {
-    if (split_segment_count_ > 1 && split_group_bounds_.has_value() &&
-        !split_drop_target_) {
+  if (surface_color && !owner_->IsSlidingTo(this)) {
+    const bool active_pill = *surface_color == visual_style::kSelectedSurface;
+    const bool is_split_cell = split_segment_count_ > 1 &&
+                               split_group_bounds_.has_value() &&
+                               !split_drop_target_;
+    gfx::RectF row_surface = background;
+    if (is_split_cell) {
       // The parent paints one shared rounded group. Segment state is a calm,
       // flat cell clipped to that group instead of another rounded button.
-      gfx::RectF split_surface(GetLocalBounds());
+      row_surface = gfx::RectF(GetLocalBounds());
       const gfx::Rect& group = *split_group_bounds_;
-      split_surface.Inset(gfx::InsetsF::TLBR(
+      row_surface.Inset(gfx::InsetsF::TLBR(
           y() == group.y() ? 1.0f : 0.0f, x() == group.x() ? 1.0f : 0.0f,
           bounds().bottom() == group.bottom() ? 1.0f : 0.0f,
           bounds().right() == group.right() ? 1.0f : 0.0f));
-      canvas->DrawRect(split_surface,
-                       FillFlags(colors->GetColor(*surface_color)));
-    } else {
-      canvas->DrawRoundRect(background, visual_style::kRowCornerRadius,
-                            FillFlags(colors->GetColor(*surface_color)));
     }
+    appearance::PaintSidebarRowSurface(
+        canvas, this, row_surface,
+        is_split_cell ? 0.0f : visual_style::kSidebarTabCornerRadius, *surface_color,
+        active_pill, is_split_cell);
   }
 
   // Before/after is painted once by the tree's insertion marker (#99); the
@@ -536,13 +533,13 @@ void SidebarTreeRowView::OnPaintBackground(gfx::Canvas* canvas) {
     pane.Inset(gfx::InsetsF::VH(0.0f, kSplitPreviewInset));
     canvas->DrawRoundRect(
         pane,
-        std::max(0.0f, visual_style::kRowCornerRadius - kSplitPreviewInset),
+        std::max(0.0f, visual_style::kSidebarTabCornerRadius - kSplitPreviewInset),
         FillFlags(colors->GetColor(visual_style::kDropTargetSurface)));
   } else if (drop_position_ == SidebarTreeController::DropPosition::kInside) {
     gfx::RectF outline = background;
     outline.Inset(kDropStrokeWidth / 2.0f);
     canvas->DrawRoundRect(
-        outline, visual_style::kRowCornerRadius - kDropStrokeWidth / 2.0f,
+        outline, visual_style::kSidebarTabCornerRadius - kDropStrokeWidth / 2.0f,
         StrokeFlags(colors->GetColor(visual_style::kAccent), kDropStrokeWidth));
   }
 
@@ -561,13 +558,13 @@ void SidebarTreeRowView::OnPaintBackground(gfx::Canvas* canvas) {
       }
       focus.Inset(1.0f);
       canvas->DrawRoundRect(
-          focus, visual_style::kRowCornerRadius - 1.0f,
+          focus, visual_style::kSidebarTabCornerRadius - 1.0f,
           StrokeFlags(colors->GetColor(visual_style::kFocusRing), 2.0f));
     } else {
       gfx::RectF focus = background;
       focus.Inset(1.0f);
       canvas->DrawRoundRect(
-          focus, visual_style::kRowCornerRadius - 1.0f,
+          focus, visual_style::kSidebarTabCornerRadius - 1.0f,
           StrokeFlags(colors->GetColor(visual_style::kFocusRing), 1.0f));
     }
   }

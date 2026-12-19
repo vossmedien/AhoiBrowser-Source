@@ -73,5 +73,20 @@ TEST(ResourcePolicyPrefsTest, AhoiDefaultsToChromiumMemorySaverMedium) {
                                        kMemorySaverModeAggressiveness));
 }
 
+TEST(ResourcePolicyTypesTest, SelectionOnlySkipsFullProfileTabSweep) {
+  EXPECT_EQ(TabStripRefreshScope::kNone,
+            GetTabStripRefreshScope(/*is_selection_only=*/true,
+                                    /*active_tab_changed=*/false));
+  EXPECT_EQ(TabStripRefreshScope::kActivePairOnly,
+            GetTabStripRefreshScope(/*is_selection_only=*/true,
+                                    /*active_tab_changed=*/true));
+  EXPECT_EQ(TabStripRefreshScope::kAllTabs,
+            GetTabStripRefreshScope(/*is_selection_only=*/false,
+                                    /*active_tab_changed=*/false));
+  EXPECT_EQ(TabStripRefreshScope::kAllTabs,
+            GetTabStripRefreshScope(/*is_selection_only=*/false,
+                                    /*active_tab_changed=*/true));
+}
+
 }  // namespace
 }  // namespace ahoi::resource_policy

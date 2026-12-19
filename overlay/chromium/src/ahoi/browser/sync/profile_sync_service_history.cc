@@ -28,6 +28,21 @@
 #include "url/gurl.h"
 
 namespace ahoi::sync {
+namespace {
+
+constexpr base::TimeDelta kHistorySyncCoalesceDelay = base::Seconds(3);
+
+}  // namespace
+
+void ProfileSyncService::ScheduleHistorySync() {
+  if (shutting_down_ || !initialized_ || !sync_enabled_ || backend_.is_null()) {
+    return;
+  }
+  if (!history_sync_timer_.IsRunning()) {
+    history_sync_timer_.Start(FROM_HERE, kHistorySyncCoalesceDelay, this,
+                              &ProfileSyncService::SyncNow);
+  }
+}
 
 void ProfileSyncService::ApplyRemoteHistory(
     const std::vector<HistoryRecord>& records) {
@@ -121,12 +136,11 @@ void ProfileSyncService::OnURLVisited(history::HistoryService* history_service,
                 info.visit_row.visit_id)
       .Then(base::BindOnce(
           [](base::WeakPtr<ProfileSyncService> service,
-             std::optional<SyncStateSnapshot> state) {
-            if (!service) {
+             std::optional<bool> written) {
+            if (!service || !written.value_or(false)) {
               return;
             }
-            service->OnBackendState(std::move(state));
-            service->SyncNow();
+            service->ScheduleHistorySync();
           },
           backend_weak_ptr_factory_.GetWeakPtr()));
 }

@@ -23,6 +23,7 @@
 #include "ahoi/browser/ui/sidebar/sidebar_tree_row_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view.h"
 #include "ahoi/browser/ui/appearance/sidebar_density_views.h"
+#include "ahoi/browser/ui/appearance/sidebar_workspace_accent.h"
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
@@ -98,8 +99,21 @@ class OpenTabRowView final : public views::View, public views::DragController {
   ~OpenTabRowView() override;
 
   base::WeakPtr<tabs::TabInterface> tab() const { return tab_; }
+  bool active() const { return active_; }
   const std::optional<base::Uuid>& saved_node_id() const {
     return saved_node_id_;
+  }
+
+  void SetActive(bool active) {
+    if (active_ == active) {
+      return;
+    }
+    active_ = active;
+    SetPageFallbackIconActive(fallback_icon_, active_);
+    SetTabCloseIconActive(close_, active_);
+    GetViewAccessibility().SetIsSelected(
+        multi_active_ ? multi_selected_ : active_ || search_selected_);
+    UpdateBackground();
   }
 
   void SetSearchSelected(bool selected) {
@@ -109,6 +123,7 @@ class OpenTabRowView final : public views::View, public views::DragController {
     search_selected_ = selected;
     GetViewAccessibility().SetIsSelected(
         multi_active_ ? multi_selected_ : active_ || search_selected_);
+    UpdateOriginBadgeVisibility();
     UpdateBackground();
   }
 
@@ -122,6 +137,7 @@ class OpenTabRowView final : public views::View, public views::DragController {
     }
     GetViewAccessibility().SetIsSelected(
         multi_active_ ? multi_selected_ : active_ || search_selected_);
+    UpdateOriginBadgeVisibility();
     UpdateBackground();
   }
 
@@ -146,23 +162,32 @@ class OpenTabRowView final : public views::View, public views::DragController {
     const auto density = appearance::GetSidebarDensityMetricsForView(this);
     const int icon_size = visual_style::kSidebarIconSize + density.icon_size_delta;
     appearance::ApplySidebarDensityFont(title_);
-    const gfx::Rect icon_bounds(8, std::max(0, (height() - icon_size) / 2),
-                                icon_size, icon_size);
+    const SidebarTabTrailingLayout trailing = GetSidebarTabTrailingLayout(
+        width(), height(), has_media_indicator_, is_split_segment_);
+    const int available = has_media_indicator_ ? trailing.media_indicator.x()
+                                               : trailing.hover_action.x();
+    const int side = std::min(available, icon_size);
+    const gfx::Rect icon_bounds(std::min(12, available - side),
+                                std::max(0, (height() - side) / 2), side, side);
     // Current presets couple inset and icon size; track both if this changes.
+    const int device_size = 15 + density.icon_size_delta;
     if (icon_size_ != icon_size) {
       icon_size_ = icon_size;
       UpdateBackground();
       favicon_view_->SetImageSize(gfx::Size(icon_size, icon_size));
       media_indicator_->SetImageSize(gfx::Size(icon_size, icon_size));
+      origin_badge_view_->SetImageSize(gfx::Size(device_size, device_size));
     }
     favicon_view_->SetBoundsRect(icon_bounds);
     fallback_icon_->SetBoundsRect(icon_bounds);
     bookmark_indicator_->SetBoundsRect(
         gfx::Rect(icon_bounds.right() - 10, icon_bounds.bottom() - 10, 10, 10));
-    const SidebarTabTrailingLayout trailing = GetSidebarTabTrailingLayout(
-        width(), height(), has_media_indicator_, is_split_segment_);
     close_->SetBoundsRect(trailing.hover_action);
     media_indicator_->SetBoundsRect(trailing.media_indicator);
+    origin_badge_view_->SetBounds(
+        trailing.hover_action.x() +
+            std::max(0, (trailing.hover_action.width() - device_size) / 2),
+        std::max(0, (height() - device_size) / 2), device_size, device_size);
     gfx::Rect title_pane_bounds = GetLocalBounds();
     const bool split_drop_preview =
         drop_position_ == OpenTabDropPosition::kSplit;
@@ -174,7 +199,9 @@ class OpenTabRowView final : public views::View, public views::DragController {
     }
     gfx::Rect title_bounds = trailing.title;
     title_bounds.Inset(gfx::Insets::TLBR(0, density.icon_size_delta, 0, 0));
-    if (!unread_badge_text_.empty() && is_split_segment_) {
+    if ((!unread_badge_text_.empty() ||
+         !origin_badge_view_->GetImageModel().IsEmpty()) &&
+        is_split_segment_) {
       // A pane cell has no reserved trailing slot; keep the title clear of
       // the badge painted there.
       title_bounds.set_width(std::max(
@@ -291,16 +318,32 @@ class OpenTabRowView final : public views::View, public views::DragController {
         FROM_HERE, base::BindOnce(callback, tab_));
   }
 
+  void UpdateOriginBadgeVisibility() {
+    if (!origin_badge_view_) {
+      return;
+    }
+    origin_badge_view_->SetVisible(
+        !origin_badge_view_->GetImageModel().IsEmpty() && !hovered_ &&
+        !multi_selected_ && !sleeping_ && unread_badge_text_.empty());
+  }
+
   void UpdateBackground() {
     const std::optional<ui::ColorId> color = SurfaceColor();
-    SetBackground(
-        color.has_value() && !is_split_segment_
-            ? views::CreateRoundedRectBackground(
-                  *color, gfx::RoundedCornersF(visual_style::kRowCornerRadius),
-                  gfx::Insets::VH(appearance::GetSidebarDensityMetricsForView(this)
-                             .row_vertical_inset,
-                                  visual_style::kSidebarTabRowHorizontalInset))
-            : nullptr);
+    const gfx::Insets insets = gfx::Insets::VH(
+        appearance::GetSidebarDensityMetricsForView(this).row_vertical_inset,
+        visual_style::kSidebarTabRowHorizontalInset);
+    const bool workspace_active =
+        !dragging_ && !multi_selected_ && (active_ || search_selected_);
+    if (!color.has_value() || is_split_segment_) {
+      SetBackground(nullptr);
+    } else if (workspace_active) {
+      SetBackground(appearance::CreateSidebarActiveRowBackground(
+          visual_style::kSidebarTabCornerRadius, insets));
+    } else {
+      SetBackground(views::CreateRoundedRectBackground(
+          *color, gfx::RoundedCornersF(visual_style::kSidebarTabCornerRadius),
+          insets));
+    }
     SchedulePaint();
     if (is_split_segment_ && parent()) {
       parent()->SchedulePaint();
@@ -335,10 +378,11 @@ class OpenTabRowView final : public views::View, public views::DragController {
   raw_ptr<views::ImageView> bookmark_indicator_ = nullptr;
   raw_ptr<SidebarTabTitleLabel> title_ = nullptr;
   raw_ptr<views::ImageView> media_indicator_ = nullptr;
+  raw_ptr<views::ImageView> origin_badge_view_ = nullptr;
   raw_ptr<views::View> close_ = nullptr;
   raw_ptr<views::ProgressBar> loading_bar_ = nullptr;
   const bool drag_enabled_;
-  const bool active_;
+  bool active_;
   const bool sleeping_;
   const RuntimeTabSelectionCallback selection_callback_;
   // The page's own unread count ("3", "99+"); empty without a badge.

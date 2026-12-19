@@ -314,6 +314,39 @@ final class CompanionBookmarkIntegrationTests: XCTestCase {
         XCTAssertTrue(snapshot.visibleBookmarks.isEmpty)
     }
 
+    /// The Ahoi Library listed a visit without a page title as a blank row.
+    func testLibrarySearchNamesUntitledHistoryAndBookmarksByAddress() async throws {
+        let repository = LocalFirstRepository(store: InMemoryCompanionStore())
+        let untitled = try await repository.recordLocalHistoryVisit(
+            title: "", url: "https://untitled.example.test/a"
+        )
+        let blank = try await repository.recordLocalHistoryVisit(
+            title: " \n ", url: "https://blank.example.test/b"
+        )
+        let titled = try await repository.recordLocalHistoryVisit(
+            title: "Kept title", url: "https://titled.example.test/c"
+        )
+        var snapshot = try await repository.currentSnapshot()
+        snapshot.bookmarks = [try makeBookmark(title: "", url: "https://bookmark.example.test/d")]
+        let index = LocalSearchIndex()
+        await index.rebuild(snapshot: snapshot)
+
+        let all = await index.search("")
+        let titles = Dictionary(uniqueKeysWithValues: all.map { ($0.url, $0.title) })
+        XCTAssertEqual(titles[untitled.url], untitled.url)
+        XCTAssertEqual(titles[blank.url], blank.url)
+        XCTAssertEqual(titles[titled.url], "Kept title")
+        XCTAssertEqual(titles["https://bookmark.example.test/d"], "https://bookmark.example.test/d")
+        let found = await index.search("untitled.example")
+        XCTAssertEqual(found.map(\.id), [untitled.id.rawValue])
+        // The address is the title now; the row must not repeat it as detail.
+        XCTAssertEqual(found.first?.showsDetail, false)
+        XCTAssertTrue(all.first { $0.url == titled.url }?.showsDetail == true)
+        // Entries without an address (folders, workspaces) keep their own title.
+        XCTAssertEqual(LocalSearchIndex.displayTitle("", address: nil), "")
+        XCTAssertEqual(LocalSearchIndex.displayTitle(" ", address: ""), " ")
+    }
+
     private func makeBookmark(
         id: BookmarkID = BookmarkID(),
         kind: BookmarkKind = .url,

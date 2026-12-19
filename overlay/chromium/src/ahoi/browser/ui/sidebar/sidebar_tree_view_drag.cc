@@ -241,18 +241,9 @@ void SidebarTreeView::ShowContextMenuForViewImpl(
       row && row->is_exiting()) {
     return;
   }
-  std::optional<base::Uuid> node_id;
-  if (source_type == ui::mojom::MenuSourceType::kKeyboard) {
-    node_id = model().selected_node_id();
-  } else {
-    gfx::Point local_point = screen_point;
-    views::View::ConvertPointFromScreen(this, &local_point);
-    node_id = NodeAtPoint(local_point);
-    if (node_id.has_value()) {
-      std::ignore = controller_->SelectNode(*node_id);
-    }
-  }
-  delegate_->ShowNodeContextMenu(node_id, screen_point, source_type);
+  delegate_->ShowNodeContextMenu(
+      ResolveContextMenuNode(screen_point, source_type), screen_point,
+      source_type);
 }
 
 void SidebarTreeView::ScheduleSynchronization(bool preferred_size_changed) {

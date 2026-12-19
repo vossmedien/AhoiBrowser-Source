@@ -30,38 +30,8 @@ using serialization_internal::SetCommon;
 using serialization_internal::SetTime;
 using serialization_internal::WriteDict;
 
-void SetTarget(Dict& dict,
-               const std::optional<SharedTabTargetKind>& kind,
-               const std::optional<std::string>& local_scheme) {
-  if (kind) {
-    dict.Set("target_kind", static_cast<int>(*kind));
-  }
-  if (local_scheme) {
-    dict.Set("local_scheme", *local_scheme);
-  }
-}
-
-bool ReadTarget(const Dict& dict,
-                bool folder,
-                std::optional<SharedTabTargetKind>* kind,
-                std::optional<std::string>* local_scheme) {
-  if (folder) {
-    return !dict.contains("target_kind") && !dict.contains("local_scheme");
-  }
-  const std::optional<int> raw = ReadInt32(dict, "target_kind");
-  if (!raw || *raw < 0 || *raw > 2) {
-    return false;
-  }
-  *kind = static_cast<SharedTabTargetKind>(*raw);
-  if (dict.contains("local_scheme")) {
-    const auto* value = dict.FindString("local_scheme");
-    if (!value) {
-      return false;
-    }
-    *local_scheme = *value;
-  }
-  return true;
-}
+using serialization_internal::ReadTarget;
+using serialization_internal::SetTarget;
 
 bool SerializeDevice(const DeviceRecord& record, std::string* payload) {
   Dict dict;
@@ -160,6 +130,9 @@ bool SerializeRemoteTab(const RemoteTabRecord& record, std::string* payload) {
   dict.Set("title", record.title);
   SetTime(dict, "opened_at", record.opened_at);
   SetTime(dict, "last_active", record.last_active);
+  if (record.selected_in_window) {
+    dict.Set("selected_in_window", true);
+  }
   dict.Set("pinned", record.pinned);
   dict.Set("is_incognito", record.is_incognito);
   return WriteDict(dict, payload);
@@ -461,6 +434,11 @@ bool DeserializeRemoteTab(const Dict& dict, RemoteTabRecord* record) {
   }
   record->pinned = *pinned;
   record->is_incognito = *incognito;
+  const auto selected = dict.FindBool("selected_in_window");
+  if (!selected && dict.contains("selected_in_window")) {
+    return false;
+  }
+  record->selected_in_window = selected.value_or(false);
   return true;
 }
 

@@ -12,6 +12,7 @@
 #include <string_view>
 #include <vector>
 
+#include "base/functional/callback.h"
 #include "base/observer_list.h"
 #include "base/observer_list_types.h"
 #include "base/sequence_checker.h"
@@ -113,6 +114,9 @@ class CommandService : public KeyedService {
 
   void AddObserver(CommandServiceObserver* observer);
   void RemoveObserver(CommandServiceObserver* observer);
+  // Optional hook invoked right before Query() reads the index so coalesced
+  // publishers (such as SessionBridge) can flush pending updates on demand.
+  void SetPendingRefreshCallback(base::RepeatingClosure callback);
 
   // Replaces one source atomically. Invalid items or duplicate stable IDs
   // reject the complete snapshot and leave the old index intact.
@@ -151,6 +155,10 @@ class CommandService : public KeyedService {
       GUARDED_BY_CONTEXT(sequence_checker_);
   base::ObserverList<CommandServiceObserver> observers_
       GUARDED_BY_CONTEXT(sequence_checker_);
+  base::RepeatingClosure pending_refresh_callback_
+      GUARDED_BY_CONTEXT(sequence_checker_);
+  mutable bool flushing_pending_refresh_
+      GUARDED_BY_CONTEXT(sequence_checker_) = false;
   SEQUENCE_CHECKER(sequence_checker_);
 };
 

@@ -655,7 +655,7 @@ private struct MobileAddressCommandResults: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(result.title).lineLimit(1)
-                                    if !result.detail.isEmpty {
+                                    if result.showsDetail {
                                         Text(result.detail)
                                             .font(.caption)
                                             .foregroundStyle(.secondary)

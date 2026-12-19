@@ -13,12 +13,65 @@ cr-view-manager [hidden-by-search] {
 
 :host {
   --ahoi-motion-quick: 120ms;
+  --ahoi-row-radius: 10px;
+  --ahoi-row-hover: color-mix(in srgb, var(--cr-hover-background-color) 78%, transparent);
+  --ahoi-card-surface: color-mix(in srgb, var(--cr-secondary-text-color) 5%, transparent);
+  --ahoi-card-border: color-mix(in srgb, var(--cr-secondary-text-color) 18%, transparent);
+  --ahoi-card-padding: 12px;
 }
 
 /* Short description that opens a card; the card title says what it is. */
 .section-intro.cr-row {
   min-height: 0;
-  padding-block: 14px 12px;
+  padding-block: 16px 10px;
+}
+
+.section-intro .secondary {
+  line-height: 20px;
+  max-inline-size: 62ch;
+}
+
+.ahoi-choice-row {
+  align-items: center;
+  border-radius: var(--ahoi-row-radius);
+  margin-inline: 8px;
+  min-height: 52px;
+  padding-inline: 12px;
+  transition: background-color var(--ahoi-motion-quick) ease-out;
+}
+
+.ahoi-choice-row:hover {
+  background-color: var(--ahoi-row-hover);
+}
+
+.ahoi-choice-row.continuation {
+  background: var(--ahoi-card-surface);
+  margin-block-start: 4px;
+  min-height: 44px;
+}
+
+.ahoi-choice-row .ahoi-row-icon {
+  margin-inline-end: 12px;
+}
+
+.ahoi-choice-row settings-dropdown-menu,
+.ahoi-choice-row .md-select {
+  flex-shrink: 0;
+  margin-inline-start: 12px;
+}
+
+.ahoi-choice-row .md-select:enabled {
+  background-color: var(--cr-input-background-color);
+  border: 1px solid var(--ahoi-card-border);
+  border-radius: 8px;
+  color: var(--cr-primary-text-color);
+  min-height: 36px;
+  padding-inline: 10px 28px;
+}
+
+.ahoi-choice-row .md-select:focus-visible {
+  outline: 2px solid var(--cr-focus-outline-color);
+  outline-offset: 2px;
 }
 
 /* Long areas (shortcuts, link rules, sync details, the checklist) stay
@@ -29,12 +82,15 @@ cr-view-manager [hidden-by-search] {
 
 .ahoi-disclosure > summary {
   align-items: center;
+  border-radius: var(--ahoi-row-radius);
   cursor: pointer;
   display: flex;
   gap: 12px;
+  margin-inline: 8px;
   list-style: none;
   min-height: var(--cr-section-min-height);
-  padding: 8px var(--cr-section-padding);
+  padding: 8px 12px;
+  transition: background-color var(--ahoi-motion-quick) ease-out;
 }
 
 .ahoi-disclosure > summary::-webkit-details-marker {
@@ -52,6 +108,10 @@ cr-view-manager [hidden-by-search] {
   outline-offset: -2px;
 }
 
+.ahoi-disclosure > summary:hover {
+  background-color: var(--ahoi-row-hover);
+}
+
 .disclosure-chevron {
   --iron-icon-fill-color: var(--cr-secondary-text-color);
   flex-shrink: 0;
@@ -59,6 +119,8 @@ cr-view-manager [hidden-by-search] {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ahoi-choice-row,
+  .ahoi-disclosure > summary,
   .disclosure-chevron {
     transition: none;
   }
@@ -69,7 +131,7 @@ cr-view-manager [hidden-by-search] {
 }
 
 .ahoi-disclosure[open] {
-  padding-bottom: 12px;
+  padding-bottom: 16px;
 }
 
 #ahoiPractice > :not(summary) {
@@ -155,8 +217,11 @@ input[type=checkbox]:focus-visible {
 .browser-settings-sync-card,
 .portable-export-card,
 .remote-pairing-card {
+  background: var(--ahoi-card-surface);
+  border: 1px solid var(--ahoi-card-border);
+  border-radius: 12px;
   margin-inline: var(--cr-section-padding);
-  padding-block: 14px;
+  padding: var(--ahoi-card-padding);
 }
 
 .sync-control-status {
@@ -200,7 +265,13 @@ input[type=checkbox]:focus-visible {
 }
 
 .sync-control-option {
+  border-radius: 8px;
   margin-block: 10px;
+  padding: 4px;
+}
+
+.sync-control-option:has(input:not(:disabled)):hover {
+  background-color: var(--ahoi-row-hover);
 }
 
 .sync-control-option input,
@@ -328,7 +399,8 @@ input[type=checkbox]:focus-visible {
 
 .approved-device-row {
   align-items: center;
-  background: var(--cr-fallback-color-surface-variant);
+  background: var(--ahoi-card-surface);
+  border: 1px solid var(--ahoi-card-border);
   border-radius: 8px;
   display: flex;
   justify-content: space-between;
@@ -351,8 +423,9 @@ input[type=checkbox]:focus-visible {
 .link-routing-add,
 .link-routing-default,
 .link-routing-example {
-  border: 1px solid var(--cr-separator-color);
-  border-radius: 8px;
+  background: var(--ahoi-card-surface);
+  border: 1px solid var(--ahoi-card-border);
+  border-radius: 10px;
   display: grid;
   gap: 8px;
   padding: 10px 12px;
@@ -475,7 +548,7 @@ input[type=search]::placeholder {
   --iron-icon-fill-color: var(--cr-secondary-text-color);
   flex-shrink: 0;
   height: 20px;
-  margin-inline-end: 20px;
+  margin-inline-end: 16px;
   width: 20px;
 }
 
@@ -491,4 +564,29 @@ input[type=search]::placeholder {
 
 .ahoi-advanced > summary {
   font-weight: 500;
+}
+
+/* Chromium Settings remains usable in a narrow window. Choices move below
+ * their description before text or keyboard focus targets are squeezed. */
+@media (max-width: 520px) {
+  .ahoi-choice-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    padding-block: 10px;
+  }
+
+  .ahoi-choice-row settings-dropdown-menu,
+  .ahoi-choice-row .md-select {
+    flex-basis: calc(100% - 32px);
+    max-inline-size: calc(100% - 32px);
+    margin: 6px 0 0;
+    margin-inline-start: 32px;
+  }
+
+  .sync-control-card,
+  .browser-settings-sync-card,
+  .portable-export-card,
+  .remote-pairing-card {
+    margin-inline: 8px;
+  }
 }

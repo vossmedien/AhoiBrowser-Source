@@ -5,6 +5,7 @@
 #include "ahoi/browser/sync/sync_store.h"
 
 #include <algorithm>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -70,39 +71,32 @@ void BindTime(sql::Statement& statement, int column, base::Time time) {
 }  // namespace
 
 SyncStore::SyncStore()
-    // AhoiSync will get a dedicated DatabaseTag histogram variant when the
-    // provider-backed profile service is wired into chrome/browser. Reuse the
-    // existing Ahoi tag until that integration lands; storage itself remains
-    // profile-local and independently versioned.
-    : db_(sql::DatabaseOptions().set_flush_to_media(true), "AhoiTabTree") {
+    // Reuses AhoiTabTree histogram tag until a dedicated AhoiSync tag exists.
+    : db_(sql::DatabaseOptions().set_wal_mode(true).set_flush_to_media(false),
+          "AhoiTabTree") {
   DETACH_FROM_SEQUENCE(sequence_checker_);
 }
 
 SyncStore::~SyncStore() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (db_.is_open() && !in_memory_) {
+    std::ignore = db_.CheckpointDatabase(/*truncate=*/true);
+  }
 }
 
 bool SyncStore::Initialize(const base::FilePath& path) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (path.empty() || db_.is_open() || !db_.Open(path)) {
-    return false;
-  }
-  if (!InitializeSchema()) {
-    db_.Close();
-    return false;
-  }
+  if (path.empty() || db_.is_open() || !db_.Open(path)) { return false; }
+  in_memory_ = false;
+  if (!InitializeSchema()) { db_.Close(); return false; }
   return true;
 }
 
 bool SyncStore::InitializeInMemory() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (db_.is_open() || !db_.OpenInMemory()) {
-    return false;
-  }
-  if (!InitializeSchema()) {
-    db_.Close();
-    return false;
-  }
+  if (db_.is_open() || !db_.OpenInMemory()) { return false; }
+  in_memory_ = true;
+  if (!InitializeSchema()) { db_.Close(); return false; }
   return true;
 }
 

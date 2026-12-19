@@ -133,7 +133,8 @@ bool FieldEqual(const SyncRecord& left,
             return a.opened_at == b.opened_at;
           }
           if (field == "last_active") {
-            return a.last_active == b.last_active;
+            return a.last_active == b.last_active &&
+                   a.selected_in_window == b.selected_in_window;
           }
           if (field == "pinned") {
             return a.pinned == b.pinned;
@@ -395,6 +396,7 @@ void CopyField(const SyncRecord& source,
             to.opened_at = from.opened_at;
           } else if (field == "last_active") {
             to.last_active = from.last_active;
+            to.selected_in_window = from.selected_in_window;
           } else if (field == "pinned") {
             to.pinned = from.pinned;
           } else if (field == "is_incognito") {

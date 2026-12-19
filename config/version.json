@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "marketingVersion": "0.0.7",
-  "buildNumber": "7",
+  "marketingVersion": "0.0.8",
+  "buildNumber": "20",
   "channel": "stable",
-  "displayVersion": "0.0.7"
+  "displayVersion": "0.0.8"
 }

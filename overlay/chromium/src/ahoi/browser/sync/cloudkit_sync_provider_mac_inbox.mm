@@ -45,6 +45,7 @@ void CloudKitSyncProviderMac::Core::ReceiveFetchedRecord(CKRecord* record) {
       fetched_changes_.erase(previous->second);
       materialized_setting_keys_.erase(previous);
     }
+    extension_setup_materialized_ids_.erase(base::Uuid::ParseLowercase(key));
     opaque_setting_records_[key] = [record copy];
     HydrateDeferredSettings();
     return;
@@ -72,6 +73,7 @@ void CloudKitSyncProviderMac::Core::ReceiveFetchedDeletion(
   if ([record_id.zoneID isEqual:zone_id_]) {
     const std::string key = ToString(record_id.recordName);
     opaque_setting_records_.erase(key);
+    extension_setup_materialized_ids_.erase(base::Uuid::ParseLowercase(key));
     const auto materialized = materialized_setting_keys_.find(key);
     if (materialized != materialized_setting_keys_.end()) {
       fetched_changes_.erase(materialized->second);
@@ -115,17 +117,39 @@ void CloudKitSyncProviderMac::Core::MaterializeSettingRecord(
     CKRecord* record) {
   lock_.AssertAcquired();
   const base::Uuid setting_id = base::Uuid::ParseLowercase(key);
-  const auto authorization =
-      setting_id.is_valid() ? GetSettingAuthorization(setting_id)
-                            : SyncAuthorization();
-  if (!authorization || !authorization.Run() ||
-      materialized_setting_keys_.contains(key)) {
+  if (!setting_id.is_valid() || materialized_setting_keys_.contains(key)) {
+    return;
+  }
+  const auto authorization = GetSettingAuthorizationLocked(setting_id);
+  if (authorization && authorization.Run()) {
+    auto change = Decode(record);
+    if (!change) {
+      change = MakeCloudKitQuarantineMarker(EntityType::kPermittedSetting);
+    }
+    const std::string entity_id = change->entity_id.AsLowercaseString();
+    fetched_changes_[entity_id] = std::move(*change);
+    materialized_setting_keys_[key] = entity_id;
+    return;
+  }
+  const auto extension_setup_authorization =
+      setting_authorization_
+          ? setting_authorization_.Run(ExtensionSetupCategoryConsentId())
+          : SyncAuthorization();
+  if (!extension_setup_authorization || !extension_setup_authorization.Run()) {
     return;
   }
   auto change = Decode(record);
-  if (!change) {
-    change = MakeCloudKitQuarantineMarker(EntityType::kPermittedSetting);
+  SyncRecord decoded;
+  if (!change || change->entity_type != EntityType::kPermittedSetting ||
+      change->entity_id != setting_id ||
+      !ValidateChangeEnvelope(*change, &decoded)) {
+    return;
   }
+  const auto& setting = std::get<PermittedSettingRecord>(decoded);
+  if (!DecodeExtensionSetupSetting(setting).has_value()) {
+    return;
+  }
+  extension_setup_materialized_ids_.insert(setting_id);
   const std::string entity_id = change->entity_id.AsLowercaseString();
   fetched_changes_[entity_id] = std::move(*change);
   materialized_setting_keys_[key] = entity_id;
@@ -145,6 +169,7 @@ void CloudKitSyncProviderMac::Core::ClearDeferredSettings() {
   }
   opaque_setting_records_.clear();
   materialized_setting_keys_.clear();
+  extension_setup_materialized_ids_.clear();
 }
 
 }  // namespace ahoi::sync

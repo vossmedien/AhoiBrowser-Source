@@ -846,12 +846,43 @@
         "0200-ahoi-open-link-in-workspace.patch"
       ]
     },
+    "chrome/browser/renderer_host/BUILD.gn": {
+      "after": "182398e647e5567b6ac30721184205580220e884dcaac0a84a1715206ad30c29",
+      "before": "1d3c5a00d856bd4f30510e25c561109cc73026786d68bde4e6a0e84e1b19d835",
+      "overlay": false,
+      "patches": [
+        "0297-ahoi-tilt-wheel-history-navigation.patch",
+        "0300-ahoi-magic-mouse-history-swipe.patch"
+      ]
+    },
+    "chrome/browser/renderer_host/DEPS": {
+      "after": "7c8e5ed14bedccfd317c3d4c5b4419ee61e4c659e707d9ea6f6b2bc4153a675a",
+      "before": "0d5562f3d03a7c87e78dec6feb8d3a3855d9ffacb624acee5cebe2b899de1b41",
+      "overlay": false,
+      "patches": [
+        "0297-ahoi-tilt-wheel-history-navigation.patch",
+        "0300-ahoi-magic-mouse-history-swipe.patch"
+      ]
+    },
+    "chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper.mm": {
+      "after": "13160665b768111f163f3f44b17c9eb82e372948e8b8430bdbcd023c6c0943c7",
+      "before": "b4b0777caf429f3db47f4c80a4b477314adf1025adc00850e6dd0b9289eaa7fe",
+      "overlay": false,
+      "patches": [
+        "0296-ahoi-history-swipe-and-tab-transition.patch",
+        "0297-ahoi-tilt-wheel-history-navigation.patch",
+        "0300-ahoi-magic-mouse-history-swipe.patch"
+      ]
+    },
     "chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm": {
-      "after": "9e046f7b9d7afdab3c0c0d36dbe3053c5b5a1c5fbde7bdacf380f7f4063613d4",
+      "after": "5c8e31c57574bda981d2be786e37ae385a22fad5573bf6d6e57fecb2944b15cb",
       "before": "2af7533e671bf55c65a52def8b24259bcd8bed4cb892889f4d43fab9536a6f62",
       "overlay": false,
       "patches": [
-        "0001o-ahoi-macos-input-gestures-and-autoscroll.patch"
+        "0001o-ahoi-macos-input-gestures-and-autoscroll.patch",
+        "0296-ahoi-history-swipe-and-tab-transition.patch",
+        "0297-ahoi-tilt-wheel-history-navigation.patch",
+        "0300-ahoi-magic-mouse-history-swipe.patch"
       ]
     },
     "chrome/browser/resources/history/app.ts": {
@@ -1020,6 +1051,14 @@
       "patches": [
         "0001n-ahoi-history-and-settings-webui.patch",
         "0099-ahoi-settings-sail-icon.patch"
+      ]
+    },
+    "chrome/browser/resources/settings/settings_ui/settings_ui.css": {
+      "after": "8571182a257eeb4fc9afab7e5e3f40c138f3371b9afd4a35299542bfcbc14edd",
+      "before": "1abfc40f4e1dee9f1395ba7eacbc36fbc7b9f039ef4df6b02de41d29857e740c",
+      "overlay": false,
+      "patches": [
+        "0295-ahoi-settings-mac-caption-clearance.patch"
       ]
     },
     "chrome/browser/resources/settings/site_settings/auto_picture_in_picture_page.html": {
@@ -1238,13 +1277,14 @@
       ]
     },
     "chrome/browser/ui/browser_command_controller.cc": {
-      "after": "35fbec9bbea7c93166e534f3775f824457045e7028e34b4daab62611d8193871",
+      "after": "10912fedf9dbc10eeb100e66bba3bb15765e7adbfd8d83a72b50a5213dbd5af5",
       "before": "9a3f5e9938c3164f788c0220bbd028a5a163887801a57f9addfbe612351e9500",
       "overlay": false,
       "patches": [
         "0001j-ahoi-browser-commands-and-delegate.patch",
         "0028-ahoi-empty-window-commands-and-quit.patch",
         "0150-ahoi-window-always-on-top-and-merge.patch",
+        "0274-ahoi-empty-window-without-domain-badge.patch",
         "0290-ahoi-ubo-bundled-preinstall.patch"
       ]
     },
@@ -1311,7 +1351,7 @@
       ]
     },
     "chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc": {
-      "after": "e35f3defb691e0f324edc75ccc63c2b03073be3b95d980c08c6bcc6337f187f3",
+      "after": "320736b8348b67457e1da1287988cafadc6a4c79d5a395be47c25749fdd88e27",
       "before": "870ba2922495eceabddf7f26e83ea0032c21a27ff2236b8e468e096a7288c2c8",
       "overlay": false,
       "patches": [
@@ -1319,7 +1359,16 @@
         "0055-ahoi-group-before-unload.patch",
         "0061-ahoi-peek-shift-click.patch",
         "0077-ahoi-peek-original-request-and-blank-links.patch",
-        "0095-ahoi-action-toasts.patch"
+        "0095-ahoi-action-toasts.patch",
+        "0296-ahoi-history-swipe-and-tab-transition.patch"
+      ]
+    },
+    "chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h": {
+      "after": "615bf6460a50279c81d66244ea8bb510509a03b204c7b114f4ccacb0f62aafe3",
+      "before": "a02369d04fc054044b49b2f899ed99b8a6a269031a83184072e5ed7200755824",
+      "overlay": false,
+      "patches": [
+        "0296-ahoi-history-swipe-and-tab-transition.patch"
       ]
     },
     "chrome/browser/ui/browser_window/public/browser_window_interface.h": {
@@ -1360,6 +1409,22 @@
       "overlay": false,
       "patches": [
         "0028-ahoi-empty-window-commands-and-quit.patch"
+      ]
+    },
+    "chrome/browser/ui/cocoa/handoff_observer.h": {
+      "after": "1a9e335d5b6aabc430e4873f433dee739ab8f4551cd5a245dc3812fd5bc0b56e",
+      "before": "03a8827be0d9cd23dfcb10420926ae1f269c4de3c6c40de9841334da3eee0ea3",
+      "overlay": false,
+      "patches": [
+        "0274-ahoi-empty-window-without-domain-badge.patch"
+      ]
+    },
+    "chrome/browser/ui/cocoa/handoff_observer.mm": {
+      "after": "91dbc58a5d2c76299f0fe94f8c974583b6d539058fe3e44ee82cc76a5a35b3f7",
+      "before": "7a02bed37bc59c5b5d1b6189e0f329f608efe337fb2f8086fa644297d4f0e9d1",
+      "overlay": false,
+      "patches": [
+        "0274-ahoi-empty-window-without-domain-badge.patch"
       ]
     },
     "chrome/browser/ui/cocoa/history_overlay_controller.mm": {
@@ -2001,7 +2066,7 @@
       ]
     },
     "chrome/browser/ui/views/frame/browser_view.cc": {
-      "after": "d9d04af784c5085287609cb1f0b6b554b91a321b8219b59e1fb042bbcfce9e38",
+      "after": "3faa079fa6216d7aa78788a6e49660828c0159ec97f52e6ed9c3867ad60182d9",
       "before": "0d186d5a82c1c692e4a7d8a87a2b0fccceccfdc180290c7ae692a2d36625b162",
       "overlay": false,
       "patches": [
@@ -2028,11 +2093,12 @@
         "0273-ahoi-surface-edge.patch",
         "0274-ahoi-empty-window-without-domain-badge.patch",
         "0275-ahoi-fullscreen-as-window.patch",
-        "0293-ahoi-fullscreen-address-shortcut.patch"
+        "0293-ahoi-fullscreen-address-shortcut.patch",
+        "0296-ahoi-history-swipe-and-tab-transition.patch"
       ]
     },
     "chrome/browser/ui/views/frame/browser_view.h": {
-      "after": "21c9163501d2c6993549e49e7785dc85c51445c13ca64c9a73333ff3f310fbb0",
+      "after": "86dd94e53cb96169c47a477f906ca8db15cc3a1eb9eac6836f879d73e769480f",
       "before": "30d4da88a1d2db1432b5423c1521eae057a454aa3186a259693319c519c7bbdd",
       "overlay": false,
       "patches": [
@@ -2043,7 +2109,9 @@
         "0085-ahoi-rebindable-fixed-shortcuts.patch",
         "0096-ahoi-tab-switcher.patch",
         "0121-ahoi-interrupted-restore-and-page-first-shortcuts.patch",
-        "0230-ahoi-sidebar-trailing-edge.patch"
+        "0230-ahoi-sidebar-trailing-edge.patch",
+        "0274-ahoi-empty-window-without-domain-badge.patch",
+        "0296-ahoi-history-swipe-and-tab-transition.patch"
       ]
     },
     "chrome/browser/ui/views/frame/browser_view_focus_interactive_uitest.cc": {
@@ -2245,11 +2313,12 @@
       ]
     },
     "chrome/browser/ui/views/location_bar/location_bar_view.cc": {
-      "after": "ce8e9c84832f0cf311adf1d7890c1c2eee62f473d758753c0cc2a8bbac7c18de",
+      "after": "f71e5c2242de61f4ec924999ac7fa2ec7708384f0c5de61680553799f7fc595b",
       "before": "5f39d7270957d975cef70782fccb58b7c516286f5a458265a5c52d438e918280",
       "overlay": false,
       "patches": [
-        "0001m-ahoi-location-bar-omnibox-and-page-info.patch"
+        "0001m-ahoi-location-bar-omnibox-and-page-info.patch",
+        "0274-ahoi-empty-window-without-domain-badge.patch"
       ]
     },
     "chrome/browser/ui/views/location_bar/location_bar_view.h": {
@@ -2288,6 +2357,22 @@
         "0001h-ahoi-http-auth-dialog.patch",
         "0011-ahoi-command-scroll-and-auth-policy-hardening.patch",
         "0081-ahoi-http-auth-dialog-spec-style.patch"
+      ]
+    },
+    "chrome/browser/ui/views/media_preview/mic_preview/mic_coordinator.cc": {
+      "after": "3aadc1a3c761c84c9eb4cda16af34a7ef2f36295313ed1fdee480a7c9d84fde0",
+      "before": "a228e069f5bd1c53187a1844a04af8f6aef38cebb6903c9885921f0bd207d3e2",
+      "overlay": false,
+      "patches": [
+        "0299-ahoi-system-default-microphone-selection.patch"
+      ]
+    },
+    "chrome/browser/ui/views/media_preview/mic_preview/mic_coordinator_unittest.cc": {
+      "after": "04bca59649b7137e9adbf9b6dc195ae91025d15eec2b4dba446d29ebb6f77ef5",
+      "before": "e595c349f492c1dad54e3d008b2d5c6060682324eb588c936f18dbda65de42f1",
+      "overlay": false,
+      "patches": [
+        "0299-ahoi-system-default-microphone-selection.patch"
       ]
     },
     "chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc": {
@@ -2525,13 +2610,30 @@
         "0294-ahoi-zero-tab-extension-icons.patch"
       ]
     },
+    "chrome/browser/ui/views/toolbar/toolbar_button_unittest.cc": {
+      "after": "00a7ce9ffdbab4ab8d45c5e4a17055c0b93799997a7a08b82a8daa98da6504eb",
+      "before": "d3c7787af87e84e82cfa21e9c8bbe6e584b46d410d8c80dc137624cc125fc774",
+      "overlay": false,
+      "patches": [
+        "0298-ahoi-toolbar-icon-container-border-layer-bounds.patch"
+      ]
+    },
+    "chrome/browser/ui/views/toolbar/toolbar_icon_container_view.cc": {
+      "after": "f854f825be2dea3fd26079659397423ec41a2a65a60b4e475aa7886ecaccb6a9",
+      "before": "55d7fd28e0dc172a0b55a8128fe2112b57a4f7d83edac0f92e03d6982d16327b",
+      "overlay": false,
+      "patches": [
+        "0298-ahoi-toolbar-icon-container-border-layer-bounds.patch"
+      ]
+    },
     "chrome/browser/ui/views/toolbar/toolbar_view.cc": {
-      "after": "d33df97f42669dc180f82261aeb1252fed8f2614c0617f1525ba1011a79f41e2",
+      "after": "1f3d4aa4068de862402ed5a77bab7bc8a88affac81ee4c850c87a753e9b33626",
       "before": "889bb2b481cd846fc6f8bb2ffe31b7656bf13d0fe368fa40c011cace47547160",
       "overlay": false,
       "patches": [
         "0034-ahoi-navigation-pin-home-and-hover.patch",
-        "0119-ahoi-translate-toolbar-button.patch"
+        "0119-ahoi-translate-toolbar-button.patch",
+        "0274-ahoi-empty-window-without-domain-badge.patch"
       ]
     },
     "chrome/browser/ui/views/toolbar/toolbar_view.h": {
@@ -2647,6 +2749,22 @@
         "0035-ahoi-browser-settings-sync-consent.patch",
         "0098-ahoi-browser-import-sources.patch",
         "0112-ahoi-command-bar-web-suggestion-strings.patch"
+      ]
+    },
+    "chrome/browser/ui/webui/settings/settings_media_devices_selection_handler.cc": {
+      "after": "98bf2636d20b0ecf5da7a16bff92bd3faca020e93e416cd9fe0fec65844b8023",
+      "before": "12b2d31b8bd6375565301cf4396d79a5a400cd860ca3528f46d90af731642e5f",
+      "overlay": false,
+      "patches": [
+        "0299-ahoi-system-default-microphone-selection.patch"
+      ]
+    },
+    "chrome/browser/ui/webui/settings/settings_media_devices_selection_handler_unittest.cc": {
+      "after": "8ecf1455cecf4a92a28cb1909dcbd9c7e8aa245fb5746b2270be2073f19d5eb0",
+      "before": "9553e786b719c24ce1d18101cd4e32319403b925b7765a78bdeb188f2bf41804",
+      "overlay": false,
+      "patches": [
+        "0299-ahoi-system-default-microphone-selection.patch"
       ]
     },
     "chrome/browser/ui/webui/settings/settings_ui.cc": {
@@ -3515,11 +3633,12 @@
       ]
     },
     "content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm": {
-      "after": "13d73fa6e23e978ae9dfb2c398bf76b8ef84905fa8b6f7940565f145dd7b7d93",
+      "after": "248eca22c3b8b133346e2162769fed4cf806b1ef129d432f4b19da935251de30",
       "before": "1092252c04426426589564b7dac4ee15dcd08ec1651d80187f8928a83c304536",
       "overlay": false,
       "patches": [
-        "0063-ahoi-option-tab-key-trace.patch"
+        "0063-ahoi-option-tab-key-trace.patch",
+        "0300-ahoi-magic-mouse-history-swipe.patch"
       ]
     },
     "content/app_shim_remote_cocoa/web_contents_view_cocoa.mm": {
@@ -3595,11 +3714,12 @@
       ]
     },
     "content/browser/web_contents/web_contents_impl.cc": {
-      "after": "e965aeb0d8ef1ebfb731f0a9a491eed22a4e1f418c36898ab010009523672d83",
+      "after": "a8d1f2473fdb45dd7d4640453c2551fb31358ab09d387bbb8deb318332f6af2a",
       "before": "fdb11c475fd5ead458e011c67ddba0b49d11f3c833c1e8a2d7abac5a7c01d82a",
       "overlay": false,
       "patches": [
-        "0051-ahoi-fixed-website-session-noopener.patch"
+        "0051-ahoi-fixed-website-session-noopener.patch",
+        "0296-ahoi-history-swipe-and-tab-transition.patch"
       ]
     },
     "content/public/browser/BUILD.gn": {
@@ -3608,6 +3728,22 @@
       "overlay": false,
       "patches": [
         "0093-ahoi-native-document-factory-refresh.patch"
+      ]
+    },
+    "content/public/browser/web_contents_delegate.cc": {
+      "after": "6038878a683a9e3cbdc26888bca01f8ec764fb4aa45931721f6e36430669a19e",
+      "before": "7ffa305d6805d0f61cc1e85e4cf4173892e305d5d18c89311cc696e1d4c40f52",
+      "overlay": false,
+      "patches": [
+        "0296-ahoi-history-swipe-and-tab-transition.patch"
+      ]
+    },
+    "content/public/browser/web_contents_delegate.h": {
+      "after": "9f7ba3450cd307823e52e6803e574de70c0344e03f7530e373eac1fc36e9af90",
+      "before": "521d13cac6fca396f75aa6a4294e87de6848c7550752020977ce2cd75e1c6344",
+      "overlay": false,
+      "patches": [
+        "0296-ahoi-history-swipe-and-tab-transition.patch"
       ]
     },
     "content/renderer/render_frame_impl.cc": {
@@ -4354,6 +4490,30 @@
       "overlay": false,
       "patches": [
         "0001a-ahoi-app-shell-and-build-wiring.patch"
+      ]
+    },
+    "ui/events/cocoa/cocoa_event_utils.mm": {
+      "after": "a84438546f315ce9dfacf73b2cfc74a78b40bbe6e764facedc9853fe884b0682",
+      "before": "9ee5f24a0516a83b0ccc6a993b88a824812b18de76aa0d9c44d3763777008ff0",
+      "overlay": false,
+      "patches": [
+        "0296-ahoi-history-swipe-and-tab-transition.patch"
+      ]
+    },
+    "ui/events/cocoa/events_mac.mm": {
+      "after": "0367286ef8945fd502493e7722c45f658147497ba6bb4d5966d2202fe0a3009b",
+      "before": "700de5f00c41718297480302fe9c33e824052db92c7494780c21f22e8927ed59",
+      "overlay": false,
+      "patches": [
+        "0296-ahoi-history-swipe-and-tab-transition.patch"
+      ]
+    },
+    "ui/events/cocoa/events_mac_unittest.mm": {
+      "after": "de47aa3ad43014860d7abff4bd54dbe6b7c43e403f042dbe44fdb8c135dba982",
+      "before": "885e79b56e53019e2ad2464a0d847d808b74d49a471b1176511bcc2b53209b26",
+      "overlay": false,
+      "patches": [
+        "0296-ahoi-history-swipe-and-tab-transition.patch"
       ]
     },
     "ui/menus/cocoa/menu_controller.mm": {

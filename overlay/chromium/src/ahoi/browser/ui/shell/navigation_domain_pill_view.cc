@@ -14,9 +14,11 @@
 #include "base/i18n/icubridge/default_icu_locale.h"
 #include "cc/paint/paint_canvas.h"
 #include "cc/paint/paint_flags.h"
+#include "chrome/grit/generated_resources.h"
 #include "components/vector_icons/vector_icons.h"
 #include "third_party/skia/include/core/SkPath.h"
 #include "third_party/skia/include/core/SkRRect.h"
+#include "ui/base/l10n/l10n_util.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/models/image_model.h"
 #include "ui/color/color_provider.h"
@@ -32,6 +34,8 @@
 #include "ui/gfx/skia_paint_util.h"
 #include "ui/gfx/text_constants.h"
 #include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/controls/button/image_button.h"
+#include "ui/views/controls/button/image_button_factory.h"
 #include "ui/views/controls/image_view.h"
 #include "ui/views/controls/label.h"
 #include "ui/views/layout/box_layout.h"
@@ -41,13 +45,14 @@
 namespace ahoi {
 namespace {
 
-constexpr int kIconSize = 12;
-constexpr int kIconTextGap = 5;
-constexpr int kLeadingPadding = 9;
-constexpr int kTrailingPadding = 11;
+constexpr int kIconSize = 13;
+constexpr int kIconTextGap = 6;
+constexpr int kLeadingPadding = 11;
+constexpr int kTrailingPadding = 12;
+constexpr int kCopyButtonSize = 24;
 // Room for the seam's glow around it, inside the seam's own view.
-constexpr int kSeamGlowMargin = 8;
-constexpr int kSeamGlowBlur = 6;
+constexpr int kSeamGlowMargin = 5;
+constexpr int kSeamGlowBlur = 4;
 
 bool UsesGerman() {
   return base::i18n::GetDefaultIcuLocale().language_subtag() == "de";
@@ -95,15 +100,15 @@ class NavigationDomainPillView::SeamView final : public views::View {
     if (!provider) {
       return;
     }
-    // Light in the Space colour; on its way into the row it takes on the
-    // row's glass and its glow fades. Reduced motion keeps the light.
+    // A quiet light in the Space colour. It keeps the collapsed navigation
+    // discoverable without competing with the page below.
     const double m = pill_->reduced_motion_ ? 0.0 : pill_->morph();
     const SkColor accent =
         sidebar::EdgeHintColor(provider->GetColor(visual_style::kAccent));
     const SkColor glass = SkColorSetA(provider->GetColor(pill_->glass_color_),
                                       pill_->glass_alpha_);
     const SkColor glow =
-        SkColorSetA(accent, static_cast<U8CPU>(std::lround(0x5a * (1.0 - m))));
+        SkColorSetA(accent, static_cast<U8CPU>(std::lround(0x36 * (1.0 - m))));
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
     flags.setColor(MixColors(SkColorSetA(accent, 0xd9), glass, m));
@@ -166,6 +171,31 @@ NavigationDomainPillView::NavigationDomainPillView(
   // of it is written right to left.
   domain_label_->SetDirectionalityMode(gfx::DIRECTIONALITY_AS_URL);
   domain_label_->SetMaximumWidthSingleLine(kDomainPillMaxTextWidth);
+  copy_button_ = AddChildView(std::make_unique<views::ImageButton>(
+      base::BindRepeating(&NavigationDomainPillView::OnCopyPressed,
+                          base::Unretained(this))));
+  views::ConfigureVectorImageButton(copy_button_);
+  copy_button_->SetImageModel(
+      STATE_NORMAL, ui::ImageModel::FromVectorIcon(vector_icons::kLinkIcon,
+                                                    visual_style::kMutedText,
+                                                    kIconSize));
+  copy_button_->SetImageModel(
+      STATE_HOVERED, ui::ImageModel::FromVectorIcon(vector_icons::kLinkIcon,
+                                                     visual_style::kText,
+                                                     kIconSize));
+  copy_button_->SetImageModel(
+      STATE_PRESSED, ui::ImageModel::FromVectorIcon(vector_icons::kLinkIcon,
+                                                     visual_style::kText,
+                                                     kIconSize));
+  copy_button_->SetPreferredSize(gfx::Size(kCopyButtonSize, kCopyButtonSize));
+  copy_button_->SetFocusBehavior(FocusBehavior::ALWAYS);
+  const std::u16string copy_label =
+      l10n_util::GetStringUTF16(IDS_AHOI_COPY_ACTIVE_PAGE_LINK);
+  copy_button_->SetAccessibleName(copy_label);
+  copy_button_->SetTooltipText(copy_label);
+  copy_button_->SetVisible(false);
+  copy_button_->SetPaintToLayer();
+  copy_button_->layer()->SetFillsBoundsOpaquely(false);
   seam_ = AddChildView(std::make_unique<SeamView>(this));
 
   SetPaintToLayer();
@@ -198,7 +228,18 @@ void NavigationDomainPillView::SetIdentity(
   WakeUp();
 }
 
+void NavigationDomainPillView::SetCopyLinkCallback(CopyLinkCallback callback) {
+  copy_link_callback_ = std::move(callback);
+  // A visible action is available only when its browser-owned operation is
+  // wired. This keeps a disabled child from falling through to the parent
+  // address-field action.
+  ApplyIdentity();
+  PreferredSizeChanged();
+}
+
 void NavigationDomainPillView::ApplyIdentity() {
+  copy_button_->SetVisible(identity_.web_page && copy_link_callback_ &&
+                           !identity_.domain.empty());
   domain_label_->SetText(identity_.domain);
   domain_label_->SetVisible(!identity_.domain.empty());
   UpdateSecurityIcon();
@@ -330,14 +371,15 @@ void NavigationDomainPillView::OnPaintBackground(gfx::Canvas* canvas) {
   if (!provider || !has_badge() || opacity <= 0.0f) {
     return;
   }
-  // The badge: the row's glass with a hairline of the Space colour on its
-  // rim, so it holds on any page, and a soft shadow.
+  // Keep the badge close to the native toolbar material. A neutral rim gives
+  // it a clear edge on both bright and dark pages without turning it into a
+  // decorative gradient or a second accent surface.
   const gfx::RectF shape = BadgeBounds();
   const float radius = shape.height() / 2.0f;
-  const SkColor accent =
-      sidebar::EdgeHintColor(provider->GetColor(visual_style::kAccent));
   const bool dark =
       color_utils::IsDark(provider->GetColor(visual_style::kChromeSurface));
+  const bool emphasized = HasFocus() || GetState() == STATE_HOVERED ||
+                           GetState() == STATE_PRESSED;
   const auto scaled = [opacity](int alpha) {
     return static_cast<U8CPU>(std::lround(alpha * opacity));
   };
@@ -346,10 +388,9 @@ void NavigationDomainPillView::OnPaintBackground(gfx::Canvas* canvas) {
   flags.setColor(
       SkColorSetA(provider->GetColor(glass_color_), scaled(glass_alpha_)));
   flags.setLooper(gfx::CreateShadowDrawLooper(
-      {gfx::ShadowValue(gfx::Vector2d(0, 3), 12,
-                        SkColorSetA(SK_ColorBLACK, scaled(dark ? 0x73 : 0x24))),
-       gfx::ShadowValue(gfx::Vector2d(), 12,
-                        SkColorSetA(accent, scaled(0x5a)))}));
+      {gfx::ShadowValue(gfx::Vector2d(0, 2), 6,
+                        SkColorSetA(SK_ColorBLACK,
+                                    scaled(dark ? 0x48 : 0x1c)))}));
   SkRRect badge =
       SkRRect::MakeRectXY(gfx::RectFToSkRect(shape), radius, radius);
   canvas->sk_canvas()->drawRRect(badge, flags);
@@ -358,7 +399,8 @@ void NavigationDomainPillView::OnPaintBackground(gfx::Canvas* canvas) {
   rim.setAntiAlias(true);
   rim.setStyle(cc::PaintFlags::kStroke_Style);
   rim.setStrokeWidth(1.0f);
-  rim.setColor(SkColorSetA(accent, scaled(dark ? 0x80 : 0x66)));
+  rim.setColor(SkColorSetA(dark ? SK_ColorWHITE : SK_ColorBLACK,
+                           scaled(emphasized ? 0x3c : 0x20)));
   canvas->sk_canvas()->drawRRect(badge, rim);
 }
 
@@ -393,9 +435,21 @@ gfx::Size NavigationDomainPillView::CalculatePreferredSize(
 
 void NavigationDomainPillView::OnMouseEntered(const ui::MouseEvent& event) {
   views::Button::OnMouseEntered(event);
-  engaged_ = true;
   WakeUp();
-  entered_callback_.Run();
+  // Keep the badge stable while the pointer approaches the copy button.
+  // The seam and the top edge still reveal the full navigation row.
+  if (!copy_button_->GetVisible() || event.y() < BadgeBounds().y()) {
+    engaged_ = true;
+    entered_callback_.Run();
+  }
+}
+
+void NavigationDomainPillView::OnMouseMoved(const ui::MouseEvent& event) {
+  views::Button::OnMouseMoved(event);
+  if (!engaged_ && event.y() < BadgeBounds().y()) {
+    engaged_ = true;
+    entered_callback_.Run();
+  }
 }
 
 void NavigationDomainPillView::OnMouseExited(const ui::MouseEvent& event) {
@@ -413,6 +467,13 @@ void NavigationDomainPillView::OnFocus() {
 void NavigationDomainPillView::OnThemeChanged() {
   views::Button::OnThemeChanged();
   UpdateSecurityIcon();
+  SchedulePaint();
+}
+
+void NavigationDomainPillView::StateChanged(ButtonState old_state) {
+  views::Button::StateChanged(old_state);
+  // Hover and press only change the restrained rim. Repainting this small
+  // view is cheaper and more predictable than adding another animation layer.
   SchedulePaint();
 }
 
@@ -469,15 +530,27 @@ void NavigationDomainPillView::UpdateAccessibleName() {
   SetTooltipText(name);
 }
 
+void NavigationDomainPillView::OnCopyPressed() {
+  if (!copy_button_->GetVisible() || !copy_link_callback_) {
+    return;
+  }
+  // The callback validates the active page, applies clean-link preferences,
+  // protects OTR clipboard writes, and provides the success feedback.
+  WakeUp();
+  copy_link_callback_.Run();
+}
+
 void NavigationDomainPillView::ApplyMorph() {
   if (!seam_) {
     return;
   }
   // The badge and its contents fade; the idle dimming applies to it alone.
   const float badge = badge_opacity() * dim_factor();
+  copy_button_->SetEnabled(badge > 0.35f);
   for (views::View* content :
        {static_cast<views::View*>(security_icon_.get()),
-        static_cast<views::View*>(domain_label_.get())}) {
+        static_cast<views::View*>(domain_label_.get()),
+        static_cast<views::View*>(copy_button_.get())}) {
     content->layer()->SetOpacity(badge);
   }
   SchedulePaint();

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "ahoi/browser/control/handlers/page_actions.h"
+#include "ahoi/browser/control/handlers/page_screenshot_resize.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -275,13 +276,13 @@ TEST_F(PageActionsTest, AForeignFrameNeedsPageScript) {
 
 TEST_F(PageActionsTest, ReadPngSizeReadsHeader) {
   const std::vector<uint8_t> header = PngHeader(640, 480);
-  std::optional<PixelSize> size = ReadPngSize(header);
+  std::optional<PageScreenshotSize> size = ReadPngSize(header);
   ASSERT_TRUE(size.has_value());
   EXPECT_EQ(size->width, 640);
   EXPECT_EQ(size->height, 480);
 
   const std::vector<uint8_t> tall_header = PngHeader(1280, 9000);
-  std::optional<PixelSize> tall = ReadPngSize(tall_header);
+  std::optional<PageScreenshotSize> tall = ReadPngSize(tall_header);
   ASSERT_TRUE(tall.has_value());
   EXPECT_EQ(tall->width, 1280);
   EXPECT_EQ(tall->height, 9000);

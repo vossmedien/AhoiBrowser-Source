@@ -4,6 +4,7 @@
 #ifndef AHOI_BROWSER_UI_SIDEBAR_SIDEBAR_TAB_LIST_HOST_H_
 #define AHOI_BROWSER_UI_SIDEBAR_SIDEBAR_TAB_LIST_HOST_H_
 
+#include <cstddef>
 #include <string_view>
 #include <vector>
 
@@ -47,11 +48,16 @@ class SidebarTabListAccess {
   // Runs first in the host's ⌘Z: undoes the latest close-all or drop when no
   // newer saved-tree change exists. False leaves ⌘Z to the saved tree.
   static bool Undo(BrowserSidebarHostView* host);
-  // Called by "Close all" with the tabs it is about to close. False when a
-  // confirmation was shown instead (P228); the answer runs close-all again.
+  // Called by "Close all" with the local tabs and unopened remote temporary
+  // tabs it is about to close. False when a confirmation was shown instead
+  // (P228); the answer runs close-all again.
   static bool BeforeCloseAll(
       BrowserSidebarHostView* host,
-      const std::vector<base::WeakPtr<tabs::TabInterface>>& tabs);
+      const std::vector<base::WeakPtr<tabs::TabInterface>>& tabs,
+      size_t remote_count = 0);
+  // Marks the active "Close all" undo entry as also covering an atomic remote
+  // temporary-tab deletion in TabTreeStore so one ⌘Z restores both.
+  static void RecordCloseAllRemoteDeleteUndo(BrowserSidebarHostView* host);
   // Called when a page vetoed "Close all" and nothing closed: drops the undo
   // entry BeforeCloseAll() recorded for it.
   static void CloseAllVetoed(BrowserSidebarHostView* host);
@@ -62,6 +68,7 @@ class SidebarTabListAccess {
       std::vector<base::WeakPtr<tabs::TabInterface>> tabs);
 
  private:
+  static void RunConfirmedCloseAll(base::WeakPtr<BrowserSidebarHostView> host);
   // sidebar_tab_list_commands.cc: the keyboard tab-list commands.
   static bool RunListCommand(BrowserSidebarHostView* host,
                              std::string_view id);

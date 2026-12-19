@@ -6,7 +6,10 @@
 
 #include <memory>
 
+#include "build/build_config.h"
+
 namespace views {
+class ScrollView;
 class View;
 }
 
@@ -16,6 +19,13 @@ namespace ahoi::sidebar {
 // surface keeps its vertical preferred size while matching the live viewport
 // width, so flexed headers remain usable after a native sidebar resize.
 std::unique_ptr<views::View> CreateSidebarTabsSurfaceView();
+
+#if BUILDFLAG(IS_MAC)
+// Install after both the viewport and optional discovery siblings exist.
+void ConfigureSidebarTabScroll(views::ScrollView& scroll,
+                               views::View& viewport,
+                               views::View* discovery);
+#endif
 
 }  // namespace ahoi::sidebar
 

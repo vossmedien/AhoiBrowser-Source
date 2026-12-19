@@ -4,13 +4,16 @@
 #import <CloudKit/CloudKit.h>
 #import <Foundation/Foundation.h>
 
+#include <atomic>
 #include <memory>
 #include <string>
 #include <utility>
 
+#include "ahoi/browser/sync/browser_settings_sync_types.h"
 #include "ahoi/browser/sync/cloudkit_sync_provider_mac.h"
 #include "ahoi/browser/sync/cloudkit_sync_record_codec_mac.h"
 #include "ahoi/browser/sync/cloudkit_sync_util_mac.h"
+#include "ahoi/browser/sync/extension_setup_setting.h"
 #include "ahoi/browser/sync/sync_payload_cryptor.h"
 #include "ahoi/browser/sync/sync_serialization.h"
 #include "base/files/file_util.h"
@@ -100,6 +103,20 @@ CKRecord* AppearanceCloudRecord() {
   return EncodeCloudKitSyncRecord(change, "sealed:" + payload, record_id, nil);
 }
 
+CKRecord* SettingCloudRecord(const PermittedSettingRecord& record,
+                             const std::string& mutation_id) {
+  std::string payload;
+  EXPECT_TRUE(SerializeRecord(record, &payload));
+  const SyncChange change{.mutation_id = mutation_id,
+                          .entity_type = EntityType::kPermittedSetting,
+                          .entity_id = record.id,
+                          .version = record.version,
+                          .payload = payload};
+  CKRecordID* record_id = [[CKRecordID alloc]
+      initWithRecordName:ToNSString(record.id.AsLowercaseString())];
+  return EncodeCloudKitSyncRecord(change, "sealed:" + payload, record_id, nil);
+}
+
 }  // namespace
 
 // This fixture skips CKSyncEngine/network initialization, but exercises the
@@ -114,10 +131,11 @@ class CloudKitBookmarkSyncConsentTest : public testing::Test {
   std::unique_ptr<CloudKitSyncProviderMac> Create(
       const std::shared_ptr<CryptorCalls>& calls,
       bool enabled = false,
-      std::string verified_account = {}) {
+      std::string verified_account = {},
+      SettingAuthorizationSource setting_authorization = {}) {
     return CloudKitSyncProviderMac::CreateForConsentTesting(
         path_, std::make_unique<CountingCryptor>(calls), enabled,
-        std::move(verified_account));
+        std::move(verified_account), std::move(setting_authorization));
   }
   void Receive(CloudKitSyncProviderMac& provider, CKRecord* record) {
     provider.ReceiveRecordForTesting(record);
@@ -418,6 +436,73 @@ TEST_F(CloudKitBookmarkSyncConsentTest,
   EXPECT_TRUE(current.Run());
   provider.reset();
   EXPECT_FALSE(current.Run());
+}
+
+TEST_F(CloudKitBookmarkSyncConsentTest,
+       ExtensionSetupCategoryConsentHydratesUnknownExtensionSetupOnly) {
+  auto calls = std::make_shared<CryptorCalls>();
+  auto category_enabled = std::make_shared<std::atomic<bool>>(false);
+  auto setting_authorization = base::BindRepeating(
+      [](std::shared_ptr<std::atomic<bool>> enabled,
+         const base::Uuid& id) -> SyncAuthorization {
+        if (id != ExtensionSetupCategoryConsentId() ||
+            !enabled->load(std::memory_order_acquire)) {
+          return {};
+        }
+        return base::BindRepeating(
+            [](std::shared_ptr<std::atomic<bool>> flag) {
+              return flag->load(std::memory_order_acquire);
+            },
+            enabled);
+      },
+      category_enabled);
+  auto provider = Create(calls, false, {}, setting_authorization);
+
+  const SyncVersion version = BookmarkChange().version;
+  const auto ext_record = EncodeExtensionSetupSetting(
+      {.extension_id = std::string(32, 'a'),
+       .source = ExtensionInstallSource::kChromeWebStore,
+       .installed = true,
+       .enabled = true},
+      version);
+  ASSERT_TRUE(ext_record.has_value());
+  const PermittedSettingRecord ordinary_setting{
+      .id = BrowserSettingRecordId("browser.home_page"),
+      .setting_id = "browser.home_page",
+      .value_json = "\"https://example.com\"",
+      .version = version};
+
+  // While extension-setup sync is off, neither setting is decoded or delivered.
+  Receive(*provider, SettingCloudRecord(*ext_record, "ext-a"));
+  Receive(*provider, SettingCloudRecord(ordinary_setting, "home-page"));
+  EXPECT_EQ(0, calls->opened);
+  EXPECT_EQ(2u, [Inbox()[@"opaqueSettings"] count]);
+  EXPECT_TRUE(Read(*provider, "").changes.empty());
+
+  // Enabling extension-setup category consent hydrates the unknown remote
+  // extension-setup record while keeping unconsented ordinary settings opaque.
+  category_enabled->store(true, std::memory_order_release);
+  const auto delivery = Read(*provider, "");
+  ASSERT_EQ(1u, delivery.changes.size());
+  EXPECT_EQ(EntityType::kPermittedSetting, delivery.changes[0].entity_type);
+  EXPECT_EQ(ext_record->id, delivery.changes[0].entity_id);
+  EXPECT_TRUE(Read(*provider, delivery.next_change_token).changes.empty());
+  EXPECT_EQ(1u, [Inbox()[@"opaqueSettings"] count]);
+
+  // Revoking category consent blocks delivery of another unknown extension
+  // setup record fail-closed without persisting plaintext.
+  const auto ext_record_b = EncodeExtensionSetupSetting(
+      {.extension_id = std::string(32, 'b'),
+       .source = ExtensionInstallSource::kChromeWebStore,
+       .installed = true,
+       .enabled = true},
+      version);
+  ASSERT_TRUE(ext_record_b.has_value());
+  Receive(*provider, SettingCloudRecord(*ext_record_b, "ext-b"));
+  category_enabled->store(false, std::memory_order_release);
+  EXPECT_TRUE(Read(*provider, delivery.next_change_token).changes.empty());
+  EXPECT_EQ(0u, [Inbox()[@"changes"] count]);
+  EXPECT_EQ(2u, [Inbox()[@"opaqueSettings"] count]);
 }
 
 }  // namespace ahoi::sync

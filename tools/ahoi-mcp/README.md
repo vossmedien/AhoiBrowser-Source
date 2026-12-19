@@ -1,7 +1,7 @@
 # ahoi-mcp — MCP-Bridge für AhoiBrowser
 
 Dünner MCP-Server (stdio), der die Kontrollfläche von AhoiBrowser als MCP-Tools
-anbietet. Er spricht mit dem Browser ausschließlich über den lokalen
+anbietet. Im Standardmodus spricht er mit dem Browser über den lokalen
 UNIX-Socket nach **ACP/1** (JSON-RPC 2.0, ein Objekt je Zeile, max. 4 MiB).
 Es gibt keinen Netzwerk-Listener, keine Telemetrie und **keine
 Abhängigkeiten** — kein `npm install`, kein Build-Schritt.
@@ -10,7 +10,7 @@ Die Tool-Liste stammt aus dem Vertrag `schemas/control-tools.json`. Namen,
 Beschreibungen (`summary`) und Parameter-Schemata werden 1:1 übernommen; neue
 ACP-Tools erscheinen nach einer Schema-Änderung ohne Code-Anpassung.
 
-## Voraussetzungen
+## Voraussetzungen für ACP
 
 - Node.js ≥ 20 (getestet mit 22.x), macOS.
 - AhoiBrowser mit **eingeschalteter Steuerung** (Einstellungen → Steuerung).
@@ -213,5 +213,62 @@ Exit-Codes `2` (Socket fehlt) und `3` (Token fehlt).
 - Nach einem Verbindungsabbruch öffnet der nächste Aufruf eine neue Verbindung
   und die Bridge meldet `notifications/ahoi/reconnected`; Event-Abos der alten
   Verbindung sind dann weg und müssen neu gesetzt werden.
-- Screenshots kommen als Base64 im JSON; große Bilder brauchen
-  `--timeout`-Spielraum und Client-seitig genug Kontextbudget.
+- Screenshots kommen als MCP-Bild. `structuredContent` und der Textblock enthalten
+  Maße, Bytezahl, SHA-256 und den nullbasierten `contentIndex` des Bilds, auch
+  pro Schritt in `batch`. Clients lesen `content[contentIndex].data`. Das direkte
+  ACP-Protokoll behält `dataBase64`.
+
+## Isolierte Webprüfung auf dem Mac
+
+`node tools/ahoi-mcp/bin/ahoi-mcp.mjs --qa` als eigenen stdio-Server eintragen.
+`--qa --list-tools` prüft den Katalog ohne Browserstart. Erst `qa.open` startet
+das installierte /Applications/AhoiBrowser.app mit einem leeren temporären
+Profil im Headless-Modus. Steuerung über eine private Prozess-Pipe, ohne
+Debug-Port, ACP-Token, eigene Fenster oder Zugriff auf andere Profile.
+Kein automatischer Wechsel aus ACP. Die Seite erhält echte Netzwerkaufrufe.
+Nur freigegebene Testseiten und Testdaten verwenden. Downloads sind gesperrt.
+Keine freien Skripte oder Zugriffe in fremde Frames. Ein Testtab pro Server.
+
+Beispiel für eine durchgängige MCP-Verbindung mit demselben Tab
+
+| Werkzeug | arguments |
+|---|---|
+| qa.open | `{"url":"https://www.vossmedien.de/#katalog","width":1748,"height":980,"dpr":2}` |
+| qa.inspect | `{"selector":".galerie > [data-print]:not([hidden])","all":true}` |
+| qa.interact | `{"action":"hover","scope":".g-filters","selector":"[data-filter=web]","trace":true,"capture":true,"element":true}` |
+| qa.viewport | `{"width":390,"height":844,"dpr":2,"touch":true,"reducedMotion":true,"color":"dark"}` |
+| qa.capture | `{"maxWidth":780,"maxBytes":500000}` |
+| qa.viewport | `{"reset":true}` |
+| qa.diagnostics | `{}` |
+| qa.close | `{}` |
+
+- Ziel per CSS, `role` und zugänglichem `name` oder zurückgegebenem `ref`.
+  `scope` begrenzt CSS und Rolle auf einen eindeutigen Container. Bei
+  Navigation neu auflösen. Für mehrere Treffer `qa.inspect` mit `all` (max. 64).
+- Die Messung wartet auf geladene Schriften, sichtbare Bilder und drei stabile
+  Frames sowie endliche Animationen des Ziels. `transition` grenzt auf eine
+  CSS-Eigenschaft ein. `wait: "ready"` prüft die Zeigerposition. Ein Timeout
+  enthält den letzten Zustand. Bei `dispatched: true` oder `"unknown"` die Aktion auch dann
+  nicht wiederholen, wenn das Ziel verschwand oder ein Bild fehlschlug.
+  `wait: "active"` mit `click` misst vor dem Loslassen. Hat der Hover das Ziel
+  verschoben, wird der Klick vor dem Drücken abgebrochen. Eine gezielte
+  Tastatureingabe setzt zuerst den Fokus auf das angegebene Element.
+- Die Emulation blendet die Scrollleiste aus, damit der Ausschnitt zum Layout
+  passt. Gemessen werden innerWidth, innerHeight, visualViewport, DPR und Medien.
+  `reset` hebt alle Overrides auf. Touch emuliert mobile Gerätemetriken.
+- PNG als Standard, alternativ `format: "jpeg"` und `quality`. `element: true`,
+  `fullPage: true` oder `clip: {x,y,width,height}` in Dokument-CSS-Pixeln.
+  Bei zu großen Seiten überlappende Clips anfordern, z. B. y=0 und y=960 bei
+  Höhe 1024. Keine automatische Endlosrolle. Maximal 64 Mio. CSS-Pixel pro
+  Fläche und 8 Mio. Zielpixel. Das Bytebudget kann die Bildauflösung reduzieren.
+  Die Antwort nennt Fläche, Maßstab, Versuche und reale Bildmaße.
+- Nur beim expliziten Start mit `--qa --save-images` werden bis zu 16 Bilder
+  zusätzlich in einem neuen privaten Ordner unter /private/tmp abgelegt.
+  Diese Exporte bleiben nach dem Schließen verfügbar und sind nach der
+  Prüfung zu löschen. Ein Aufruf kann keinen Pfad vorgeben. Bilder können
+  sichtbare Nutzerdaten enthalten.
+- `qa.diagnostics` erfasst maximal 128 Einträge ab der ersten Navigation mit
+  Status, Ressourcentyp, Zeit bis zur Antwort, Cache, Weiterleitungen und
+  Fehlerarten. Filter `site` (Origin) und `since` (Unix-Millisekunden). Keine
+  Pfade, Querys, Header, Nutzdaten oder Konsolentexte. `qa.close` und das
+  Ende der Verbindung beenden den Testprozess und entfernen sein Profil.

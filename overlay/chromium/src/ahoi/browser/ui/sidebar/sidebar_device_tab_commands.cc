@@ -100,6 +100,71 @@ std::u16string WorkspaceName(const sync::DeviceTabsSnapshot& snapshot,
 
 }  // namespace
 
+RemoteTabSelection CollectRemoteTabSelection(
+    const sync::DeviceTabsSnapshot& snapshot,
+    const base::Uuid& local_device_id,
+    base::Time now) {
+  RemoteTabSelection result;
+  for (const auto& tab : snapshot.remote_tabs) {
+    if (!tab.selected_in_window || !tab.tree_node_id ||
+        !tab.tree_node_id->is_valid() || tab.device_id == local_device_id ||
+        !IsEligibleRemoteTab(snapshot, tab, now)) {
+      continue;
+    }
+    const auto* session = FindEligibleSession(snapshot, tab, now);
+    const auto expiry = session->last_seen + sync::kRemoteSessionActionableAge;
+    if (expiry <= now) {
+      continue;
+    }
+    result.pages.insert(*tab.tree_node_id);
+    if (result.expires_at.is_null() || expiry < result.expires_at) {
+      result.expires_at = expiry;
+    }
+  }
+  return result;
+}
+
+bool HasRemoteDeviceTabsPresentationChange(
+    const sync::DeviceTabsSnapshot& previous,
+    const sync::DeviceTabsSnapshot& next,
+    const base::Uuid& local_device_id) {
+  if (previous.remote_tabs != next.remote_tabs ||
+      previous.workspaces != next.workspaces) {
+    return true;
+  }
+  const auto equals_excluding_local = [&](const auto& lhs, const auto& rhs,
+                                          auto device_id_getter) {
+    size_t i = 0;
+    size_t j = 0;
+    while (true) {
+      while (i < lhs.size() && local_device_id.is_valid() &&
+             device_id_getter(lhs[i]) == local_device_id) {
+        ++i;
+      }
+      while (j < rhs.size() && local_device_id.is_valid() &&
+             device_id_getter(rhs[j]) == local_device_id) {
+        ++j;
+      }
+      if (i == lhs.size() || j == rhs.size()) {
+        return i == lhs.size() && j == rhs.size();
+      }
+      if (!(lhs[i] == rhs[j])) {
+        return false;
+      }
+      ++i;
+      ++j;
+    }
+  };
+  if (!equals_excluding_local(
+          previous.devices, next.devices,
+          [](const sync::DeviceRecord& record) { return record.id; })) {
+    return true;
+  }
+  return !equals_excluding_local(
+      previous.sessions, next.sessions,
+      [](const sync::DeviceSessionRecord& record) { return record.device_id; });
+}
+
 std::vector<CommandItem> BuildDeviceTabCommandItems(
     const sync::DeviceTabsSnapshot& snapshot,
     base::Time now) {

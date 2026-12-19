@@ -150,8 +150,14 @@ std::vector<std::string> ProfileSyncService::permitted_setting_ids() const {
   if (!profile_ || shutting_down_) {
     return result;
   }
-  for (const base::Value& value :
-       profile_->GetPrefs()->GetList(kPermittedSettingIdsPref)) {
+  const PrefService* prefs = profile_->GetPrefs();
+  if (IsBrowserSettingsSelectionDefault(*prefs, kPermittedSettingIdsPref)) {
+    result = supported_setting_ids();
+    std::ranges::sort(result);
+    result.erase(std::unique(result.begin(), result.end()), result.end());
+    return result;
+  }
+  for (const base::Value& value : prefs->GetList(kPermittedSettingIdsPref)) {
     if (value.is_string() && IsPermittedProductSettingId(value.GetString()) &&
         SupportsBrowserSetting(value.GetString())) {
       result.push_back(value.GetString());
@@ -168,8 +174,18 @@ bool ProfileSyncService::SetPermittedSettingSyncEnabled(std::string setting_id,
       !SupportsBrowserSetting(setting_id)) {
     return false;
   }
-  SetListMembership(profile_->GetPrefs(), kPermittedSettingIdsPref, setting_id,
-                    enabled);
+  PrefService* prefs = profile_->GetPrefs();
+  if (IsBrowserSettingsSelectionDefault(*prefs, kPermittedSettingIdsPref)) {
+    base::ListValue materialized;
+    for (const std::string& id : supported_setting_ids()) {
+      if (enabled || id != setting_id) {
+        materialized.Append(id);
+      }
+    }
+    prefs->SetList(kPermittedSettingIdsPref, std::move(materialized));
+    return true;
+  }
+  SetListMembership(prefs, kPermittedSettingIdsPref, setting_id, enabled);
   // The consent observer revokes queued work and reads the existing shared
   // value first. Local opt-out is NOT a global deletion or a default reset.
   return true;
@@ -193,6 +209,8 @@ bool ProfileSyncService::SetBrowserSettingsSyncEnabled(bool enabled) {
     return false;
   }
   PrefService* prefs = profile_->GetPrefs();
+  const bool was_default =
+      IsBrowserSettingsSelectionDefault(*prefs, kPermittedSettingIdsPref);
   auto selected = prefs->GetList(kPermittedSettingIdsPref).Clone();
   for (const auto& id : supported_setting_ids()) {
     selected.EraseValue(base::Value(id));
@@ -201,6 +219,11 @@ bool ProfileSyncService::SetBrowserSettingsSyncEnabled(bool enabled) {
     }
   }
   prefs->SetList(kPermittedSettingIdsPref, std::move(selected));
+  if (was_default && !enabled) {
+    // Ensure consent revocation runs synchronously even when writing an
+    // explicit empty list over the empty registered default.
+    OnBrowserSettingsConsentChanged();
+  }
   return true;
 }
 
@@ -264,6 +287,7 @@ void ProfileSyncService::InitializeProductSync() {
 }
 
 void ProfileSyncService::ShutdownProductSync() {
+  browser_setting_sync_timer_.Stop();
   native_search_engine_setting_.reset();
   if (extension_registry_) {
     extension_registry_->RemoveObserver(this);

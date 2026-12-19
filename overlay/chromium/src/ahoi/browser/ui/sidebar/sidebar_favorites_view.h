@@ -4,7 +4,10 @@
 #ifndef AHOI_BROWSER_UI_SIDEBAR_SIDEBAR_FAVORITES_VIEW_H_
 #define AHOI_BROWSER_UI_SIDEBAR_SIDEBAR_FAVORITES_VIEW_H_
 
+#include <cstddef>
+#include <cstdint>
 #include <map>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -13,6 +16,7 @@
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/models/image_model.h"
 #include "ui/views/context_menu_controller.h"
 #include "ui/views/layout/delegating_layout_manager.h"
@@ -42,6 +46,8 @@ class SidebarFavoritesView final : public views::View,
     std::u16string title;
     ui::ImageModel icon;
     bool active = false;
+
+    friend bool operator==(const Item&, const Item&) = default;
   };
   using ItemsCallback = base::RepeatingCallback<std::vector<Item>()>;
   using ActivateCallback =
@@ -66,6 +72,12 @@ class SidebarFavoritesView final : public views::View,
   bool FocusItem(const base::Uuid& workspace_id, const base::Uuid& node_id);
   views::View* item_at_for_testing(size_t index) const;
   views::Button* add_button_for_testing() const;
+  size_t refresh_apply_count_for_testing() const {
+    return refresh_apply_count_;
+  }
+  size_t layout_invalidation_count_for_testing() const {
+    return layout_invalidation_count_;
+  }
 
   void OnTreeReset() override;
   void OnTabTreeChanged(const tab_tree::TabTreeChange&) override;
@@ -76,6 +88,16 @@ class SidebarFavoritesView final : public views::View,
                           const std::optional<base::Uuid>&) override {}
 
  private:
+  struct ThemeSignature {
+    std::optional<SkColor> workspace_accent;
+    bool high_contrast = false;
+    bool german = false;
+    uintptr_t color_provider_key = 0;
+
+    bool operator==(const ThemeSignature&) const = default;
+  };
+
+  void OnThemeChanged() override;
   void OnScrollViewLayout(views::ScrollView* scroll);
   void RevealFocusedItem();
   gfx::Size CalculatePreferredSize(
@@ -99,6 +121,12 @@ class SidebarFavoritesView final : public views::View,
   raw_ptr<views::ImageButton> add_button_ = nullptr;
   using Key = std::pair<base::Uuid, base::Uuid>;
   std::map<Key, raw_ptr<views::ImageButton>> buttons_;
+  std::vector<Item> rendered_items_;
+  ThemeSignature rendered_theme_;
+  bool rendered_can_add_ = false;
+  bool has_rendered_state_ = false;
+  size_t refresh_apply_count_ = 0;
+  size_t layout_invalidation_count_ = 0;
   bool refresh_scheduled_ = false;
   base::WeakPtrFactory<SidebarFavoritesView> weak_ptr_factory_{this};
 };

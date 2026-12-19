@@ -35,7 +35,8 @@ Einstellungen über einen UNIX-Socket. `tools/ahoi-mcp` macht daraus MCP-Tools,
   `tab_actions` (mit `tab_archive_reason`: Grund einer
   Archiv-Ablehnung aus `ResourcePolicyService`, und `tab_navigation_waiter`),
   `tab_workspace_actions`, `folder_actions` (Ordner im Seitenbaum),
-  `split_actions`, `page_actions`, `page_input_actions` (Klick, Tippen, Taste; mit
+  `split_actions`, `page_actions`, `page_screenshot_resize` (PNG im ThreadPool auf
+  das ACP-Budget verkleinern), `page_input_actions` (Klick, Tippen, Taste; mit
   `page_input_support` für Verweise), `page_pointer_actions` (Überfahren, Ziehen,
   Rollen, Ankreuzen, Auswahl), `page_snapshot` (Zugänglichkeitsbaum mit Verweisen),
   `page_changes` (Änderungsbericht), `page_frames`, `console_recorder`,
@@ -84,6 +85,13 @@ Einstellungen über einen UNIX-Socket. `tools/ahoi-mcp` macht daraus MCP-Tools,
 - **Stapel:** jeder Schritt wird einzeln geprüft und auditiert; kein Schritt
   umgeht Scope oder Bestätigung, ein Stapel enthält keinen Stapel.
 - **Frames:** ein Frame mit fremdem Origin braucht `page_script`, auch zum Lesen.
+
+## Isolierte Webprüfung
+
+Der optionale Start mit `--qa` gehört nur zu `tools/ahoi-mcp`. Er startet ein
+temporäres Ahoi-Profil über eine private Pipe und erhält keinen Zugriff auf die
+Profile am ACP-Socket. Die normalen ACP-Scopes und der Audit-Pfad bleiben erhalten.
+Die Bridge verpackt Screenshot-Antworten als MCP-Bild und separate Metadaten.
 
 ## Tests
 

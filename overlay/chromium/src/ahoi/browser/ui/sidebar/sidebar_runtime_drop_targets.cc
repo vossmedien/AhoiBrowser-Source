@@ -7,6 +7,7 @@
 #include "ahoi/browser/ui/drag/external_tab_drop_data.h"
 #include "ahoi/browser/ui/drag/sidebar_tab_drag_payload.h"
 #include "ahoi/browser/ui/sidebar/sidebar_runtime_tab_views.h"
+#include "ahoi/browser/ui/sidebar/sidebar_selection_slide.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_row_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view.h"
 #include "ahoi/browser/ui/visual_style.h"
@@ -60,6 +61,13 @@ class OpenTabsDropTargetView final : public views::View {
   OpenTabsDropTargetView(const OpenTabsDropTargetView&) = delete;
   OpenTabsDropTargetView& operator=(const OpenTabsDropTargetView&) = delete;
   ~OpenTabsDropTargetView() override = default;
+
+  SidebarSelectionSlide& selection_slide() { return selection_slide_; }
+
+  void OnPaintBackground(gfx::Canvas* canvas) override {
+    views::View::OnPaintBackground(canvas);
+    selection_slide_.Paint(canvas);
+  }
 
   void SetAcceptingTab(bool accepting) {
     if (accepting_tab_ == accepting) {
@@ -189,7 +197,7 @@ class OpenTabsDropTargetView final : public views::View {
         highlighted_
             ? views::CreateRoundedRectBackground(
                   visual_style::kDropTargetSurface,
-                  gfx::RoundedCornersF(visual_style::kRowCornerRadius),
+                  gfx::RoundedCornersF(visual_style::kSidebarTabCornerRadius),
                   gfx::Insets(visual_style::kSidebarDropTargetInset))
             : nullptr);
     SchedulePaint();
@@ -230,6 +238,7 @@ class OpenTabsDropTargetView final : public views::View {
   const CanDropOpenTabToTemporaryCallback can_drop_callback_;
   const DropOpenTabToTemporaryCallback drop_callback_;
   const SidebarDropTargetClaimCallback drop_target_claim_callback_;
+  SidebarSelectionSlide selection_slide_{*this};
   OpenTabsAreaActions area_actions_;
   bool accepting_tab_ = false;
   bool highlighted_ = false;
@@ -488,6 +497,11 @@ std::unique_ptr<views::View> CreateOpenTabsDropTargetView(
   return std::make_unique<OpenTabsDropTargetView>(
       std::move(can_drop_callback), std::move(drop_callback),
       std::move(drop_target_claim_callback));
+}
+
+SidebarSelectionSlide* OpenTabsSelectionSlide(views::View* view) {
+  auto* list = view ? views::AsViewClass<OpenTabsDropTargetView>(view) : nullptr;
+  return list ? &list->selection_slide() : nullptr;
 }
 
 void SetOpenTabsDropTargetAcceptingTab(views::View* view, bool accepting) {

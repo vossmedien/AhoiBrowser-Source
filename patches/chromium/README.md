@@ -3,7 +3,7 @@
 ## Byte contract for upstream inputs (1 November 2026, C-1)
 
 `config/patch-upstream-anchors.json` now holds a reviewed `before`/`after`
-SHA-256 for all 520 upstream inputs of this stack: the 498 files the series
+SHA-256 for all 521 upstream inputs of this stack: the 499 files the series
 touches and the 22 upstream files the overlay replaces. `before` is the
 pristine blob at the pinned commit, `after` is the composed blob after overlay
 and series. Generator:
@@ -3845,7 +3845,9 @@ appear. The blocked image host stays blocked. Repository contract:
   retreat. After the navigation surface controller is built,
   `BrowserView` gives it the address-field focus action
   (`HandleAhoiShortcutCommand(kFocusAddressBar)`, the same path as the
-  shortcut), which a click on the domain pill runs. Whenever the toolbar or its
+  shortcut), which a click on the domain pill runs. A separate copy button
+  for HTTP(S) pages uses the sidebar's active-page link action, including
+  clean links and private clipboard handling. Whenever the toolbar or its
   security state updates, the controller receives the page identity from the
   window's `LocationBarModel` (URL only where the omnibox displays one, and its
   security level), so the pill never disagrees with the address field.
@@ -3927,22 +3929,56 @@ appear. The blocked image host stays blocked. Repository contract:
 
 ## `0274-ahoi-empty-window-without-domain-badge.patch`
 
-- **Owner:** Desktop (issue #126, 23 November 2026).
+- **Owner:** Desktop (issue #126, 23 November 2026; empty workspace page
+  identity, 18 December 2026).
 - **Why a new patch:** it changes the `BrowserView` code that `0001k`
   (`SetAhoiEmptyStateVisible()`) and `0271` (the page identity hooks in
-  `UpdateToolbar()` and `UpdateToolbarSecurityState()`) introduced; those
-  patches stay unchanged.
-- **Cause:** the domain badge of the hidden row took its identity only from
-  toolbar updates. Closing the last web tab shows the empty window (sail
-  scene) without a toolbar update, so the closed page's domain stayed.
-- **Change:** entering the empty state clears the badge's identity, leaving
-  it restores the active page's; toolbar updates while the empty state is
-  shown report no identity.
-- **Safety:** only the badge's text and symbol change; the empty state, the
-  toolbar and the tab model are untouched.
-- **Tests:** `AhoiNavigationDomainPillBrowserTest.EmptyWindowShowsNoDomainOfAClosedPage`.
-- **Rebase/removal:** low; three guarded calls. Regenerate its `after`
-  anchor.
+  `UpdateToolbar()` and `UpdateToolbarSecurityState()`) introduced, and the
+  page seams of `ToolbarView`, `LocationBarView`, `BrowserCommandController`
+  and the macOS `HandoffObserver`; those patches stay unchanged and no earlier
+  patch touches `handoff_observer.{h,mm}`.
+- **Cause:** an empty workspace keeps the shared `TabStripModel`'s active tab,
+  which belongs to another workspace. `MultiContentsView` only detached its
+  WebContents, so the domain badge, the pinned omnibox with its copy and star
+  buttons, the window title, the page commands, the pinned print, translate
+  and send-tab buttons, the reload/stop mode and the Handoff activity still
+  named or acted on that hidden page (#126 for the badge; Build 19 and the
+  review of `0621212d5` for the rest).
+- **Change:** `BrowserView::IsAhoiEmptyStateVisible()` is the one predicate.
+  While it holds, `ToolbarView::GetWebContents()` returns null and
+  `GetLocationBarModel()` a model that names no page; `LocationBarView` binds
+  no page actions and disables its copy button; `GetWindowTitle()` and the
+  accessible title take the no-page path and the accessible URL is cleared;
+  `BrowserCommandController::IsCommandEnabled()` refuses page commands (copy
+  URL, bookmark, close tab, reload, print, find, zoom …) and disables
+  back/forward/reload, print, translate, send tab and the copy-link action
+  item. The controller's `CommandActionUpdater` writes these action items, so
+  a pinned toolbar button shows them disabled and `ActionItem::InvokeAction()`
+  refuses a direct invocation; `UpdatePrintingState()` keeps print disabled
+  when the hidden tab's printing state changes. `UpdateReloadStopState()`
+  keeps the reload mode while the hidden tab loads, and
+  `BrowserView::UpdateReloadStopState()` keeps the reload button disabled
+  (`ReloadButton::ChangeMode()` enables it). `HandoffObserver` offers
+  no page while the active browser shows the empty state and follows
+  `BrowserView::RegisterAhoiEmptyStateChanged()`; it still observes the hidden
+  tab so its page reaches Handoff on return. The developer site data and
+  cache actions refuse. Leaving the empty state refreshes toolbar, title,
+  commands, reload/stop mode and Handoff at once, also when the active tab did
+  not change.
+- **Safety:** the tab model, the empty state itself and every surface outside
+  the empty state are unchanged; the refresh waits for the widget, because the
+  constructor sets the initial state before it exists. Leaving the empty state
+  recomputes every disabled command from the shown page.
+- **Tests:** `AhoiNavigationDomainPillBrowserTest.EmptyWindowShowsNoDomainOfAClosedPage`;
+  `BrowserSidebarHostPageActionsTest.*` (sidebar and command bar page
+  commands); `EmptyWorkspaceActionItemsTest.DisabledCommandDisablesItsPinnedItem`
+  (the mechanism: a disabled print, translate or send-tab command disables
+  its pinned item, which refuses a direct invocation); ACP journey on a throwaway profile
+  (omnibox, title, copy button; AX state of the pinned print, translate and
+  send-tab buttons and of reload in an empty workspace).
+- **Rebase/removal:** medium; guarded calls in seven files. Regenerate the
+  `after` anchors of all seven (the two `handoff_observer` files are new
+  inputs).
 
 ## `0275-ahoi-fullscreen-as-window.patch`
 
@@ -4173,3 +4209,185 @@ The token uses `base::NoDestructor<AtomicString>`: 160 removed
   notice, then open a page and return to the empty workspace.
 - **Rebase** — check the null-content path in the extension action model
   after 0097 and the tab validity guard in ToolbarActionView::UpdateState.
+
+## `0295-ahoi-settings-mac-caption-clearance.patch`
+
+- **Purpose** — keep the Settings title and narrow drawer below the macOS
+  window buttons and floating address bar.
+- **Test** — resize Settings from wide to narrow and open the drawer. Check
+  that the title, menu button and first drawer item remain accessible.
+- **Rebase** — verify the macOS-only toolbar margin and drawer header padding
+  in `settings_ui.css` against Chromium's current toolbar layout.
+
+## `0296-ahoi-history-swipe-and-tab-transition.patch`
+
+- **Owner:** Desktop (17 December 2026).
+- **Purpose:**
+  1. Restore reliable macOS Web-content history navigation across all three
+     input devices while keeping Sidebar workspace swipes untouched:
+     - **Trackpad 2-finger swipe:** reset stale per-gesture touch/vertical
+       state on `NSEventPhaseBegan` for chained gestures without lifting
+       fingers, and require `GetCanProcessEventsWithinSubtree()` on the
+       floating/auto-hiding sidebar region so an outgoing sidebar never steals
+       page-edge swipes.
+     - **Apple Magic Mouse 1-finger swipe:** lower Chromium 160's touchless
+       threshold from `200 pt` to `80 pt`, preserve pre-ACK horizontal deltas
+       while still gating activation on renderer overscroll confirmation (so
+       wide tables/carousels stay scrollable), reset stale ACK state on
+       `NSEventPhaseBegan`, and restore the detached-overlay safety guard.
+     - **Mouse side buttons 3/4 (Back/Forward):** map macOS `buttonNumber` 3/4
+       to `ui::EF_BACK_MOUSE_BUTTON` / `ui::EF_FORWARD_MOUSE_BUTTON` in
+       `ui/events/cocoa`, handle side-button clicks in `BrowserView` over Views
+       chrome, and forward unconsumed WebContents side-button releases to
+       `BrowserWebContentsDelegate` so Back-to-Opener works consistently.
+  2. Wire Ahoi's subtle `140 ms` compositor-layer `TabSwitchAnimator` fade in
+     `BrowserView::OnActiveTabChanged` (interruptible, respects macOS Reduce
+     Motion / `ShouldRenderRichAnimation()`, normalized before workspace
+     transitions and teardown).
+- **Tests:** `MacHistorySwiperTest.*`, `EventsMacTest.*`,
+  `ahoi_navigation_unittests` (`HistoryMouseButtonTest.*`,
+  `WorkspaceSwipeEventHandlerTest.*`), `ahoi_navigation_surface_state_unittests`
+  (`TabSwitchAnimatorTest.*`), and `ahoi_sidebar_tree_unittests`
+  (`SidebarBookmarkShelfViewTest.NonInteractiveSidebarCannotStealPageHistorySwipe`).
+- **Rebase/removal:** low; small targeted hunks in `HistorySwiper`,
+  `ui/events/cocoa`, `WebContentsDelegate`, and `BrowserView`.
+
+## `0297-ahoi-tilt-wheel-history-navigation.patch`
+
+- **Owner:** Desktop (17 December 2026).
+- **Purpose:** Enable macOS Back/Forward history navigation in web content via
+  discrete horizontal mouse tilt-wheel clicks (e.g. Logitech MX wheel tilt
+  left/right) without regressing Sidebar workspace switching or horizontal page
+  scrolling:
+  - Wire `ahoi::HistoryTiltWheelTracker` (`//ahoi/browser/navigation:tilt_wheel_history`)
+    into `HistorySwiper` for phase-less, non-precise `NSEventTypeScrollWheel`
+    events over WebContents.
+  - Normalize `scrollingDeltaX` with `NSEvent.isDirectionInvertedFromDevice` so
+    physical left tilt always maps to Back and physical right tilt always maps
+    to Forward regardless of macOS Natural Scrolling.
+  - Always forward the wheel event to Blink first and navigate only after Blink
+    confirms matching-axis/sign horizontal root overscroll (`PropagatesXScroll()`
+    with non-zero horizontal `latest_overscroll_delta.x` + matching unconsumed
+    horizontal `GestureScrollUpdate`), so wide tables/canvases/carousels, JS
+    `wheel` handlers, vertical overscrolls, rapid opposite-direction flips and
+    CSS `overscroll-behavior-x: none/contain` keep priority.
+  - Reject modified scrolls (`Shift`/`Cmd`/`Ctrl`/`Option`, preserving
+    `Shift+Scroll` horizontal scrolling), expire un-ACKed pending tilts after
+    `1000 ms` on a unified `base::TimeTicks` clock (without wiping newly armed
+    tilts on synthetic `kGestureScrollEnd` from prior wheel latching), and
+    enforce a `300 ms` per-direction repeat cooldown for held tilt wheels.
+  - Path B (`NSEventTypeSwipe` / `swipeWithEvent:`) is already covered upstream
+    via `BridgedContentView::swipeWithEvent:` -> `BrowserView::OnGestureEvent`
+    (`IDC_BACK`/`IDC_FORWARD`).
+- **Tests:** `ahoi_navigation_unittests` (`HistoryTiltWheelTest.*`,
+  `WorkspaceSwipeEventHandlerTest.*`) and `MacHistorySwiperTest`
+  (`TiltWheelNavigatesBackAndForwardWithNaturalToggle`,
+  `TiltWheelRespectsScrollGuardsModifiersAndCooldown`).
+- **Rebase/removal:** low; targeted hunks in `chrome/browser/renderer_host/`
+  (`BUILD.gn`, `DEPS`, `HistorySwiper` + unit test) after `0296`.
+
+## `0298-ahoi-toolbar-icon-container-border-layer-bounds.patch`
+
+- **Owner:** Desktop (17 December 2026).
+- **Purpose:** Fix the displaced oval highlight border (`ToolbarIconContainerView::RoundRectBorder`)
+  cutting across the floating toolbar's extensions puzzle button, divider,
+  profile avatar, and app menu button when hovering a pinned extension icon.
+  `ToolbarIconContainerView` attaches `border_.layer()` via
+  `AddLayerToRegion(border_.layer(), LayerRegion::kBelow)`, placing it in
+  `layer()->parent()`'s coordinate space (`toolbar_->layer()` in Ahoi's
+  floating navigation surface), but `OnBoundsChanged()` previously set its
+  bounds using `ConvertRectToWidget(GetLocalBounds())`. That added the
+  sidebar width and floating toolbar top/leading inset (~308 dp x, ~24 dp y)
+  a second time inside `toolbar_->layer()`. Copying `layer()->bounds()` (already
+  updated in parent-layer coordinates by `View::SetBoundsRect()`) keeps the
+  border aligned in both layered and non-layered toolbars.
+- **Tests:** `ToolbarButtonViewsTest.ToolbarIconContainerBorderTracksLayeredFloatingToolbarBounds`
+  and `ToolbarButtonViewsTest.ToolbarIconContainerBorderTracksNonLayeredToolbarBounds`
+  in `chrome/browser/ui/views/toolbar/toolbar_button_unittest.cc`.
+- **Rebase/removal:** trivial; single-line fix in
+  `chrome/browser/ui/views/toolbar/toolbar_icon_container_view.cc` plus two
+  unit tests in `toolbar_button_unittest.cc`.
+
+## `0299-ahoi-system-default-microphone-selection.patch`
+
+- **Owner:** Desktop (17 December 2026).
+- **Purpose:** Fix macOS microphone selection in permission prompts, Page Info,
+  and `chrome://settings/content/microphone` when CoreAudio enumerates a
+  non-default audio input (such as a USB dock jack or virtual audio device)
+  ahead of the macOS System Default microphone:
+  - Previously, `MicCoordinator::OnAudioSourceInfosReceived` and
+    `MediaDevicesSelectionHandler::UpdateDevicesMenu` simply skipped the
+    virtual `"default"` entry at index 0 once `GetRealDefaultDeviceId` found
+    the matching real device, leaving the real system default at its raw
+    CoreAudio position and promoting index 1 (e.g. an unplugged Thunderbolt
+    dock mic jack) to index 0. Accepting the first microphone permission
+    prompt then persisted that silent device at rank 0 of
+    `media.audio_input.user_preference_ranking`, overriding macOS's System
+    Default on every subsequent `getUserMedia` call.
+  - Replace the virtual `"default"` entry in place with the real system default
+    device when `"default"` ranks earlier (deduplicating the later real entry),
+    while keeping any explicit user preference ranking ahead of `"default"`
+    intact.
+- **Tests:** `MicCoordinatorTest.DefaultMicHandling`,
+  `MicCoordinatorTest.ExplicitPreferenceOverridesSystemDefault`,
+  `MediaDevicesSelectionHandlerTest.InitializeCaptureDevices_Mic`, and
+  `MediaDevicesSelectionHandlerTest.InitializeCaptureDevices_Mic_SystemDefaultNotFirstInEnumeration`
+  (plus repository contract test `tests/repository/test_macos_microphone_contract.py`).
+- **Rebase/removal:** low; targeted hunks in
+  `chrome/browser/ui/views/media_preview/mic_preview/mic_coordinator*.cc` and
+  `chrome/browser/ui/webui/settings/settings_media_devices_selection_handler*.cc`.
+
+## `0300-ahoi-magic-mouse-history-swipe.patch`
+
+- **Owner:** Desktop (18 December 2026).
+- **Purpose:** Fix Apple Magic Mouse horizontal Back/Forward swiping over web
+  content (both 1-finger continuous scroll swipes and 2-finger `swipeWithEvent:`
+  swipes) without regressing Sidebar workspace switching, Trackpad 2-finger
+  swiping, Logitech MX discrete tilt-wheel navigation, or horizontal page
+  scrollers:
+  - Wire pure C++ `ahoi::MagicMouseHistorySwipeTracker`
+    (`//ahoi/browser/navigation:magic_mouse_history`) into `HistorySwiper` for
+    touchless (`!_receivingTouchEvents`) phased `NSEventTypeScrollWheel`
+    streams:
+    - Preserve initial `scrollingDeltaX`/`scrollingDeltaY` on
+      `NSEventPhaseBegan` and final deltas on `NSEventPhaseEnded`, and reset
+      cleanly on `NSEventPhaseMayBegin`.
+    - Prevent slight initial vertical finger-arc wobble on vertically-scrollable
+      pages from permanently poisoning `_firstScrollUnconsumed` when Blink
+      reports full horizontal root overscroll (`delta_y != 0` and
+      `latest_overscroll_delta.x` matching `delta_x * backingScaleFactor` with
+      `PropagatesXScroll()`), while guarding against stale pre-GSB /
+      opposite-sign ACKs and locking out horizontally scrollable containers
+      (tables, carousels, canvases), JS `wheel` `preventDefault()`, and CSS
+      `overscroll-behavior-x: none/contain`.
+    - Lower touchless threshold to `60 pt`, continue brisk 1-finger flicks
+      across finger lift (`NSEventPhaseEnded`) into `momentumPhase` (`Began`/
+      `Changed`) with bounded grace/inactivity timers (`120 ms` / `250 ms` /
+      `1.5 s` active tracking) plus app/window focus-loss observers so overlays
+      never strand, and resolve late Blink ACKs arriving within `350 ms` after
+      `NSEventPhaseEnded` (fail-closed if the source window closes/detaches).
+    - Honor `AppleEnableMouseSwipeNavigateWithScrolls` (type-checked, off the
+      120-Hz vertical-scroll hotpath) for touchless swipes before falling back
+      to `NSEvent.swipeTrackingFromScrollEventsEnabled` (which only reads
+      `AppleEnableSwipeNavigateWithScrolls` on macOS).
+    - Recover cleanly from an orphaned Trackpad `_receivingTouchEvents == YES`
+      latch after sustained precise touchless scrolls with zero touch movement
+      (without breaking long-resting Trackpad fingers or cross-device
+      Magic Mouse -> Trackpad overlay cleanup).
+    - Reject modified scrolls (`Shift`/`Cmd`/`Ctrl`/`Option`) and preserve
+      detached-overlay/detached-window navigation guards.
+  - Handle `NSEventTypeSwipe` (`swipeWithEvent:`) directly on
+    `RenderWidgetHostViewCocoa` -> `HistorySwiper` (consuming horizontal swipes
+    over disallowed/unnavigable WebContents such as docked DevTools or inactive
+    split panes so `BridgedContentView` cannot navigate a different active tab,
+    while passing vertical swipes to `[super swipeWithEvent:event]`).
+- **Tests:** `ahoi_navigation_unittests` (`HistoryMagicMouseTest.*`,
+  `HistoryTiltWheelTest.*`, `WorkspaceSwipeEventHandlerTest.*`) and
+  `MacHistorySwiperTest` (`MagicMouseVerticalWobbleAndBeganDeltaNavigates`,
+  `MagicMouseBriskFlickWithMomentumAndGraceTimeout`,
+  `MagicMouseFastFlickPendingAtEndedAndLateAck`,
+  `MagicMouseRecoversFromOrphanedTrackpadTouchAndHonorsMousePref`,
+  `DiscreteTwoFingerSwipeEventNavigatesBackAndForward`).
+- **Rebase/removal:** low; targeted hunks in `chrome/browser/renderer_host/`
+  (`BUILD.gn`, `DEPS`, `HistorySwiper` + unit test) and
+  `content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm` after `0297`.

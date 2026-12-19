@@ -10,7 +10,6 @@
 #include <utility>
 #include <vector>
 
-#include "ahoi/browser/navigation/keyboard_shortcuts.h"
 #include "ahoi/browser/session/cross_level_move.h"
 #include "ahoi/browser/session/session_bridge.h"
 #include "ahoi/browser/ui/drag/external_tab_drop_data.h"
@@ -77,6 +76,7 @@ struct SidebarTabListUndo {
   std::vector<ClosedTab> closed_tabs;
   std::vector<base::WeakPtr<tabs::TabInterface>> opened_tabs;
   size_t tree_imports = 0;
+  bool undo_remote_tree_delete = false;
 };
 
 struct SidebarTabListState {
@@ -434,7 +434,17 @@ bool SidebarTabListAccess::Undo(BrowserSidebarHostView* host) {
         ::Navigate(&params);
         reopened = true;
       }
-      return reopened;
+      bool undone_remote = false;
+      if (undo.undo_remote_tree_delete &&
+          !host->controller_->is_search_projection_active()) {
+        const auto result = host->controller_->UndoLastMutation();
+        if (result == tab_tree::TabTreeStore::Result::kOk) {
+          undone_remote = true;
+        } else if (result != tab_tree::TabTreeStore::Result::kNothingToUndo) {
+          static_cast<SidebarTreeViewDelegate*>(host)->OnMutationFailed(result);
+        }
+      }
+      return reopened || undone_remote;
     }
   }
   return false;
@@ -442,16 +452,18 @@ bool SidebarTabListAccess::Undo(BrowserSidebarHostView* host) {
 
 bool SidebarTabListAccess::BeforeCloseAll(
     BrowserSidebarHostView* host,
-    const std::vector<base::WeakPtr<tabs::TabInterface>>& tabs) {
+    const std::vector<base::WeakPtr<tabs::TabInterface>>& tabs,
+    size_t remote_count) {
   SidebarTabListState& state = StateFor(host);
   const bool confirmed = std::exchange(state.close_all_confirmed, false);
-  if (CloseAllNeedsConfirmation(tabs.size(), confirmed)) {
+  const size_t total_count = tabs.size() + remote_count;
+  if (CloseAllNeedsConfirmation(total_count, confirmed)) {
     if (!host->GetWidget() || host->structure_dialog_widget_) {
       return false;
     }
     const base::WeakPtr<BrowserSidebarHostView> weak =
         host->weak_ptr_factory_.GetWeakPtr();
-    const std::u16string count = base::NumberToString16(tabs.size());
+    const std::u16string count = base::NumberToString16(total_count);
     auto dialog =
         ui::DialogModel::Builder()
             .SetTitle(SidebarTabListText(
@@ -469,20 +481,7 @@ bool SidebarTabListAccess::BeforeCloseAll(
                           ->PostTask(
                               FROM_HERE,
                               base::BindOnce(
-                                  [](base::WeakPtr<BrowserSidebarHostView>
-                                         host) {
-                                    if (host) {
-                                      StateFor(host.get()).close_all_confirmed =
-                                          true;
-                                      host->CloseAllTemporaryTabs(ui::KeyEvent(
-                                          ui::EventType::kKeyPressed,
-                                          ui::VKEY_UNKNOWN, ui::EF_NONE));
-                                      // Never carry the answer over to a
-                                      // later "Close all".
-                                      StateFor(host.get()).close_all_confirmed =
-                                          false;
-                                    }
-                                  },
+                                  &SidebarTabListAccess::RunConfirmedCloseAll,
                                   host));
                     },
                     weak),
@@ -511,6 +510,10 @@ bool SidebarTabListAccess::BeforeCloseAll(
     }
     return false;
   }
+  if (tabs.empty()) {
+    state.undo.reset();
+    return true;
+  }
   SidebarTabListUndo undo;
   undo.kind = SidebarTabListUndo::Kind::kClosedTabs;
   undo.tree_stamp = host->session_bridge_->GetLatestTreeUndo();
@@ -533,49 +536,36 @@ bool SidebarTabListAccess::BeforeCloseAll(
   return true;
 }
 
+void SidebarTabListAccess::RecordCloseAllRemoteDeleteUndo(
+    BrowserSidebarHostView* host) {
+  SidebarTabListState& state = StateFor(host);
+  if (state.undo.has_value() &&
+      state.undo->kind == SidebarTabListUndo::Kind::kClosedTabs) {
+    state.undo->undo_remote_tree_delete = true;
+    state.undo->tree_stamp = host->session_bridge_->GetLatestTreeUndo();
+  }
+}
+
+void SidebarTabListAccess::RunConfirmedCloseAll(
+    base::WeakPtr<BrowserSidebarHostView> host) {
+  if (!host) {
+    return;
+  }
+  StateFor(host.get()).close_all_confirmed = true;
+  host->CloseAllTemporaryTabs(
+      ui::KeyEvent(ui::EventType::kKeyPressed, ui::VKEY_UNKNOWN, ui::EF_NONE));
+  // Never carry the answer over to a later "Close all".
+  if (host) {
+    StateFor(host.get()).close_all_confirmed = false;
+  }
+}
+
 void SidebarTabListAccess::CloseAllVetoed(BrowserSidebarHostView* host) {
   SidebarTabListState& state = StateFor(host);
   if (state.undo.has_value() &&
       state.undo->kind == SidebarTabListUndo::Kind::kClosedTabs) {
     state.undo.reset();
   }
-}
-
-bool SidebarTabListAccess::RunCommand(BrowserSidebarHostView* host,
-                                      std::string_view id) {
-  if (id == shortcuts::kCloseAllTabs) {
-    host->CloseAllTemporaryTabs(
-        ui::KeyEvent(ui::EventType::kKeyPressed, ui::VKEY_UNKNOWN, ui::EF_NONE));
-    return true;
-  }
-  if (id == shortcuts::kToggleMuteAllTabs && host->tab_strip_model_) {
-    size_t muted = 0;
-    size_t unmuted = 0;
-    for (tabs::TabInterface* tab : *host->tab_strip_model_) {
-      if (content::WebContents* contents = tab ? tab->GetContents() : nullptr) {
-        ++(contents->IsAudioMuted() ? muted : unmuted);
-      }
-    }
-    const MuteAllAction action = DecideMuteAll(unmuted, muted);
-    if (action == MuteAllAction::kNone) {
-      return false;
-    }
-    for (tabs::TabInterface* tab : *host->tab_strip_model_) {
-      if (content::WebContents* contents = tab ? tab->GetContents() : nullptr) {
-        SetTabAudioMuted(contents, action == MuteAllAction::kMuteAll,
-                         TabMutedReason::kAudioIndicator,
-                         /*extension_id=*/std::string());
-      }
-    }
-    return true;
-  }
-  return RunListCommand(host, id);
-}
-
-bool RunBrowserSidebarTabListCommand(views::View* sidebar_host,
-                                     std::string_view command_id) {
-  auto* host = views::AsViewClass<BrowserSidebarHostView>(sidebar_host);
-  return host && SidebarTabListAccess::RunCommand(host, command_id);
 }
 
 }  // namespace ahoi::sidebar

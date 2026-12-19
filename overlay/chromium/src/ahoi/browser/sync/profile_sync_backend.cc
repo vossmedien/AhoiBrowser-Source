@@ -250,13 +250,13 @@ std::optional<SyncStateSnapshot> ProfileSyncBackend::MergeLocalTabTree(
   return CurrentState();
 }
 
-std::optional<SyncStateSnapshot> ProfileSyncBackend::AddHistoryVisit(
+std::optional<bool> ProfileSyncBackend::AddHistoryVisit(
     std::string url,
     std::string title,
     base::Time visit_time,
     std::string transition,
     int64_t visit_id) {
-  if (!store_) {
+  if (!store_ || !ProfileScopeActive()) {
     return std::nullopt;  // Sync off or store not open: no clock tick.
   }
   const base::Uuid record_id =
@@ -270,10 +270,9 @@ std::optional<SyncStateSnapshot> ProfileSyncBackend::AddHistoryVisit(
                        .transition = std::move(transition),
                        .version = {.stamp = clock_.Tick(visit_time)}};
   if (!FitHistoryRecordForSync(&record)) {
-    // Every reader rejects this address, so the visit stays in local history.
-    return CurrentState();
+    return false;  // Oversized URL stays in local history only.
   }
-  return Put(record) ? CurrentState() : std::nullopt;
+  return Put(record) ? std::make_optional(true) : std::nullopt;
 }
 
 std::optional<SyncStateSnapshot> ProfileSyncBackend::TombstoneHistory(
@@ -559,6 +558,7 @@ void ProfileSyncBackend::CloseSession() {
     changes.emplace_back(std::move(ended));
     std::ignore = store_->PutLocalBatch(changes, authority);
   }
+  if (store_) { std::ignore = store_->Checkpoint(); }
   ResetBookmarkAuthorizationScope(false);
   transport_enabled_ = false;
   weak_ptr_factory_.InvalidateWeakPtrs();
@@ -596,8 +596,8 @@ bool ProfileSyncBackend::EnforceRetention(base::Time now) {
       }
     }
   }
-  if (store_->CompactExpiredTombstones(now, kTombstoneRetention) !=
-      SyncStore::Result::kOk) {
+  if (store_->CompactExpiredTombstones(now, kTombstoneRetention) != SyncStore::Result::kOk ||
+      store_->PruneMaintenanceData() != SyncStore::Result::kOk) {
     return false;
   }
   last_retention_run_ = now;

@@ -410,12 +410,17 @@ TEST(AhoiGoogleRequestPolicyTest, RedirectFromUnreviewedHostStaysBlocked) {
       GURL("https://rr5---sn-ajh0j5-55.gvt1.com/edgedl/x"), kUpdateClient));
 }
 
-// Review round four: the extension updater fetches CRX files from
-// clients2.googleusercontent.com without an initiator; only that host is
-// listed, the rest of the family stays blocked.
+// Review round four: the extension updater and silent Web Store installer fetch
+// CRX files from clients2.{google,googleusercontent}.com without an initiator;
+// only those hosts are listed, the rest of the family stays blocked.
 TEST(AhoiGoogleRequestPolicyTest, WebStoreExtensionDownloadHostIsAllowed) {
-  for (const char* purpose : {"extension_crx_fetcher", "update_client"}) {
+  for (const char* purpose : {"extension_crx_fetcher", "update_client",
+                              "ahoi_control_webstore_install"}) {
     const int32_t hash = PurposeHash(purpose);
+    EXPECT_FALSE(ShouldBlockBrowserRequest(
+        BrowserRequest("https://clients2.google.com/service/update2/crx"),
+        hash))
+        << purpose;
     EXPECT_FALSE(ShouldBlockBrowserRequest(
         BrowserRequest("https://clients2.googleusercontent.com/crx/blobs/"
                        "AbC/bitwarden.crx"),

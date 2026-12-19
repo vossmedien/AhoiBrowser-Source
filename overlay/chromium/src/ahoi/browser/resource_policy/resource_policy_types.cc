@@ -80,6 +80,15 @@ bool HasAutomaticAhoiProtection(const CriticalSignals& signals) {
          signals.modal_flow || signals.product_protection;
 }
 
+TabStripRefreshScope GetTabStripRefreshScope(bool is_selection_only,
+                                             bool active_tab_changed) {
+  if (!is_selection_only) {
+    return TabStripRefreshScope::kAllTabs;
+  }
+  return active_tab_changed ? TabStripRefreshScope::kActivePairOnly
+                            : TabStripRefreshScope::kNone;
+}
+
 std::string_view ToString(TabLifecycleState state) {
   switch (state) {
     case TabLifecycleState::kAwake:

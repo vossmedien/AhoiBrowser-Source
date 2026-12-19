@@ -29,27 +29,15 @@ int ActionsWidth(const WorkspaceHeaderMetrics& m, int visible_actions) {
 
 WorkspaceHeaderPlan PlanWorkspaceHeader(const WorkspaceHeaderMetrics& m) {
   const int collapsible = std::max(0, m.collapsible_actions);
-  std::vector<WorkspaceHeaderPlan> candidates = {{0, true, true}};
-  if (collapsible > 0) {
-    candidates.push_back({1, true, true});
-  }
-  candidates.push_back({std::min(1, collapsible), false, true});
-  for (int collapsed = 2; collapsed <= collapsible; ++collapsed) {
-    candidates.push_back({collapsed, false, true});
-  }
-  for (const WorkspaceHeaderPlan& candidate : candidates) {
-    const int actions = std::max(0, m.essential_actions) + collapsible -
-                        candidate.collapsed_actions;
+  for (int collapsed = 0; collapsed <= collapsible; ++collapsed) {
+    const int actions =
+        std::max(0, m.essential_actions) + collapsible - collapsed;
     const int room = m.available_width - ActionsWidth(m, actions);
-    const int needed =
-        m.selector_width + (candidate.show_indicators ? m.indicators_width : 0);
-    if (room >= needed) {
-      return candidate;
+    if (room >= m.selector_width) {
+      return {collapsed, /*name_fits=*/true};
     }
   }
-  WorkspaceHeaderPlan compact = candidates.back();
-  compact.name_fits = false;
-  return compact;
+  return {collapsible, /*name_fits=*/false};
 }
 
 SidebarWorkspaceHeaderView::SidebarWorkspaceHeaderView() = default;
@@ -81,12 +69,7 @@ WorkspaceHeaderMetrics SidebarWorkspaceHeaderView::MeasureFor(
   WorkspaceHeaderMetrics m;
   m.available_width = available_width;
   if (selector_) {
-    m.selector_width = GetWorkspaceSelectorPreferredWidth(
-        selector_, /*with_indicators=*/false);
-    m.indicators_width =
-        GetWorkspaceSelectorPreferredWidth(selector_,
-                                           /*with_indicators=*/true) -
-        m.selector_width;
+    m.selector_width = GetWorkspaceSelectorPreferredWidth(selector_);
   }
   for (const views::View* child : children()) {
     if (child == selector_host_) {
@@ -110,7 +93,7 @@ gfx::Size SidebarWorkspaceHeaderView::CalculatePreferredSize(
   // what fits in it. Report the uncollapsed width as the ideal.
   const WorkspaceHeaderMetrics m = MeasureFor(0);
   const int width =
-      m.selector_width + m.indicators_width +
+      m.selector_width +
       ActionsWidth(m, m.essential_actions + m.collapsible_actions);
   return gfx::Size(width, std::max(visual_style::kSidebarActionCellHeight,
                                    visual_style::kSidebarHeaderActionSize));
@@ -119,8 +102,7 @@ gfx::Size SidebarWorkspaceHeaderView::CalculatePreferredSize(
 void SidebarWorkspaceHeaderView::Layout(PassKey) {
   plan_ = PlanWorkspaceHeader(MeasureFor(width()));
   if (selector_) {
-    SetWorkspaceSelectorFit(selector_, plan_.show_indicators,
-                            !plan_.name_fits);
+    SetWorkspaceSelectorFit(selector_, !plan_.name_fits);
   }
   for (size_t index = 0; index < collapsible_.size(); ++index) {
     collapsible_[index]->SetVisible(static_cast<int>(index) >=

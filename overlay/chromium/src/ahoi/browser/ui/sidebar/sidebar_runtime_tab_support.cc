@@ -151,7 +151,7 @@ void PaintOpenTabFocusOutline(gfx::Canvas* canvas,
     outline.Inset(surface_insets);
   }
   outline.Inset(1.0f);
-  canvas->DrawRoundRect(outline, visual_style::kRowCornerRadius - 1.0f, ring);
+  canvas->DrawRoundRect(outline, visual_style::kSidebarTabCornerRadius - 1.0f, ring);
 }
 
 bool IsNewTabPage(tabs::TabInterface* tab) {

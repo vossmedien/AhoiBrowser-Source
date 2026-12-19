@@ -155,7 +155,7 @@ void CloudKitSyncProviderMac::Core::Upload(std::vector<SyncChange> changes,
         return;
       }
       if (change.entity_type == EntityType::kPermittedSetting) {
-        auto authorization = GetSettingAuthorization(change.entity_id);
+        auto authorization = GetSettingAuthorizationLocked(change.entity_id);
         if (!authorization || !authorization.Run()) {
           DispatchUpload(std::move(callback), generation, false, {},
                          "cancelled");

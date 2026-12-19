@@ -18,13 +18,12 @@ class ProgressBar;
 
 namespace ahoi::sidebar {
 
-// P403: a thin accent bar along the bottom of a tab row while its page loads.
-// It moves indeterminately and stands still when the system asks for reduced
-// motion; it never takes pointer events.
+// P403: a passive arc around the favicon while the page loads. Pass the
+// unmirrored icon bounds in row coordinates. Reduced motion keeps it still.
 std::unique_ptr<views::ProgressBar> CreateSidebarTabLoadingBar();
 void UpdateSidebarTabLoadingBar(views::ProgressBar* bar,
                                 bool loading,
-                                const gfx::Rect& row_bounds);
+                                const gfx::Rect& icon_bounds);
 
 // Tab-list texts in the browser's language, like the shortcut catalog.
 std::u16string SidebarTabListText(std::u16string_view german,

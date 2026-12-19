@@ -4,6 +4,7 @@
 #include <memory>
 #include <utility>
 
+#include "ahoi/browser/extensions/ubo_authorization.h"
 #include "ahoi/browser/extensions/ubo_bundled_state.h"
 #include "ahoi/browser/extensions/ubo_product_config.h"
 #include "ahoi/browser/extensions/ubo_service.h"
@@ -12,6 +13,8 @@
 #include "base/functional/bind.h"
 #include "chrome/browser/extensions/test_extension_system.h"
 #include "chrome/test/base/testing_profile.h"
+#include "extensions/browser/disable_reason.h"
+#include "extensions/browser/extension_prefs.h"
 #include "extensions/browser/extension_registry.h"
 #include "extensions/browser/extension_system.h"
 #include "testing/gtest/include/gtest/gtest.h"
@@ -151,6 +154,87 @@ TEST_F(UboServiceBundledTest, SyncRemovalIsRememberedOwnInstallClearsIt) {
   registry->TriggerOnInstalled(classic.get(), /*is_update=*/false);
   EXPECT_FALSE(ReadUboBundledUserRemoved(*profile_->GetPrefs()));
   EXPECT_NE(UboBundledState::kUserRemoved, service->status().bundled);
+}
+
+// Returning from an OSS/disabled build (enable_ahoi_ubo_classic = false)
+// leaves the previously bundled 1.74.0 copy disabled with
+// DISABLE_UNSUPPORTED_MANIFEST_VERSION and its local authorization cleared.
+// Re-verifying the bundled CRX and installed copy must re-commit authorization
+// and re-enable it cleanly instead of trapping the profile in kConflict.
+TEST_F(UboServiceBundledTest, ReauthorizesAndReenablesAfterDisabledBuild) {
+  auto* system = static_cast<::extensions::TestExtensionSystem*>(
+      ::extensions::ExtensionSystem::Get(profile_.get()));
+  system->Init();
+  auto* registry = ::extensions::ExtensionRegistry::Get(profile_.get());
+  auto* ext_prefs = ::extensions::ExtensionPrefs::Get(profile_.get());
+  scoped_refptr<const ::extensions::Extension> classic =
+      PinnedBootstrapExtension();
+  ASSERT_TRUE(registry->AddDisabled(classic));
+  ext_prefs->AddDisableReason(
+      kUboClassicExtensionId,
+      ::extensions::disable_reason::DISABLE_UNSUPPORTED_MANIFEST_VERSION);
+  WriteUboBundledHandled(profile_->GetPrefs(), /*notice_pending=*/false);
+  ASSERT_FALSE(ReadCommittedUboAuthorization(*profile_->GetPrefs()).has_value());
+
+  int verifications = 0;
+  auto verifier = base::BindRepeating(
+      [](int* count, const UboCatalogEntry& entry, const base::FilePath&) {
+        ++*count;
+        return base::expected<VerifiedUboPackage, UboVerificationError>(
+            VerifiedUboPackage{
+                .extension_id = entry.extension_id,
+                .package_sha256 = entry.package_sha256,
+                .crx_public_key_sha256 = entry.crx_public_key_sha256});
+      },
+      &verifications);
+  auto service = MakeService(std::make_unique<FakeNetworkClient>(),
+                             GetProductionUboProductConfig(),
+                             std::move(verifier));
+  service->SetBundledPackagePathForTesting(package_path_);
+  SetExtensionSystemReady();
+
+  EXPECT_EQ(1, verifications);
+  EXPECT_FALSE(service->IsBundledInstallPending());
+  EXPECT_TRUE(service->status().authorized);
+  EXPECT_EQ(UboBundledState::kInstalled, service->status().bundled);
+  EXPECT_EQ(UboServiceState::kUpToDate, service->status().state);
+  EXPECT_EQ(UboServiceError::kNone, service->status().error);
+  EXPECT_TRUE(ReadCommittedUboAuthorization(*profile_->GetPrefs()).has_value());
+  EXPECT_FALSE(ext_prefs->HasDisableReason(
+      kUboClassicExtensionId,
+      ::extensions::disable_reason::DISABLE_UNSUPPORTED_MANIFEST_VERSION));
+  EXPECT_TRUE(registry->enabled_extensions().Contains(kUboClassicExtensionId));
+}
+
+// Re-authorization must remain fail-closed when the installed copy does not
+// match the pinned public key / version, even if handled_version is set.
+TEST_F(UboServiceBundledTest, ReauthorizationRejectsMismatchedInstalledCopy) {
+  auto* system = static_cast<::extensions::TestExtensionSystem*>(
+      ::extensions::ExtensionSystem::Get(profile_.get()));
+  system->Init();
+  auto* registry = ::extensions::ExtensionRegistry::Get(profile_.get());
+  auto* ext_prefs = ::extensions::ExtensionPrefs::Get(profile_.get());
+  // Extension() uses a different key and version than the pinned 1.74.0 copy.
+  scoped_refptr<const ::extensions::Extension> foreign =
+      Extension(kUboClassicVersion);
+  ASSERT_TRUE(registry->AddDisabled(foreign));
+  ext_prefs->AddDisableReason(
+      kUboClassicExtensionId,
+      ::extensions::disable_reason::DISABLE_UNSUPPORTED_MANIFEST_VERSION);
+  WriteUboBundledHandled(profile_->GetPrefs(), /*notice_pending=*/false);
+
+  auto service = MakeService(std::make_unique<FakeNetworkClient>(),
+                             GetProductionUboProductConfig());
+  service->SetBundledPackagePathForTesting(package_path_);
+  SetExtensionSystemReady();
+
+  EXPECT_FALSE(service->status().authorized);
+  EXPECT_EQ(UboBundledState::kConflict, service->status().bundled);
+  EXPECT_FALSE(ReadCommittedUboAuthorization(*profile_->GetPrefs()).has_value());
+  EXPECT_TRUE(ext_prefs->HasDisableReason(
+      kUboClassicExtensionId,
+      ::extensions::disable_reason::DISABLE_UNSUPPORTED_MANIFEST_VERSION));
+  EXPECT_TRUE(registry->disabled_extensions().Contains(kUboClassicExtensionId));
 }
 
 }  // namespace

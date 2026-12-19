@@ -59,6 +59,12 @@ class MacOSEntitlementPolicyTests(unittest.TestCase):
     def setUpClass(cls):
         cls.policy = load_policy(POLICY_PATH)
 
+    def test_production_uses_a_separate_payload_key_from_development(self):
+        for profile, expected in (("cloudkit-development", "payload-key"),
+                                  ("cloudkit-production", "payload-key.production")):
+            settings = runtime_build_settings(self.policy, profile)
+            self.assertEqual(expected, settings["AHOI_SYNC_KEYCHAIN_ACCOUNT"])
+
     def test_policy_is_bound_to_current_chromium_and_framework_version(self):
         pin = json.loads((ROOT / "config/chromium.json").read_text())
         self.assertEqual(pin["commit"], self.policy["chromiumCommit"])

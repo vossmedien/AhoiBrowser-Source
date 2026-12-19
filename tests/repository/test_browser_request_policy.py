@@ -38,6 +38,8 @@ EXCEPTIONS = {
     ("extension_manifest_fetcher", "clients2.google.com", False),
     ("extension_crx_fetcher", "clients2.google.com", False),
     ("extension_crx_fetcher", "clients2.googleusercontent.com", False),
+    ("ahoi_control_webstore_install", "clients2.google.com", False),
+    ("ahoi_control_webstore_install", "clients2.googleusercontent.com", False),
     ("safe_browsing_v4_update", "safebrowsing.googleapis.com", False),
     ("safe_browsing_v4_get_hash", "safebrowsing.googleapis.com", False),
     ("safe_browsing_v5_update", "safebrowsing.googleapis.com", False),

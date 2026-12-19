@@ -47,12 +47,37 @@ TEST(SidebarSavedRowPresenceTest, ClosedLocalTemporaryPageIsNotASavedRow) {
       temporary, {.has_live_tab = true}));
 }
 
-TEST(SidebarSavedRowPresenceTest, RemoteAndArchivedTemporaryPagesStay) {
+TEST(SidebarSavedRowPresenceTest, RemoteTemporaryPageMovesToTemporarySection) {
+  const tab_tree::TreeNode temporary = MakePage(/*is_temporary=*/true);
+  EXPECT_TRUE(ShouldHideClosedTemporaryPageRow(
+      temporary, {.created_on_other_device = true}));
+  EXPECT_TRUE(ShouldPresentRemoteTemporaryPageRow(
+      temporary, {.created_on_other_device = true}));
+  // Once opened locally, "Open tabs" presents it without a remote duplicate.
+  EXPECT_FALSE(ShouldHideClosedTemporaryPageRow(
+      temporary, {.has_live_tab = true, .created_on_other_device = true}));
+  EXPECT_FALSE(ShouldPresentRemoteTemporaryPageRow(
+      temporary, {.has_live_tab = true, .created_on_other_device = true}));
+  // A remote temporary page explicitly filed in a folder stays in that folder.
+  tab_tree::TreeNode folder_child = temporary;
+  folder_child.parent_id = base::Uuid::GenerateRandomV4();
+  EXPECT_FALSE(ShouldHideClosedTemporaryPageRow(
+      folder_child, {.created_on_other_device = true}));
+  EXPECT_FALSE(ShouldPresentRemoteTemporaryPageRow(
+      folder_child, {.created_on_other_device = true}));
+  // Saved pages and local temporary tabs are not presented as remote rows.
+  const tab_tree::TreeNode saved = MakePage(/*is_temporary=*/false);
+  EXPECT_FALSE(ShouldPresentRemoteTemporaryPageRow(
+      saved, {.created_on_other_device = true}));
+  EXPECT_FALSE(ShouldPresentRemoteTemporaryPageRow(temporary, {}));
+}
+
+TEST(SidebarSavedRowPresenceTest, ArchivedTemporaryPagesStay) {
   const tab_tree::TreeNode temporary = MakePage(/*is_temporary=*/true);
   EXPECT_FALSE(ShouldHideClosedTemporaryPageRow(
-      temporary, {.created_on_other_device = true}));
-  EXPECT_FALSE(ShouldHideClosedTemporaryPageRow(
       temporary, {.archived = true}));
+  EXPECT_FALSE(ShouldPresentRemoteTemporaryPageRow(
+      temporary, {.archived = true, .created_on_other_device = true}));
 }
 
 // Split archive journey on build 58: restoring an archived split brings its
@@ -62,6 +87,9 @@ TEST(SidebarSavedRowPresenceTest, RestoredArchivePageStaysUnloaded) {
   const tab_tree::TreeNode temporary = MakePage(/*is_temporary=*/true);
   EXPECT_FALSE(ShouldHideClosedTemporaryPageRow(
       temporary, {.restored_from_archive = true}));
+  EXPECT_FALSE(ShouldPresentRemoteTemporaryPageRow(
+      temporary,
+      {.created_on_other_device = true, .restored_from_archive = true}));
 }
 
 TEST(SidebarSavedRowPresenceTest, FoldersAndTombstonesAreNeverHiddenHere) {
@@ -72,6 +100,53 @@ TEST(SidebarSavedRowPresenceTest, FoldersAndTombstonesAreNeverHiddenHere) {
   tab_tree::TreeNode deleted = MakePage(/*is_temporary=*/true);
   deleted.tombstone = true;
   EXPECT_FALSE(ShouldHideClosedTemporaryPageRow(deleted, {}));
+}
+
+TEST(SidebarSavedRowPresenceTest,
+     CloseAllDeletesOnlyUnopenedRemoteTemporaryPages) {
+  const tab_tree::TreeNode temporary = MakePage(/*is_temporary=*/true);
+  // Active remote presence qualifies even if this device originally created it.
+  EXPECT_TRUE(ShouldDeleteUnopenedRemoteTemporaryPageOnCloseAll(
+      temporary, {}, /*has_remote_presence=*/true));
+  // Offline remote temporary pages created on another device also qualify.
+  EXPECT_TRUE(ShouldDeleteUnopenedRemoteTemporaryPageOnCloseAll(
+      temporary, {.created_on_other_device = true},
+      /*has_remote_presence=*/false));
+  // Hidden local session orphans without remote presence are left untouched.
+  EXPECT_FALSE(ShouldDeleteUnopenedRemoteTemporaryPageOnCloseAll(
+      temporary, {}, /*has_remote_presence=*/false));
+  // Live local tabs close via TabStripModel + GroupPageClose instead.
+  EXPECT_FALSE(ShouldDeleteUnopenedRemoteTemporaryPageOnCloseAll(
+      temporary, {.has_live_tab = true, .created_on_other_device = true},
+      /*has_remote_presence=*/true));
+  // Archived and archive-restored rows stay protected.
+  EXPECT_FALSE(ShouldDeleteUnopenedRemoteTemporaryPageOnCloseAll(
+      temporary, {.archived = true, .created_on_other_device = true},
+      /*has_remote_presence=*/true));
+  EXPECT_FALSE(ShouldDeleteUnopenedRemoteTemporaryPageOnCloseAll(
+      temporary,
+      {.created_on_other_device = true, .restored_from_archive = true},
+      /*has_remote_presence=*/true));
+  // Folder-parented temporary pages, saved pages, folders and tombstones never
+  // qualify for CloseAll deletion.
+  tab_tree::TreeNode folder_child = temporary;
+  folder_child.parent_id = base::Uuid::GenerateRandomV4();
+  EXPECT_FALSE(ShouldDeleteUnopenedRemoteTemporaryPageOnCloseAll(
+      folder_child, {.created_on_other_device = true},
+      /*has_remote_presence=*/true));
+  const tab_tree::TreeNode saved = MakePage(/*is_temporary=*/false);
+  EXPECT_FALSE(ShouldDeleteUnopenedRemoteTemporaryPageOnCloseAll(
+      saved, {.created_on_other_device = true}, /*has_remote_presence=*/true));
+  tab_tree::TreeNode folder = saved;
+  folder.type = tab_tree::TreeNodeType::kFolder;
+  folder.url = GURL();
+  EXPECT_FALSE(ShouldDeleteUnopenedRemoteTemporaryPageOnCloseAll(
+      folder, {.created_on_other_device = true}, /*has_remote_presence=*/true));
+  tab_tree::TreeNode deleted = temporary;
+  deleted.tombstone = true;
+  EXPECT_FALSE(ShouldDeleteUnopenedRemoteTemporaryPageOnCloseAll(
+      deleted, {.created_on_other_device = true},
+      /*has_remote_presence=*/true));
 }
 
 }  // namespace ahoi::sidebar

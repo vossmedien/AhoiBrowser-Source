@@ -152,6 +152,12 @@ void BrowserSidebarHostView::StartWorkspaceTransition(
     sidebar_contents->SetPaintToLayer();
     sidebar_contents->layer()->SetFillsBoundsOpaquely(false);
   }
+  if (BrowserView* const browser_view =
+          BrowserView::GetBrowserViewForBrowser(browser_.get())) {
+    // Normalize any in-flight tab-switch fade before capturing the content
+    // layer's resting opacity for the workspace transition.
+    browser_view->CancelAhoiTabSwitchAnimation();
+  }
   views::View* const contents =
       BrowserView::GetBrowserViewForBrowser(browser_.get())
           ->contents_container();

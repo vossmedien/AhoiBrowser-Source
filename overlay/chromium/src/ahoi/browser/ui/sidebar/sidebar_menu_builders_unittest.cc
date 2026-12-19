@@ -53,13 +53,13 @@ TEST(SidebarMenuBuildersTest, OpenAndSavedTabsShareOneMenu) {
       EXPECT_FALSE(open_menu.GetIconAt(index).IsEmpty()) << index;
     }
   }
-  EXPECT_EQ((std::vector<int>{kActivateNode, kSaveTemporaryTab, -1,
-                              kCopyActivePageLink, kSplitMenu, kMoveTo,
+  EXPECT_EQ((std::vector<int>{kActivateNode, kSaveTemporaryTab, kCopyActivePageLink,
+                              -1, kMoveTo, kSplitMenu,
                               kTabMoreMenu, -1, kArchiveTemporaryTab,
                               kCloseRuntimeTab}),
             CommandIds(open_menu));
-  EXPECT_EQ((std::vector<int>{kActivateNode, kToggleFavorite, -1,
-                              kCopyActivePageLink, kSplitMenu, kMoveTo,
+  EXPECT_EQ((std::vector<int>{kActivateNode, kToggleFavorite, kCopyActivePageLink,
+                              -1, kMoveTo, kSplitMenu,
                               kTabMoreMenu, -1, kCloseRuntimeTab, kDeleteNode}),
             CommandIds(saved_menu));
   // The rarer actions in "Mehr ›".
@@ -121,7 +121,7 @@ TEST(SidebarMenuBuildersTest, TabMenusKeepAtMostEightFirstLevelRows) {
 TEST(SidebarMenuBuildersTest, ViewItemsCarryTheFiveSidebarSwitches) {
   ui::SimpleMenuModel model(nullptr);
   AppendSidebarViewItems(model, /*sidebar_hidden=*/false, SK_ColorBLACK);
-  EXPECT_EQ((std::vector<int>{kToggleFloatingSidebar, kToggleSidebarPosition,
+  EXPECT_EQ((std::vector<int>{kToggleFloatingSidebar, kToggleSidebarPosition, -1,
                               kToggleBookmarkShelf, kToggleFavoritesSection,
                               kToggleUnreadBadges, -1, kToggleSidebarVisibility,
                               -1, kOpenAhoiSettings}),

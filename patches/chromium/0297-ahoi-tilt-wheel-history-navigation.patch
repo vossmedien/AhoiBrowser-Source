@@ -1,0 +1,503 @@
+diff --git a/chrome/browser/renderer_host/BUILD.gn b/chrome/browser/renderer_host/BUILD.gn
+index ac6f55a..02d84a4 100644
+--- a/chrome/browser/renderer_host/BUILD.gn
++++ b/chrome/browser/renderer_host/BUILD.gn
+@@ -91,6 +91,8 @@ if (is_mac) {
+     frameworks = [ "Cocoa.framework" ]
+ 
+     deps = [
++      "//ahoi/browser/navigation:tilt_wheel_history",
++      "//base",
+       "//chrome/browser/ui/cocoa",
+       "//third_party/blink/public/common:headers",
+     ]
+diff --git a/chrome/browser/renderer_host/DEPS b/chrome/browser/renderer_host/DEPS
+index c286b2e..1831c48 100644
+--- a/chrome/browser/renderer_host/DEPS
++++ b/chrome/browser/renderer_host/DEPS
+@@ -2,6 +2,7 @@ include_rules = [
+   # renderer_host is intended to support the content layer's renderers. No
+   # reference to the tab contents is allowed.
+   "-chrome/browser/tab_contents",
++  "+ahoi/browser/navigation/history_tilt_wheel.h",
+   "+third_party/ocmock/OCMock/OCMock.h",
+   "+third_party/ocmock/ocmock_extensions.h",
+ ]
+diff --git a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper.mm b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper.mm
+index 2af9d07..4ad1417 100644
+--- a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper.mm
++++ b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper.mm
+@@ -7,8 +7,13 @@
+ #import <AppKit/AppKit.h>
+ #import <Foundation/Foundation.h>
+ 
++#include <cmath>
+ #include <optional>
+ 
++#include "ahoi/browser/navigation/history_tilt_wheel.h"
++#include "base/memory/raw_ptr.h"
++#include "base/time/tick_clock.h"
++#include "base/time/time.h"
+ #import "chrome/browser/ui/cocoa/history_overlay_controller.h"
+ #include "third_party/blink/public/common/input/web_gesture_event.h"
+ #include "ui/events/blink/did_overscroll_params.h"
+@@ -118,6 +123,15 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+ // has been reached.
+ - (BOOL)updateTouchlessProgressBar;
+ 
++// Returns the unified monotonic clock used for discrete tilt-wheel cooldown
++// and pending-ACK expiration.
++- (base::TimeTicks)tiltWheelNow;
++
++// Dispatches a discrete mouse tilt-wheel navigation once Blink confirms
++// unconsumed horizontal root overscroll.
++- (void)handleConfirmedTiltWheelNavigation:
++    (ahoi::TiltWheelNavigationDirection)direction;
++
+ @end
+ 
+ @implementation HistorySwiper {
+@@ -185,6 +199,11 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+   // Cumulative scroll delta since scroll gesture start. Only valid during
+   // scroll gesture handling. Used for history swiping without touch callbacks.
+   NSSize _touchlessScrollDelta;
++
++  // --- Discrete mouse tilt-wheel processing ---
++  ahoi::HistoryTiltWheelTracker _tiltWheelTracker;
++  raw_ptr<const base::TickClock> _tiltWheelTickClock;
++  __weak NSWindow* _pendingTiltWindow;
+ }
+ 
+ @synthesize delegate = _delegate;
+@@ -225,6 +244,16 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+         _firstScrollUnconsumed = !consumed;
+       }
+       _waitingForFirstGestureScroll = NO;
++      if (event.data.scroll_update.inertial_phase !=
++          blink::WebGestureEvent::InertialPhaseState::kMomentum) {
++        const ahoi::TiltWheelNavigationDirection tiltDirection =
++            _tiltWheelTracker.OnGestureScrollUpdateAck(
++                consumed, event.data.scroll_update.delta_x,
++                event.data.scroll_update.delta_y, [self tiltWheelNow]);
++        if (tiltDirection != ahoi::TiltWheelNavigationDirection::kNone) {
++          [self handleConfirmedTiltWheelNavigation:tiltDirection];
++        }
++      }
+       break;
+     default:
+       break;
+@@ -232,8 +261,11 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+ }
+ 
+ - (void)onOverscrolled:(const ui::DidOverscrollParams&)params {
+-  _overscrollTriggeredByRenderer =
+-      params.overscroll_behavior.PropagatesXScroll();
++  const bool propagatesX = params.overscroll_behavior.PropagatesXScroll();
++  _overscrollTriggeredByRenderer = propagatesX;
++  _tiltWheelTracker.OnOverscrolled(
++      propagatesX, params.latest_overscroll_delta.x(),
++      params.latest_overscroll_delta.y(), [self tiltWheelNow]);
+ }
+ 
+ - (NSPoint)averagePositionInTouchEvent:(NSEvent*)event {
+@@ -265,6 +297,8 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+ - (void)touchesBeganWithEvent:(NSEvent*)event {
+   _receivingTouchEvents = YES;
+   _touchesBeganForCurrentScroll = YES;
++  _tiltWheelTracker.ResetPending();
++  _pendingTiltWindow = nil;
+ 
+   // Reset state pertaining to previous trackpad gestures.
+   _touchStartPoint = [self averagePositionInTouchEvent:event];
+@@ -513,6 +547,35 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+   return finished;
+ }
+ 
++- (base::TimeTicks)tiltWheelNow {
++  return _tiltWheelTickClock ? _tiltWheelTickClock->NowTicks()
++                             : base::TimeTicks::Now();
++}
++
++- (void)setTiltWheelTickClockForTesting:(const base::TickClock*)clock {
++  _tiltWheelTickClock = clock;
++}
++
++- (void)handleConfirmedTiltWheelNavigation:
++    (ahoi::TiltWheelNavigationDirection)direction {
++  NSWindow* window = _pendingTiltWindow;
++  _pendingTiltWindow = nil;
++  if (direction == ahoi::TiltWheelNavigationDirection::kNone ||
++      ![_delegate shouldAllowHistorySwiping]) {
++    return;
++  }
++  const history_swiper::NavigationDirection navDirection =
++      direction == ahoi::TiltWheelNavigationDirection::kForward
++          ? history_swiper::kForwards
++          : history_swiper::kBackwards;
++  if (![_delegate canNavigateInDirection:navDirection onWindow:window]) {
++    return;
++  }
++  _tiltWheelTracker.RecordNavigation(
++      direction, _tiltWheelTracker.last_pending_timestamp());
++  [_delegate navigateInDirection:navDirection onWindow:window];
++}
++
+ - (BOOL)handleScrollWheelEvent:(NSEvent*)theEvent {
+   // If the swipe began, then reset state.
+   if (theEvent.phase == NSEventPhaseBegan) {
+@@ -571,6 +634,34 @@ constexpr CGFloat kCancelEventVerticalLowerThreshold = 0.01;
+     }
+   }
+ 
++  // Discrete mouse tilt-wheel events (e.g. Logitech MX left/right wheel click)
++  // arrive with no gesture/momentum phase and non-precise deltas. Record a
++  // pending candidate here and still forward the event to Blink so horizontal
++  // scrollers (wide tables, canvases, carousels) keep priority; navigation
++  // fires only once Blink confirms unconsumed horizontal root overscroll.
++  if (theEvent.phase == NSEventPhaseNone &&
++      theEvent.momentumPhase == NSEventPhaseNone) {
++    constexpr NSEventModifierFlags kDisallowedTiltModifiers =
++        NSEventModifierFlagCommand | NSEventModifierFlagControl |
++        NSEventModifierFlagOption | NSEventModifierFlagShift;
++    ahoi::TiltWheelEventInput input;
++    input.is_precise = theEvent.hasPreciseScrollingDeltas;
++    input.has_phase = false;
++    input.has_disallowed_modifiers =
++        (theEvent.modifierFlags & kDisallowedTiltModifiers) != 0;
++    input.direction_inverted_from_device = theEvent.directionInvertedFromDevice;
++    input.delta_x = theEvent.scrollingDeltaX;
++    input.delta_y = theEvent.scrollingDeltaY;
++    const ahoi::TiltWheelNavigationDirection armed =
++        _tiltWheelTracker.OnWheelEvent(input, [self tiltWheelNow]);
++    _pendingTiltWindow = armed != ahoi::TiltWheelNavigationDirection::kNone
++                             ? theEvent.window
++                             : nil;
++    return NO;
++  }
++  _tiltWheelTracker.ResetPending();
++  _pendingTiltWindow = nil;
++
+   // The only events that this class consumes have type NSEventPhaseChanged.
+   // This simultaneously weeds our regular mouse wheel scroll events, and
+   // gesture events with incorrect phase.
+diff --git a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm
+index 720e8de..01a04ac 100644
+--- a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm
++++ b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper_unittest.mm
+@@ -5,6 +5,7 @@
+ #import "chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper.h"
+ 
+ #include "base/functional/bind.h"
++#include "base/test/simple_test_tick_clock.h"
+ #include "chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiping_control.h"
+ #import "chrome/browser/ui/cocoa/test/cocoa_test_helper.h"
+ #include "chrome/test/base/chrome_render_view_host_test_harness.h"
+@@ -14,6 +15,7 @@
+ #import "third_party/ocmock/OCMock/OCMock.h"
+ #import "third_party/ocmock/ocmock_extensions.h"
+ #include "ui/events/blink/did_overscroll_params.h"
++#include "ui/gfx/geometry/vector2d_f.h"
+ 
+ @interface HistorySwiper (MacHistorySwiperTest)
+ - (BOOL)browserCanNavigateInDirection:
+@@ -23,20 +25,32 @@
+ - (void)showHistoryOverlay:(history_swiper::NavigationDirection)direction;
+ - (void)navigateBrowserInDirection:(history_swiper::NavigationDirection)forward;
+ - (void)initiateTouchlessHistorySwipe:(BOOL)isRightScroll event:(NSEvent*)event;
++- (void)setTiltWheelTickClockForTesting:(const base::TickClock*)clock;
+ @end
+ 
+ @interface HistorySwiperTestDelegate : NSObject <HistorySwiperDelegate>
+ @property(nonatomic, strong) NSView* overlayHost;
+ @property(nonatomic) NSUInteger navigationCount;
++@property(nonatomic) history_swiper::NavigationDirection lastDirection;
++@property(nonatomic) BOOL allowSwiping;
+ @end
+ 
+ @implementation HistorySwiperTestDelegate
+ 
++@synthesize allowSwiping = _allowSwiping;
++@synthesize lastDirection = _lastDirection;
+ @synthesize navigationCount = _navigationCount;
+ @synthesize overlayHost = _overlayHost;
+ 
++- (instancetype)init {
++  if ((self = [super init])) {
++    _allowSwiping = YES;
++  }
++  return self;
++}
++
+ - (BOOL)shouldAllowHistorySwiping {
+-  return YES;
++  return self.allowSwiping;
+ }
+ 
+ - (NSView*)viewThatWantsHistoryOverlay {
+@@ -50,6 +64,7 @@
+ 
+ - (void)navigateInDirection:(history_swiper::NavigationDirection)direction
+                    onWindow:(NSWindow*)window {
++  self.lastDirection = direction;
+   self.navigationCount += 1;
+ }
+ 
+@@ -174,6 +189,41 @@ id scrollWheelEventWithPhase(NSEventPhase phase) {
+   return scrollWheelEventWithPhase(phase, NSEventPhaseNone);
+ }
+ 
++id discreteTiltWheelEvent(CGFloat scrollingDeltaX,
++                          CGFloat scrollingDeltaY,
++                          BOOL directionInverted,
++                          NSEventModifierFlags modifierFlags) {
++  id event = [OCMockObject mockForClass:[NSEvent class]];
++  NSEventType eventType = NSEventTypeScrollWheel;
++  NSEventPhase nonePhase = NSEventPhaseNone;
++  [(NSEvent*)[[event stub] andReturnValue:OCMOCK_VALUE(eventType)] type];
++  [(NSEvent*)[[event stub] andReturnValue:OCMOCK_VALUE(nonePhase)] phase];
++  [(NSEvent*)[[event stub] andReturnValue:OCMOCK_VALUE(nonePhase)]
++      momentumPhase];
++  [(NSEvent*)[[event stub] andReturnValue:OCMOCK_VALUE(scrollingDeltaX)]
++      scrollingDeltaX];
++  [(NSEvent*)[[event stub] andReturnValue:OCMOCK_VALUE(scrollingDeltaY)]
++      scrollingDeltaY];
++  [[[event stub] andReturnBool:NO] hasPreciseScrollingDeltas];
++  [[[event stub] andReturnBool:directionInverted]
++      isDirectionInvertedFromDevice];
++  [(NSEvent*)[[event stub] andReturnValue:OCMOCK_VALUE(modifierFlags)]
++      modifierFlags];
++  [[[event stub] andReturn:nil] window];
++  return event;
++}
++
++ui::DidOverscrollParams horizontalOverscrollParams(
++    cc::OverscrollBehavior::Type behavior,
++    float overscroll_delta_x,
++    float overscroll_delta_y = 0.0f) {
++  ui::DidOverscrollParams params;
++  params.overscroll_behavior.x = behavior;
++  params.latest_overscroll_delta =
++      gfx::Vector2dF(overscroll_delta_x, overscroll_delta_y);
++  return params;
++}
++
+ void MacHistorySwiperTest::startGestureInMiddle() {
+   NSEvent* gestureEvent =
+       mockEventWithPoint(NSMakePoint(0.5, 0.5), NSEventTypeGesture);
+@@ -491,6 +541,216 @@ TEST_F(MacHistorySwiperTest, MagicMousePreAckDeltasAndHorizontalScrollGuard) {
+   EXPECT_EQ(1u, delegate.navigationCount);
+ }
+ 
++// Discrete mouse tilt-wheel clicks (Logitech MX left/right) must navigate Back
++// on physical left tilt and Forward on physical right tilt under both Natural
++// Scrolling OFF and ON, only after renderer horizontal overscroll confirmation.
++TEST_F(MacHistorySwiperTest, TiltWheelNavigatesBackAndForwardWithNaturalToggle) {
++  base::SimpleTestTickClock clock;
++  clock.Advance(base::Seconds(100));
++  HistorySwiperTestDelegate* delegate =
++      [[HistorySwiperTestDelegate alloc] init];
++  delegate.overlayHost = view_;
++  HistorySwiper* historySwiper =
++      [[HistorySwiper alloc] initWithDelegate:delegate];
++  [historySwiper setTiltWheelTickClockForTesting:&clock];
++
++  blink::WebGestureEvent update_event;
++  update_event.SetType(blink::WebInputEvent::Type::kGestureScrollUpdate);
++
++  // Natural Scrolling OFF: left tilt (+deltaX) -> Back (Blink overscroll has
++  // opposite sign -40).
++  update_event.data.scroll_update.delta_x = 40.0f;
++  update_event.data.scroll_update.delta_y = 0.0f;
++  EXPECT_FALSE([historySwiper
++      handleEvent:discreteTiltWheelEvent(+1.0, 0.0, NO, 0)]);
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    -40.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_EQ(1u, delegate.navigationCount);
++  EXPECT_EQ(history_swiper::kBackwards, delegate.lastDirection);
++
++  // Natural Scrolling OFF: right tilt (-deltaX) -> Forward immediately (per-
++  // direction cooldown does not block the opposite direction).
++  clock.Advance(base::Milliseconds(100));
++  update_event.data.scroll_update.delta_x = -40.0f;
++  EXPECT_FALSE([historySwiper
++      handleEvent:discreteTiltWheelEvent(-1.0, 0.0, NO, 0)]);
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    +40.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_EQ(2u, delegate.navigationCount);
++  EXPECT_EQ(history_swiper::kForwards, delegate.lastDirection);
++
++  // Natural Scrolling ON: macOS inverts deltaX, so physical left tilt sends
++  // -deltaX with directionInverted=YES -> still Back after cooldown.
++  clock.Advance(base::Milliseconds(500));
++  update_event.data.scroll_update.delta_x = -40.0f;
++  EXPECT_FALSE([historySwiper
++      handleEvent:discreteTiltWheelEvent(-1.0, 0.0, YES, 0)]);
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    +40.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_EQ(3u, delegate.navigationCount);
++  EXPECT_EQ(history_swiper::kBackwards, delegate.lastDirection);
++
++  // Natural Scrolling ON: physical right tilt sends +deltaX with
++  // directionInverted=YES -> still Forward.
++  clock.Advance(base::Milliseconds(100));
++  update_event.data.scroll_update.delta_x = 40.0f;
++  EXPECT_FALSE([historySwiper
++      handleEvent:discreteTiltWheelEvent(+1.0, 0.0, YES, 0)]);
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    -40.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_EQ(4u, delegate.navigationCount);
++  EXPECT_EQ(history_swiper::kForwards, delegate.lastDirection);
++
++  [historySwiper setTiltWheelTickClockForTesting:nullptr];
++}
++
++// Tilt-wheel must never hijack horizontally scrollable content, CSS
++// overscroll-behavior-x: none/contain, modified scrolls (e.g. Shift+Scroll),
++// disallowed swiping, or fire multiple times during a held repeat burst; it
++// must also survive a synthetic GestureScrollEnd from an earlier wheel latch,
++// ignore vertical/opposite-direction overscroll, and expire stale pending state.
++TEST_F(MacHistorySwiperTest, TiltWheelRespectsScrollGuardsModifiersAndCooldown) {
++  base::SimpleTestTickClock clock;
++  clock.Advance(base::Seconds(200));
++  HistorySwiperTestDelegate* delegate =
++      [[HistorySwiperTestDelegate alloc] init];
++  delegate.overlayHost = view_;
++  HistorySwiper* historySwiper =
++      [[HistorySwiper alloc] initWithDelegate:delegate];
++  [historySwiper setTiltWheelTickClockForTesting:&clock];
++
++  blink::WebGestureEvent update_event;
++  update_event.SetType(blink::WebInputEvent::Type::kGestureScrollUpdate);
++  update_event.data.scroll_update.delta_x = 40.0f;
++  update_event.data.scroll_update.delta_y = 0.0f;
++
++  // 1) Consumed horizontal scroll (wide table/carousel) never navigates.
++  EXPECT_FALSE([historySwiper
++      handleEvent:discreteTiltWheelEvent(+1.0, 0.0, NO, 0)]);
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:YES];
++  EXPECT_EQ(0u, delegate.navigationCount);
++
++  // 2) CSS overscroll-behavior-x: none blocks navigation.
++  clock.Advance(base::Seconds(1));
++  EXPECT_FALSE([historySwiper
++      handleEvent:discreteTiltWheelEvent(+1.0, 0.0, NO, 0)]);
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kNone,
++                                    -40.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_EQ(0u, delegate.navigationCount);
++
++  // 3) Shift/Cmd/Ctrl/Option modifiers suppress tilt navigation.
++  clock.Advance(base::Seconds(1));
++  for (NSEventModifierFlags mod :
++       {NSEventModifierFlagShift, NSEventModifierFlagCommand,
++        NSEventModifierFlagControl, NSEventModifierFlagOption}) {
++    EXPECT_FALSE([historySwiper
++        handleEvent:discreteTiltWheelEvent(+1.0, 0.0, NO, mod)]);
++    [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                      cc::OverscrollBehavior::Type::kAuto,
++                                      -40.0f)];
++    [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  }
++  EXPECT_EQ(0u, delegate.navigationCount);
++
++  // 4) Delegate disallowing swiping suppresses tilt navigation.
++  delegate.allowSwiping = NO;
++  clock.Advance(base::Seconds(1));
++  EXPECT_FALSE([historySwiper
++      handleEvent:discreteTiltWheelEvent(+1.0, 0.0, NO, 0)]);
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    -40.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_EQ(0u, delegate.navigationCount);
++  delegate.allowSwiping = YES;
++
++  // 5) Vertical overscroll cannot confirm a horizontal tilt.
++  clock.Advance(base::Seconds(1));
++  EXPECT_FALSE([historySwiper
++      handleEvent:discreteTiltWheelEvent(+1.0, 0.0, NO, 0)]);
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto, 0.0f,
++                                    -40.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_EQ(0u, delegate.navigationCount);
++
++  // 6) Stale pending tilt expires after 1000 ms (e.g. JS wheel preventDefault).
++  clock.Advance(base::Seconds(1));
++  EXPECT_FALSE([historySwiper
++      handleEvent:discreteTiltWheelEvent(+1.0, 0.0, NO, 0)]);
++  clock.Advance(base::Milliseconds(1005));
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    -40.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_EQ(0u, delegate.navigationCount);
++
++  // 7) Rapid left->right before left's ACK arrives: stale left overscroll/GSU
++  //    must not cross-confirm Forward.
++  clock.Advance(base::Seconds(1));
++  EXPECT_FALSE([historySwiper
++      handleEvent:discreteTiltWheelEvent(+1.0, 0.0, NO, 0)]);
++  clock.Advance(base::Milliseconds(5));
++  EXPECT_FALSE([historySwiper
++      handleEvent:discreteTiltWheelEvent(-1.0, 0.0, NO, 0)]);
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    -40.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_EQ(0u, delegate.navigationCount);
++  // Consumed right scroll clears pending Forward cleanly.
++  update_event.data.scroll_update.delta_x = -40.0f;
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:YES];
++  update_event.data.scroll_update.delta_x = 40.0f;
++
++  // 8) A synthetic kGestureScrollEnd flushed by MouseWheelPhaseHandler from an
++  //    earlier wheel latch before the new tilt's GSU ACK must NOT wipe out the
++  //    freshly armed tilt.
++  clock.Advance(base::Seconds(1));
++  EXPECT_FALSE([historySwiper
++      handleEvent:discreteTiltWheelEvent(+1.0, 0.0, NO, 0)]);
++  blink::WebGestureEvent end_event;
++  end_event.SetType(blink::WebInputEvent::Type::kGestureScrollEnd);
++  [historySwiper rendererHandledGestureScrollEvent:end_event consumed:NO];
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    -40.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_EQ(1u, delegate.navigationCount);
++
++  // 9) Held tilt repeat ticks within 300 ms navigate only once.
++  clock.Advance(base::Milliseconds(120));
++  EXPECT_FALSE([historySwiper
++      handleEvent:discreteTiltWheelEvent(+1.0, 0.0, NO, 0)]);
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    -40.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_EQ(1u, delegate.navigationCount);
++
++  // After 300 ms cooldown expires, another tilt navigates again.
++  clock.Advance(base::Milliseconds(230));
++  EXPECT_FALSE([historySwiper
++      handleEvent:discreteTiltWheelEvent(+1.0, 0.0, NO, 0)]);
++  [historySwiper onOverscrolled:horizontalOverscrollParams(
++                                    cc::OverscrollBehavior::Type::kAuto,
++                                    -40.0f)];
++  [historySwiper rendererHandledGestureScrollEvent:update_event consumed:NO];
++  EXPECT_EQ(2u, delegate.navigationCount);
++
++  [historySwiper setTiltWheelTickClockForTesting:nullptr];
++}
++
+ // A trackpad user who scrolls vertically and then starts a fresh horizontal
+ // swipe without lifting fingers receives NSEventPhaseBegan without a new
+ // -touchesBeganWithEvent:. The fresh gesture must not be cancelled by stale

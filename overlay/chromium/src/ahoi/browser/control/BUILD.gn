@@ -164,6 +164,8 @@ source_set("page_actions") {
     "handlers/page_pdf_actions.h",
     "handlers/page_pointer_actions.cc",
     "handlers/page_pointer_actions.h",
+    "handlers/page_screenshot_resize.cc",
+    "handlers/page_screenshot_resize.h",
     "handlers/page_session.cc",
     "handlers/page_session.h",
     "handlers/page_snapshot.cc",
@@ -175,8 +177,11 @@ source_set("page_actions") {
     "//base",
     "//content/public/browser",
     "//crypto",
+    "//skia",
+    "//skia:skia_core_public_headers",
     "//third_party/blink/public/common",
     "//third_party/blink/public/mojom:mojom_platform",
+    "//ui/gfx/codec",
     "//url",
   ]
 }
@@ -408,6 +413,7 @@ source_set("unit_tests") {
     "handlers/library_history_actions_unittest.cc",
     "handlers/page_actions_unittest.cc",
     "handlers/page_agent_unittest.cc",
+    "handlers/page_screenshot_resize_unittest.cc",
     "handlers/read_actions_unittest.cc",
     "handlers/session_actions_unittest.cc",
     "handlers/split_actions_unittest.cc",

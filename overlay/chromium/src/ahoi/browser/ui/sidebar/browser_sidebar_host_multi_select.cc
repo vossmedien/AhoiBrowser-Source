@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "ahoi/browser/menus/menu_icons.h"
@@ -14,6 +15,7 @@
 #include "ahoi/browser/session/session_bridge.h"
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_types.h"
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_view.h"
+#include "ahoi/browser/ui/sidebar/sidebar_remote_tab_views.h"
 #include "ahoi/browser/ui/sidebar/sidebar_runtime_tab_views.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_controller.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view.h"
@@ -26,8 +28,10 @@
 #include "base/time/time.h"
 #include "chrome/app/vector_icons/vector_icons.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/grit/generated_resources.h"
 #include "components/tabs/public/tab_interface.h"
 #include "components/vector_icons/vector_icons.h"
+#include "ui/base/l10n/l10n_util.h"
 #include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
 #include "ui/events/event.h"
@@ -63,6 +67,13 @@ std::vector<base::Uuid> BrowserSidebarHostView::GetMultiSelectionRowOrder() cons
       }
       return;
     }
+    if (auto remote = GetRemoteTabForView(root)) {
+      if (remote->tree_node_id &&
+          !std::ranges::contains(order, *remote->tree_node_id)) {
+        order.push_back(*remote->tree_node_id);
+      }
+      return;
+    }
     for (views::View* child : root->children()) {
       self(self, child);
     }
@@ -88,6 +99,13 @@ void BrowserSidebarHostView::OnMultiSelectionChanged() {
       const auto id = session_bridge_->FindSharedTreeNodeIdForTab(tab.get());
       SetOpenTabMultiSelected(root, tree_view_->has_multi_selection(),
                              id && tree_view_->IsMultiSelected(*id));
+      return;
+    }
+    if (auto remote = GetRemoteTabForView(root)) {
+      SetRemoteTabMultiSelected(
+          root, tree_view_->has_multi_selection(),
+          remote->tree_node_id &&
+              tree_view_->IsMultiSelected(*remote->tree_node_id));
       return;
     }
     for (views::View* child : root->children()) {
@@ -116,6 +134,46 @@ bool BrowserSidebarHostView::OnRuntimeMultiSelect(
   return handled;
 }
 
+bool BrowserSidebarHostView::OnRemoteTabMultiSelect(
+    const sync::RemoteTabRecord& tab,
+    const ui::MouseEvent& event) {
+  if (!tree_view_) {
+    return false;
+  }
+  if (!tab.tree_node_id.has_value()) {
+    if (event.IsCommandDown() || event.IsShiftDown()) {
+      return true;
+    }
+    tree_view_->ClearMultiSelection();
+    return false;
+  }
+  const bool handled =
+      tree_view_->HandleMultiSelectClick(*tab.tree_node_id, event);
+  if (handled) {
+    // Route Escape and Delete/Backspace to SidebarTreeView without opening.
+    tree_view_->RequestFocus();
+  }
+  return handled;
+}
+
+void BrowserSidebarHostView::DeleteRemoteTab(const sync::RemoteTabRecord& tab) {
+  if (!controller_ || controller_->is_search_projection_active() ||
+      !tab.tree_node_id.has_value()) {
+    return;
+  }
+  if (tree_view_ && tree_view_->has_multi_selection() &&
+      tree_view_->IsMultiSelected(*tab.tree_node_id)) {
+    std::ignore = DeleteMultiSelectedNodes(
+        tree_view_->multi_selection(), tree_view_->multi_selection_revision());
+    return;
+  }
+  const tab_tree::TabTreeStore::Result result =
+      controller_->DeleteNode(*tab.tree_node_id, base::Time::Now());
+  if (result != tab_tree::TabTreeStore::Result::kOk) {
+    OnMutationFailed(result);
+  }
+}
+
 bool BrowserSidebarHostView::ShowMultiSelectionMenu(
     const base::Uuid& node_id,
     const gfx::Point& screen_point,
@@ -131,24 +189,42 @@ bool BrowserSidebarHostView::ShowMultiSelectionMenu(
   size_t pages = 0;
   size_t open_tabs = 0;
   std::vector<base::Uuid> temporary;
+  std::vector<base::Uuid> deletable_candidates;
   for (const base::Uuid& id : ids) {
     const tab_tree::TreeNode* node = controller_->view_model().GetNode(id);
-    if (!node || node->type != tab_tree::TreeNodeType::kSavedPage) {
+    tabs::TabInterface* open_tab = session_bridge_->FindTabByTreeNodeId(id);
+    if (!node) {
+      if (open_tab) {
+        ++pages;
+        ++open_tabs;
+        temporary.push_back(id);
+      }
+      continue;
+    }
+    if (!node->is_temporary || !open_tab) {
+      deletable_candidates.push_back(id);
+    }
+    if (node->type != tab_tree::TreeNodeType::kSavedPage) {
       continue;
     }
     ++pages;
-    if (session_bridge_->FindTabByTreeNodeId(id)) {
+    if (open_tab) {
       ++open_tabs;
     }
     if (node->is_temporary) {
       temporary.push_back(id);
     }
   }
+  const std::vector<base::Uuid> deletable_roots =
+      FilterTopmostSelectedNodes(controller_->view_model(),
+                                 deletable_candidates);
 
   context_.scope = ContextMenuScope::kMultiSelection;
   context_.node_id = node_id;
   ClearContextPageActionTarget();
-  context_.model = std::make_unique<ui::SimpleMenuModel>(this);
+  auto multi_menu = std::make_unique<menus::ActionMenuModel>(this);
+  menus::ActionMenuModel& multi_menu_model = *multi_menu;
+  context_.model = std::move(multi_menu);
   context_.model->AddTitle(base::NumberToString16(ids.size()) +
                            Text(u" Einträge ausgewählt", u" items selected"));
   // Ahoi splits hold two to four panes.
@@ -200,6 +276,13 @@ bool BrowserSidebarHostView::ShowMultiSelectionMenu(
   context_.model->AddSeparator(ui::NORMAL_SEPARATOR);
   context_.model->AddItem(kMultiClearSelectionCommand,
                           Text(u"Auswahl aufheben", u"Clear selection"));
+  if (!deletable_roots.empty()) {
+    context_.model->AddSeparator(ui::NORMAL_SEPARATOR);
+    context_.model->AddItem(
+        kMultiDeleteCommand,
+        l10n_util::GetStringUTF16(IDS_AHOI_CONTEXT_MOVE_TO_TRASH));
+    multi_menu_model.SetDestructive(kMultiDeleteCommand);
+  }
   // #110: one icon on every row, from the menus' one pipeline.
   static constexpr menus::MenuIconSpec kMultiSelectionIcons[] = {
       {kMultiOpenInSplitCommand, &kSplitSceneIcon},
@@ -212,6 +295,14 @@ bool BrowserSidebarHostView::ShowMultiSelectionMenu(
   menus::SetMenuIcons(*context_.model,
                       GetColorProvider()->GetColor(ui::kColorMenuIcon),
                       kMultiSelectionIcons);
+  if (!deletable_roots.empty()) {
+    static constexpr menus::MenuIconSpec kDestructiveIcons[] = {
+        {kMultiDeleteCommand, &kDeleteIcon},
+    };
+    menus::SetMenuIcons(*context_.model,
+                        GetColorProvider()->GetColor(visual_style::kErrorText),
+                        kDestructiveIcons);
+  }
 
   context_menu_runner_ = std::make_unique<views::MenuRunner>(
       context_.model.get(),
@@ -272,6 +363,16 @@ bool BrowserSidebarHostView::RunMultiSelectionCommand(int command_id) {
                        tree_view_->multi_selection_revision()));
     return true;
   }
+  if (command_id == kMultiDeleteCommand) {
+    // Leave the native menu loop before mutating tree/tabs or prompting.
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(
+            base::IgnoreResult(&BrowserSidebarHostView::DeleteMultiSelectedNodes),
+            weak_ptr_factory_.GetWeakPtr(), ids,
+            tree_view_->multi_selection_revision()));
+    return true;
+  }
   if (command_id == kMultiArchiveCommand) {
     std::vector<base::Uuid> temporary;
     for (const base::Uuid& id : ids) {
@@ -320,6 +421,47 @@ bool BrowserSidebarHostView::RunMultiSelectionCommand(int command_id) {
   }
   toast::Show(browser_, toast::Event::kMovedToWorkspace,
               workspaces[index].name, ids.size());
+  return true;
+}
+
+bool BrowserSidebarHostView::DeleteMultiSelectedNodes(
+    std::vector<base::Uuid> node_ids,
+    uint64_t selection_revision) {
+  if (close_all_temporary_ || !tree_view_ || !controller_ || !session_bridge_) {
+    return true;
+  }
+  std::vector<base::Uuid> nodes_to_delete_candidates;
+  std::vector<base::Uuid> temporary_tab_ids;
+  for (const base::Uuid& id : node_ids) {
+    const tab_tree::TreeNode* node = controller_->view_model().GetNode(id);
+    tabs::TabInterface* open_tab = session_bridge_->FindTabByTreeNodeId(id);
+    if (open_tab && (!node || node->is_temporary)) {
+      if (!std::ranges::contains(temporary_tab_ids, id)) {
+        temporary_tab_ids.push_back(id);
+      }
+      continue;
+    }
+    if (node) {
+      nodes_to_delete_candidates.push_back(id);
+    }
+  }
+  const std::vector<base::Uuid> nodes_to_delete = FilterTopmostSelectedNodes(
+      controller_->view_model(), nodes_to_delete_candidates);
+  if (!nodes_to_delete.empty()) {
+    const tab_tree::TabTreeStore::Result result =
+        controller_->DeleteNodes(nodes_to_delete, base::Time::Now());
+    if (result != tab_tree::TabTreeStore::Result::kOk) {
+      OnMutationFailed(result);
+      if (temporary_tab_ids.empty()) {
+        return true;
+      }
+    }
+  }
+  if (!temporary_tab_ids.empty()) {
+    CloseMultiSelectedTabs(std::move(temporary_tab_ids), selection_revision);
+    return true;
+  }
+  tree_view_->ClearMultiSelectionIfUnchanged(selection_revision);
   return true;
 }
 

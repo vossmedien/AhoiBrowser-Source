@@ -14,6 +14,39 @@
 
 namespace ahoi::sync::serialization_internal {
 
+void SetTarget(Dict& dict,
+               const std::optional<SharedTabTargetKind>& kind,
+               const std::optional<std::string>& local_scheme) {
+  if (kind) {
+    dict.Set("target_kind", static_cast<int>(*kind));
+  }
+  if (local_scheme) {
+    dict.Set("local_scheme", *local_scheme);
+  }
+}
+
+bool ReadTarget(const Dict& dict,
+                bool folder,
+                std::optional<SharedTabTargetKind>* kind,
+                std::optional<std::string>* local_scheme) {
+  if (folder) {
+    return !dict.contains("target_kind") && !dict.contains("local_scheme");
+  }
+  const std::optional<int> raw = ReadInt32(dict, "target_kind");
+  if (!raw || *raw < 0 || *raw > 2) {
+    return false;
+  }
+  *kind = static_cast<SharedTabTargetKind>(*raw);
+  if (dict.contains("local_scheme")) {
+    const auto* value = dict.FindString("local_scheme");
+    if (!value) {
+      return false;
+    }
+    *local_scheme = *value;
+  }
+  return true;
+}
+
 std::optional<int> ReadInt32(const base::Value& value) {
   if (value.is_int()) {
     return value.GetInt();

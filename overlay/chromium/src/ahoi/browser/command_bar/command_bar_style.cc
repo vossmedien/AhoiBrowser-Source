@@ -126,34 +126,34 @@ bool IsCommandBarDarkAppearance(const ui::ColorProvider& provider) {
 std::optional<SkColor> GetCommandBarDarkColor(CommandBarColor color) {
   switch (color) {
     case CommandBarColor::kPanel:
-      return SkColorSetRGB(0x23, 0x25, 0x29);
+      return SkColorSetRGB(0x27, 0x26, 0x31);
     case CommandBarColor::kInputFill:
-      return SkColorSetRGB(0x2C, 0x2E, 0x33);
+      return SkColorSetRGB(0x31, 0x30, 0x3A);
     case CommandBarColor::kText:
-      return SkColorSetRGB(0xF2, 0xF2, 0xF4);
+      return SkColorSetRGB(0xF3, 0xF2, 0xF7);
     case CommandBarColor::kLocalTitle:
-      return SkColorSetRGB(0xEC, 0xEC, 0xEF);
+      return SkColorSetRGB(0xEB, 0xEA, 0xF0);
     case CommandBarColor::kQueryText:
-      return SkColorSetRGB(0xDC, 0xDD, 0xE1);
+      return SkColorSetRGB(0xDA, 0xD9, 0xE0);
     case CommandBarColor::kMutedText:
-      return SkColorSetRGB(0xA7, 0xA9, 0xB0);
+      return SkColorSetRGB(0xAE, 0xAD, 0xB7);
     case CommandBarColor::kSectionText:
-      return SkColorSetRGB(0x9A, 0x9C, 0xA3);
+      return SkColorSetRGB(0x93, 0x92, 0x9D);
     case CommandBarColor::kDivider:
-      return SkColorSetRGB(0x3A, 0x3D, 0x43);
+      return SkColorSetRGB(0x46, 0x45, 0x50);
     case CommandBarColor::kFooterDivider:
     case CommandBarColor::kHover:
-      return SkColorSetRGB(0x34, 0x37, 0x3D);
+      return SkColorSetRGB(0x3E, 0x3D, 0x47);
     case CommandBarColor::kSelectedFill:
-      return SkColorSetARGB(0x26, 0x2F, 0x8C, 0xFF);
+      return SkColorSetARGB(0x2E, 0xA5, 0x9A, 0xEA);
     case CommandBarColor::kSelectedBorder:
-      return SkColorSetARGB(0x66, 0x2F, 0x8C, 0xFF);
+      return SkColorSetARGB(0x75, 0xA5, 0x9A, 0xEA);
     case CommandBarColor::kAcceptText:
-      return SkColorSetRGB(0xC9, 0xD6, 0xFF);
+      return SkColorSetRGB(0xDE, 0xD9, 0xFF);
     case CommandBarColor::kKeycapBorder:
-      return SkColorSetRGB(0x6E, 0x8F, 0xD6);
+      return SkColorSetRGB(0x8F, 0x87, 0xC5);
     case CommandBarColor::kAddress:
-      return SkColorSetRGB(0x9C, 0xC3, 0xFF);
+      return SkColorSetRGB(0xB4, 0xAF, 0xFF);
     case CommandBarColor::kIconDisc:
       return SK_ColorWHITE;
     case CommandBarColor::kActiveTabAccent:

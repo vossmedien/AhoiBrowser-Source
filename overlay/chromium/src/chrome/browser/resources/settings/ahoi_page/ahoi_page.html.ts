@@ -20,7 +20,7 @@ export function getHtml(this: SettingsAhoiPageElement) {
         </div>
       </div>
 <if expr="not is_chromeos">
-      <div id="ahoiAccentPickerRow" class="cr-row hr"
+      <div id="ahoiAccentPickerRow" class="ahoi-choice-row cr-row hr"
           style="align-items: start; flex-direction: column;
               padding-bottom: 16px; padding-top: 12px;">
         <div style="align-items: center; display: flex;">
@@ -35,7 +35,7 @@ export function getHtml(this: SettingsAhoiPageElement) {
         </cr-theme-color-picker>
       </div>
 </if>
-      <div class="cr-row hr" style="min-height: 44px;">
+      <div class="ahoi-choice-row cr-row hr">
         <cr-icon class="ahoi-row-icon" icon="settings20:dashboard"></cr-icon>
         <div class="flex cr-padded-text">
           <div>$i18n{ahoiSidebarDensity}</div>
@@ -71,8 +71,8 @@ export function getHtml(this: SettingsAhoiPageElement) {
           label="$i18n{ahoiSidebarPageTintEnabled}"
           sub-label="$i18n{ahoiSidebarPageTintEnabledSublabel}">
       </settings-toggle-button>
-      <div id="ahoiBackgroundMotionRow" class="cr-row hr"
-          style="min-height: 44px;" ?hidden="${!this.backgroundMotion_}">
+      <div id="ahoiBackgroundMotionRow" class="ahoi-choice-row cr-row hr"
+          ?hidden="${!this.backgroundMotion_}">
         <cr-icon class="ahoi-row-icon" icon="settings:ahoi-sail"></cr-icon>
         <div class="flex cr-padded-text">
           <div>${this.backgroundMotion_?.label || ''}</div>
@@ -109,7 +109,7 @@ export function getHtml(this: SettingsAhoiPageElement) {
             pref-key="ahoi.navigation.floating_reveal_notch_enabled"
             label="$i18n{ahoiNavigationRevealNotch}">
         </settings-toggle-button>
-        <div class="cr-row continuation"
+        <div class="ahoi-choice-row cr-row continuation"
             ?hidden="${!this.floatingNavigationAutoHideEnabledPref_?.value}">
           <cr-icon class="ahoi-row-icon" icon="settings20:timer"></cr-icon>
           <div class="flex cr-padded-text" aria-hidden="true">
@@ -438,7 +438,7 @@ export function getHtml(this: SettingsAhoiPageElement) {
             </div>
           ` : ''}
         </section>
-        <div class="cr-row continuation">
+        <div class="ahoi-choice-row cr-row continuation">
           <cr-icon class="ahoi-row-icon" icon="cr:history"></cr-icon>
           <div class="flex cr-padded-text" aria-hidden="true">
             <div>$i18n{ahoiHistoryRetention}</div>

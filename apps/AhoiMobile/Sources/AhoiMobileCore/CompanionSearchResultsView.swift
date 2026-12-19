@@ -25,9 +25,11 @@ struct CompanionSearchResultsView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(result.title)
-                    Text(result.detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    if result.showsDetail {
+                        Text(result.detail)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

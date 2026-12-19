@@ -100,15 +100,16 @@ inline constexpr int kSidebarContentWidth =
 // Saved, temporary, remote and split-tab rows share one density contract.
 // Keeping the token sidebar-semantic rather than tree-specific prevents the
 // runtime and remote sections from drifting to separate per-view heights.
-// Design spec 2026-11-07 drew rows 32 high; on the installed candidate the
-// user found them too low (issue #54, 13 November 2026), so standard density
-// returns to 36, the height the repository contract kept. Compact keeps 32.
-inline constexpr int kSidebarTabRowHeight = 36;
+// Standard has a 40-dip surface and a two-dip gap. Compact stays at 32.
+inline constexpr int kSidebarTabRowHeight = 42;
+inline constexpr int kSidebarTabCornerRadius = 11;
+// Keep even the widest unread count separate from the remote activity dot.
+inline constexpr int kSidebarTabStatusInset = 13;
 inline constexpr int kTreeIndent = 24;
 // Every saved, temporary and split-pane row keeps the same breathing room
 // around its active/hover surface. Split segments use the narrower horizontal
 // inset so the miniature grid remains readable at sidebar width.
-inline constexpr int kSidebarTabRowVerticalInset = 2;
+inline constexpr int kSidebarTabRowVerticalInset = 1;
 inline constexpr int kSidebarTabRowHorizontalInset = 4;
 inline constexpr int kSidebarSplitPaneHorizontalInset = 1;
 inline constexpr int kSidebarSplitPaneGap = 2;
@@ -129,15 +130,23 @@ inline constexpr int kSidebarHeaderActionSize = 32;
 // which keeps its kSidebarFooterSpacing gap and all remaining width.
 inline constexpr int kSidebarHeaderActionSpacing = 4;
 inline constexpr int kSidebarFooterSpacing = 8;
-// "+ Neuer Tab" row: icon at x=8 like temporary rows, title after an 8dp gap.
-inline constexpr int kSidebarNewTabRowLeadingInset = 8;
-inline constexpr int kSidebarNewTabRowIconGap = 8;
+// "+ Neuer Tab" row: align with the favicon and title columns.
+inline constexpr int kSidebarNewTabRowLeadingInset = 12;
+inline constexpr int kSidebarNewTabRowIconGap = 12;
 // The saved/temporary boundary is a compact semantic divider, not another tab
-// row. Its action and separator consume these shared dimensions so neither the
-// host nor the button can reintroduce nested vertical padding.
-inline constexpr int kSidebarSectionDividerHeight = 28;
+// row. Its action and tapered hairline consume these shared dimensions so
+// neither the host nor the button can reintroduce stacked vertical padding.
+inline constexpr int kSidebarSectionDividerHeight = 24;
 inline constexpr int kSidebarSectionDividerSpacing = kSidebarFooterSpacing;
-inline constexpr int kSidebarSectionDividerActionHorizontalInset = 4;
+inline constexpr int kSidebarSectionDividerHorizontalInset =
+    kSidebarTabRowHorizontalInset;
+inline constexpr int kSidebarSectionDividerBottomInset = 2;
+inline constexpr int kSidebarSectionDividerActionHorizontalInset = 6;
+inline constexpr int kSidebarSectionDividerActionVerticalInset = 2;
+inline constexpr int kSidebarSectionDividerActionCornerRadius = 6;
+inline constexpr float kSidebarSectionDividerHairlineDarkOpacity = 0.22f;
+inline constexpr float kSidebarSectionDividerHairlineLightOpacity = 0.18f;
+inline constexpr float kSidebarSectionDividerActionRestingOpacity = 0.72f;
 // The "Close all" action's arrow (#114).
 inline constexpr int kSidebarSectionActionIconSize = 12;
 inline constexpr int kSidebarSectionActionIconSpacing = 4;
@@ -229,31 +238,25 @@ inline constexpr int kControlCornerRadius = kCornerRadiusMedium;
 inline constexpr int kRowCornerRadius = kCornerRadiusSmall;
 inline constexpr int kControlBorderThickness = 1;
 
-// Command bar design "Befehlsleiste – Vorschau rechts" (8 November 2026):
-// 600 wide, 10 padding, 6 between all parts, a 48-high search field with
-// 11 corners and 17 pt medium text, and rows of 44 (website), 40 (search for
-// the typed text, tabs, saved pages, history) and 38 (engine queries).
+// Keep the panel narrow enough for a side preview. Give the input and
+// two-line destinations more breathing room than actions and queries.
 inline constexpr int kCommandBarWidth = 600;
 inline constexpr int kCommandBarMaximumWidth = 720;
 inline constexpr int kCommandBarPanelInset = 10;
 inline constexpr int kCommandBarContentWidth =
     kCommandBarWidth - (2 * kCommandBarPanelInset);
-inline constexpr int kCommandBarInputHeight = 48;
-inline constexpr int kCommandBarInputCornerRadius = 11;
-inline constexpr int kCommandBarResultRowHeight = 44;
+inline constexpr int kCommandBarInputHeight = 56;
+inline constexpr int kCommandBarInputCornerRadius = 12;
+inline constexpr int kCommandBarResultRowHeight = 48;
 static_assert(kCommandBarResultRowHeight >= 44 &&
                   kCommandBarResultRowHeight <= 52,
               "command bar website rows are 44-52 high");
-inline constexpr int kCommandBarLocalRowHeight = 40;
+inline constexpr int kCommandBarLocalRowHeight = 46;
 inline constexpr int kCommandBarVerbatimRowHeight = 40;
 inline constexpr int kCommandBarCompactRowHeight = 38;
 inline constexpr int kCommandBarResultCornerRadius = 10;
-// 16 pt panel corners, group headers in 11 pt small capitals, and a preview
-// card to the right of the bar.
 inline constexpr int kCommandBarCornerRadius = 16;
-// Shadow 0 30 60 (views::ViewDecoration: y = elevation, blur = 2 x elevation),
-// the closest Material elevation to the mockup's 0 24 60.
-inline constexpr int kCommandBarShadowElevation = 30;
+inline constexpr int kCommandBarShadowElevation = 18;
 inline constexpr int kCommandBarGroupHeaderFontSize = 11;
 inline constexpr int kCommandBarGroupHeaderTopInset = 6;
 inline constexpr int kCommandBarLocalGroupHeaderTopInset = 2;
@@ -275,17 +278,17 @@ inline constexpr int kCommandBarPreviewIconSize = 48;
 inline constexpr int kCommandBarPreviewIconCornerRadius = 12;
 // Shadow 0 25 50, the closest Material elevation to the mockup's 0 20 50.
 inline constexpr int kCommandBarPreviewShadowElevation = 25;
-inline constexpr int kCommandBarInputFontSize = 17;
-inline constexpr int kCommandBarResultTitleFontSize = 14;
+inline constexpr int kCommandBarInputFontSize = 19;
+inline constexpr int kCommandBarResultTitleFontSize = 15;
 inline constexpr int kCommandBarResultOriginFontSize = 12;
 inline constexpr int kCommandBarKindLabelFontSize = 11;
 inline constexpr int kCommandBarVerticalSpacing = 6;
-inline constexpr int kCommandBarResultSpacing = 6;
+inline constexpr int kCommandBarResultSpacing = 4;
 inline constexpr int kCommandBarResultHorizontalInset = 12;
 inline constexpr int kCommandBarResultTextSpacing = 12;
 inline constexpr int kCommandBarInputHorizontalInset = 14;
 inline constexpr int kCommandBarInputSpacing = 10;
-inline constexpr int kCommandBarInputIconSize = 18;
+inline constexpr int kCommandBarInputIconSize = 20;
 // Vector icons (commands, folders, fallbacks) draw 18 in the 20 box;
 // favicons fill the box with 5 corners; engine icons sit at 14 on a disc.
 inline constexpr int kCommandBarResultIconSize = 18;
@@ -376,6 +379,14 @@ inline constexpr base::TimeDelta kSidebarTintTransitionDuration =
     motion::kEmphasized;
 inline constexpr int kWorkspaceTransitionOffset = 24;
 inline constexpr float kWorkspaceTransitionInitialOpacity = 0.86f;
+// Subtle compositor-only micro-crossfade on tab switches: short enough to
+// stay snappy without forcing an offscreen render surface, skipping the fade
+// altogether during rapid cycling so opacity never trails behind the user.
+inline constexpr base::TimeDelta kTabSwitchTransitionDuration =
+    base::Milliseconds(90);
+inline constexpr base::TimeDelta kTabSwitchRapidCyclingThreshold =
+    base::Milliseconds(220);
+inline constexpr float kTabSwitchInitialOpacity = 0.88f;
 inline constexpr base::TimeDelta kModalFadeInDuration = motion::kQuick;
 inline constexpr base::TimeDelta kModalFadeOutDuration =
     motion::Resolve(motion::Token::kQuick, motion::Direction::kExit, false);

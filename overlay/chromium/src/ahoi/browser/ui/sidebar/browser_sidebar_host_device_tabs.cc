@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
+#include <optional>
+#include <set>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -14,26 +16,29 @@
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_device_tab_commands.h"
 #include "ahoi/browser/ui/sidebar/sidebar_remote_tab_views.h"
-#include "ahoi/browser/ui/visual_style.h"
+#include "ahoi/browser/ui/sidebar/sidebar_saved_row_presence.h"
+#include "ahoi/browser/ui/sidebar/sidebar_temporary_tab_order.h"
+#include "ahoi/browser/ui/sidebar/sidebar_temporary_tab_units.h"
+#include "ahoi/browser/ui/sidebar/sidebar_tree_view.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/strings/strcat.h"
-#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/time/time.h"
-#include "chrome/app/vector_icons/vector_icons.h"
 #include "chrome/browser/ui/browser.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "components/tabs/public/tab_interface.h"
-#include "components/vector_icons/vector_icons.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/base/l10n/time_format.h"
+#include "ui/base/mojom/menu_source_type.mojom.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
+#include "ui/events/event.h"
+#include "ui/gfx/geometry/point.h"
 #include "ui/views/view.h"
 
 namespace ahoi::sidebar {
@@ -77,6 +82,9 @@ sync::LocalTabCapture BrowserSidebarHostView::BuildSharedTabCapture(
     if (!tab || !contents) {
       return capture;
     }
+    if (session_bridge_->IsSharedBindingInvalidatedForTab(tab)) {
+      continue;
+    }
     const auto page_id = session_bridge_->FindSharedTreeNodeIdForTab(tab);
     const auto presence_id = session_bridge_->GetPresenceIdForTab(tab);
     tab_tree::TreeNode page;
@@ -93,8 +101,7 @@ sync::LocalTabCapture BrowserSidebarHostView::BuildSharedTabCapture(
     // Presence describes its shared Page, not a passive stale runtime URL.
     // Actual local navigations update the Page through SessionBridge first.
     capture.tabs.push_back(sync::LocalTabState{
-        .stable_key =
-            "runtime:" + base::NumberToString(tab->GetHandle().raw_value()),
+        .stable_key = session_bridge_->GetPresenceStableKeyForTab(tab),
         .sync_id = *presence_id,
         .workspace_id = page.workspace_id,
         .url = target->url,
@@ -123,53 +130,6 @@ void BrowserSidebarHostView::OnAhoiSharedTabSyncStateChanged(
   ScheduleRuntimePresentationRefresh();
 }
 
-ui::ImageModel BrowserSidebarHostView::GetSharedTabOriginIcon(
-    const base::Uuid& node_id) const {
-  if (!profile_sync_service_) {
-    return {};
-  }
-  const auto origin =
-      profile_sync_service_->GetSharedTabProvenance(node_id).creation_device;
-  if (!origin || *origin == profile_sync_service_->local_device_id()) {
-    return {};
-  }
-  for (const auto& device : device_tabs_snapshot_.devices) {
-    if (device.id != *origin || device.tombstone) {
-      continue;
-    }
-    const auto* icon = &vector_icons::kDevicesIcon;
-    if (device.type == sync::DeviceType::kMacDesktop) {
-      icon = &vector_icons::kDesktopWindowsIcon;
-    } else if (device.type == sync::DeviceType::kIPhone) {
-      icon = &kSmartphoneRefreshOldIcon;
-    } else if (device.type == sync::DeviceType::kIPad) {
-      icon = &kTabletFilledIcon;
-    }
-    return ui::ImageModel::FromVectorIcon(*icon, visual_style::kMutedText, 15);
-  }
-  return {};
-}
-
-std::u16string BrowserSidebarHostView::GetSharedTabOriginText(
-    const base::Uuid& node_id) const {
-  const auto temporary = SyncText(u"Temporärer Tab", u"Temporary tab");
-  if (!profile_sync_service_) {
-    return temporary;
-  }
-  const auto origin =
-      profile_sync_service_->GetSharedTabProvenance(node_id).creation_device;
-  if (!origin || *origin == profile_sync_service_->local_device_id()) {
-    return temporary;
-  }
-  for (const auto& device : device_tabs_snapshot_.devices) {
-    if (device.id == *origin && !device.tombstone) {
-      return temporary + SyncText(u" von ", u" from ") +
-             base::UTF8ToUTF16(device.display_name);
-    }
-  }
-  return temporary;
-}
-
 void BrowserSidebarHostView::PublishDeviceTabCommands() {
   if (!command_service_) {
     return;
@@ -189,32 +149,95 @@ bool BrowserSidebarHostView::HasProjectedSharedPage(
     return false;
   }
   tab_tree::TreeNode page;
-  return session_bridge_->tab_tree_store()->GetNode(*tab.tree_node_id, &page) ==
-             tab_tree::TabTreeStore::Result::kOk &&
-         !page.tombstone && page.type == tab_tree::TreeNodeType::kSavedPage;
+  if (session_bridge_->tab_tree_store()->GetNode(*tab.tree_node_id, &page) !=
+      tab_tree::TabTreeStore::Result::kOk) {
+    return false;
+  }
+  if (page.tombstone) {
+    // Explicitly deleted locally or via sync: suppress immediately rather than
+    // waiting for DeviceTabsService to receive the echoed TreeNode tombstone.
+    return true;
+  }
+  if (page.type != tab_tree::TreeNodeType::kSavedPage) {
+    return false;
+  }
+  if (!page.is_temporary || page.parent_id.has_value()) {
+    return true;
+  }
+  return session_bridge_->FindTabByTreeNodeId(page.id) != nullptr ||
+         session_bridge_->tab_tree_store()->IsNodeArchived(page.id) ||
+         session_bridge_->GetRestoredArchivePageIds().contains(page.id);
 }
 
 void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
-  if (!remote_tabs_header_ || !remote_tabs_container_) {
+  if (!remote_tabs_header_ || !remote_tabs_container_ ||
+      !open_tabs_container_ || !open_tabs_header_) {
     return;
   }
+  remote_tabs_container_->RemoveAllChildViews();
   std::vector<views::View*> previous_rows;
-  for (views::View* child : remote_tabs_container_->children()) {
-    previous_rows.push_back(child);
+  for (views::View* child : open_tabs_container_->children()) {
+    if (GetRemoteTabForView(child).has_value()) {
+      previous_rows.push_back(child);
+    }
   }
   for (views::View* row : previous_rows) {
-    remote_tabs_container_->RemoveChildViewT(row);
+    open_tabs_container_->RemoveChildViewT(row);
   }
 
-  size_t row_count = 0;
-  for (const sync::RemoteTabRecord& tab : device_tabs_snapshot_.remote_tabs) {
-    // Provider data is untrusted at the final presentation boundary too.
-    const GURL remote_url(tab.url);
-    if (HasProjectedSharedPage(tab) || tab.tombstone ||
-        !remote_url.is_valid() || !remote_url.SchemeIsHTTPOrHTTPS() ||
-        remote_url.has_username() || remote_url.has_password()) {
-      continue;
+  std::vector<LiveTemporaryRowUnit> live_units =
+      CollectLiveTemporaryRowUnitsFromContainer(
+          open_tabs_container_, session_bridge_, tab_strip_model_);
+  const std::optional<base::Uuid> active_workspace =
+      controller_ ? controller_->view_model().workspace_id() : std::nullopt;
+  // Root temporary pages already have a synchronised sort_key. Use that as
+  // the only cross-device ordering source, never presence activity or the
+  // local TabStripModel order. A native tab can still be active locally while
+  // its row remains at this common position.
+  std::vector<base::Uuid> canonical_temporary_ids;
+  if (active_workspace && session_bridge_ && session_bridge_->is_ready() &&
+      session_bridge_->tab_tree_store()) {
+    std::vector<tab_tree::TreeNode> root_nodes;
+    if (session_bridge_->tab_tree_store()->GetChildren(
+            *active_workspace, std::nullopt, &root_nodes) ==
+        tab_tree::TabTreeStore::Result::kOk) {
+      for (const tab_tree::TreeNode& node : root_nodes) {
+        if (!node.tombstone && node.is_temporary &&
+            !node.parent_id.has_value()) {
+          if (!std::ranges::contains(canonical_temporary_ids, node.id)) {
+            canonical_temporary_ids.push_back(node.id);
+          }
+        }
+      }
     }
+  }
+  const std::vector<size_t> canonical_live_order =
+      CanonicalLiveTemporaryUnitOrder(live_units, canonical_temporary_ids);
+  if (!canonical_temporary_ids.empty()) {
+    const std::vector<views::View*> live_rows(
+        open_tabs_container_->children().begin(),
+        open_tabs_container_->children().end());
+    std::vector<LiveTemporaryRowUnit> ordered_units;
+    ordered_units.reserve(live_units.size());
+    for (size_t position = 0; position < canonical_live_order.size();
+         ++position) {
+      const size_t index = canonical_live_order[position];
+      if (open_tabs_container_->children()[position] != live_rows[index]) {
+        open_tabs_container_->ReorderChildView(live_rows[index], position);
+      }
+      ordered_units.push_back(std::move(live_units[index]));
+    }
+    live_units = std::move(ordered_units);
+  }
+  const bool search_active =
+      !discovery_state_.query.empty() ||
+      (controller_ && controller_->is_search_projection_active());
+  const base::Time now = base::Time::Now();
+  std::vector<base::Uuid> remote_ids;
+  std::vector<std::unique_ptr<views::View>> remote_rows;
+
+  const auto add_remote_row = [&](const sync::RemoteTabRecord& tab,
+                                  const GURL& remote_url) {
     sync::DeviceType device_type = sync::DeviceType::kOther;
     std::u16string device_name;
     std::u16string remote_status =
@@ -229,14 +252,20 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
         remote_status =
             SyncText(u"Gerätezugriff widerrufen", u"Device access revoked");
       } else {
-        const auto session =
-            std::ranges::find(device_tabs_snapshot_.sessions, tab.session_id,
-                              &sync::DeviceSessionRecord::id);
-        if (session != device_tabs_snapshot_.sessions.end() &&
-            session->device_id == tab.device_id && session->active &&
-            !session->tombstone &&
-            base::Time::Now() - session->last_seen <=
-                sync::kRemoteSessionActionableAge) {
+        const auto is_actionable = [&](const sync::DeviceSessionRecord& s) {
+          return s.device_id == tab.device_id && s.active && !s.tombstone &&
+                 now - s.last_seen <= sync::kRemoteSessionActionableAge;
+        };
+        const bool online =
+            tab.session_id.is_valid()
+                ? std::ranges::any_of(
+                      device_tabs_snapshot_.sessions,
+                      [&](const sync::DeviceSessionRecord& s) {
+                        return s.id == tab.session_id && is_actionable(s);
+                      })
+                : std::ranges::any_of(device_tabs_snapshot_.sessions,
+                                      is_actionable);
+        if (online) {
           remote_status = SyncText(u"Online", u"Online");
           remote_actions_available = true;
         } else {
@@ -253,15 +282,68 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
         workspace_name = base::UTF8ToUTF16(workspace->name);
       }
     }
-    if (!discovery_state_.query.empty() &&
-        !discovery_state_.device_tab_ids.contains(
-            base::StrCat({tab.device_id.AsLowercaseString(), ":",
-                          tab.id.AsLowercaseString()}))) {
-      continue;
-    }
     const base::TimeDelta elapsed =
-        std::max(base::TimeDelta(), base::Time::Now() - tab.last_active);
-    remote_tabs_container_->AddChildView(CreateRemoteTabRowView(
+        std::max(base::TimeDelta(), now - tab.last_active);
+    const auto weak_host = weak_ptr_factory_.GetWeakPtr();
+    RemoteTabRowActions actions;
+    actions.open_here = base::BindRepeating(
+        [](base::WeakPtr<BrowserSidebarHostView> host,
+           sync::RemoteTabRecord remote_tab) {
+          if (host && host->OpenRemoteTab(std::move(remote_tab))) {
+            host->ScheduleCloseSidebarDiscoveryAfterActivation();
+          }
+        },
+        weak_host);
+    actions.take_over = base::BindRepeating(
+        [](base::WeakPtr<BrowserSidebarHostView> host,
+           sync::RemoteTabRecord remote_tab) {
+          if (!host || !remote_tab.tree_node_id ||
+              !host->OpenRemoteTab(remote_tab)) {
+            return;
+          }
+          if (auto* open_tab = host->session_bridge_->FindTabByTreeNodeId(
+                  *remote_tab.tree_node_id)) {
+            std::ignore = host->session_bridge_->SaveTabAtWorkspaceRoot(
+                open_tab->GetBrowserWindowInterface(), open_tab);
+          }
+        },
+        weak_host);
+    // Desktop has no Ed25519 signing identity; focus_remote stays null.
+    actions.select = base::BindRepeating(
+        [](base::WeakPtr<BrowserSidebarHostView> host,
+           const sync::RemoteTabRecord& r, const ui::MouseEvent& e) {
+          return host && host->OnRemoteTabMultiSelect(r, e);
+        },
+        weak_host);
+    actions.show_multi_select_menu = base::BindRepeating(
+        [](base::WeakPtr<BrowserSidebarHostView> host,
+           const sync::RemoteTabRecord& remote_tab,
+           const gfx::Point& screen_point,
+           ui::mojom::MenuSourceType source_type) {
+          return host && remote_tab.tree_node_id.has_value() &&
+                 host->ShowMultiSelectionMenu(*remote_tab.tree_node_id,
+                                              screen_point, source_type);
+        },
+        weak_host);
+    if (!search_active) {
+      actions.delete_tab = base::BindRepeating(
+          &BrowserSidebarHostView::DeleteRemoteTab, weak_host);
+    }
+    actions.clear_multi_selection = base::BindRepeating(
+        [](base::WeakPtr<BrowserSidebarHostView> host) {
+          if (host && host->tree_view_) {
+            host->tree_view_->ClearMultiSelection();
+          }
+        },
+        weak_host);
+    remote_ids.push_back(tab.tree_node_id && tab.tree_node_id->is_valid()
+                             ? *tab.tree_node_id
+                             : tab.id);
+    if (tab.tree_node_id && IsRemoteTabSelected(*tab.tree_node_id)) {
+      remote_status.append(SyncText(u" · Auf anderem Gerät aktiv",
+                                    u" · Active on another device"));
+    }
+    remote_rows.push_back(CreateRemoteTabRowView(
         {.tab = tab,
          .device_type = device_type,
          .device_name = std::move(device_name),
@@ -271,69 +353,214 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
                                     ui::TimeFormat::LENGTH_SHORT, elapsed),
          .remote_status = std::move(remote_status),
          .favicon = GetFaviconForUrl(remote_url),
-         .remote_actions_available = remote_actions_available},
-        {.open_here = base::BindRepeating(
-             [](base::WeakPtr<BrowserSidebarHostView> host,
-                sync::RemoteTabRecord remote_tab) {
-               if (host && host->OpenRemoteTab(std::move(remote_tab))) {
-                 host->ScheduleCloseSidebarDiscoveryAfterActivation();
-               }
-             },
-             weak_ptr_factory_.GetWeakPtr()),
-         .take_over = base::BindRepeating(
-             [](base::WeakPtr<BrowserSidebarHostView> host,
-                sync::RemoteTabRecord remote_tab) {
-               if (!host || !remote_tab.tree_node_id ||
-                   !host->OpenRemoteTab(remote_tab)) {
-                 return;
-               }
-               if (auto* tab = host->session_bridge_->FindTabByTreeNodeId(
-                       *remote_tab.tree_node_id)) {
-                 std::ignore = host->session_bridge_->SaveTabAtWorkspaceRoot(
-                     tab->GetBrowserWindowInterface(), tab);
-               }
-             },
-             weak_ptr_factory_.GetWeakPtr()),
-         // Desktop has no Ed25519 signing identity. Companion stays issuer.
-         .focus_remote = {}}));
-    ++row_count;
-  }
-  const bool show_remote_tabs = row_count > 0u;
-  // Like Arc, a tab from another device is an ordinary row marked by its
-  // device icon, not a separate section with its own heading.
-  remote_tabs_header_->SetVisible(false);
-  // Only actual device tabs belong in the sidebar. Global Sync setup and
-  // recovery live in Ahoi Settings, including for a fresh profile.
-  remote_tabs_container_->SetVisible(show_remote_tabs);
-  remote_tabs_container_->InvalidateLayout();
-}
+         .remote_actions_available = remote_actions_available,
+         .selected_elsewhere =
+             tab.tree_node_id && IsRemoteTabSelected(*tab.tree_node_id)},
+        std::move(actions)));
+  };
 
-namespace {
-
-// Tab strip index of the first temporary tab of `workspace`, or -1. A newly
-// opened page inserted there appears at the top of the temporary tabs.
-int FirstTemporaryTabIndex(TabStripModel* tab_strip_model,
-                           SessionBridge* session_bridge,
-                           const std::optional<base::Uuid>& workspace) {
-  if (!tab_strip_model || !session_bridge) {
-    return -1;
-  }
-  for (int index = 0; index < tab_strip_model->count(); ++index) {
-    tabs::TabInterface* const tab = tab_strip_model->GetTabAtIndex(index);
-    if (!tab || tab->IsPinned() ||
-        session_bridge->FindTreeNodeIdForTab(tab).has_value()) {
+  std::set<base::Uuid> handled_tree_node_ids;
+  for (const sync::RemoteTabRecord& tab : device_tabs_snapshot_.remote_tabs) {
+    // Provider data is untrusted at the final presentation boundary too.
+    const GURL remote_url(tab.url);
+    if (HasProjectedSharedPage(tab) || tab.tombstone ||
+        !remote_url.is_valid() || !remote_url.SchemeIsHTTPOrHTTPS() ||
+        remote_url.has_username() || remote_url.has_password()) {
       continue;
     }
-    const std::optional<base::Uuid> tab_workspace =
-        session_bridge->GetWorkspaceForTab(tab);
-    if (!workspace || !tab_workspace || *workspace == *tab_workspace) {
-      return index;
+    if (!search_active && active_workspace.has_value() &&
+        tab.workspace_id.has_value() && *tab.workspace_id != *active_workspace) {
+      continue;
+    }
+    if (search_active &&
+        !discovery_state_.device_tab_ids.contains(
+            base::StrCat({tab.device_id.AsLowercaseString(), ":",
+                          tab.id.AsLowercaseString()}))) {
+      continue;
+    }
+    if (tab.tree_node_id && tab.tree_node_id->is_valid() &&
+        !handled_tree_node_ids.insert(*tab.tree_node_id).second) {
+      continue;
+    }
+    add_remote_row(tab, remote_url);
+  }
+
+  // Remote temporary pages synced via TabTreeStore may exist without a live
+  // RemoteTabRecord (e.g. before presence arrives or while the other device is
+  // offline). Keep them visible in the temporary section rather than "Saved".
+  if (controller_ && session_bridge_ && session_bridge_->is_ready() &&
+      profile_sync_service_) {
+    const SidebarTreeViewModel& tree_model = controller_->view_model();
+    const std::set<base::Uuid> restored_archive_pages =
+        session_bridge_->GetRestoredArchivePageIds();
+    for (const SidebarTreeViewModel::Row& row : tree_model.rows()) {
+      const tab_tree::TreeNode* const node = tree_model.GetNode(row.node_id);
+      if (!node || !node->is_temporary ||
+          handled_tree_node_ids.contains(node->id)) {
+        continue;
+      }
+      const std::optional<base::Uuid> creator =
+          profile_sync_service_->GetSharedTabProvenance(node->id)
+              .creation_device;
+      const SavedRowRuntimeFacts facts{
+          .has_live_tab =
+              session_bridge_->FindTabByTreeNodeId(node->id) != nullptr,
+          .archived =
+              session_bridge_->tab_tree_store() &&
+              session_bridge_->tab_tree_store()->IsNodeArchived(node->id),
+          .created_on_other_device =
+              creator.has_value() &&
+              *creator != profile_sync_service_->local_device_id(),
+          .restored_from_archive = restored_archive_pages.contains(node->id)};
+      if (!ShouldPresentRemoteTemporaryPageRow(*node, facts)) {
+        continue;
+      }
+      if (search_active && !tree_model.IsSearchMatch(node->id)) {
+        continue;
+      }
+      const GURL remote_url = node->url;
+      if (!remote_url.is_valid() || !remote_url.SchemeIsHTTPOrHTTPS() ||
+          remote_url.has_username() || remote_url.has_password()) {
+        continue;
+      }
+      sync::RemoteTabRecord synthesized;
+      synthesized.id = node->id;
+      synthesized.tree_node_id = node->id;
+      synthesized.device_id = *creator;
+      synthesized.workspace_id = node->workspace_id;
+      synthesized.url = remote_url.spec();
+      synthesized.title =
+          base::UTF16ToUTF8(tab_tree::GetSharedPageTitle(*node));
+      synthesized.opened_at = node->created_at;
+      synthesized.last_active = node->modified_at;
+      synthesized.pinned = false;
+      add_remote_row(synthesized, remote_url);
     }
   }
-  return -1;
+  if (!canonical_temporary_ids.empty() && remote_ids.size() > 1u) {
+    const std::vector<base::Uuid> canonical_remote_ids =
+        OrderRemoteTemporaryTabsByCanonicalTree(remote_ids,
+                                                 canonical_temporary_ids);
+    std::vector<base::Uuid> ordered_ids;
+    std::vector<std::unique_ptr<views::View>> ordered_rows;
+    ordered_ids.reserve(remote_ids.size());
+    ordered_rows.reserve(remote_rows.size());
+    for (const base::Uuid& id : canonical_remote_ids) {
+      const auto it = std::ranges::find(remote_ids, id);
+      if (it == remote_ids.end()) {
+        continue;
+      }
+      const size_t index = static_cast<size_t>(it - remote_ids.begin());
+      ordered_ids.push_back(remote_ids[index]);
+      ordered_rows.push_back(std::move(remote_rows[index]));
+    }
+    remote_ids = std::move(ordered_ids);
+    remote_rows = std::move(ordered_rows);
+  }
+  const std::vector<TemporaryRowOrderEntry> empty_order;
+  const std::vector<TemporaryRowOrderEntry>& previous_order =
+      active_workspace.has_value() &&
+              temporary_row_order_by_workspace_.contains(*active_workspace)
+          ? temporary_row_order_by_workspace_.at(*active_workspace)
+          : empty_order;
+  const std::vector<TemporaryRowOrderEntry> canonical_previous_order =
+      BuildCanonicalTemporaryRowAnchors(previous_order,
+                                        canonical_temporary_ids);
+  const std::vector<MergedTemporaryRowRef> merged =
+      MergeTemporarySidebarRows(canonical_previous_order, live_units,
+                                remote_ids);
+  for (size_t pos = 0; pos < merged.size(); ++pos) {
+    const MergedTemporaryRowRef& ref = merged[pos];
+    if (ref.kind == MergedTemporaryRowRef::Kind::kRemote) {
+      open_tabs_container_->AddChildViewAt(std::move(remote_rows[ref.index]),
+                                           pos);
+    }
+  }
+  if (!search_active && active_workspace.has_value()) {
+    const bool retain_missing_store_node = [&]() {
+      if (!profile_sync_service_) {
+        return false;
+      }
+      const sync::SharedTabSyncState& sync_state =
+          profile_sync_service_->shared_tab_sync_state();
+      return !sync_state.projection_ready &&
+             (sync_state.issue == sync::SharedTabSyncIssue::kBootstrapPending ||
+              sync_state.issue == sync::SharedTabSyncIssue::kRecoveryPending ||
+              sync_state.issue == sync::SharedTabSyncIssue::kNativeNotReady);
+    }();
+    const std::set<base::Uuid> restored_archive_pages =
+        session_bridge_ && session_bridge_->is_ready()
+            ? session_bridge_->GetRestoredArchivePageIds()
+            : std::set<base::Uuid>();
+    const auto should_retain_absent_node = [&](const base::Uuid& node_id) {
+      if (!session_bridge_ || !session_bridge_->is_ready() ||
+          !session_bridge_->tab_tree_store()) {
+        return true;
+      }
+      tab_tree::TreeNode page;
+      if (session_bridge_->tab_tree_store()->GetNode(node_id, &page) !=
+          tab_tree::TabTreeStore::Result::kOk) {
+        return retain_missing_store_node;
+      }
+      return !page.tombstone &&
+             page.type == tab_tree::TreeNodeType::kSavedPage &&
+             page.is_temporary && !page.parent_id.has_value() &&
+             page.workspace_id == *active_workspace &&
+             !session_bridge_->tab_tree_store()->IsNodeArchived(page.id) &&
+             !restored_archive_pages.contains(page.id);
+    };
+    temporary_row_order_by_workspace_[*active_workspace] =
+        BuildRetainedTemporaryRowOrder(canonical_previous_order, merged,
+                                       live_units, remote_ids,
+                                       should_retain_absent_node);
+  }
+  // Like Arc, a tab from another device is an ordinary row marked by its
+  // device icon inside the unified temporary list rather than a separate block.
+  remote_tabs_header_->SetVisible(false);
+  remote_tabs_container_->SetVisible(false);
+  remote_tabs_container_->InvalidateLayout();
+  open_tabs_header_->SetVisible(!open_tabs_container_->children().empty() &&
+                                !search_active);
+  open_tabs_container_->InvalidateLayout();
 }
 
-}  // namespace
+int BrowserSidebarHostView::ComputeTemporaryPageInsertIndex(
+    const tab_tree::TreeNode& page) {
+  if (!tab_strip_model_ || !session_bridge_ || !page.is_temporary ||
+      page.parent_id.has_value()) {
+    return -1;
+  }
+  const std::optional<base::Uuid> active_workspace =
+      controller_ ? controller_->view_model().workspace_id() : std::nullopt;
+  const std::optional<base::Uuid> target_workspace =
+      page.workspace_id.is_valid() ? std::make_optional(page.workspace_id)
+                                   : active_workspace;
+  const std::set<tabs::TabInterface*> tree_parented_tabs =
+      controller_ ? CollectTreeParentedTabsForPresentation(target_workspace)
+                  : std::set<tabs::TabInterface*>();
+  const std::vector<LiveTemporaryRowUnit> live_units =
+      CollectLiveTemporaryRowUnitsFromTabStrip(
+          tab_strip_model_, session_bridge_, browser_, tree_parented_tabs,
+          target_workspace);
+  const int first_non_pinned_index =
+      tab_strip_model_->IndexOfFirstNonPinnedTab();
+  int fallback_index = -1;
+  for (const LiveTemporaryRowUnit& unit : live_units) {
+    if (!unit.pinned && unit.first_tab_strip_index >= 0) {
+      fallback_index =
+          std::max(unit.first_tab_strip_index, first_non_pinned_index);
+      break;
+    }
+  }
+  const std::vector<TemporaryRowOrderEntry> empty_order;
+  const std::vector<TemporaryRowOrderEntry>& previous_order =
+      target_workspace.has_value() &&
+              temporary_row_order_by_workspace_.contains(*target_workspace)
+          ? temporary_row_order_by_workspace_.at(*target_workspace)
+          : empty_order;
+  return ComputeRemoteTabInsertIndex(previous_order, live_units, page.id,
+                                     fallback_index, first_non_pinned_index);
+}
 
 bool BrowserSidebarHostView::OpenRemoteTab(sync::RemoteTabRecord tab) {
   if (!tab.tree_node_id || !session_bridge_ || !session_bridge_->is_ready()) {
@@ -345,22 +572,26 @@ bool BrowserSidebarHostView::OpenRemoteTab(sync::RemoteTabRecord tab) {
       page.tombstone) {
     return false;  // Wait for its actual Page, never copy a URL into a new ID.
   }
-  // The device row sits on top of the temporary tabs. Opening it there keeps
-  // the tab in place instead of moving it to the end of the list.
-  return MaterializeSavedPage(page, /*require_local_model=*/false,
-                              /*use_saved_home=*/false,
-                              FirstTemporaryTabIndex(
-                                  tab_strip_model_, session_bridge_,
-                                  controller_->view_model().workspace_id()))
+  // Materialize at the monotonic TabStripModel slot matching the row's visual
+  // position so clicking a remote temporary tab opens it in place.
+  return MaterializeSavedPage(page, false, false,
+                              ComputeTemporaryPageInsertIndex(page))
       .valid;
 }
 
-
 void BrowserSidebarHostView::OnAhoiDeviceTabsChanged(
     const sync::DeviceTabsSnapshot& snapshot) {
+  const base::Uuid local_device_id =
+      profile_sync_service_ ? profile_sync_service_->local_device_id()
+                            : base::Uuid();
+  const bool presentation_changed = HasRemoteDeviceTabsPresentationChange(
+      device_tabs_snapshot_, snapshot, local_device_id);
   device_tabs_snapshot_ = snapshot;
+  if (!presentation_changed) {
+    return;
+  }
   PublishDeviceTabCommands();
-  ScheduleRuntimePresentationRefresh();
+  RefreshRemoteTabSelection();
 }
 
 }  // namespace ahoi::sidebar

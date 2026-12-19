@@ -20,10 +20,8 @@ namespace ahoi::sidebar {
 // selector. Widths are in DIP.
 struct WorkspaceHeaderMetrics {
   int available_width = 0;
-  // Selector with the full workspace name, without the workspace dots.
+  // Selector with the full workspace name.
   int selector_width = 0;
-  // Extra width the workspace dots add to the selector (0 without dots).
-  int indicators_width = 0;
   // Actions that always stay (search) and those that may move into the
   // selector's menu, which already offers them.
   int essential_actions = 0;
@@ -37,7 +35,6 @@ struct WorkspaceHeaderMetrics {
 struct WorkspaceHeaderPlan {
   // The first `collapsed_actions` collapsible actions are hidden.
   int collapsed_actions = 0;
-  bool show_indicators = true;
   // False only when even the most compact plan elides the name.
   bool name_fits = true;
 
@@ -45,10 +42,9 @@ struct WorkspaceHeaderPlan {
                          const WorkspaceHeaderPlan&) = default;
 };
 
-// The workspace name wins over secondary chrome. In order, until the full
-// name fits: the first collapsible action (floating sidebar) moves into
-// the menu, the workspace dots hide, then the remaining collapsible
-// actions move into the menu. Only then does the name elide.
+// The workspace name wins over secondary chrome. Collapsible actions move into
+// the selector's menu in marked order until the full name fits. Only then does
+// the name elide.
 WorkspaceHeaderPlan PlanWorkspaceHeader(const WorkspaceHeaderMetrics& m);
 
 // Row with the workspace selector and the round header actions. The

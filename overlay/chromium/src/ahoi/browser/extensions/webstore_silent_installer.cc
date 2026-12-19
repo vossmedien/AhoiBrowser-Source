@@ -105,16 +105,31 @@ class WebstoreSilentInstall final : public ProfileObserver {
  public:
   WebstoreSilentInstall(Profile* profile,
                         std::string extension_id,
+                        WebstoreSilentInstallOptions options,
                         WebstoreSilentInstallCallback callback)
       : profile_(profile),
         extension_id_(std::move(extension_id)),
+        options_(std::move(options)),
         callback_(std::move(callback)) {
     profile_observation_.Observe(profile_);
   }
 
   ~WebstoreSilentInstall() override = default;
 
+  base::WeakPtr<WebstoreSilentInstall> GetWeakPtr() {
+    return weak_factory_.GetWeakPtr();
+  }
+
+  void Cancel() {
+    callback_.Reset();
+    TeardownAndDelete();
+  }
+
   void Start() {
+    if (!IsAuthorized()) {
+      Finish(base::unexpected(WebstoreSilentInstallError::kInstallFailed));
+      return;
+    }
     auto request = std::make_unique<network::ResourceRequest>();
     request->url = PackageUrl(extension_id_);
     request->method = "GET";
@@ -137,6 +152,11 @@ class WebstoreSilentInstall final : public ProfileObserver {
   }
 
  private:
+  bool IsAuthorized() const {
+    return !options_.activation_authorization ||
+           options_.activation_authorization.Run();
+  }
+
   void OnDownloaded(base::FilePath path) {
     package_path_ = std::move(path);
     const network::mojom::URLResponseHead* head =
@@ -144,6 +164,10 @@ class WebstoreSilentInstall final : public ProfileObserver {
     const int status =
         head && head->headers ? head->headers->response_code() : 0;
     loader_.reset();
+    if (!IsAuthorized()) {
+      Finish(base::unexpected(WebstoreSilentInstallError::kInstallFailed));
+      return;
+    }
     if (package_path_.empty() || status != 200) {
       Finish(base::unexpected(WebstoreSilentInstallError::kDownloadFailed));
       return;
@@ -167,6 +191,10 @@ class WebstoreSilentInstall final : public ProfileObserver {
   }
 
   void OnBlocklistState(::extensions::BlocklistState state) {
+    if (!IsAuthorized()) {
+      Finish(base::unexpected(WebstoreSilentInstallError::kInstallFailed));
+      return;
+    }
     // BLOCKLISTED_UNKNOWN means the server gave no state for an id Safe
     // Browsing already flagged; a silent install would trust it anyway.
     if (state != ::extensions::NOT_BLOCKLISTED) {
@@ -187,6 +215,13 @@ class WebstoreSilentInstall final : public ProfileObserver {
     // agreed to it.
     installer_->set_do_not_sync(true);
     installer_->set_delete_source(false);
+    if (options_.activation_authorization) {
+      installer_->set_activation_authorization(
+          options_.activation_authorization);
+    }
+    if (options_.install_disabled) {
+      installer_->set_install_disabled(true);
+    }
     installer_->AddInstallerCallback(base::BindOnce(
         &WebstoreSilentInstall::OnInstalled, weak_factory_.GetWeakPtr()));
 
@@ -203,7 +238,7 @@ class WebstoreSilentInstall final : public ProfileObserver {
   }
 
   void OnInstalled(const std::optional<::extensions::CrxInstallError>& error) {
-    if (error) {
+    if (!IsAuthorized() || error) {
       Finish(base::unexpected(WebstoreSilentInstallError::kInstallFailed));
       return;
     }
@@ -233,9 +268,7 @@ class WebstoreSilentInstall final : public ProfileObserver {
     Finish(std::move(result));
   }
 
-  // Answers once, releases the package and deletes the transaction.
-  void Finish(base::expected<WebstoreSilentInstallResult,
-                             WebstoreSilentInstallError> result) {
+  void TeardownAndDelete() {
     weak_factory_.InvalidateWeakPtrs();
     profile_observation_.Reset();
     loader_.reset();
@@ -246,8 +279,14 @@ class WebstoreSilentInstall final : public ProfileObserver {
           FROM_HERE, std::move(installer_));
     }
     DeleteFileOffThread(std::move(package_path_));
-    WebstoreSilentInstallCallback callback = std::move(callback_);
     delete this;
+  }
+
+  // Answers once, releases the package and deletes the transaction.
+  void Finish(base::expected<WebstoreSilentInstallResult,
+                             WebstoreSilentInstallError> result) {
+    WebstoreSilentInstallCallback callback = std::move(callback_);
+    TeardownAndDelete();
     if (callback) {
       std::move(callback).Run(std::move(result));
     }
@@ -255,6 +294,7 @@ class WebstoreSilentInstall final : public ProfileObserver {
 
   raw_ptr<Profile> profile_;
   const std::string extension_id_;
+  WebstoreSilentInstallOptions options_;
   WebstoreSilentInstallCallback callback_;
   std::unique_ptr<network::SimpleURLLoader> loader_;
   scoped_refptr<::extensions::CrxInstaller> installer_;
@@ -263,7 +303,64 @@ class WebstoreSilentInstall final : public ProfileObserver {
   base::WeakPtrFactory<WebstoreSilentInstall> weak_factory_{this};
 };
 
+class ScopedHandle final : public WebstoreSilentInstallHandle {
+ public:
+  explicit ScopedHandle(base::WeakPtr<WebstoreSilentInstall> install)
+      : install_(std::move(install)) {}
+  ~ScopedHandle() override {
+    if (install_) {
+      install_->Cancel();
+    }
+  }
+
+ private:
+  base::WeakPtr<WebstoreSilentInstall> install_;
+};
+
 }  // namespace
+
+WebstoreSilentInstallOptions::WebstoreSilentInstallOptions() = default;
+WebstoreSilentInstallOptions::WebstoreSilentInstallOptions(
+    const WebstoreSilentInstallOptions&) = default;
+WebstoreSilentInstallOptions& WebstoreSilentInstallOptions::operator=(
+    const WebstoreSilentInstallOptions&) = default;
+WebstoreSilentInstallOptions::WebstoreSilentInstallOptions(
+    WebstoreSilentInstallOptions&&) = default;
+WebstoreSilentInstallOptions& WebstoreSilentInstallOptions::operator=(
+    WebstoreSilentInstallOptions&&) = default;
+WebstoreSilentInstallOptions::~WebstoreSilentInstallOptions() = default;
+
+std::unique_ptr<WebstoreSilentInstallHandle> StartWebstoreSilentInstall(
+    Profile* profile,
+    const std::string& extension_id,
+    WebstoreSilentInstallOptions options,
+    WebstoreSilentInstallCallback callback) {
+  if (!callback) {
+    return nullptr;
+  }
+  if (!crx_file::id_util::IdIsValid(extension_id)) {
+    std::move(callback).Run(
+        base::unexpected(WebstoreSilentInstallError::kInvalidId));
+    return nullptr;
+  }
+  if (!profile || profile->IsOffTheRecord() || !profile->IsRegularProfile()) {
+    std::move(callback).Run(
+        base::unexpected(WebstoreSilentInstallError::kProfileUnavailable));
+    return nullptr;
+  }
+  if (options.activation_authorization &&
+      !options.activation_authorization.Run()) {
+    std::move(callback).Run(
+        base::unexpected(WebstoreSilentInstallError::kInstallFailed));
+    return nullptr;
+  }
+  // Owns itself until Finish() or handle-driven Cancel().
+  auto* install = new WebstoreSilentInstall(
+      profile, extension_id, std::move(options), std::move(callback));
+  auto handle = std::make_unique<ScopedHandle>(install->GetWeakPtr());
+  install->Start();
+  return handle;
+}
 
 void InstallWebstoreExtensionSilently(Profile* profile,
                                       const std::string& extension_id,
@@ -282,7 +379,7 @@ void InstallWebstoreExtensionSilently(Profile* profile,
     return;
   }
   // Owns itself until Finish().
-  (new WebstoreSilentInstall(profile, extension_id, std::move(callback)))
+  (new WebstoreSilentInstall(profile, extension_id, {}, std::move(callback)))
       ->Start();
 }
 

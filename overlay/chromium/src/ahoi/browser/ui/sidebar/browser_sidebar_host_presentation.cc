@@ -28,6 +28,7 @@
 #include "ahoi/browser/ui/sidebar/sidebar_discovery_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_drag_image.h"
 #include "ahoi/browser/ui/sidebar/sidebar_media_indicator.h"
+#include "ahoi/browser/ui/sidebar/sidebar_multi_selection_paint.h"
 #include "ahoi/browser/ui/sidebar/sidebar_recent_links_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_remote_tab_views.h"
 #include "ahoi/browser/ui/sidebar/sidebar_runtime_tab_views.h"
@@ -37,7 +38,6 @@
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view_delegate.h"
 #include "ahoi/browser/ui/sidebar/sidebar_workspace_dots_view.h"
-#include "ahoi/browser/ui/visual_style.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
@@ -46,20 +46,11 @@
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
-#include "base/pickle.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
-#include "base/task/cancelable_task_tracker.h"
 #include "base/task/single_thread_task_runner.h"
-#include "base/time/time.h"
-#include "base/timer/timer.h"
 #include "base/uuid.h"
-#include "cc/paint/paint_flags.h"
-#include "chrome/app/chrome_command_ids.h"
-#include "chrome/app/vector_icons/vector_icons.h"
-#include "chrome/browser/favicon/favicon_service_factory.h"
-#include "chrome/browser/history/history_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/bookmarks/bookmark_utils.h"
 #include "chrome/browser/ui/browser.h"
@@ -232,26 +223,6 @@ bool BrowserSidebarHostView::OnKeyPressed(const ui::KeyEvent& event) {
   return views::View::OnKeyPressed(event);
 }
 
-std::u16string BrowserSidebarHostView::GetSavedPageStatusText(
-    const tab_tree::TreeNode& node) const {
-  auto status =
-      GetTabAlertStatusText(session_bridge_->FindTabByTreeNodeId(node.id));
-  if (node.is_temporary) {
-    if (!status.empty()) {
-      status += u" — ";
-    }
-    status += GetSharedTabOriginText(node.id);
-  }
-  if (IsSavedPageBookmarked(node)) {
-    if (!status.empty()) {
-      status += u" — ";
-    }
-    status +=
-        l10n_util::GetStringUTF16(IDS_NTP_MODULES_HISTORY_CLUSTERS_BOOKMARKED);
-  }
-  return status;
-}
-
 bool BrowserSidebarHostView::IsSavedPageBookmarked(
     const tab_tree::TreeNode& node) const {
   if (node.type != tab_tree::TreeNodeType::kSavedPage) {
@@ -265,32 +236,26 @@ bool BrowserSidebarHostView::IsSavedPageBookmarked(
 
 void BrowserSidebarHostView::RefreshThumbnailCache() {
   if (!tab_strip_model_) {
-    thumbnails_.tab_cache.clear();
+    thumbnails_.ResetLiveCache();
     return;
   }
 
+  // Subscriptions open lazily on hover/drag/preview; only prune closed tabs.
   std::set<int> live_handles;
   for (tabs::TabInterface* tab : *tab_strip_model_) {
-    if (!tab) {
-      continue;
+    if (tab) {
+      live_handles.insert(tab->GetHandle().raw_value());
     }
-    const int handle = tab->GetHandle().raw_value();
-    live_handles.insert(handle);
-    auto [it, inserted] = thumbnails_.tab_cache.try_emplace(handle, nullptr);
-    if (inserted) {
-      it->second = std::make_unique<CachedTabThumbnail>(
-          base::BindRepeating(&BrowserSidebarHostView::OnTabThumbnailChanged,
-                              weak_ptr_factory_.GetWeakPtr(), handle));
-    }
-    it->second->Observe(tab);
   }
   for (auto it = thumbnails_.tab_cache.begin();
        it != thumbnails_.tab_cache.end();) {
-    if (!live_handles.contains(it->first)) {
-      it = thumbnails_.tab_cache.erase(it);
-    } else {
+    if (live_handles.contains(it->first)) {
       ++it;
+      continue;
     }
+    thumbnails_.active_subscription_handles.erase(it->first);
+    thumbnails_.tab_cache_recency.erase(it->first);
+    it = thumbnails_.tab_cache.erase(it);
   }
 }
 
@@ -319,12 +284,15 @@ std::vector<gfx::ImageSkia> BrowserSidebarHostView::GetCachedDragThumbnails(
 
 void BrowserSidebarHostView::RefreshRuntimePresentation(
     bool refresh_auxiliary) {
-  if (!runtime_refresh_gate_.BeginRefresh(IsSidebarDragActive())) {
+  bool structure_dirty = false;
+  if (!runtime_refresh_.gate.BeginRefresh(IsSidebarDragActive(),
+                                          &structure_dirty)) {
     // Thumbnail capture, media state and remote-tab updates are asynchronous.
     // Rebuilding here would RemoveAllChildViews(), destroy the native drag
     // source and make the group/split targets flash away mid-gesture.
     return;
   }
+  runtime_refresh_.coalesce_timer.Stop();
   if (auto* groups = session_bridge_->GetTabGroupSidebarAdapter(browser_)) {
     const auto workspace = controller_->view_model().workspace_id();
     if (workspace && groups->IsTitleEditing(*workspace)) {
@@ -335,7 +303,7 @@ void BrowserSidebarHostView::RefreshRuntimePresentation(
   }
   // A synchronous first projection invalidates constructor-time refresh tasks;
   // their callbacks carry the older generation and become harmless no-ops.
-  ++runtime_refresh_generation_;
+  ++runtime_refresh_.generation;
   if (!tab_strip_model_ || !open_tabs_container_ || !open_tabs_header_) {
     return;
   }
@@ -352,7 +320,7 @@ void BrowserSidebarHostView::RefreshRuntimePresentation(
     primary_result_before_refresh->row = nullptr;
   }
   ClearSidebarDiscoveryPrimarySelection(/*restore_tree_selection=*/false);
-  if (runtime_auxiliary_ready_ && refresh_auxiliary) {
+  if (runtime_refresh_.auxiliary_ready && refresh_auxiliary) {
     RefreshThumbnailCache();
     RefreshMediaTrackers();
     PublishLocalDeviceTabs();
@@ -474,12 +442,13 @@ void BrowserSidebarHostView::RefreshRuntimePresentation(
     const auto shared_id = session_bridge_->FindSharedTreeNodeIdForTab(tab);
     auto status = GetTabAlertStatusText(tab);
     ui::ImageModel origin_badge;
-    if (!saved_node_id && shared_id) {
+    const bool remote_selected = shared_id && IsRemoteTabSelected(*shared_id);
+    if (shared_id && (!saved_node_id || remote_selected)) {
       origin_badge = GetSharedTabOriginIcon(*shared_id);
       if (!status.empty()) {
         status += u" — ";
       }
-      status += GetSharedTabOriginText(*shared_id);
+      status += GetSharedTabOriginText(*shared_id, !saved_node_id);
     }
     const bool bookmarked =
         tab->GetContents() &&
@@ -491,7 +460,7 @@ void BrowserSidebarHostView::RefreshRuntimePresentation(
       status += l10n_util::GetStringUTF16(
           IDS_NTP_MODULES_HISTORY_CLUSTERS_BOOKMARKED);
     }
-    return CreateOpenTabRowView(
+    auto row = CreateOpenTabRowView(
         tab, saved_node_id, GetLiveTabFavicon(tab), GetMediaAlertForTab(tab),
         std::move(status), tab == tab_strip_model_->GetActiveTab(),
         ahoi::memory::IsTabSleeping(tab), /*drag_enabled=*/!search_active,
@@ -547,6 +516,10 @@ void BrowserSidebarHostView::RefreshRuntimePresentation(
             },
             weak_ptr_factory_.GetWeakPtr()),
         unread_badges);
+    if (remote_selected) {
+      row->SetBorder(CreateRemoteSelectionDot());
+    }
+    return row;
   };
 
   // Rebuild open rows, including saved members of native groups, from Chromium's
@@ -698,16 +671,21 @@ void BrowserSidebarHostView::RefreshRuntimePresentation(
   open_tabs_header_->SetVisible(has_open_tabs && !search_active);
   open_tabs_container_->SetVisible(true);
   open_tabs_container_->InvalidateLayout();
-  if (runtime_auxiliary_ready_) {
+  if (runtime_refresh_.auxiliary_ready) {
     RefreshRemoteTabPresentation();
   }
   scroll_view_->InvalidateLayout();
   if (tree_view_) {
-    // Bindings between saved nodes and live tabs can settle one task after a
-    // split observer callback. Recompute visual rows (including preferred
-    // height) on every coalesced runtime refresh so the actual SplitTabData
-    // always wins over callback timing.
-    tree_view_->OnSplitGroupsChanged();
+    const std::vector<std::vector<base::Uuid>> split_groups =
+        GetSplitSavedPageGroups();
+    const bool split_groups_changed =
+        split_groups != runtime_refresh_.last_presented_split_groups;
+    runtime_refresh_.last_presented_split_groups = split_groups;
+    if (structure_dirty || split_groups_changed) {
+      tree_view_->OnSplitGroupsChanged();
+    } else {
+      tree_view_->OnRuntimePresentationChanged();
+    }
     tree_view_->PruneMultiSelectionToVisibleRows();
   }
   RebuildSidebarDiscoveryPrimaryResults();

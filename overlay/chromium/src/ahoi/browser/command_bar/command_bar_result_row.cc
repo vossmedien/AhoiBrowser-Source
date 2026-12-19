@@ -344,9 +344,7 @@ void CommandBarResultRow::UpdateBackground() {
   const bool hovered = GetState() == ButtonState::STATE_HOVERED;
   const bool pressed = GetState() == ButtonState::STATE_PRESSED;
   // Rows stay transparent unless they carry semantic or interaction state.
-  // The selected row (the Enter target) always reads as selected: a blue
-  // tint with an inset outline. Pointer hover alone only lifts a row that is
-  // not the selection.
+  // The Enter target stays distinct even when the pointer rests elsewhere.
   std::optional<CommandBarColor> fill;
   std::optional<CommandBarColor> stroke;
   if (pressed || selected_or_focused) {
@@ -357,13 +355,14 @@ void CommandBarResultRow::UpdateBackground() {
   } else if (is_active_tab_) {
     fill = CommandBarColor::kActiveTabSurface;
   }
-  surface_fill_ = fill;
-  surface_stroke_ = stroke;
-  SetBackground(fill.has_value()
-                    ? CreateCommandBarSurface(
-                          fill, visual_style::kCommandBarResultCornerRadius,
-                          stroke)
-                    : nullptr);
+  if (fill != surface_fill_ || stroke != surface_stroke_) {
+    surface_fill_ = fill;
+    surface_stroke_ = stroke;
+    SetBackground(fill ? CreateCommandBarSurface(
+                             fill, visual_style::kCommandBarResultCornerRadius,
+                             stroke)
+                       : nullptr);
+  }
   if (title_) {
     title_->SetCommandBarColor(selected_or_focused ? CommandBarColor::kText
                                                    : title_color_);

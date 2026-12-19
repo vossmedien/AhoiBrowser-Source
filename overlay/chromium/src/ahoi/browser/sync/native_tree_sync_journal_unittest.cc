@@ -7,7 +7,9 @@
 #include <string>
 #include <utility>
 #include <variant>
+#include <vector>
 
+#include "ahoi/browser/sync/device_tabs_service.h"
 #include "ahoi/browser/sync/hybrid_logical_clock.h"
 #include "ahoi/browser/sync/sync_merge.h"
 #include "ahoi/browser/sync/sync_store.h"
@@ -349,6 +351,164 @@ TEST_F(NativeTreeSyncJournalThemeTest, OlderBaselineKeepsTheLaterThemeEdit) {
   workspace().modified_at = At() + base::Seconds(20);
   EXPECT_TRUE(Reconcile());
   EXPECT_EQ(local, Shared().theme);
+}
+
+TEST(NativeTreeSyncJournalTest,
+     TemporaryTabTombstonePropagatesToSyncStoreAndConvergesWithoutEcho) {
+  SyncStore store_a;
+  SyncStore store_b;
+  ASSERT_TRUE(store_a.InitializeInMemory());
+  ASSERT_TRUE(store_b.InitializeInMemory());
+  const base::Uuid device_a = Id(1);
+  const base::Uuid device_b = Id(2);
+  HybridLogicalClock clock_a(device_a.AsLowercaseString());
+  HybridLogicalClock clock_b(device_b.AsLowercaseString());
+  NativeTreeSyncJournal journal_a(&store_a);
+  NativeTreeSyncJournal journal_b(&store_b);
+
+  const base::Time now = base::Time::Now();
+  const tab_tree::Workspace workspace{.id = Id(10),
+                                      .name = u"Workspace",
+                                      .sort_key = "0",
+                                      .created_at = now - base::Seconds(10),
+                                      .modified_at = now - base::Seconds(10)};
+  const tab_tree::TreeNode temp_page{
+      .id = Id(20),
+      .workspace_id = workspace.id,
+      .type = tab_tree::TreeNodeType::kSavedPage,
+      .title = u"Temporary",
+      .url = GURL("https://example.test/temp"),
+      .sort_key = "@",
+      .created_at = now - base::Seconds(10),
+      .modified_at = now - base::Seconds(10),
+      .is_temporary = true,
+      .target_kind = SharedTabTargetKind::kWeb};
+
+  NativeTreeSyncSnapshot native_a;
+  native_a.tree.workspaces.push_back(workspace);
+  native_a.tree.nodes.push_back(temp_page);
+  bool wrote = false;
+  ASSERT_TRUE(
+      journal_a.ReconcileLocal(native_a, &clock_a, Approved(), Approved(),
+                               &wrote));
+  ASSERT_TRUE(wrote);
+  const auto receipt_a = journal_a.PlanProjection(native_a.tree, Approved());
+  ASSERT_TRUE(receipt_a);
+  native_a.baseline_receipt = *receipt_a;
+
+  // Deliver initial shared workspace + temporary page to Mac B, plus Mac A's
+  // active device/session and live RemoteTabRecord pointing to temp_page.
+  std::vector<SyncChange> initial_outbox;
+  ASSERT_EQ(Result::kOk, store_a.ReadOutbox(20, &initial_outbox));
+  ASSERT_FALSE(initial_outbox.empty());
+  std::vector<std::string> ack_ids;
+  for (const SyncChange& change : initial_outbox) {
+    ack_ids.push_back(change.mutation_id);
+  }
+  ASSERT_EQ(Result::kOk, store_a.AcknowledgeOutbox(ack_ids));
+  ASSERT_EQ(Result::kOk, store_b.ApplyRemoteBatch(
+                             {.changes = initial_outbox,
+                              .next_change_token = "tok-1"},
+                             Approved()));
+
+  auto put_stamped = [&](SyncRecord record) {
+    ASSERT_TRUE(StampLocalMutation(/*existing=*/nullptr, &record));
+    ASSERT_EQ(Result::kOk, store_b.PutLocalRecord(record));
+  };
+  put_stamped(DeviceRecord{.id = device_a,
+                           .type = DeviceType::kMacDesktop,
+                           .display_name = "Mac A",
+                           .created_at = now - base::Seconds(10),
+                           .last_seen = now,
+                           .version = {.stamp = clock_a.Tick(now)}});
+  put_stamped(DeviceSessionRecord{.id = Id(31),
+                                  .device_id = device_a,
+                                  .started_at = now - base::Seconds(10),
+                                  .last_seen = now,
+                                  .active = true,
+                                  .version = {.stamp = clock_a.Tick(now)}});
+  put_stamped(RemoteTabRecord{.id = Id(30),
+                              .device_id = device_a,
+                              .session_id = Id(31),
+                              .workspace_id = workspace.id,
+                              .url = "https://example.test/temp",
+                              .title = "Temporary",
+                              .opened_at = now - base::Seconds(10),
+                              .last_active = now,
+                              .pinned = false,
+                              .version = {.stamp = clock_a.Tick(now)},
+                              .tree_node_id = temp_page.id,
+                              .target_kind = SharedTabTargetKind::kWeb});
+  DeviceTabsService device_tabs_b(&store_b, device_b);
+  ASSERT_EQ(Result::kOk, device_tabs_b.Refresh());
+  ASSERT_EQ(1u, device_tabs_b.GetSnapshot().remote_tabs.size());
+
+  // Mac A closes/deletes the temporary tab, tombstoning the TreeNode.
+  native_a.tree.nodes.front().tombstone = true;
+  native_a.tree.nodes.front().modified_at = now + base::Seconds(5);
+  wrote = false;
+  ASSERT_TRUE(
+      journal_a.ReconcileLocal(native_a, &clock_a, Approved(), Approved(),
+                               &wrote));
+  EXPECT_TRUE(wrote);
+
+  SyncRecord record_a;
+  ASSERT_EQ(Result::kOk,
+            store_a.GetRecord(EntityType::kTreeNode, temp_page.id, &record_a));
+  const auto& tombstoned_a = std::get<TreeNodeRecord>(record_a);
+  EXPECT_TRUE(tombstoned_a.tombstone);
+  EXPECT_TRUE(tombstoned_a.is_temporary);
+
+  std::vector<SyncChange> delete_outbox;
+  ASSERT_EQ(Result::kOk, store_a.ReadOutbox(20, &delete_outbox));
+  ASSERT_EQ(1u, delete_outbox.size());
+  ASSERT_EQ(Result::kOk, store_b.ApplyRemoteBatch(
+                             {.changes = delete_outbox,
+                              .next_change_token = "tok-2"},
+                             Approved()));
+
+  // Mac B's DeviceTabsService immediately drops the stale remote tab row.
+  ASSERT_EQ(Result::kOk, device_tabs_b.Refresh());
+  EXPECT_TRUE(device_tabs_b.GetSnapshot().remote_tabs.empty());
+
+  // Mac B projects the remote tombstone into its TabTreeSnapshot and does not
+  // emit any echo mutation back to SyncStore.
+  std::vector<SyncRecord> ws_records;
+  std::vector<SyncRecord> node_records;
+  ASSERT_EQ(Result::kOk, store_b.GetRecords(EntityType::kWorkspace, &ws_records));
+  ASSERT_EQ(Result::kOk,
+            store_b.GetRecords(EntityType::kTreeNode, &node_records));
+  std::vector<WorkspaceRecord> workspaces_b;
+  for (const SyncRecord& rec : ws_records) {
+    workspaces_b.push_back(std::get<WorkspaceRecord>(rec));
+  }
+  std::vector<TreeNodeRecord> nodes_b;
+  for (const SyncRecord& rec : node_records) {
+    nodes_b.push_back(std::get<TreeNodeRecord>(rec));
+  }
+  tab_tree::TabTreeSnapshot local_b;
+  local_b.workspaces.push_back(workspace);
+  local_b.nodes.push_back(temp_page);
+  const auto projected_b =
+      ReconcileTabTreeRecords(local_b, workspaces_b, nodes_b);
+  ASSERT_TRUE(projected_b.has_value());
+  ASSERT_EQ(1u, projected_b->nodes.size());
+  EXPECT_TRUE(projected_b->nodes.front().tombstone);
+  EXPECT_TRUE(projected_b->nodes.front().is_temporary);
+
+  const auto receipt_b = journal_b.PlanProjection(*projected_b, Approved());
+  ASSERT_TRUE(receipt_b);
+  NativeTreeSyncSnapshot native_b{.tree = *projected_b,
+                                  .baseline_receipt = *receipt_b};
+  wrote = true;
+  ASSERT_TRUE(
+      journal_b.ReconcileLocal(native_b, &clock_b, Approved(), Approved(),
+                               &wrote));
+  EXPECT_FALSE(wrote);
+  SyncRecord record_b;
+  ASSERT_EQ(Result::kOk,
+            store_b.GetRecord(EntityType::kTreeNode, temp_page.id, &record_b));
+  EXPECT_TRUE(std::get<TreeNodeRecord>(record_b).tombstone);
 }
 
 }  // namespace ahoi::sync

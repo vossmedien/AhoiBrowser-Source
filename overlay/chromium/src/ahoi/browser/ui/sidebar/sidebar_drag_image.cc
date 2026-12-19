@@ -87,9 +87,8 @@ gfx::ImageSkia PrepareThumbnail(const gfx::ImageSkia& source,
   }
   gfx::Rect crop(source.size());
   if (!fit && source.width() >= 224 && source.height() >= 126) {
-    // Preserve ThumbnailImage's former 224x126 subscription crop for normal
-    // hover and all drag cards. That private Chromium helper centers wide
-    // captures and keeps the top of tall captures; split hover alone skips it.
+    // Only drag cards retain ThumbnailImage's former 224x126 crop: center
+    // wide captures and keep the top of tall ones.
     const float desired_aspect = 224.0f / 126.0f;
     const float source_aspect =
         static_cast<float>(source.width()) / source.height();
@@ -107,8 +106,8 @@ gfx::ImageSkia PrepareThumbnail(const gfx::ImageSkia& source,
       static_cast<double>(target_size.width()) / target_size.height();
   gfx::Size resized_size = target_size;
   if (fit) {
-    // Split hover tiles are narrow; cropping them to fill discards most of a
-    // landscape page. Keep the complete capture and center it in the tile.
+    // Hover shows the full viewport, including desktop sidebars and footers.
+    // PaintThumbnailTile centers the result in any remaining space.
     const double scale = std::min(
         static_cast<double>(target_size.width()) / source.width(),
         static_cast<double>(target_size.height()) / source.height());
@@ -185,7 +184,7 @@ class SidebarDragPreviewView final : public views::View {
                          std::vector<gfx::ImageSkia> thumbnails,
                          bool pad_for_native_drag,
                          bool force_thumbnail_area,
-                         bool split_hover)
+                         bool hover)
       : card_color_(colors ? colors->GetColor(visual_style::kRaisedSurface)
                            : SkColorSetRGB(248, 248, 248)),
         text_color_(colors ? colors->GetColor(visual_style::kText)
@@ -198,7 +197,7 @@ class SidebarDragPreviewView final : public views::View {
         title_(std::move(title)),
         thumbnails_(std::move(thumbnails)),
         represented_tab_count_(std::max<size_t>(1u, thumbnails_.size())),
-        split_hover_(split_hover),
+        hover_(hover),
         show_thumbnail_area_(
             force_thumbnail_area || thumbnails_.size() > 1u ||
             std::ranges::any_of(thumbnails_,
@@ -219,7 +218,7 @@ class SidebarDragPreviewView final : public views::View {
   void OnPaint(gfx::Canvas* canvas) override {
     views::View::OnPaint(canvas);
     gfx::RectF card(visible_preview_x_, 0, kVisiblePreviewWidth, height());
-    if (split_hover_) {
+    if (hover_ && thumbnails_.size() > 1u) {
       // The native hover bubble already owns the surface, border and shadow.
       // Drag cards still need their own chrome; ordinary previews stay intact.
       PaintHeader(canvas, card);
@@ -278,7 +277,7 @@ class SidebarDragPreviewView final : public views::View {
     }
 
     std::u16string display_title = title_;
-    if (represented_tab_count_ > 1u && !split_hover_) {
+    if (represented_tab_count_ > 1u && !hover_) {
       display_title.append(u"  +");
       display_title.append(base::NumberToString16(represented_tab_count_ - 1u));
     }
@@ -302,7 +301,7 @@ class SidebarDragPreviewView final : public views::View {
   }
 
   void PaintThumbnails(gfx::Canvas* canvas, const gfx::RectF& card) {
-    const int gap = split_hover_ ? 7 : kThumbnailGap;
+    const int gap = hover_ ? 7 : kThumbnailGap;
     const gfx::Rect content(
         static_cast<int>(card.x()) + 7,
         static_cast<int>(card.y()) + kHeaderHeight,
@@ -311,12 +310,12 @@ class SidebarDragPreviewView final : public views::View {
     if (thumbnails_.size() == 1u) {
       const gfx::ImageSkia thumbnail =
           PrepareThumbnail(thumbnails_.front(), content.size(),
-                            canvas->image_scale(), split_hover_);
+                            canvas->image_scale(), hover_);
       PaintThumbnailTile(canvas, thumbnail, content);
       return;
     }
 
-    if (split_hover_ && thumbnails_.size() == 2u) {
+    if (hover_ && thumbnails_.size() == 2u) {
       // The row spans the full bubble width: left margin, gap and right margin
       // share the leftover width evenly.
       const gfx::Rect row(static_cast<int>(card.x()), content.y(),
@@ -361,7 +360,7 @@ class SidebarDragPreviewView final : public views::View {
         PaintThumbnailTile(
             canvas,
             PrepareThumbnail(thumbnails_[index], tile.size(),
-                              canvas->image_scale(), split_hover_),
+                              canvas->image_scale(), hover_),
             tile);
       }
       return;
@@ -372,7 +371,7 @@ class SidebarDragPreviewView final : public views::View {
                           content.height());
     const gfx::ImageSkia first_image =
         PrepareThumbnail(thumbnails_[0], first.size(), canvas->image_scale(),
-                         split_hover_);
+                         hover_);
     PaintThumbnailTile(canvas, first_image, first);
 
     const gfx::Rect remainder(first.right() + gap, content.y(),
@@ -381,7 +380,7 @@ class SidebarDragPreviewView final : public views::View {
     if (thumbnails_.size() == 2u) {
       const gfx::ImageSkia second =
           PrepareThumbnail(thumbnails_[1], remainder.size(),
-                            canvas->image_scale(), split_hover_);
+                            canvas->image_scale(), hover_);
       PaintThumbnailTile(canvas, second, remainder);
       return;
     }
@@ -394,10 +393,10 @@ class SidebarDragPreviewView final : public views::View {
                            remainder.bottom() - top.bottom() - gap);
     const gfx::ImageSkia second =
         PrepareThumbnail(thumbnails_[1], top.size(), canvas->image_scale(),
-                         split_hover_);
+                         hover_);
     const gfx::ImageSkia third =
         PrepareThumbnail(thumbnails_[2], bottom.size(), canvas->image_scale(),
-                         split_hover_);
+                         hover_);
     PaintThumbnailTile(canvas, second, top);
     PaintThumbnailTile(canvas, third, bottom);
   }
@@ -433,7 +432,7 @@ class SidebarDragPreviewView final : public views::View {
   const std::u16string title_;
   std::vector<gfx::ImageSkia> thumbnails_;
   const size_t represented_tab_count_;
-  const bool split_hover_;
+  const bool hover_;
   const bool show_thumbnail_area_;
   const int canvas_width_;
   const int visible_preview_x_;
@@ -469,7 +468,7 @@ gfx::ImageSkia BuildSidebarPreviewImage(
   SidebarDragPreviewView preview(color_provider, favicon, title,
                                  cached_thumbnails, pad_for_native_drag,
                                  force_thumbnail_area,
-                                 !allow_fallback && cached_thumbnails.size() > 1u);
+                                 /*hover=*/!allow_fallback);
   SkBitmap bitmap;
   preview.Paint(views::PaintInfo::CreateRootPaintInfo(
       ui::CanvasPainter(&bitmap, preview.size(), raster_scale,

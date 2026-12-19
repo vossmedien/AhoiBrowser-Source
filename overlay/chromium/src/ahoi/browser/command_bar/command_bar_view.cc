@@ -159,8 +159,6 @@ CommandBarView::CommandBarView(CommandBarDisposition disposition,
   auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
       views::BoxLayout::Orientation::kVertical, gfx::Insets(),
       visual_style::kCommandBarVerticalSpacing));
-  // The panel surface belongs to OnAppearanceChanged(). Child rows remain
-  // independent so selection/hover cards stay readable in glass mode.
   SetBackground(nullptr);
   GetViewAccessibility().SetRole(ax::mojom::Role::kGroup);
 
@@ -170,7 +168,8 @@ CommandBarView::CommandBarView(CommandBarDisposition disposition,
                 visual_style::kCommandBarInputHeight));
   input_shell->SetBackground(
       CreateCommandBarSurface(CommandBarColor::kInputFill,
-                              visual_style::kCommandBarInputCornerRadius));
+                              visual_style::kCommandBarInputCornerRadius,
+                              CommandBarColor::kDivider));
   auto* input_layout =
       input_shell->SetLayoutManager(std::make_unique<views::BoxLayout>(
           views::BoxLayout::Orientation::kHorizontal,
@@ -273,8 +272,6 @@ void CommandBarView::OnAppearanceChanged(
     panel_material_.Apply(this, policy);
     return;
   }
-  // Dark appearance: the design's opaque #232529 panel. The material stays
-  // opaque (no native glass) and the panel paints the command bar surface.
   appearance::GlassPolicy opaque = policy;
   opaque.enabled = false;
   panel_material_.Apply(this, opaque);
@@ -579,7 +576,7 @@ void CommandBarView::SelectIndex(std::optional<size_t> index,
   const bool changed =
       index != selected_index_ || by_user != selection_by_user_;
   selection_by_user_ = by_user && index.has_value();
-  if (selected_index_.has_value() && *selected_index_ < rows_.size()) {
+  if (selected_index_ && index != selected_index_ && *selected_index_ < rows_.size()) {
     rows_[*selected_index_]->SetCommandBarSelected(false);
   }
 
@@ -716,7 +713,10 @@ void CommandBarView::OnResultPointer(size_t index,
     }
     pointer_armed_ = true;
   }
-  SelectIndex(index, /*request_focus=*/false, /*by_user=*/true);
+  // Moving within a row must not relayout the keycap or reset VoiceOver.
+  if (index != selected_index_ || !selection_by_user_) {
+    SelectIndex(index, /*request_focus=*/false, /*by_user=*/true);
+  }
 }
 
 void CommandBarView::CloseCommandBar() {

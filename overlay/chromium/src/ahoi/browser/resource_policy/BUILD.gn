@@ -3,22 +3,36 @@
 
 import("//testing/test.gni")
 
+source_set("resource_policy_core") {
+  sources = [
+    "resource_policy_prefs.cc",
+    "resource_policy_prefs.h",
+    "resource_policy_types.cc",
+    "resource_policy_types.h",
+  ]
+
+  public_deps = [ "//url" ]
+
+  deps = [
+    "//base",
+    "//components/performance_manager",
+    "//components/prefs",
+  ]
+}
+
 source_set("resource_policy") {
   sources = [
     "resource_policy_evidence.cc",
-    "resource_policy_prefs.cc",
-    "resource_policy_prefs.h",
     "resource_policy_service.cc",
     "resource_policy_service.h",
     "resource_policy_service_factory.cc",
     "resource_policy_service_factory.h",
     "resource_policy_service_internal.h",
     "resource_policy_service_runtime.cc",
-    "resource_policy_types.cc",
-    "resource_policy_types.h",
   ]
 
   public_deps = [
+    ":resource_policy_core",
     "//base",
     "//chrome/browser/profiles:profile",
     "//components/keyed_service/core",
@@ -48,7 +62,7 @@ source_set("unit_tests") {
   testonly = true
   sources = [ "resource_policy_unittest.cc" ]
   deps = [
-    ":resource_policy",
+    ":resource_policy_core",
     "//components/performance_manager",
     "//components/prefs:test_support",
     "//testing/gtest",

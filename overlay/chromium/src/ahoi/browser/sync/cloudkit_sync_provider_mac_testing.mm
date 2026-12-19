@@ -11,6 +11,7 @@ void CloudKitSyncProviderMac::Core::LoadInboxForTesting() {
   base::AutoLock guard(lock_);
   LoadInbox();
   HydrateDeferredBookmarks();
+  HydrateDeferredSettings();
 }
 
 void CloudKitSyncProviderMac::Core::ReceiveRecordForTesting(CKRecord* record) {
@@ -30,6 +31,7 @@ void CloudKitSyncProviderMac::Core::ReadCachedChangesForTesting(
     base::AutoLock guard(lock_);
     AcknowledgeLastDelivery(token);
     HydrateDeferredBookmarks();
+    HydrateDeferredSettings();
     generation = transport_generation_;
     download_base_token_ = std::move(token);
     download_callback_ = std::move(callback);
@@ -80,7 +82,8 @@ CloudKitSyncProviderMac::CreateForConsentTesting(
     const base::FilePath& path,
     std::unique_ptr<SyncPayloadCryptor> cryptor,
     bool enabled,
-    std::string verified_account_record_name) {
+    std::string verified_account_record_name,
+    SettingAuthorizationSource setting_authorization) {
   CloudKitSyncConfigurationMac configuration;
   if (!verified_account_record_name.empty()) {
     configuration.verified_account_record_name =
@@ -89,9 +92,10 @@ CloudKitSyncProviderMac::CreateForConsentTesting(
     configuration.verified_key_authorization =
         base::BindRepeating([] { return true; });
   }
-  auto core =
-      std::make_shared<Core>(configuration, path, std::move(cryptor), enabled,
-                             base::BindRepeating([] { return true; }));
+  auto core = std::make_shared<Core>(
+      configuration, path, std::move(cryptor), enabled,
+      base::BindRepeating([] { return true; }),
+      std::move(setting_authorization));
   core->LoadInboxForTesting();
   return std::unique_ptr<CloudKitSyncProviderMac>(
       new CloudKitSyncProviderMac(std::move(core)));

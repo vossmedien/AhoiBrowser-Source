@@ -1,11 +1,12 @@
 // Copyright 2026 The AhoiBrowser Authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Issue #122: a lone tap of Command shows the hidden address bar, and the next
-// tap hides it again. The Command key's flags-changed events go through the
+// Issue #122 + Command+Shift trigger: a lone tap of Command+Shift shows the
+// hidden address bar, and the next tap hides it again; lone Command or lone
+// Shift never reveals it. The modifier flags-changed events go through the
 // application's own event queue into the browser window, so the window's
-// event monitor, the tap detector and the navigation surface run as they do
-// for a real key.
+// event monitor, the chord/tap detector and the navigation surface run as they
+// do for real keys.
 //
 // Cause of the regression (23 Nov): key status moving within the browser
 // window in the middle of the chord, to one of its own child windows or back,
@@ -42,20 +43,56 @@
 namespace {
 
 constexpr unsigned short kCommandKeyCode = 55;  // kVK_Command
+constexpr unsigned short kShiftKeyCode = 56;    // kVK_Shift
+constexpr unsigned short kZKeyCode = 6;         // kVK_ANSI_Z
 constexpr unsigned short kTKeyCode = 17;        // kVK_ANSI_T
 
-void PostCommandFlags(NSWindow* window, bool down) {
+void PostModifierFlags(NSWindow* window,
+                       NSEventModifierFlags flags,
+                       unsigned short key_code) {
   NSEvent* event =
       [NSEvent keyEventWithType:NSEventTypeFlagsChanged
                              location:NSZeroPoint
-                        modifierFlags:down ? NSEventModifierFlagCommand : 0
+                        modifierFlags:flags
                             timestamp:NSProcessInfo.processInfo.systemUptime
                          windowNumber:window.windowNumber
                               context:nil
                            characters:@""
           charactersIgnoringModifiers:@""
                             isARepeat:NO
-                              keyCode:kCommandKeyCode];
+                              keyCode:key_code];
+  [NSApp postEvent:event atStart:NO];
+}
+
+void PostCommandShiftDown(NSWindow* window) {
+  PostModifierFlags(window, NSEventModifierFlagCommand, kCommandKeyCode);
+  PostModifierFlags(window,
+                    NSEventModifierFlagCommand | NSEventModifierFlagShift,
+                    kShiftKeyCode);
+}
+
+void PostCommandShiftUp(NSWindow* window) {
+  PostModifierFlags(window, NSEventModifierFlagCommand, kShiftKeyCode);
+  PostModifierFlags(window, 0, kCommandKeyCode);
+}
+
+void PostKeyEvent(NSWindow* window,
+                  NSEventType type,
+                  NSEventModifierFlags flags,
+                  NSString* characters,
+                  NSString* unmodified,
+                  unsigned short key_code) {
+  NSEvent* event =
+      [NSEvent keyEventWithType:type
+                             location:NSZeroPoint
+                        modifierFlags:flags
+                            timestamp:NSProcessInfo.processInfo.systemUptime
+                         windowNumber:window.windowNumber
+                              context:nil
+                           characters:characters
+          charactersIgnoringModifiers:unmodified
+                            isARepeat:NO
+                              keyCode:key_code];
   [NSApp postEvent:event atStart:NO];
 }
 
@@ -82,9 +119,9 @@ void SendShortcut(NSWindow* window,
   }
 }
 
-void TapCommand(NSWindow* window) {
-  PostCommandFlags(window, /*down=*/true);
-  PostCommandFlags(window, /*down=*/false);
+void TapCommandShift(NSWindow* window) {
+  PostCommandShiftDown(window);
+  PostCommandShiftUp(window);
 }
 
 void Wait(base::TimeDelta delay) {
@@ -99,10 +136,41 @@ void Wait(base::TimeDelta delay) {
 using AhoiCommandTapBrowserTest = AhoiNavigationBarTestBase;
 
 IN_PROC_BROWSER_TEST_F(AhoiCommandTapBrowserTest,
+                       LoneCommandDoesNotRevealTheHiddenAddressBar) {
+  ASSERT_NO_FATAL_FAILURE(HideTheBar());
+
+  // Quick Command tap.
+  PostModifierFlags(window(), NSEventModifierFlagCommand, kCommandKeyCode);
+  PostModifierFlags(window(), 0, kCommandKeyCode);
+  Wait(base::Milliseconds(250));
+  EXPECT_TRUE(BarHidden());
+
+  // Holding Command alone longer than a tap also never reveals the bar.
+  PostModifierFlags(window(), NSEventModifierFlagCommand, kCommandKeyCode);
+  Wait(base::Milliseconds(500));
+  EXPECT_TRUE(BarHidden());
+  PostModifierFlags(window(), 0, kCommandKeyCode);
+  Wait(base::Milliseconds(200));
+  EXPECT_TRUE(BarHidden());
+}
+
+IN_PROC_BROWSER_TEST_F(AhoiCommandTapBrowserTest,
+                       LoneShiftDoesNotRevealTheHiddenAddressBar) {
+  ASSERT_NO_FATAL_FAILURE(HideTheBar());
+
+  PostModifierFlags(window(), NSEventModifierFlagShift, kShiftKeyCode);
+  Wait(base::Milliseconds(400));
+  EXPECT_TRUE(BarHidden());
+  PostModifierFlags(window(), 0, kShiftKeyCode);
+  Wait(base::Milliseconds(200));
+  EXPECT_TRUE(BarHidden());
+}
+
+IN_PROC_BROWSER_TEST_F(AhoiCommandTapBrowserTest,
                        CommandTapShowsAndHidesTheHiddenAddressBar) {
   ASSERT_NO_FATAL_FAILURE(HideTheBar());
 
-  TapCommand(window());
+  TapCommandShift(window());
   ASSERT_TRUE(base::test::RunUntil([&]() { return BarShown(); }));
   // The tap keeps it open past the auto-hide delay.
   Wait(base::Milliseconds(
@@ -110,7 +178,7 @@ IN_PROC_BROWSER_TEST_F(AhoiCommandTapBrowserTest,
        base::Seconds(1));
   EXPECT_TRUE(BarShown());
 
-  TapCommand(window());
+  TapCommandShift(window());
   EXPECT_TRUE(base::test::RunUntil([&]() { return BarHidden(); }));
 }
 
@@ -118,16 +186,31 @@ IN_PROC_BROWSER_TEST_F(AhoiCommandTapBrowserTest,
                        HeldCommandShowsTheBarOnlyWhileHeld) {
   ASSERT_NO_FATAL_FAILURE(HideTheBar());
 
-  PostCommandFlags(window(), /*down=*/true);
+  PostCommandShiftDown(window());
   ASSERT_TRUE(base::test::RunUntil([&]() { return BarShown(); }));
   // Longer than a tap: the release hides the bar instead of pinning it.
   Wait(base::Seconds(1));
-  PostCommandFlags(window(), /*down=*/false);
+  PostCommandShiftUp(window());
   EXPECT_TRUE(base::test::RunUntil([&]() { return BarHidden(); }));
 }
 
+IN_PROC_BROWSER_TEST_F(AhoiCommandTapBrowserTest,
+                       CommandShiftShortcutDoesNotPinTheAddressBar) {
+  ASSERT_NO_FATAL_FAILURE(HideTheBar());
+
+  const NSEventModifierFlags kCmdShift =
+      NSEventModifierFlagCommand | NSEventModifierFlagShift;
+  // Fast Cmd+Shift+Z shortcut must not toggle or leave the bar open.
+  PostCommandShiftDown(window());
+  PostKeyEvent(window(), NSEventTypeKeyDown, kCmdShift, @"Z", @"z", kZKeyCode);
+  PostKeyEvent(window(), NSEventTypeKeyUp, kCmdShift, @"Z", @"z", kZKeyCode);
+  PostCommandShiftUp(window());
+  Wait(base::Milliseconds(350));
+  EXPECT_TRUE(BarHidden());
+}
+
 // The regression of #122: key status moves to one of the browser window's
-// own child windows while Command is down, and the release arrives there.
+// own child windows while Command+Shift is down, and the release arrives there.
 // The tap still toggles the bar. Before the fix the key change reset the
 // press and the release in the child window was ignored: the bar stayed
 // hidden.
@@ -147,12 +230,12 @@ IN_PROC_BROWSER_TEST_F(AhoiCommandTapBrowserTest,
   NSWindow* const child_window = child.GetNativeWindow().GetNativeNSWindow();
   ASSERT_EQ(window(), child_window.parentWindow);
 
-  PostCommandFlags(window(), /*down=*/true);
+  PostCommandShiftDown(window());
   ASSERT_TRUE(base::test::RunUntil([&]() { return !BarHidden(); }));
   [child_window makeKeyWindow];
   ASSERT_TRUE(
       base::test::RunUntil([&]() { return NSApp.keyWindow == child_window; }));
-  PostCommandFlags(child_window, /*down=*/false);
+  PostCommandShiftUp(child_window);
 
   ASSERT_TRUE(base::test::RunUntil([&]() { return BarShown(); }));
   // A tap, not a hold: it stays past the auto-hide delay.
@@ -164,13 +247,14 @@ IN_PROC_BROWSER_TEST_F(AhoiCommandTapBrowserTest,
 }
 
 // Key status leaving for another application drops a press under way: the
-// release happens there, so the bar must not stay pinned by a held key.
+// release happens there, so the bar must not stay pinned by a held chord.
 IN_PROC_BROWSER_TEST_F(AhoiCommandTapBrowserTest,
                        LosingKeyStatusReleasesAHeldCommand) {
   ASSERT_NO_FATAL_FAILURE(HideTheBar());
-  PostCommandFlags(window(), /*down=*/true);
+  PostCommandShiftDown(window());
   ASSERT_TRUE(base::test::RunUntil([&]() { return BarShown(); }));
-  // A window outside the browser takes key status, as after Cmd-Tab.
+  // A window outside the browser takes key status, as after Cmd-Shift-4 or
+  // switching apps.
   NSWindow* other =
       [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 200, 200)
                                   styleMask:NSWindowStyleMaskTitled
@@ -206,7 +290,7 @@ IN_PROC_BROWSER_TEST_F(AhoiCommandTapBrowserTest,
 }
 
 // Full screen as in the window (#113, review T4): the row hides by itself
-// in full screen too, a Command tap shows it and the next one hides it.
+// in full screen too, a Command+Shift tap shows it and the next one hides it.
 IN_PROC_BROWSER_TEST_F(AhoiCommandTapBrowserTest,
                        CommandTapShowsAndHidesTheBarInFullscreen) {
   ui_test_utils::ToggleFullscreenModeAndWait(browser());
@@ -214,9 +298,9 @@ IN_PROC_BROWSER_TEST_F(AhoiCommandTapBrowserTest,
   ASSERT_FALSE(browser_view()->overlay_widget());
   ASSERT_NO_FATAL_FAILURE(HideTheBar());
 
-  TapCommand(window());
+  TapCommandShift(window());
   ASSERT_TRUE(base::test::RunUntil([&]() { return BarShown(); }));
-  TapCommand(window());
+  TapCommandShift(window());
   EXPECT_TRUE(base::test::RunUntil([&]() { return BarHidden(); }));
 
   ui_test_utils::ToggleFullscreenModeAndWait(browser());

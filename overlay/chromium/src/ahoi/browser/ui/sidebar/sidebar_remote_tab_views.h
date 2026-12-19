@@ -11,6 +11,15 @@
 #include "ahoi/browser/sync/sync_model.h"
 #include "base/functional/callback.h"
 #include "ui/base/models/image_model.h"
+#include "ui/base/mojom/menu_source_type.mojom.h"
+
+namespace gfx {
+class Point;
+}
+
+namespace ui {
+class MouseEvent;
+}
 
 namespace views {
 class View;
@@ -27,15 +36,36 @@ struct RemoteTabRowModel {
   std::u16string remote_status;
   ui::ImageModel favicon;
   bool remote_actions_available = false;
+  bool selected_elsewhere = false;
 };
 
 struct RemoteTabRowActions {
+  RemoteTabRowActions();
+  RemoteTabRowActions(const RemoteTabRowActions&);
+  RemoteTabRowActions& operator=(const RemoteTabRowActions&);
+  RemoteTabRowActions(RemoteTabRowActions&&) noexcept;
+  RemoteTabRowActions& operator=(RemoteTabRowActions&&) noexcept;
+  ~RemoteTabRowActions();
+
   base::RepeatingCallback<void(sync::RemoteTabRecord)> open_here;
   base::RepeatingCallback<void(sync::RemoteTabRecord)> take_over;
   // A remote focus callback is intentionally optional. Callers must supply it
   // only when the command has a provisioned signing identity and the target
   // device is current; the row never falls back to an unsigned request.
   base::RepeatingCallback<void(sync::RemoteTabRecord)> focus_remote;
+  // Returns true when Cmd/Shift multi-selection handled the click so the row
+  // stays unselected/unopened instead of materializing on a modifier click.
+  base::RepeatingCallback<bool(const sync::RemoteTabRecord&,
+                               const ui::MouseEvent&)>
+      select;
+  // Returns true when this row belongs to an active multi-selection and the
+  // host presented the shared multi-selection context menu.
+  base::RepeatingCallback<bool(const sync::RemoteTabRecord&,
+                               const gfx::Point&,
+                               ui::mojom::MenuSourceType)>
+      show_multi_select_menu;
+  base::RepeatingCallback<void(const sync::RemoteTabRecord&)> delete_tab;
+  base::RepeatingClosure clear_multi_selection;
 };
 
 // Compact native row shown directly in the unified sidebar. It deliberately
@@ -46,6 +76,7 @@ std::unique_ptr<views::View> CreateRemoteTabRowView(
     RemoteTabRowActions actions);
 std::optional<sync::RemoteTabRecord> GetRemoteTabForView(views::View* view);
 void SetRemoteTabSearchSelected(views::View* view, bool selected);
+void SetRemoteTabMultiSelected(views::View* view, bool active, bool selected);
 
 }  // namespace ahoi::sidebar
 
