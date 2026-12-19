@@ -1,20 +1,20 @@
 {
   "branchHead": 8195,
-  "branchHeadPosition": 965,
+  "branchHeadPosition": 1755,
   "branchPoint": "94a14563e62852609a2d09e2b000dd859ae39996",
   "branchPosition": 1758256,
   "channel": "Stable",
-  "commit": "5a8465c2f0d8a642643ed08b19b7070c354b5cad",
+  "commit": "5889dad322d30e3302e2bdaed2c4ad7cdb46a4a6",
   "milestone": 160,
   "pinnable": false,
   "platform": "Mac",
   "releaseApi": "https://versionhistory.googleapis.com/v1/chrome/platforms/mac_arm64/channels/stable/versions/all/releases?filter=endtime%3Dnone&order_by=version%20desc",
-  "retrievedAt": "2026-12-13T11:14:53Z",
+  "retrievedAt": "2026-12-19T09:24:23Z",
   "rolloutFraction": 0.005,
   "rolloutPolicy": "staged-stable",
   "schemaVersion": 1,
   "source": "https://chromium.googlesource.com/chromium/src.git",
-  "tag": "refs/tags/160.0.8195.19",
+  "tag": "refs/tags/160.0.8195.44",
   "verifiedVersionFile": "chrome/VERSION",
-  "version": "160.0.8195.19"
+  "version": "160.0.8195.44"
 }

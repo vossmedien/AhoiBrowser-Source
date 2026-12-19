@@ -49,7 +49,9 @@
 class BrowserWindowInterface;
 class Profile;
 class TabStripModel;
-
+namespace split_tabs {
+class SplitTabVisualData;
+}
 namespace content {
 class WebContents;
 }
@@ -63,6 +65,8 @@ enum class LinkedWorkspaceDeletion;
 struct PendingWorkspaceConversion;
 struct PortableWorkspaceStructure;
 class WorkspaceStructureController;
+split_tabs::SplitTabVisualData SplitVisuals(
+    const sync::SharedSplitMetadata& split);
 }  // namespace session
 
 namespace extensions {
@@ -78,14 +82,9 @@ struct TabArchiveEntryRecord;
 
 inline constexpr char kTabTreeDatabaseFilename[] = "Ahoi Tab Tree";
 
-// Profile-scoped runtime join between Ahoi's persistent UUID model and
-// Chromium's native window/tab/content objects. TabInterface is the canonical
-// runtime identity: it survives a tab drag between normal windows and a
-// WebContents replacement caused by discarding.
-//
-// The bridge observes only TYPE_NORMAL windows belonging to its exact regular
-// Profile. OTR profiles are not redirected here. The owned TabTreeStore is the
-// persistence authority and opens one SQLite database inside the profile.
+// Bridges persistent UUIDs to TabInterface, stable across drags and discards.
+// Only TYPE_NORMAL windows of this exact regular Profile participate, never
+// OTR. TabTreeStore owns the profile's SQLite database.
 class SessionBridge : public KeyedService,
                       public BrowserCollectionObserver,
                       public TabStripModelObserver,
@@ -166,14 +165,13 @@ class SessionBridge : public KeyedService,
       const session::PortableWorkspaceStructure& imported,
       base::RepeatingCallback<bool()> authorization,
       base::OnceCallback<void(PortableImportResult)> completion);
-  // Local domain operations. They persist with Sync OFF and never open or
-  // focus WebContents. The caller presents failure/missing-parent choices.
+  // Local domain operations persist offline without opening or focusing tabs.
   void ArchiveTemporaryPages(std::vector<base::Uuid> nodes,
                              base::OnceCallback<void(bool)> completion);
   bool CanArchiveTemporaryPages(const std::vector<base::Uuid>& nodes) const;
   std::vector<base::Uuid> GetArchivePageGroup(base::Uuid node_id) const;
-  // Handoff 072: builds the live split record containing `node_id` now, after
-  // the user opened its members.
+  std::vector<sync::SharedSplitMetadata> GetStoredSplits() const;
+  // Build the live split only after the user opened its members.
   bool MaterializeSplitForActivation(base::Uuid node_id);
   void RestoreArchivedPages(base::Uuid entry_id,
                             base::OnceCallback<void(bool)> completion);
@@ -471,6 +469,7 @@ class SessionBridge : public KeyedService,
       const tabs::TabInterface* tab) const;
   std::optional<base::Uuid> GetPresenceIdForTab(const tabs::TabInterface* tab) const;
   bool IsSharedBindingInvalidatedForTab(const tabs::TabInterface* tab) const;
+  void RejoinTemporaryTabOnUserActivation(tabs::TabInterface* tab);
   std::string GetPresenceStableKeyForTab(const tabs::TabInterface* tab) const;
   std::optional<base::Uuid> GetWorkspaceForTab(
       const tabs::TabInterface* tab) const;
@@ -646,7 +645,7 @@ class SessionBridge : public KeyedService,
   void ScheduleTemporaryPageClose(tabs::TabInterface* tab);
   void ScheduleTemporaryTabOrderSync(TabStripModel* tab_strip_model, tabs::TabInterface* moved_tab, std::optional<base::Uuid> target_node_id = std::nullopt, bool before_target = true);
   void SyncTemporaryTabOrder(base::Uuid window_id, base::Uuid workspace_id, base::Uuid source_node_id, std::optional<base::Uuid> target_node_id, bool before_target, uint64_t generation);
-  void HandleTombstonedTabBinding(tabs::TabInterface* tab, const base::Uuid& node_id, bool invalidate_binding);
+  void HandleTombstonedTabBinding(tabs::TabInterface* tab, base::Uuid node_id, bool invalidate_binding);
   bool CanAutoCloseRemotelyTombstonedTab(tabs::TabInterface* tab) const;
   void ScheduleCloseRemotelyTombstonedTemporaryTabs(
       std::vector<base::WeakPtr<tabs::TabInterface>> tabs);

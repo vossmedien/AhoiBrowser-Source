@@ -1,0 +1,27 @@
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 038071a..12b9450 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -5527,6 +5527,22 @@ int BrowserView::NonClientHitTest(const gfx::Point& point) {
+     }
+   }
+ 
++  // Ahoi: the card starts above the toolbar, and the hidden row's handle lies in
++  // the frame above the card. Neither is window caption, unless the sidebar
++  // covers it.
++  if (ahoi_navigation_surface_controller_ &&
++      point_in_browser_view_coords.y() < GetClientAreaTop() &&
++      ahoi_navigation_surface_controller_->TakesClickAt(
++          point_in_browser_view_coords)) {
++    gfx::Point test_point(point);
++    if (!vertical_tab_strip_region_view_ ||
++        !vertical_tab_strip_region_view_->GetVisible() ||
++        !ConvertedHitTest(parent(), vertical_tab_strip_region_view_,
++                          &test_point)) {
++      return HTCLIENT;
++    }
++  }
++
+   if (vertical_tab_strip_region_view_ &&
+       vertical_tab_strip_region_view_->GetVisible()) {
+     // See if the mouse pointer is within the bounds of the

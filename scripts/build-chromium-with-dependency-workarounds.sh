@@ -41,6 +41,20 @@ case "${AHOI_NINJA_KEEP_GOING:-0}" in
   *) ahoi_die "AHOI_NINJA_KEEP_GOING must be 0 or 1" ;;
 esac
 
+# Our minimal .gclient omits the optional PGO hooks. A roll can leave both
+# profiles stale, which otherwise fails at GN generation or deep in mksnapshot.
+if grep -Eq '^is_official_build[[:space:]]*=[[:space:]]*true[[:space:]]*$' "${args_file}"; then
+  ahoi_note "checking Chromium mac-arm and V8 builtins profiles before compilation"
+  (
+    cd "${AHOI_CHROMIUM_SRC}"
+    python3 tools/update_pgo_profiles.py --target=mac-arm update \
+      --gs-url-base=chromium-optimization-profiles/pgo_profiles
+    python3 v8/tools/builtins-pgo/download_profiles.py download \
+      --depot-tools "${AHOI_CHROMIUM_SRC}/third_party/depot_tools" \
+      --check-v8-revision --quiet
+  )
+fi
+
 config="${AHOI_REPO_ROOT}/config/dependency-build-workarounds.json"
 receipt_name="$(ahoi_json_get "${config}" "chromiumRustDepfileSpacePaths.receiptName")"
 [ "${receipt_name}" = "$(ahoi_json_get "${config}" "v8InspectorProtocolRelativeDepfilePaths.receiptName")" ] || \
@@ -172,6 +186,10 @@ preserve_original_mtime "${chromium_backup}" "${chromium_target_path}"
 chromium_patched_sha="$(ahoi_sha256 "${chromium_target_path}")"
 
 args="$(<"${args_file}")"
+
+# Inspect the warm output before gn gen replaces its arguments. The public
+# and internal release profiles share a directory but not compiler flags.
+python3 "${AHOI_REPO_ROOT}/tools/gn_profile_warning.py" "${out_dir}/args.gn" "${args_file}"
 ahoi_note "applying ${chromium_id}; ${v8_id} is verified upstream for gn gen and autoninja"
 (
   cd "${AHOI_CHROMIUM_SRC}"

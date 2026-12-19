@@ -52,5 +52,28 @@ TEST(WorkspaceStructureStateTest, RestoredArchivePagesAreListed) {
   EXPECT_TRUE(RestoredArchivePageIds(WorkspaceStructureState()).empty());
 }
 
+TEST(WorkspaceStructureStateTest, UnloadedSplitKeepsOrderAndLayoutUntilRemoved) {
+  WorkspaceStructureState state;
+  sync::SplitGroupRecord split;
+  split.id = base::Uuid::GenerateRandomV4();
+  split.workspace_id = base::Uuid::GenerateRandomV4();
+  split.topology.member_ids = {base::Uuid::GenerateRandomV4(),
+                               base::Uuid::GenerateRandomV4()};
+  split.topology.axis = sync::SharedSplitAxis::kVertical;
+  split.ratios.primary = 370000;
+  auto& entry = state.entries[split.id];
+  entry.record = split;
+  const auto unloaded = StoredSplits(state, {});
+  ASSERT_EQ(unloaded.size(), 1u);
+  EXPECT_EQ(unloaded.front().workspace_id, split.workspace_id);
+  EXPECT_EQ(unloaded.front().topology, split.topology);
+  EXPECT_EQ(unloaded.front().ratios, split.ratios);
+  entry.native_split_token = "removed";
+  EXPECT_TRUE(StoredSplits(state, {"removed"}).empty());
+  split.tombstone = true;
+  entry.record = split;
+  EXPECT_TRUE(StoredSplits(state, {}).empty());
+}
+
 }  // namespace
 }  // namespace ahoi::session

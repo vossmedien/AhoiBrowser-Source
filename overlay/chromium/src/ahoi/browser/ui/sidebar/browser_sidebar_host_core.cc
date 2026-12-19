@@ -151,64 +151,6 @@ bool IsAhoiWindowCloseRequested(const BrowserWindowInterface* browser) {
 
 }  // namespace
 
-
-void BrowserSidebarHostView::RemovedFromWidget() {
-  TrackBrowserSidebarHostForCrossLevelDrop(this, false);
-  bookmark_observation_.Reset();
-  bookmark_model_ = nullptr;
-  if (tab_preview_controller_) {
-    tab_preview_controller_->Hide();
-  }
-  InvalidateAndCloseGroupRecentBubble();
-  ResetDragPresentation();
-  widget_drag_observation_.Reset();
-  views::View::RemovedFromWidget();
-}
-
-void BrowserSidebarHostView::OnWidgetDragDropWillStart(views::Widget* widget) {
-  // Do not clear presentation here. Depending on the macOS/AppKit path,
-  // DragController::OnWillStartDragForView can publish the source either just
-  // before or just after this Widget notification. Clearing synchronously
-  // made the drop targets disappear intermittently for otherwise valid
-  // native drags. OnDragDone, every drop callback, widget completion and view
-  // removal all remain authoritative cleanup boundaries.
-}
-
-void BrowserSidebarHostView::OnWidgetDragDropCompleted(views::Widget* widget) {
-  if (widget_drag_observation_.IsObservingSource(widget)) {
-    ResetDragPresentation();
-  }
-}
-
-void BrowserSidebarHostView::OnWidgetActivationChanged(views::Widget* widget,
-                                                       bool active) {
-  if (active || !widget_drag_observation_.IsObservingSource(widget)) {
-    return;
-  }
-  if (tab_preview_controller_) {
-    tab_preview_controller_->Hide();
-  }
-  if (!group_recent_.widget) {
-    InvalidateAndCloseGroupRecentBubble();
-    return;
-  }
-  // Native activation may report the browser losing focus before our popup
-  // gains it. Let that transfer finish so search and pager clicks stay usable.
-  group_recent_.show_timer.Stop();
-  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-      FROM_HERE,
-      base::BindOnce(
-          [](base::WeakPtr<BrowserSidebarHostView> owner) {
-            if (owner &&
-                (!owner->GetWidget() || !owner->GetWidget()->IsActive()) &&
-                (!owner->group_recent_.widget ||
-                 !owner->group_recent_.widget->IsActive())) {
-              owner->InvalidateAndCloseGroupRecentBubble();
-            }
-          },
-          weak_ptr_factory_.GetWeakPtr()));
-}
-
 bool BrowserSidebarHostView::UndoLastMutationIfAvailable() {
   if (SidebarTabListAccess::Undo(this)) {
     return true;
@@ -543,6 +485,10 @@ void BrowserSidebarHostView::ReconcileWorkspaceSurfaceAfterRestore() {
   // window into another Workspace.
   ReconcileWorkspaceSurface(workspace_surface_generation_,
                             /*follow_selected_tab=*/false);
+  // The initial capture may have been deferred while restored tabs had no
+  // bindings. Request a fresh generation even when no title or URL changed.
+  observed_shared_tabs_.reset();
+  ScheduleRuntimePresentationRefresh();
 }
 
 void BrowserSidebarHostView::SynchronizeSelection() {

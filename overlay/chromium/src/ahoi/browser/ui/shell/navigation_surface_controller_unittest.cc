@@ -279,12 +279,10 @@ TEST_F(OmniboxNavigationSurfaceControllerTest,
   widget.reset();  // Window teardown must not touch the freed bubble.
 }
 
-// #106/#108: the pill replaces the notch at the same place: a seam of light
-// with the page's badge below it, and a margin for their glow and shadow,
-// which takes no events. The badge shows the page's lock and domain, and a
-// warning for an insecure page; so do its accessible name and tooltip.
+// The seam lives in the existing frame. The identity belongs to the browser
+// but never intercepts input on the page until the handle is held.
 TEST_F(OmniboxNavigationSurfaceControllerTest,
-       DomainPillShowsSeamAndBadgeWhereTheNotchWas) {
+       DomainPillReservesOnlyTheFrameForPointerInput) {
   views::View root;
   auto* top = root.AddChildView(std::make_unique<views::View>());
   auto* toolbar = top->AddChildView(std::make_unique<views::View>());
@@ -298,7 +296,8 @@ TEST_F(OmniboxNavigationSurfaceControllerTest,
   // No page yet: the seam alone, centred at the card's top edge.
   const int seam_view_width =
       kDomainPillSeamWidth + 2 * kDomainPillShadowMargin;
-  EXPECT_EQ(gfx::Rect(500 - seam_view_width / 2, 40, seam_view_width,
+  EXPECT_EQ(gfx::Rect(500 - seam_view_width / 2, 40 - kDomainPillFrameHeight,
+                      seam_view_width,
                       kDomainPillViewHeight),
             pill->bounds());
   EXPECT_TRUE(pill->GetVisible());
@@ -319,18 +318,18 @@ TEST_F(OmniboxNavigationSurfaceControllerTest,
       {.domain = u"ahoi.dev",
        .security = NavigationPageIdentity::Security::kSecure});
   controller.Layout(card);
-  EXPECT_EQ(card.y(), pill->y());
+  EXPECT_EQ(card.y(), pill->y() + kDomainPillFrameHeight);
   EXPECT_EQ(kDomainPillViewHeight, pill->height());
   EXPECT_GT(pill->width(), visual_style::kNavigationRevealNotchWidth);
   EXPECT_NEAR(card.CenterPoint().x(), pill->bounds().CenterPoint().x(), 1);
-  // At rest seam and badge both show (lead, 22 Nov).
+  // A new site shows both seam and badge.
   EXPECT_TRUE(pill->has_badge());
   EXPECT_FLOAT_EQ(1.0f, pill->seam_layer()->opacity());
   EXPECT_FLOAT_EQ(1.0f, pill->domain_label_for_testing()->layer()->opacity());
   EXPECT_EQ(u"ahoi.dev", pill->domain_label_for_testing()->GetText());
   EXPECT_TRUE(pill->security_icon_for_testing()->GetVisible());
   EXPECT_GT(pill->BadgeBounds().y(), pill->SeamBounds().bottom());
-  EXPECT_TRUE(hits(static_cast<int>(pill->BadgeBounds().CenterPoint().y())));
+  EXPECT_FALSE(hits(static_cast<int>(pill->BadgeBounds().CenterPoint().y())));
   const auto name = [pill]() {
     return pill->GetViewAccessibility().GetCachedName();
   };
@@ -349,7 +348,7 @@ TEST_F(OmniboxNavigationSurfaceControllerTest,
 }
 
 TEST_F(OmniboxNavigationSurfaceControllerTest,
-       DomainPillBadgeRestsAtSeventyPercentAfterFourIdleSeconds) {
+       WarningBadgeRestsAtSeventyPercentAfterFourIdleSeconds) {
   views::View root;
   auto* top = root.AddChildView(std::make_unique<views::View>());
   auto* toolbar = top->AddChildView(std::make_unique<views::View>());
@@ -357,7 +356,9 @@ TEST_F(OmniboxNavigationSurfaceControllerTest,
                                          u"Reveal navigation");
   controller.Layout(gfx::Rect(0, 0, 800, 600));
   NavigationDomainPillView* const pill = controller.domain_pill_for_testing();
-  controller.SetPageIdentity({.domain = u"ahoi.dev"});
+  controller.SetPageIdentity(
+      {.domain = u"ahoi.dev",
+       .security = NavigationPageIdentity::Security::kWarning});
   views::View* const label = pill->domain_label_for_testing();
   EXPECT_FLOAT_EQ(1.0f, label->layer()->opacity());
 
@@ -371,8 +372,7 @@ TEST_F(OmniboxNavigationSurfaceControllerTest,
   // The seam keeps its light.
   EXPECT_FLOAT_EQ(1.0f, pill->seam_layer()->opacity());
 
-  // Another site wakes it up again.
-  controller.SetPageIdentity({.domain = u"example.com"});
+  controller.SetPageIdentity({.domain = u"example.com", .web_page = true});
   task_environment()->FastForwardBy(kDomainPillDimDuration * 2);
   EXPECT_FALSE(pill->is_resting());
   EXPECT_NEAR(1.0f, label->layer()->opacity(), 0.01f);
@@ -464,7 +464,7 @@ TEST_F(OmniboxNavigationSurfaceControllerTest,
   auto* toolbar = top->AddChildView(std::make_unique<views::View>());
   NavigationSurfaceController controller(&root, top, toolbar,
                                          u"Reveal navigation");
-  controller.Layout(gfx::Rect(0, 0, 800, 600));
+  controller.Layout(gfx::Rect(0, 12, 800, 600));
   NavigationDomainPillView* const pill = controller.domain_pill_for_testing();
   int focus_requests = 0;
   controller.SetFocusLocationCallback(base::BindRepeating(

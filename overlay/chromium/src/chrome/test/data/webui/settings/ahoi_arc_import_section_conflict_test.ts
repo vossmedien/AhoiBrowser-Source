@@ -96,7 +96,8 @@ suite('AhoiArcImportConflict', () => {
   });
 
   function getArcSection(): ConflictSection {
-    return dialog.shadowRoot.querySelector<ConflictSection>('#ahoiArcImport')!;
+    return (dialog.$ as unknown as {ahoiArcImport: ConflictSection})
+        .ahoiArcImport;
   }
 
   function getConflict(): ConflictElement {

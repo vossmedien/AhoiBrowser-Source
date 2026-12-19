@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "ahoi/browser/session/linked_profile.h"
+#include "ahoi/browser/sync/shared_workspace_structure_types.h"
 #include "ahoi/browser/session/workspace_directory_order.h"
 #include "ahoi/browser/ui/appearance/sidebar_page_tint.h"
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_types.h"
@@ -175,6 +176,7 @@ struct SidebarRuntimeRefreshState {
 
   SidebarRuntimeRefreshGate gate;
   uint64_t generation = 0;
+  std::vector<sync::SharedSplitMetadata> stored_splits;
   std::vector<std::vector<base::Uuid>> last_presented_split_groups;
   appearance::SidebarFaviconColorCache favicon_color_cache;
   base::OneShotTimer coalesce_timer;

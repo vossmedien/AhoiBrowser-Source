@@ -3,6 +3,7 @@
 
 #include <optional>
 
+#include "base/time/time.h"
 #include "ahoi/browser/ui/drag/sidebar_tab_drag_payload.h"
 #include "ahoi/browser/ui/sidebar/sidebar_split_layout.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view_test_support.h"
@@ -76,6 +77,52 @@ TEST_F(SidebarTreeViewTest, TrailingSurfaceAppendsAfterExpandedRootFolder) {
   EXPECT_EQ(folder.id, roots.front().id);
   EXPECT_EQ(source.id, roots.back().id);
   EXPECT_FALSE(roots.back().parent_id);
+}
+
+TEST_F(SidebarTreeViewTest, DragReusesGeometryUntilTheTreeChanges) {
+  const tab_tree::Workspace workspace = MakeWorkspace();
+  const tab_tree::TreeNode source =
+      MakeNode(workspace, std::nullopt, tab_tree::TreeNodeType::kSavedPage,
+               u"Source", "a");
+  const tab_tree::TreeNode target =
+      MakeNode(workspace, std::nullopt, tab_tree::TreeNodeType::kSavedPage,
+               u"Target", "b");
+  ASSERT_EQ(tab_tree::TabTreeStore::Result::kOk,
+            store_.CreateWorkspace(workspace));
+  ASSERT_EQ(tab_tree::TabTreeStore::Result::kOk, store_.CreateNode(source));
+  ASSERT_EQ(tab_tree::TabTreeStore::Result::kOk, store_.CreateNode(target));
+  ASSERT_EQ(tab_tree::TabTreeStore::Result::kOk,
+            controller_->ActivateWorkspace(workspace.id));
+
+  auto view = NewTreeView();
+  const int rows_height = 2 * SidebarTreeRowView::kRowHeight;
+  const gfx::Rect bounds(0, 0, 240, rows_height);
+  view->SetBoundsRect(bounds);
+  view->SynchronizeRowsForTesting(bounds);
+  ui::OSExchangeData drag_data;
+  drag::WriteSavedSidebarTabDragPayload(&drag_data, source.id, source.title);
+  // Move past the second row. Dropping before it would retain the order.
+  const gfx::PointF point(120, rows_height - 1);
+  ui::DropTargetEvent event(drag_data, point, point,
+                            ui::DragDropTypes::DRAG_MOVE);
+
+  EXPECT_EQ(static_cast<int>(ui::mojom::DragOperation::kMove),
+            view->OnDragUpdated(event));
+  EXPECT_EQ(1u, view->drag_visual_rows_build_count_for_testing());
+  EXPECT_EQ(static_cast<int>(ui::mojom::DragOperation::kMove),
+            view->OnDragUpdated(event));
+  EXPECT_EQ(1u, view->drag_visual_rows_build_count_for_testing());
+
+  ASSERT_EQ(tab_tree::TabTreeStore::Result::kOk,
+            controller_->RenameNode(target.id, u"Changed", base::Time::Now()));
+  EXPECT_EQ(static_cast<int>(ui::mojom::DragOperation::kMove),
+            view->OnDragUpdated(event));
+  EXPECT_EQ(2u, view->drag_visual_rows_build_count_for_testing());
+
+  view->OnDragExited();
+  EXPECT_EQ(static_cast<int>(ui::mojom::DragOperation::kMove),
+            view->OnDragUpdated(event));
+  EXPECT_EQ(3u, view->drag_visual_rows_build_count_for_testing());
 }
 
 TEST_F(SidebarTreeViewTest, TemporaryTailDropUsesGuardWithoutLayoutJump) {

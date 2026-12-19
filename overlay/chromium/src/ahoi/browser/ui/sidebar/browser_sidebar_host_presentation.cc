@@ -301,16 +301,15 @@ void BrowserSidebarHostView::RefreshRuntimePresentation(
       return;
     }
   }
-  // A synchronous first projection invalidates constructor-time refresh tasks;
-  // their callbacks carry the older generation and become harmless no-ops.
-  ++runtime_refresh_.generation;
+  ++runtime_refresh_.generation;  // Invalidate queued constructor refreshes.
+  auto stored_splits = session_bridge_->GetStoredSplits();
+  structure_dirty |= stored_splits != runtime_refresh_.stored_splits;
+  runtime_refresh_.stored_splits = std::move(stored_splits);
   if (!tab_strip_model_ || !open_tabs_container_ || !open_tabs_header_) {
     return;
   }
   SidebarWorkspaceDotsView::RefreshInHost(*this);
-  // Search selection stores row pointers. Preserve its stable identity, then
-  // clear the old visual state while those rows are still alive. Async favicon,
-  // tab and sync updates must not reset a user's current keyboard position.
+  // Preserve the keyboard selection by ID before replacing row pointers.
   std::optional<SidebarDiscoveryPrimaryResult> primary_result_before_refresh;
   if (discovery_state_.primary_selection.has_value() &&
       *discovery_state_.primary_selection <

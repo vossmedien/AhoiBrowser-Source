@@ -1,0 +1,83 @@
+diff --git a/content/browser/renderer_host/input/mouse_wheel_phase_handler.cc b/content/browser/renderer_host/input/mouse_wheel_phase_handler.cc
+index edcd837..64a6ec3 100644
+--- a/content/browser/renderer_host/input/mouse_wheel_phase_handler.cc
++++ b/content/browser/renderer_host/input/mouse_wheel_phase_handler.cc
+@@ -287,10 +287,15 @@ void MouseWheelPhaseHandler::DidEnterBackForwardCache() {
+   // event resets RenderWidgetHostInputEventRouter::wheel_target_, which will
+   // interfere with a wheel scroll happening in the new RWHV.
+   //
++  // Ahoi: send a pending end now instead of dropping it. The new RWHV has not
++  // received a wheel event yet. Without the end, the cached page keeps its
++  // scroll open, and after a restore its next wheel sequence starts without a
++  // GestureScrollBegin, so a history swipe there is lost.
++  //
+   // TODO(crbug.com/447423251): Consider refactoring RWHInputEventRouter to be
+   // owned by the root RWHV instead of the WebContents? Then the old page can
+   // route its wheel end independently of the new page.
+-  IgnorePendingWheelEndEvent();
++  DispatchPendingWheelEndEvent();
+   ResetTouchpadScrollSequence();
+ }
+ 
+diff --git a/content/browser/renderer_host/render_widget_host_view_mac.mm b/content/browser/renderer_host/render_widget_host_view_mac.mm
+index 8643817..2b8248f 100644
+--- a/content/browser/renderer_host/render_widget_host_view_mac.mm
++++ b/content/browser/renderer_host/render_widget_host_view_mac.mm
+@@ -2289,9 +2289,11 @@ void RenderWidgetHostViewMac::ForwardMouseEvent(
+ void RenderWidgetHostViewMac::ForwardWheelEvent(
+     const blink::WebMouseWheelEvent& const_web_event) {
+   blink::WebMouseWheelEvent web_event = const_web_event;
++  // Ahoi: route the end to the latched wheel target. A history swipe consumes
++  // the original event, and an end sent to the main frame only would leave the
++  // scroll open in a cross-process iframe under the pointer.
+   mouse_wheel_phase_handler_.AddPhaseIfNeededAndScheduleEndEvent(
+-      web_event,
+-      /*should_route_event=*/false,
++      web_event, ShouldRouteEvents(),
+       /*is_fling_capable=*/true);
+ }
+ 
+diff --git a/content/browser/renderer_host/render_widget_host_view_mac_unittest.mm b/content/browser/renderer_host/render_widget_host_view_mac_unittest.mm
+index 2044a95..f01c361 100644
+--- a/content/browser/renderer_host/render_widget_host_view_mac_unittest.mm
++++ b/content/browser/renderer_host/render_widget_host_view_mac_unittest.mm
+@@ -1935,6 +1935,39 @@ TEST_F(RenderWidgetHostViewMacTest,
+   process_host.Cleanup();
+ }
+ 
++// A history swipe navigates on NSEventPhaseEnded, while the wheel end still
++// waits for momentum. The cached page must not keep that scroll open, or its
++// next wheel sequence after a restore gets no GestureScrollBegin.
++TEST_F(RenderWidgetHostViewMacTest,
++       PendingWheelEndIsSentWhenEnteringBackForwardCache) {
++  auto scroll = [this](SEL phase, int32_t delta) {
++    [rwhv_mac_->GetInProcessNSView()
++        scrollWheel:MockScrollWheelEventWithPhase(phase, delta)];
++    base::RunLoop().RunUntilIdle();
++  };
++  scroll(@selector(phaseBegan), 3);
++  host_->GetAndResetDispatchedMessages();
++  MockWidgetInputHandler::MessageVector events =
++      host_->GetAndResetDispatchedMessages();
++  ASSERT_EQ("GestureScrollBegin GestureScrollUpdate", GetMessageNames(events));
++  events.clear();
++
++  scroll(@selector(phaseEnded), 0);
++  ASSERT_TRUE(rwhv_mac_->HasPendingWheelEndEventForTesting());
++
++  rwhv_mac_->DidEnterBackForwardCache();
++  EXPECT_FALSE(rwhv_mac_->HasPendingWheelEndEventForTesting());
++  events = host_->GetAndResetDispatchedMessages();
++  EXPECT_EQ("MouseWheel GestureScrollEnd", GetMessageNames(events));
++  events.clear();
++
++  // The next sequence on the restored page begins a scroll of its own.
++  scroll(@selector(phaseBegan), 3);
++  host_->GetAndResetDispatchedMessages();
++  events = host_->GetAndResetDispatchedMessages();
++  EXPECT_EQ("GestureScrollBegin GestureScrollUpdate", GetMessageNames(events));
++}
++
+ TEST_F(RenderWidgetHostViewMacTest,
+        WheelWithMomentumPhaseBeganStopsTheWheelEndDispatchTimer) {
+   // Initialize the view associated with a MockRenderWidgetHostImpl, rather than

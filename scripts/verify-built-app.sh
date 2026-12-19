@@ -120,6 +120,52 @@ if not configuration.get("artifactBaseUrl"):
 PY
 fi
 
+ubo_classic_enabled="$(python3 - "${expected_args_file}" <<'PY'
+import pathlib
+import sys
+
+enabled = "true"
+for raw in pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+    line = raw.split("#", 1)[0].strip()
+    if not line or "=" not in line:
+        continue
+    key, value = (part.strip() for part in line.split("=", 1))
+    if key == "enable_ahoi_ubo_classic":
+        if value not in ("true", "false"):
+            raise SystemExit(f"invalid enable_ahoi_ubo_classic value: {value}")
+        enabled = value
+print(enabled)
+PY
+)"
+bundled_ubo="${app_path}/Contents/Frameworks/AhoiBrowser Framework.framework/Versions/${chromium_version}/Resources/ubo_classic.crx"
+
+# Search the whole bundle: the app, every framework, XPC service and helper.
+# Only an internal (nightly) build may carry uBlock Origin, and only as the pinned
+# package at the framework path the browser reads. No build carries Widevine.
+permitted_ubo=""
+if [ "${ubo_classic_enabled}" = "true" ] && [ "${channel}" = "nightly" ]; then
+  permitted_ubo="${bundled_ubo}"
+fi
+restricted_items="$(find -H "${app_path}" -mindepth 1 \( -iname 'ubo*' \
+  -o -iname '*ublock*' -o -iname '*.crx' -o -iname '*widevine*' \) -print)" || \
+  ahoi_die "could not search the whole bundle for restricted content"
+restricted_count=0
+while IFS= read -r restricted_path; do
+  [ -n "${restricted_path}" ] || continue
+  if [ "${restricted_path}" = "${permitted_ubo}" ] && \
+    [ -f "${restricted_path}" ] && [ ! -L "${restricted_path}" ]; then
+    continue
+  fi
+  echo "error: restricted bundle content: ${restricted_path}" >&2
+  restricted_count=$((restricted_count + 1))
+done <<<"${restricted_items}"
+[ "${restricted_count}" -eq 0 ] || \
+  ahoi_die "${restricted_count} unexpected uBlock Origin or Widevine item(s) in the ${channel} bundle"
+if [ "${channel}" != "nightly" ] && [ "${ubo_classic_enabled}" = "true" ]; then
+  ahoi_die "the public ${channel} channel must be built with enable_ahoi_ubo_classic = false"
+fi
+ahoi_note "whole-bundle uBlock Origin and Widevine search: clean (${channel})"
+
 sparkle_framework="${app_path}/Contents/Frameworks/Sparkle.framework"
 [ -d "${sparkle_framework}" ] || ahoi_die "bundled Sparkle.framework missing"
 bundled_sparkle_version="$(plutil -extract CFBundleShortVersionString raw \
@@ -191,24 +237,6 @@ if [ "${build_profile}" = "dev" ] || \
   ahoi_note "portable component runtime: ${component_dylib_count} verified dylibs; ${framework_resource_count} verified framework resources"
 fi
 
-ubo_classic_enabled="$(python3 - "${expected_args_file}" <<'PY'
-import pathlib
-import sys
-
-enabled = "true"
-for raw in pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
-    line = raw.split("#", 1)[0].strip()
-    if not line or "=" not in line:
-        continue
-    key, value = (part.strip() for part in line.split("=", 1))
-    if key == "enable_ahoi_ubo_classic":
-        if value not in ("true", "false"):
-            raise SystemExit(f"invalid enable_ahoi_ubo_classic value: {value}")
-        enabled = value
-print(enabled)
-PY
-)"
-bundled_ubo="${app_path}/Contents/Frameworks/AhoiBrowser Framework.framework/Versions/${chromium_version}/Resources/ubo_classic.crx"
 if [ "${ubo_classic_enabled}" = "true" ]; then
   [ -f "${bundled_ubo}" ] || \
     ahoi_die "bundled uBlock Origin package missing: ${bundled_ubo}"

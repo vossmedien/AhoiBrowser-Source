@@ -167,3 +167,8 @@
 0298-ahoi-toolbar-icon-container-border-layer-bounds.patch
 0299-ahoi-system-default-microphone-selection.patch
 0300-ahoi-magic-mouse-history-swipe.patch
+0301-ahoi-google-search-hint.patch
+0302-ahoi-ubo-framework-only-bundle.patch
+0303-ahoi-wheel-end-before-back-forward-cache.patch
+0304-ahoi-handle-and-first-page-line-take-clicks.patch
+0305-ahoi-empty-workspace-omnibox-draft.patch

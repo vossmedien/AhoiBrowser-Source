@@ -323,7 +323,7 @@ void SidebarTreeView::OnSplitGroupsChanged() {
   const std::vector<std::vector<base::Uuid>> previous_split_groups =
       materialized_split_clip_groups_;
   SynchronizeSearchContextGroups();
-  last_drop_probe_.reset();
+  InvalidateDragVisualRows();
   SetDropIndicator(std::nullopt);
   HandleVisualLayoutChanged();
   ScheduleSynchronization(/*preferred_size_changed=*/true);

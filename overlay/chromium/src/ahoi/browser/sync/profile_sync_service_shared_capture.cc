@@ -1,16 +1,68 @@
 // Copyright 2026 The AhoiBrowser Authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
 #include <limits>
 #include <set>
 #include <utility>
 
+#include "ahoi/browser/sync/device_tabs_service.h"
 #include "ahoi/browser/sync/profile_sync_backend.h"
 #include "ahoi/browser/sync/profile_sync_service.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
 
 namespace ahoi::sync {
+
+// Push can arrive minutes late. Use the existing incremental fetch while a
+// second device is live, with a short burst after either Mac changes tabs.
+// A one-shot timer waits for completion instead of queuing periodic callbacks.
+void ProfileSyncService::ScheduleAutomaticSync(bool failed) {
+  if (shutting_down_ || !sync_enabled_ || backend_.is_null()) {
+    return;
+  }
+  const auto now = base::Time::Now();
+  auto delay = base::Minutes(5);
+  const auto& status = transport_status_;
+  if (!failed && ui_bridge_ && status.enabled && status.provider_available &&
+      !status.account_transition_pending && !status.zone_recovery_pending &&
+      status.key_setup_issue.empty() && status.local_store_issue.empty() &&
+      status.retry.next_attempt <= now &&
+      std::ranges::any_of(snapshot_.sessions, [&](const auto& peer) {
+        return peer.device_id.is_valid() && peer.device_id != local_device_id_ &&
+               peer.last_seen <= now + base::Minutes(1) &&
+               DeviceTabsService::IsRemoteSessionActionable(peer, now);
+      })) {
+    const auto recent = [now](const RemoteTabRecord& tab) {
+      return tab.selected_in_window && !tab.tombstone && !tab.is_incognito &&
+             tab.last_active <= now && now - tab.last_active < base::Minutes(2);
+    };
+    const bool active =
+        (!last_activation_refresh_.is_null() &&
+         base::TimeTicks::Now() - last_activation_refresh_ < base::Minutes(2)) ||
+        std::ranges::any_of(snapshot_.local_tabs, recent) ||
+        std::ranges::any_of(snapshot_.remote_tabs, recent);
+    delay = active ? base::Seconds(5) : base::Seconds(30);
+  }
+  if (!sync_timer_.IsRunning() || sync_timer_.GetCurrentDelay() != delay) {
+    sync_timer_.Start(FROM_HERE, delay, this, &ProfileSyncService::SyncNow);
+  }
+}
+
+bool ProfileSyncService::RefreshTabsOnActivation() {
+  // Push delivery can trail the user switching Macs. The existing background
+  // pass includes our incremental zone fetch and respects transport backoff.
+  constexpr auto kCooldown = base::Seconds(15);
+  const auto now = base::TimeTicks::Now();
+  if (shutting_down_ || !initialized_ || !sync_enabled_ || backend_.is_null() ||
+      (!last_activation_refresh_.is_null() &&
+       now - last_activation_refresh_ < kCooldown)) {
+    return false;
+  }
+  last_activation_refresh_ = now;
+  SyncNow();
+  return true;
+}
 
 void ProfileSyncService::CancelSharedTabCapture() {
   shared_capture_cancelled_->store(true, std::memory_order_release);

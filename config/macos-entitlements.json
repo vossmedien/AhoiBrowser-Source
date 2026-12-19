@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
-  "chromiumCommit": "5a8465c2f0d8a642643ed08b19b7070c354b5cad",
-  "chromiumVersion": "160.0.8195.19",
-  "frameworkVersion": "160.0.8195.19",
-  "upstreamPolicySource": "Chromium 160.0.8195.19 chrome/installer/mac/signing/parts.py, chrome/app/*-entitlements.plist, chrome/version.gni and chrome/BUILD.gn",
+  "chromiumCommit": "5889dad322d30e3302e2bdaed2c4ad7cdb46a4a6",
+  "chromiumVersion": "160.0.8195.44",
+  "frameworkVersion": "160.0.8195.44",
+  "upstreamPolicySource": "Chromium 160.0.8195.44 chrome/installer/mac/signing/parts.py, chrome/app/*-entitlements.plist, chrome/version.gni and chrome/BUILD.gn",
   "defaultSigningProfile": "provider-free",
   "publicIdentity": {
     "teamIdentifier": "ABCDE12345",
@@ -63,56 +63,56 @@
     },
     {
       "id": "renderer-helper",
-      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/Helpers/AhoiBrowser Helper \\(Renderer\\)\\.app/Contents/MacOS/AhoiBrowser Helper \\(Renderer\\)$",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.44/Helpers/AhoiBrowser Helper \\(Renderer\\)\\.app/Contents/MacOS/AhoiBrowser Helper \\(Renderer\\)$",
       "entitlements": {
         "com.apple.security.cs.allow-jit": true
       }
     },
     {
       "id": "gpu-helper",
-      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/Helpers/AhoiBrowser Helper \\(GPU\\)\\.app/Contents/MacOS/AhoiBrowser Helper \\(GPU\\)$",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.44/Helpers/AhoiBrowser Helper \\(GPU\\)\\.app/Contents/MacOS/AhoiBrowser Helper \\(GPU\\)$",
       "entitlements": {
         "com.apple.security.cs.allow-jit": true
       }
     },
     {
       "id": "framework",
-      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/AhoiBrowser Framework$",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.44/AhoiBrowser Framework$",
       "entitlements": {}
     },
     {
       "id": "crashpad",
-      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/Helpers/chrome_crashpad_handler$",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.44/Helpers/chrome_crashpad_handler$",
       "entitlements": {}
     },
     {
       "id": "generic-helper",
-      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/Helpers/AhoiBrowser Helper\\.app/Contents/MacOS/AhoiBrowser Helper$",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.44/Helpers/AhoiBrowser Helper\\.app/Contents/MacOS/AhoiBrowser Helper$",
       "entitlements": {}
     },
     {
       "id": "alerts-helper",
-      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/Helpers/AhoiBrowser Helper \\(Alerts\\)\\.app/Contents/MacOS/AhoiBrowser Helper \\(Alerts\\)$",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.44/Helpers/AhoiBrowser Helper \\(Alerts\\)\\.app/Contents/MacOS/AhoiBrowser Helper \\(Alerts\\)$",
       "entitlements": {}
     },
     {
       "id": "app-mode-loader",
-      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/Helpers/app_mode_loader$",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.44/Helpers/app_mode_loader$",
       "entitlements": {}
     },
     {
       "id": "web-app-shortcut-copier",
-      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/Helpers/web_app_shortcut_copier$",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.44/Helpers/web_app_shortcut_copier$",
       "entitlements": {}
     },
     {
       "id": "chromium-library",
-      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/Libraries/(?:libEGL|libGLESv2|libaperitif|libvk_swiftshader|libvulkan)\\.dylib$",
+      "pathPattern": "^Contents/Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.44/Libraries/(?:libEGL|libGLESv2|libaperitif|libvk_swiftshader|libvulkan)\\.dylib$",
       "entitlements": {}
     },
     {
       "id": "translation-bridge",
-      "pathPattern": "^Contents/(?:Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.19/(?:Helpers/AhoiBrowser Helper(?: \\((?:GPU|Renderer|Alerts)\\))?\\.app/Contents/)?)?Libraries/libahoi_translate_bridge\\.dylib$",
+      "pathPattern": "^Contents/(?:Frameworks/AhoiBrowser Framework\\.framework/Versions/160\\.0\\.8195\\.44/(?:Helpers/AhoiBrowser Helper(?: \\((?:GPU|Renderer|Alerts)\\))?\\.app/Contents/)?)?Libraries/libahoi_translate_bridge\\.dylib$",
       "entitlements": {}
     },
     {

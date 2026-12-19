@@ -102,10 +102,10 @@ int SidebarTreeView::OnDragUpdated(const ui::DropTargetEvent& event) {
   // action; keeping the drag contract move-only prevents accidental duplicate
   // nodes while preserving the separate controller copy API for that action.
   const auto operation = SidebarTreeController::DropOperation::kMove;
-  // Split grouping and visual row geometry can be O(N). Compute the immutable
-  // projection once for this native pointer event, then carry the resolved
-  // target bounds through validation and marker painting.
-  const std::vector<VisualRow> visual_rows = BuildVisualRows();
+  // Split grouping and visual row geometry can be O(N). Reuse the immutable
+  // projection until the tree or split geometry changes, then carry the
+  // resolved target bounds through validation and marker painting.
+  const std::vector<VisualRow>& visual_rows = BuildDragVisualRows();
   const std::optional<DropIndicator> probe =
       source.has_value()
           ? BuildDropProbe(*source, event.location(), operation, visual_rows)
@@ -149,7 +149,7 @@ void SidebarTreeView::OnDragExited() {
 
 void SidebarTreeView::ClearDropTargetPresentation() {
   CancelFolderAutoExpand();
-  last_drop_probe_.reset();
+  InvalidateDragVisualRows();
   SetDropIndicator(std::nullopt);
 }
 
@@ -160,9 +160,7 @@ views::View::DropCallback SidebarTreeView::GetDropCallback(
     return base::NullCallback();
   }
   DropIndicator indicator = *drop_indicator_;
-  CancelFolderAutoExpand();
-  last_drop_probe_.reset();
-  SetDropIndicator(std::nullopt);
+  ClearDropTargetPresentation();
   if (indicator.external_source) {
     return base::BindOnce(&SidebarTreeView::PerformExternalDrop,
                           weak_ptr_factory_.GetWeakPtr(), std::move(indicator));

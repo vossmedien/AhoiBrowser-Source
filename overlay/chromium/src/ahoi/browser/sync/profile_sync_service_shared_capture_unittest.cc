@@ -103,6 +103,50 @@ class ProfileSyncServiceSharedCaptureTest : public testing::Test {
     }
   }
 
+  void CheckPeerRefresh(ProfileSyncService& service) {
+    auto& transport = service.transport_status_;
+    transport.enabled = true;
+    transport.provider_available = true;
+    transport.key_setup_issue.clear();
+    auto& snapshot = service.snapshot_;
+    auto delay = [&] {
+      service.ScheduleAutomaticSync();
+      return service.sync_timer_.GetCurrentDelay();
+    };
+    const auto now = base::Time::Now();
+    snapshot.sessions = {{.device_id = service.local_device_id(),
+                          .last_seen = now}};
+    EXPECT_EQ(delay(), base::Minutes(5));
+    auto& peer = snapshot.sessions.front();
+    peer.device_id = base::Uuid::GenerateRandomV4();
+    EXPECT_EQ(delay(), base::Seconds(30));
+    snapshot.remote_tabs = {{.last_active = now, .selected_in_window = true}};
+    EXPECT_EQ(delay(), base::Seconds(5));
+    transport.retry.next_attempt = now + base::Minutes(1);
+    EXPECT_EQ(delay(), base::Minutes(5));
+    transport.retry = {};
+    peer.active = false;
+    EXPECT_EQ(delay(), base::Minutes(5));
+    peer.active = true;
+    peer.last_seen = now - base::Hours(1);
+    EXPECT_EQ(delay(), base::Minutes(5));
+    peer.last_seen = now;
+    EXPECT_EQ(delay(), base::Seconds(5));
+    SyncStateSnapshot update;
+    update.transport = transport;
+    update.device_tabs = snapshot;
+    service.SyncNow();
+    service.OnBackendState(update);
+    EXPECT_EQ(service.sync_timer_.GetCurrentDelay(), base::Minutes(5));
+    service.OnSyncCompleted(std::nullopt);
+    service.OnBackendState(update);
+    EXPECT_EQ(service.sync_timer_.GetCurrentDelay(), base::Minutes(5));
+    service.OnSyncCompleted(update);
+    EXPECT_EQ(service.sync_timer_.GetCurrentDelay(), base::Seconds(5));
+    service.SetSyncEnabled(false);
+    EXPECT_FALSE(service.sync_timer_.IsRunning());
+  }
+
   void PrepareCaptureTimer(ProfileSyncService& service) {
     service.publish_timer_.Stop();
     service.shared_tab_state_.write_allowed = true;
@@ -138,6 +182,35 @@ TEST_F(ProfileSyncServiceSharedCaptureTest,
 
   service.DetachUiBridge(&bridge);
   service.Shutdown();
+}
+
+TEST_F(ProfileSyncServiceSharedCaptureTest, FasterOnlyWithLivePeerAndConsent) {
+  auto profile = CreateProfile();
+  profile->GetPrefs()->SetBoolean(kSyncEnabledPref, true);
+  ProfileSyncService service(profile.get());
+  SharedCaptureTestBridge bridge;
+  service.AttachUiBridge(&bridge);
+  DrainBackend(&service);
+  CheckPeerRefresh(service);
+  service.DetachUiBridge(&bridge);
+  service.Shutdown();
+}
+
+TEST_F(ProfileSyncServiceSharedCaptureTest, ActivationRefreshIsProfileBounded) {
+  auto profile = CreateProfile();
+  profile->GetPrefs()->SetBoolean(kSyncEnabledPref, true);
+  ProfileSyncService service(profile.get());
+  DrainBackend(&service);
+  ASSERT_TRUE(service.initialized());
+  EXPECT_TRUE(service.RefreshTabsOnActivation());
+  EXPECT_FALSE(service.RefreshTabsOnActivation());
+  task_environment_.FastForwardBy(base::Seconds(15));
+  EXPECT_TRUE(service.RefreshTabsOnActivation());
+  service.SetSyncEnabled(false);
+  task_environment_.FastForwardBy(base::Seconds(16));
+  EXPECT_FALSE(service.RefreshTabsOnActivation());
+  service.Shutdown();
+  EXPECT_FALSE(service.RefreshTabsOnActivation());
 }
 
 }  // namespace ahoi::sync

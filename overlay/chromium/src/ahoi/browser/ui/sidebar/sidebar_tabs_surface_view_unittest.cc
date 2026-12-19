@@ -5,6 +5,7 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -19,12 +20,14 @@
 #include "base/time/time.h"
 #include "base/uuid.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "ui/accessibility/ax_node_data.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/events/event.h"
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
+#include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/controls/scroll_view.h"
 #include "ui/views/controls/scrollbar/base_scroll_bar_thumb.h"
 #include "ui/views/controls/scrollbar/scroll_bar.h"
@@ -456,6 +459,42 @@ TEST_F(SidebarTabsSurfaceViewTest,
   EXPECT_EQ(visual_style::kSidebarHorizontalInset, divider_in_host.x());
   EXPECT_EQ(visual_style::kSidebarHorizontalInset,
             host_ptr->width() - divider_in_host.right());
+}
+
+TEST_F(SidebarTabsSurfaceViewTest,
+       LocalOnlyRemotePlaceholderIsPassiveAndDoesNotExposeTarget) {
+  int opened = 0;
+  RemoteTabRowModel model;
+  model.tab.id = base::Uuid::GenerateRandomV4();
+  model.tab.device_id = base::Uuid::GenerateRandomV4();
+  model.tab.url = "file:///private/secret-plan.pdf";
+  model.tab.title = "Secret plan";
+  model.is_local_only_placeholder = true;
+  RemoteTabRowActions actions;
+  actions.open_here = base::BindRepeating(
+      [](int* count, sync::RemoteTabRecord) { ++*count; }, &opened);
+
+  auto widget = CreateTestWidget(views::Widget::InitParams::CLIENT_OWNS_WIDGET);
+  auto* row = widget->SetContentsView(
+      CreateRemoteTabRowView(std::move(model), std::move(actions)));
+  row->SetBounds(0, 0, 240, visual_style::kSidebarTabRowHeight);
+  widget->Show();
+  const gfx::Point center = row->GetLocalBounds().CenterPoint();
+  row->OnMousePressed(ui::MouseEvent(
+      ui::EventType::kMousePressed, center, center, base::TimeTicks::Now(),
+      ui::EF_LEFT_MOUSE_BUTTON, ui::EF_LEFT_MOUSE_BUTTON));
+  row->OnMouseReleased(ui::MouseEvent(
+      ui::EventType::kMouseReleased, center, center, base::TimeTicks::Now(),
+      ui::EF_NONE, ui::EF_LEFT_MOUSE_BUTTON));
+  EXPECT_EQ(0, opened);
+  EXPECT_EQ(views::View::FocusBehavior::NEVER, row->GetFocusBehavior());
+
+  ui::AXNodeData ax_data;
+  row->GetViewAccessibility().GetAccessibleNodeData(&ax_data);
+  const std::string name = ax_data.GetStringAttribute(
+      ax::mojom::StringAttribute::kName);
+  EXPECT_EQ(std::string::npos, name.find("secret-plan.pdf"));
+  EXPECT_EQ(std::string::npos, name.find("Secret plan"));
 }
 
 }  // namespace

@@ -421,31 +421,6 @@ void SidebarTreeRowView::SetIsDragging(bool dragging) {
   SchedulePaint();
 }
 
-void SidebarTreeRowView::StartEditing() {
-  if (!is_bound() || is_editing_) {
-    return;
-  }
-  is_editing_ = true;
-  editor_->SetText(title_);
-  editor_->SetVisible(true);
-  title_label_->SetVisible(false);
-  editor_->SelectAll(/*reversed=*/false);
-  editor_->RequestFocus();
-}
-
-void SidebarTreeRowView::StopEditing(bool restore_model_title) {
-  if (!is_editing_) {
-    return;
-  }
-  is_editing_ = false;
-  if (restore_model_title) {
-    editor_->SetText(title_);
-  }
-  title_label_->SetText(title_);
-  editor_->SetVisible(false);
-  title_label_->SetVisible(!dragging_);
-}
-
 std::u16string SidebarTreeRowView::editor_text_for_testing() const {
   return std::u16string(editor_->GetText());
 }

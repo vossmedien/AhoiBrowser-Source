@@ -4391,3 +4391,85 @@ The token uses `base::NoDestructor<AtomicString>`: 160 removed
 - **Rebase/removal:** low; targeted hunks in `chrome/browser/renderer_host/`
   (`BUILD.gn`, `DEPS`, `HistorySwiper` + unit test) and
   `content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm` after `0297`.
+
+## `0301-ahoi-google-search-hint.patch`
+
+- **Owner:** Desktop, site compatibility (19 December 2026).
+- **Cause:** On Google results pages the fixed 64px left rail hides the
+  beginning of the keyboard hint placed at 16px. Both belong to the page.
+- **Change:** In the outermost macOS document only, require HTTPS, Google's
+  search URL check and the exact /search path. Keep the LTR live region
+  16px beyond the rail at widths of at least 600px. No script, extension
+  dependency or change to keyboard handling. No iOS change (desktop rail).
+- **Tests:** `ChromeRenderFrameObserverTest.AhoiGoogleSearchHintClearsLeftRail`
+  covers desktop, resizing, RTL, missing rail, two Google domains, unrelated
+  paths and a lookalike host. Manually check the German / shortcut hint at
+  the page footer with the sidebar expanded in a fresh profile without filters.
+- **Rebase/removal:** Recheck the renderer commit hook and the two DOM markers
+  on each roll. Remove this patch once Google clears the rail itself.
+
+## `0302-ahoi-ubo-framework-only-bundle.patch`
+
+- **Owner:** Desktop, internal uBlock Origin Classic package (19 December 2026, #158).
+- **Cause:** The package was `bundle_data` of `//ahoi/browser/extensions:service`.
+  GN collects it through `:chrome_dll` for every bundle that links the framework,
+  so internal builds carried six copies: framework, app and four helpers.
+- **Change:** `:chrome_framework` depends on the package directly, like its other
+  resources. One copy remains at the path the browser reads. Builds with
+  `enable_ahoi_ubo_classic = false` are unchanged.
+- **Tests:** `tests/repository/test_verify_built_app_ubo.py`;
+  `scripts/verify-built-app.sh` rejects any further copy in the bundle.
+- **Rebase/removal:** low; one import and one `bundle_deps` block in
+  `chrome/BUILD.gn` after `0001a`.
+
+## `0303-ahoi-wheel-end-before-back-forward-cache.patch`
+
+- **Owner:** Desktop, macOS history swipe (19 December 2026, #157).
+- **Cause:** On macOS a wheel end waits up to 100 ms for momentum. A touchless
+  history swipe navigates on that same `NSEventPhaseEnded`, so the page entered
+  the back/forward cache first, and Chromium dropped the waiting end. The cached
+  page kept its scroll open. After a restore its next swipe produced no
+  `GestureScrollBegin`, `MagicMouseHistorySwipeTracker` (patch `0300`) ignored
+  the acknowledgements, and the swipe was lost. The one after it worked.
+- **Change:** Send the waiting end when the page enters the cache. Route an end
+  whose event the swipe consumed to the latched wheel target, so that a
+  cross-process iframe under the pointer is closed too.
+- **Tests:** `RenderWidgetHostViewMacTest.PendingWheelEndIsSentWhenEnteringBackForwardCache`
+  (`content_unittests`); `mouse-trials.sh` with synthetic swipes, figures in
+  `artifacts/build/internal-0.0.8-21/`.
+- **Rebase/removal:** Recheck `MouseWheelPhaseHandler::DidEnterBackForwardCache`
+  (crbug.com/447423251) on each roll. Remove the first hunk once Chromium ends
+  the scroll itself.
+
+## `0304-ahoi-handle-and-first-page-line-take-clicks.patch`
+
+- **Owner:** Desktop, hidden navigation row (19 December 2026).
+- **Cause:** `BrowserView::NonClientHitTest()` treats everything above the
+  toolbar's origin as window caption. With the floating row that origin is
+  24 px, while the content card starts at 12 px. On macOS a caption hit never
+  reaches Views, so a click on the handle or on the first 12 px of the card
+  moved the window.
+- **Change:** Points of the handle or the card above that line are client area.
+  The frame beside the handle still moves the window, and the sidebar keeps its
+  own rule where it covers the card.
+- **Tests:** `AhoiNavigationDomainPillBrowserTest.HandleAndFirstPageLineAreNotWindowCaption`
+  (`ahoi_floating_browser_view_browsertests`); real clicks with
+  `accept-handle.mjs` in `artifacts/build/internal-0.0.8-21/e2e/`.
+- **Rebase/removal:** Recheck `GetClientAreaTop()` on each roll. Remove when the
+  hit test takes the card's origin instead of the toolbar's.
+
+## `0305-ahoi-empty-workspace-omnibox-draft.patch`
+
+- **Owner** Desktop, #150, 19 December 2026.
+- **Cause** An empty workspace can detach the visible surface without a native
+  tab change. The normal deactivation hook then runs too late to capture the
+  draft, and can save the cleared field over it.
+- **Change** Save the draft on its original WebContents when entering the
+  empty surface. After the toolbar refresh, revert the focused input and
+  dismiss the separate command palette so neither shows the previous tab's
+  text. Skip the redundant save if that tab is later deactivated
+  from behind the empty surface. No new persistence or sync fields.
+- **Tests** `MultiContentsViewBrowserTest.AhoiEmptyStateKeepsWindowAndAvoidsSyntheticTab`
+  covers A → empty → A and A → empty → C → A.
+- **Rebase/removal** Recheck both the native tab deactivation hook and the
+  toolbar refresh. Remove once a workspace change has native tab semantics.

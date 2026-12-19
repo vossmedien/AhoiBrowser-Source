@@ -1,0 +1,24 @@
+diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
+index d857dc8..2d444cc 100644
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -42,6 +42,7 @@ if (is_android) {
+   import("//build/linux/extract_symbols.gni")
+   import("//build/linux/strip_binary.gni")
+ } else if (is_mac) {
++  import("//ahoi/browser/extensions/ubo_buildflags.gni")
+   import("//build/apple/compile_entitlements.gni")
+   import("//build/apple/compile_plist.gni")
+   import("//build/apple/tweak_info_plist.gni")
+@@ -1370,6 +1371,11 @@ if (is_win) {
+     if (is_chrome_branded) {
+       bundle_deps += [ ":chromecompaneros_bundle_data" ]
+     }
++    if (enable_ahoi_ubo_classic) {
++      # A direct dependency keeps the pinned package in this framework only.
++      # Behind :chrome_dll, GN would also copy it into the app and each helper.
++      bundle_deps += [ "//third_party/ahoi_ubo:ubo_package_bundle_data" ]
++    }
+     if (!use_static_angle) {
+       bundle_deps += [ ":angle_binaries" ]
+     }

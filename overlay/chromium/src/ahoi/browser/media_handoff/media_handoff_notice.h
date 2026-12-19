@@ -15,7 +15,7 @@ namespace ahoi::media_handoff {
 // protected media or failed to play (PlaybackSignalObserver). A site on the "Nicht mehr fragen" list gets no
 // notice. Reads only the committed address; no page content is inspected.
 //
-// The Apple Store checkout (#90) gets its own notice "Continue in Safari",
+// A failed Apple Store checkout (#90) gets its own notice "Continue in Safari",
 // with a hint that the bag does not come along; it also reads the
 // navigation's redirect chain and HTTP status.
 class MediaHandoffNotice

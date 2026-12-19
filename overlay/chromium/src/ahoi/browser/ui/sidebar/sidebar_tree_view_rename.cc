@@ -46,10 +46,7 @@ void SidebarTreeView::CommitRename(const base::Uuid& node_id,
     return;
   }
   if (model().is_search_projection_active()) {
-    if (SidebarTreeRowView* row = GetMaterializedRowForTesting(node_id)) {
-      row->StopEditing(/*restore_model_title=*/true);
-    }
-    editing_node_id_.reset();
+    DismissRename();
     return;
   }
   if (title.empty()) {
@@ -75,11 +72,17 @@ void SidebarTreeView::CancelRename(const base::Uuid& node_id) {
   if (!editing_node_id_.has_value() || *editing_node_id_ != node_id) {
     return;
   }
-  if (SidebarTreeRowView* row = GetMaterializedRowForTesting(node_id)) {
-    row->StopEditing(/*restore_model_title=*/true);
-  }
-  editing_node_id_.reset();
+  DismissRename();
   RequestFocus();
+}
+
+void SidebarTreeView::DismissRename() {
+  // Clear the identity before hiding the field, which may change focus.
+  if (auto id = std::exchange(editing_node_id_, std::nullopt)) {
+    if (SidebarTreeRowView* row = GetMaterializedRowForTesting(*id)) {
+      row->StopEditing(/*restore_model_title=*/true);
+    }
+  }
 }
 
 }  // namespace ahoi::sidebar

@@ -28,6 +28,16 @@ std::vector<base::Uuid> SessionBridge::GetArchivePageGroup(
   return {node_id};
 }
 
+std::vector<sync::SharedSplitMetadata> SessionBridge::GetStoredSplits() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  const auto* structure = workspace_structure_controller_.get();
+  if (!is_ready() || !structure) {
+    return {};
+  }
+  return session::StoredSplits(structure->state_,
+                               structure->pending_removed_native_splits_);
+}
+
 bool SessionBridge::MaterializeSplitForActivation(base::Uuid node_id) {
   return is_ready() && workspace_structure_controller_ &&
          workspace_structure_controller_->MaterializeSplitForActivation(

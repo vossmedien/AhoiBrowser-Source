@@ -13,9 +13,11 @@
 #include "ahoi/browser/command_bar/command_bar_bangs.h"
 #include "ahoi/browser/command_bar/command_bar_bookmark_rows.h"
 #include "ahoi/browser/command_bar/command_bar_controller.h"
+#include "ahoi/browser/command_bar/command_bar_inline_completion.h"
 #include "ahoi/browser/command_bar/command_bar_prefs.h"
 #include "ahoi/browser/command_bar/command_bar_quick_answers.h"
 #include "ahoi/browser/command_bar/command_bar_search_rows.h"
+#include "ahoi/browser/command_bar/command_bar_view.h"
 #include "ahoi/browser/command_bar/command_execution_adapter.h"
 #include "ahoi/browser/navigation/command_service.h"
 #include "base/i18n/icubridge/default_icu_locale.h"
@@ -107,7 +109,8 @@ std::vector<CommandBarSuggestion> CommandBarController::FinishSuggestions(
          .german_labels = german_labels});
   }
 
-  if (command_bar_prefs::IsSearchFirst(prefs)) {
+  const bool search_first = command_bar_prefs::IsSearchFirst(prefs);
+  if (search_first) {
     suggestions = ApplySearchFirst(
         std::move(suggestions),
         BuildForcedSearchRow(input,
@@ -120,9 +123,14 @@ std::vector<CommandBarSuggestion> CommandBarController::FinishSuggestions(
   // while it is typed.
   const bool allow_web_requests =
       !bangs_enabled || !LooksLikeCommandBarBang(input);
-  return AddCommandBarQuickAnswer(
-      std::move(answer),
-      AddWebSuggestions(input, std::move(suggestions), allow_web_requests));
+  suggestions = AddWebSuggestions(input, std::move(suggestions),
+                                  allow_web_requests);
+  if (view_ && view_->disposition() == CommandBarDisposition::kNewForegroundTab &&
+      !answer && !search_first && allow_web_requests &&
+      execution_adapter_->GetInputKind(input) == CommandInputKind::kLocalOrSearch) {
+    PreferKnownSiteHome(input, german_labels, suggestions);
+  }
+  return AddCommandBarQuickAnswer(std::move(answer), std::move(suggestions));
 }
 
 }  // namespace ahoi

@@ -33,9 +33,8 @@ class Label;
 
 namespace ahoi {
 
-// After this long without the pointer the badge rests at
-// `kDomainPillRestingOpacity`, so it gives way to the page below; the seam
-// keeps its light.
+// A site change briefly shows the identity. Warnings stay legible at rest.
+inline constexpr base::TimeDelta kDomainPillPeekDelay = base::Milliseconds(160);
 inline constexpr base::TimeDelta kDomainPillIdleDelay = base::Seconds(4);
 inline constexpr float kDomainPillRestingOpacity = 0.7f;
 inline constexpr base::TimeDelta kDomainPillDimDuration =
@@ -53,9 +52,10 @@ inline constexpr int kDomainPillMaxTextWidth = 240;
 // Glow and shadow get a margin on the sides and below, inside the view, so
 // nothing cuts them (#107). Only seam and badge take events.
 inline constexpr int kDomainPillShadowMargin = 8;
+inline constexpr int kDomainPillFrameHeight =
+    kDomainPillTopInset + kDomainPillSeamHeight + kDomainPillBadgeGap;
 inline constexpr int kDomainPillHoverHeight =
-    kDomainPillTopInset + kDomainPillSeamHeight + kDomainPillBadgeGap +
-    kDomainPillBadgeHeight;
+    kDomainPillFrameHeight + kDomainPillBadgeHeight;
 inline constexpr int kDomainPillViewHeight =
     kDomainPillHoverHeight + kDomainPillShadowMargin;
 // Shares of the row's 200 ms reveal (#123) on its ease-out: the seam has
@@ -67,7 +67,7 @@ inline constexpr double kDomainPillBadgeRevealFadeEnd = 0.75;
 inline constexpr double kDomainPillBadgeHideFadeStart = 0.1;
 
 // The collapsed form of the hidden navigation row: a seam of light at the top
-// of the content card with the page's badge below it. Hover reveals the row,
+// of the content card with the page's badge below it. The edge reveals the row,
 // and the seam turns into it in one motion, without a stop on the way (#124):
 // it stretches to the row's width and centre line, takes on the row's glass
 // and dissolves in it while the badge fades out in the reveal's first 80 ms.
@@ -127,7 +127,9 @@ class NavigationDomainPillView final : public views::Button,
   // hit area while the row it revealed is shown, so the click that follows
   // the hover still reaches it. After the click the row gets its events.
   bool is_engaged() const { return engaged_; }
-  void Disengage() { engaged_ = false; }
+  void Disengage();
+  void SetFrameHeight(int height);
+  void UpdatePagePointer(const gfx::Point& point_in_host);
 
   views::ImageView* security_icon_for_testing() const {
     return security_icon_;
@@ -140,7 +142,6 @@ class NavigationDomainPillView final : public views::Button,
       const views::SizeBounds& available_size) const override;
   void Layout(PassKey) override;
   void OnMouseEntered(const ui::MouseEvent& event) override;
-  void OnMouseMoved(const ui::MouseEvent& event) override;
   void OnMouseExited(const ui::MouseEvent& event) override;
   void OnFocus() override;
   void OnThemeChanged() override;
@@ -158,6 +159,8 @@ class NavigationDomainPillView final : public views::Button,
  private:
   class SeamView;
 
+  void PeekFromFrame();
+  bool HasBadgeFocus() const;
   void Rest();
   void ApplyIdentity();
   void UpdateSecurityIcon();
@@ -186,6 +189,10 @@ class NavigationDomainPillView final : public views::Button,
   std::optional<Turn> turn_;
   bool resting_ = false;
   bool engaged_ = false;
+  int frame_height_ = 0;
+  bool peeking_ = false;
+  bool clearing_page_ = false;
+  base::OneShotTimer peek_timer_;
   // The navigation row's material.
   ui::ColorId glass_color_ = ui::kColorSysSurface4;
   SkAlpha glass_alpha_ = 0xff;

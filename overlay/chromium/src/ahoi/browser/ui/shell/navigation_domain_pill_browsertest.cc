@@ -24,6 +24,7 @@
 #include "net/dns/mock_host_resolver.h"
 #include "net/test/embedded_test_server/embedded_test_server.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "ui/base/hit_test.h"
 #include "ui/events/event.h"
 #include "ui/events/event_utils.h"
 #include "ui/gfx/canvas.h"
@@ -170,6 +171,35 @@ IN_PROC_BROWSER_TEST_F(AhoiNavigationDomainPillBrowserTest,
       view->OnPaintBackground(&canvas);
     }
   }
+}
+
+// On macOS a caption hit moves the window before Views sees the click. The
+// handle and the card's first line must not count as caption, the frame beside
+// the handle must.
+IN_PROC_BROWSER_TEST_F(AhoiNavigationDomainPillBrowserTest,
+                       HandleAndFirstPageLineAreNotWindowCaption) {
+  if (!browser_view()->IsAhoiBrowserSurface()) {
+    GTEST_SKIP() << "no Ahoi navigation surface";
+  }
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(
+      browser(), embedded_test_server()->GetURL("ahoi.de", "/title1.html")));
+  ahoi::NavigationDomainPillView* const view = pill();
+  ASSERT_TRUE(view);
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return view->GetVisible() && view->GetCanProcessEventsWithinSubtree();
+  }));
+  const auto component = [&](gfx::Point point) {
+    views::View::ConvertPointToTarget(browser_view(), browser_view()->parent(),
+                                      &point);
+    return browser_view()->NonClientHitTest(point);
+  };
+  const gfx::Rect card = browser_view()->contents_container()->bounds();
+  ASSERT_GT(card.y(), 4);
+  const int middle = view->bounds().CenterPoint().x();
+  EXPECT_EQ(HTCLIENT, component({middle, card.y() - 4}));
+  EXPECT_EQ(HTCLIENT, component({middle, card.y() + 1}));
+  EXPECT_EQ(HTCLIENT, component({card.x() + 40, card.y() + 1}));
+  EXPECT_EQ(HTNOWHERE, component({view->bounds().right() + 40, card.y() - 4}));
 }
 
 // The address-field focus goes through the macOS shortcut path.

@@ -355,6 +355,20 @@ std::optional<WorkspaceStructureState> DecodeWorkspaceStructureState(
   return state;
 }
 
+std::vector<sync::SharedSplitMetadata> StoredSplits(
+    const WorkspaceStructureState& state,
+    const std::set<std::string>& removed_tokens) {
+  std::vector<sync::SharedSplitMetadata> result;
+  for (const auto& [id, entry] : state.entries) {
+    const auto* split = std::get_if<sync::SplitGroupRecord>(&entry.record);
+    if (split && split->id == id && !split->tombstone &&
+        !removed_tokens.contains(entry.native_split_token)) {
+      result.push_back({id, split->workspace_id, split->topology, split->ratios});
+    }
+  }
+  return result;
+}
+
 std::set<base::Uuid> RestoredArchivePageIds(
     const WorkspaceStructureState& state) {
   std::set<base::Uuid> result;

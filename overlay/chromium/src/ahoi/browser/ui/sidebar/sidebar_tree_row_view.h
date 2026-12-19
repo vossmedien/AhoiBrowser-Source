@@ -13,12 +13,14 @@
 #include "ahoi/browser/ui/sidebar/sidebar_tree_controller.h"
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/memory/raw_ptr.h"
+#include "base/scoped_observation.h"
 #include "base/uuid.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/models/image_model.h"
 #include "ui/gfx/image/image_skia.h"
 #include "ui/views/controls/textfield/textfield_controller.h"
 #include "ui/views/view.h"
+#include "ui/views/view_observer.h"
 
 namespace views {
 class ProgressBar;
@@ -33,7 +35,8 @@ class SidebarTreeView;
 // A recycled visual row. It never owns model data and is rebound by UUID when
 // it enters the viewport.
 class SidebarTreeRowView final : public views::View,
-                                 public views::TextfieldController {
+                                 public views::TextfieldController,
+                                 public views::ViewObserver {
   METADATA_HEADER(SidebarTreeRowView, views::View)
 
  public:
@@ -139,6 +142,7 @@ class SidebarTreeRowView final : public views::View,
   gfx::Rect TrailingActionBounds() const;
   void UpdateTitleBounds();
   void ConfigureRenameEditor();
+  void OnViewBlurred(views::View* observed_view) override;
   bool ShouldShowTrailingAction() const;
   bool ShouldPaintTrailingState() const;
   void UpdateAccessibility();
@@ -153,6 +157,8 @@ class SidebarTreeRowView final : public views::View,
   const std::u16string split_with_prefix_;
   raw_ptr<SidebarTabTitleLabel> title_label_ = nullptr;
   raw_ptr<views::Textfield> editor_ = nullptr;
+  base::ScopedObservation<views::View, views::ViewObserver> editor_observation_{
+      this};
   raw_ptr<views::ProgressBar> loading_bar_ = nullptr;
   bool pressed_tab_list_action_ = false;
   bool pressed_middle_close_ = false;

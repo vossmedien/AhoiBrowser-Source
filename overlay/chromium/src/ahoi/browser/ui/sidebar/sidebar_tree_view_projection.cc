@@ -68,7 +68,7 @@ void SidebarTreeView::OnBatchUpdateEnded() {
 void SidebarTreeView::OnSidebarDensityChanged() {
   // A geometry change preserves selection/editing, but invalidates drag probes
   // and animations recorded against the previous row bounds.
-  last_drop_probe_.reset();
+  InvalidateDragVisualRows();
   SetDropIndicator(std::nullopt);
   row_bounds_animator_.Cancel();
   row_bounds_animation_pending_ = false;
@@ -83,8 +83,8 @@ void SidebarTreeView::OnTreeReset() {
   CancelSelectionReveal();
   pending_folder_reveal_.reset();
   exiting_split_clip_groups_.clear();
-  editing_node_id_.reset();
-  last_drop_probe_.reset();
+  DismissRename();
+  InvalidateDragVisualRows();
   SetDropIndicator(std::nullopt);
   materialized_split_clip_groups_.clear();
   row_bounds_animator_.Cancel();
@@ -100,7 +100,7 @@ void SidebarTreeView::OnRowsInserted(size_t /*first_row*/, size_t /*count*/) {
   if (pending_folder_reveal_ && pending_folder_reveal_->expanded) {
     pending_folder_reveal_->splice_ready = true;
   }
-  last_drop_probe_.reset();
+  InvalidateDragVisualRows();
   HandleVisualLayoutChanged();
   ScheduleSynchronization(/*preferred_size_changed=*/true);
 }
@@ -112,22 +112,25 @@ void SidebarTreeView::OnRowsRemoved(size_t first_row, size_t count) {
   PrepareFolderExit(first_row, count);
   if (editing_node_id_.has_value() &&
       !model().GetRowForNode(*editing_node_id_).has_value()) {
-    editing_node_id_.reset();
+    DismissRename();
   }
-  last_drop_probe_.reset();
+  InvalidateDragVisualRows();
   SetDropIndicator(std::nullopt);
   HandleVisualLayoutChanged();
   ScheduleSynchronization(/*preferred_size_changed=*/true);
 }
 
 void SidebarTreeView::OnRowsChanged(size_t /*first_row*/, size_t /*count*/) {
-  last_drop_probe_.reset();
+  InvalidateDragVisualRows();
   ScheduleSynchronization(/*preferred_size_changed=*/false);
 }
 
 void SidebarTreeView::OnSelectionChanged(
     const std::optional<base::Uuid>& old_selection,
     const std::optional<base::Uuid>& new_selection) {
+  if (editing_node_id_ && editing_node_id_ != new_selection) {
+    DismissRename();
+  }
   if (old_selection.has_value()) {
     if (SidebarTreeRowView* row =
             GetMaterializedRowForTesting(*old_selection)) {
@@ -348,6 +351,20 @@ std::vector<SidebarTreeView::VisualRow> SidebarTreeView::BuildVisualRows()
   return visual_rows;
 }
 
+const std::vector<SidebarTreeView::VisualRow>&
+SidebarTreeView::BuildDragVisualRows() const {
+  if (!drag_visual_rows_.has_value()) {
+    drag_visual_rows_ = BuildVisualRows();
+    ++drag_visual_rows_build_count_;
+  }
+  return *drag_visual_rows_;
+}
+
+void SidebarTreeView::InvalidateDragVisualRows() {
+  last_drop_probe_.reset();
+  drag_visual_rows_.reset();
+}
+
 std::vector<SidebarTreeView::VisualPosition>
 SidebarTreeView::BuildVisualPositions(
     const std::vector<VisualRow>& visual_rows) const {
@@ -510,6 +527,7 @@ bool SidebarTreeView::ResizeSavedSplit(const std::vector<base::Uuid>& node_ids,
                                                      ratio, done_resizing)) {
     return false;
   }
+  InvalidateDragVisualRows();
   // The callback updated SplitTabVisualData synchronously. Re-layout the same
   // materialized rows in place; rebuilding/recycling them while a child owns
   // mouse capture would invalidate the native resize gesture.

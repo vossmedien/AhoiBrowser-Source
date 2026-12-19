@@ -25,6 +25,9 @@ struct WorkspaceStructureState {
   std::map<base::Uuid, WorkspaceStructureEntry> entries;
   sync::HlcStamp clock;
 };
+std::vector<sync::SharedSplitMetadata> StoredSplits(
+    const WorkspaceStructureState& state,
+    const std::set<std::string>& removed_tokens);
 std::optional<std::string> EncodeWorkspaceStructureState(
     const WorkspaceStructureState& state);
 std::optional<WorkspaceStructureState> DecodeWorkspaceStructureState(

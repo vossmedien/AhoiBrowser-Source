@@ -227,6 +227,7 @@ source_set("navigation_page_identity") {
 
 source_set("navigation_surface_controller") {
   sources = [
+    "navigation_domain_pill_pointer.cc",
     "navigation_domain_pill_view.cc",
     "navigation_domain_pill_view.h",
     "navigation_surface_controller.cc",

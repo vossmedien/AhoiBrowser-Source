@@ -89,8 +89,8 @@ class CommandBarController : public TabStripModelObserver,
   // false when the host window/profile cannot safely support the command bar,
   // allowing Chromium's original accelerator behavior to run.
   bool Show(CommandBarDisposition disposition);
-  // The bar is on screen while its bubble widget lives; the keyboard shortcut
-  // toggles, so a second press closes instead of re-showing.
+  // Dismiss on transition to an empty workspace, even via remote control.
+  void RequestClose();
 
  private:
   std::vector<CommandBarSuggestion> GetSuggestions(std::u16string_view input);
@@ -145,7 +145,6 @@ class CommandBarController : public TabStripModelObserver,
   ui::ImageModel GetOrRequestFavicon(const GURL& page_url);
   void OnFaviconAvailable(const GURL& page_url,
                           const favicon_base::FaviconImageResult& result);
-  void RequestClose();
   void CloseBubbleNow();
   void OnBubbleClosed();
   void OnViewDestroyed();

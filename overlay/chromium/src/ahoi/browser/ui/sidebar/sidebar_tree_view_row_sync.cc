@@ -75,12 +75,8 @@ void SidebarTreeView::SynchronizeRows(const gfx::Rect& visible_bounds) {
   // A search result is a transient navigation surface. If filtering begins
   // while a rename field is open, end that edit without stealing focus back
   // from the search field or committing text against a projected row.
-  if (model().is_search_projection_active() && editing_node_id_.has_value()) {
-    if (SidebarTreeRowView* editing_row =
-            GetMaterializedRowForTesting(*editing_node_id_)) {
-      editing_row->StopEditing(/*restore_model_title=*/true);
-    }
-    editing_node_id_.reset();
+  if (model().is_search_projection_active()) {
+    DismissRename();
   }
   const bool native_drag_in_progress =
       std::ranges::any_of(materialized_rows_, [](const auto& entry) {

@@ -91,6 +91,35 @@ TEST(MediaHandoffPolicyTest, KnowsTheAppleStoreCheckoutPaths) {
   }
 }
 
+TEST(MediaHandoffPolicyTest, SuccessfulApplePayAndGuestCheckoutStayInAhoi) {
+  const GURL sign_in("https://secure7.store.apple.com/de/shop/signIn");
+  const GURL guest("https://secure7.store.apple.com/de/shop/checkout");
+  const GURL pay("https://secure7.store.apple.com/de/shop/apw/checkout");
+  for (const auto& url : {sign_in, guest, pay}) {
+    EXPECT_TRUE(IsAppleStoreCheckout(url, 200));
+    EXPECT_FALSE(ShouldOfferAppleStoreHandoff(url, 200, {sign_in, url}));
+    EXPECT_FALSE(ShouldOfferAppleStoreHandoff(url, 0, {}));
+    EXPECT_TRUE(ShouldOfferAppleStoreHandoff(url, 541, {}));
+    EXPECT_TRUE(ShouldOfferAppleStoreHandoff(url, 404, {}));
+  }
+}
+
+TEST(MediaHandoffPolicyTest, OnlyOffersSafariForStoreCheckoutErrors) {
+  const GURL rejected("https://secure6.store.apple.com/de/shop/541");
+  const GURL redirect("https://secure6.store.apple.com/de/shop/go/404");
+  const GURL missing("https://www.apple.com/de/shop/404");
+  const GURL bag("https://www.apple.com/de/shop/bag");
+  EXPECT_TRUE(ShouldOfferAppleStoreHandoff(rejected, 200, {}));
+  EXPECT_TRUE(ShouldOfferAppleStoreHandoff(redirect, 200, {}));
+  EXPECT_TRUE(ShouldOfferAppleStoreHandoff(missing, 200, {redirect, missing}));
+  EXPECT_FALSE(ShouldOfferAppleStoreHandoff(missing, 404, {bag, missing}));
+  EXPECT_FALSE(ShouldOfferAppleStoreHandoff(bag, 200, {redirect, bag}));
+  EXPECT_FALSE(ShouldOfferAppleStoreHandoff(
+      GURL("https://example.test/de/shop/404"), 404, {redirect}));
+  EXPECT_FALSE(ShouldOfferAppleStoreHandoff(
+      GURL("https://secure6.store.apple.com/de/shop/signIn/orders"), 404, {}));
+}
+
 TEST(MediaHandoffPolicyTest, KnowsA541AnswerOnlyOnTheCheckoutHost) {
   for (const char* input :
        {"https://secure6.store.apple.com/de/shop/bag",
@@ -108,6 +137,7 @@ TEST(MediaHandoffPolicyTest, KnowsA541AnswerOnlyOnTheCheckoutHost) {
         "http://secure6.store.apple.com/de/shop/signIn"}) {
     EXPECT_FALSE(IsAppleStoreCheckout(GURL(input), kAppleStoreRejectedStatus))
         << input;
+    EXPECT_FALSE(ShouldOfferAppleStoreHandoff(GURL(input), 541, {})) << input;
   }
 }
 

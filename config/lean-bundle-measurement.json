@@ -4,8 +4,8 @@
   "matrixPath": "config/lean-chromium-components.json",
   "chromium": {
     "milestone": 160,
-    "version": "160.0.8195.19",
-    "commit": "5a8465c2f0d8a642643ed08b19b7070c354b5cad"
+    "version": "160.0.8195.44",
+    "commit": "5889dad322d30e3302e2bdaed2c4ad7cdb46a4a6"
   },
   "byteBasis": "sum-of-regular-file-logical-bytes",
   "treeDigest": "sha256-v1-canonical-path-type-mode-size-content-records",

@@ -57,11 +57,11 @@ bool SidebarTreeRowView::HandleTabListPress(const ui::MouseEvent& event) {
     pressed_tab_list_action_ = true;
     return true;
   }
-  // K740: a double click on the already selected row renames it in place.
+  // K740: only an unmodified double click on the selected title may edit.
   if (event.GetClickCount() == 2 && selected_ && !multi_selected_ &&
-      !IsTrailingActionAt(event.location()) &&
-      !(is_folder() &&
-        GetMirroredRect(DisclosureBounds()).Contains(event.location()))) {
+      !event.IsCommandDown() && !event.IsShiftDown() &&
+      !event.IsControlDown() && !event.IsAltDown() &&
+      GetMirroredRect(TitleBounds()).Contains(event.location())) {
     pressed_tab_list_action_ = true;
     owner_->BeginRenameSelectedNode();
     return true;

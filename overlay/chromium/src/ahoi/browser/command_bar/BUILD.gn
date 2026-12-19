@@ -244,6 +244,11 @@ test("ahoi_command_bar_unittests") {
     "//ui/views:test_support",
   ]
   data_deps = [ "//ui/resources:ui_test_pak_data" ]
+  if (is_mac && !is_component_build) {
+    # Omnibox test support pulls in ChromeNavigationUIData and
+    # SanitizedImageSource. The static link needs their browser-side services.
+    deps += [ "//chrome/browser" ]
+  }
 }
 
 if (is_mac) {

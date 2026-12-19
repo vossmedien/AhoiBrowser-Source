@@ -94,27 +94,37 @@ class RemoteTabRowView final : public views::Button,
                                           base::Unretained(this))),
         model_(std::move(model)),
         actions_(std::move(actions)) {
-    SetFocusBehavior(FocusBehavior::ALWAYS);
+    SetFocusBehavior(model_.is_local_only_placeholder ? FocusBehavior::NEVER
+                                                       : FocusBehavior::ALWAYS);
     SetNotifyEnterExitOnChild(true);
 
     favicon_ = AddChildView(std::make_unique<views::ImageView>());
-    favicon_->SetImage(std::move(model_.favicon));
+    favicon_->SetImage(model_.is_local_only_placeholder
+                            ? ui::ImageModel::FromVectorIcon(
+                                  vector_icons::kDescriptionIcon,
+                                  visual_style::kMutedText, 16)
+                            : std::move(model_.favicon));
     favicon_->SetImageSize(gfx::Size(16, 16));
     favicon_->SetCanProcessEventsWithinSubtree(false);
     favicon_->GetViewAccessibility().SetIsIgnored(true);
 
     fallback_ = AddChildView(CreatePageFallbackIconView(false, false));
-    fallback_->SetVisible(favicon_->GetImageModel().IsEmpty());
+    fallback_->SetVisible(!model_.is_local_only_placeholder &&
+                          favicon_->GetImageModel().IsEmpty());
     fallback_->SetCanProcessEventsWithinSubtree(false);
 
-    const std::u16string title = model_.tab.title.empty()
-                                     ? base::UTF8ToUTF16(model_.tab.url)
-                                     : base::UTF8ToUTF16(model_.tab.title);
+    const std::u16string title = model_.is_local_only_placeholder
+                                     ? Text(u"Lokaler Tab", u"Local tab")
+                                     : model_.tab.title.empty()
+                                           ? base::UTF8ToUTF16(model_.tab.url)
+                                           : base::UTF8ToUTF16(model_.tab.title);
     title_ = AddChildView(std::make_unique<views::Label>(title));
     title_->SetSubpixelRenderingEnabled(false);
     title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     title_->SetElideBehavior(gfx::ELIDE_TAIL);
-    title_->SetEnabledColor(visual_style::kText);
+    title_->SetEnabledColor(model_.is_local_only_placeholder
+                                ? visual_style::kMutedText
+                                : visual_style::kText);
     title_->SetCanProcessEventsWithinSubtree(false);
     title_->GetViewAccessibility().SetIsIgnored(true);
 
@@ -151,10 +161,14 @@ class RemoteTabRowView final : public views::Button,
       details += model_.remote_status;
     }
     SetTooltipText(details);
-    GetViewAccessibility().SetRole(ax::mojom::Role::kTab);
+    GetViewAccessibility().SetRole(model_.is_local_only_placeholder
+                                       ? ax::mojom::Role::kStaticText
+                                       : ax::mojom::Role::kTab);
     GetViewAccessibility().SetName(details.empty() ? title
                                                    : title + u" — " + details);
-    set_context_menu_controller(this);
+    if (!model_.is_local_only_placeholder) {
+      set_context_menu_controller(this);
+    }
     UpdateBackground();
   }
 
@@ -165,6 +179,9 @@ class RemoteTabRowView final : public views::Button,
   const sync::RemoteTabRecord& tab() const { return model_.tab; }
 
   void SetSearchSelected(bool selected) {
+    if (model_.is_local_only_placeholder) {
+      return;
+    }
     if (search_selected_ == selected) {
       return;
     }
@@ -175,6 +192,9 @@ class RemoteTabRowView final : public views::Button,
   }
 
   void SetMultiSelected(bool active, bool selected) {
+    if (model_.is_local_only_placeholder) {
+      return;
+    }
     if (multi_active_ == active && multi_selected_ == selected) {
       return;
     }
@@ -233,6 +253,9 @@ class RemoteTabRowView final : public views::Button,
   }
 
   bool OnKeyPressed(const ui::KeyEvent& event) override {
+    if (model_.is_local_only_placeholder) {
+      return false;
+    }
     if (event.key_code() == ui::VKEY_ESCAPE && multi_active_ &&
         actions_.clear_multi_selection) {
       actions_.clear_multi_selection.Run();
@@ -264,7 +287,8 @@ class RemoteTabRowView final : public views::Button,
       views::View* source,
       const gfx::Point& screen_point,
       ui::mojom::MenuSourceType source_type) override {
-    if (!GetWidget() || source != this || menu_runner_) {
+    if (model_.is_local_only_placeholder || !GetWidget() || source != this ||
+        menu_runner_) {
       return;
     }
     if (actions_.show_multi_select_menu &&
@@ -362,6 +386,9 @@ class RemoteTabRowView final : public views::Button,
 
  private:
   void OnRowActivated(const ui::Event& event) {
+    if (model_.is_local_only_placeholder) {
+      return;
+    }
     if (event.IsMouseEvent()) {
       const ui::MouseEvent& mouse = *event.AsMouseEvent();
       if (actions_.select && actions_.select.Run(model_.tab, mouse)) {
@@ -382,7 +409,8 @@ class RemoteTabRowView final : public views::Button,
             ? std::make_optional(visual_style::kDropTargetSurface)
         : (search_selected_ || HasFocus())
             ? std::make_optional(visual_style::kSelectedSurface)
-        : (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED)
+        : (!model_.is_local_only_placeholder &&
+           (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED))
             ? std::make_optional(visual_style::kHoverSurface)
             : std::nullopt;
     SetBackground(

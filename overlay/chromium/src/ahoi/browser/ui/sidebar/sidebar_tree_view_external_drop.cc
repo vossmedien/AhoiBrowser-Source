@@ -51,7 +51,7 @@ int SidebarTreeView::UpdateExternalDrop(const ui::DropTargetEvent& event) {
     return static_cast<int>(ui::mojom::DragOperation::kNone);
   }
   MaybeAutoScroll(event.location());
-  const std::vector<VisualRow> visual_rows = BuildVisualRows();
+  const std::vector<VisualRow>& visual_rows = BuildDragVisualRows();
   std::optional<DropIndicator> probe = BuildTemporaryTabDropProbe(
       /*runtime_tab_handle=*/0, event.location(), visual_rows);
   if (probe.has_value()) {

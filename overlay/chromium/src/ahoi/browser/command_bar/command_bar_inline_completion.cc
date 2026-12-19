@@ -3,9 +3,11 @@
 
 #include "ahoi/browser/command_bar/command_bar_inline_completion.h"
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "ahoi/browser/navigation/command_service.h"
@@ -111,7 +113,123 @@ std::optional<std::u16string> CandidateText(std::u16string_view typed,
   return address;
 }
 
+// A single omitted repeated letter ("vosm" for "vossmedien"). This only
+// recognizes a host already in the local results. Never invent a domain.
+bool MissingRepeatedLetter(std::u16string_view typed,
+                           std::u16string_view host) {
+  if (typed.size() < 4 || host.size() <= typed.size()) {
+    return false;
+  }
+  for (size_t i = 1; i < typed.size(); ++i) {
+    if (host[i] == host[i - 1] &&
+        StartsWithIgnoringCase(host, typed.substr(0, i)) &&
+        StartsWithIgnoringCase(host.substr(i + 1), typed.substr(i))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 }  // namespace
+
+void PreferKnownSiteHome(std::u16string_view input,
+                         bool german,
+                         std::vector<CommandBarSuggestion>& rows) {
+  if (!IsAddressPrefix(input) ||
+      input.find_first_of(u"/:?#@") != std::u16string_view::npos ||
+      std::ranges::any_of(rows, [](const auto& row) {
+        return row.kind == CommandBarSuggestionKind::kSiteSearchProvider ||
+               (row.kind == CommandBarSuggestionKind::kInputFallback &&
+                row.destination_url.has_value());
+      })) {
+    return;
+  }
+
+  // Preserve a leading command or folder. Typing its name should still
+  // invoke it even if a lower-ranked host shares the same prefix.
+  const auto selected =
+      std::ranges::find_if(rows, &CommandBarSuggestion::is_default);
+  const auto first = selected != rows.end() ? selected : rows.begin();
+  if (first != rows.end() && first->kind == CommandBarSuggestionKind::kLocalItem &&
+      !IsCompletionCandidate(*first)) {
+    return;
+  }
+
+  auto match = rows.end();
+  GURL home;
+  bool ambiguous = false;
+  for (auto it = rows.begin(); it != rows.end(); ++it) {
+    if (!IsCompletionCandidate(*it)) {
+      continue;
+    }
+    const auto url = CandidateUrl(*it);
+    if (!url) {
+      continue;
+    }
+    const auto host = CandidateText(input, *url);
+    if (!host) {
+      continue;
+    }
+    if (StartsWithIgnoringCase(*host, input)) {
+      // Exact prefixes use the same local ranking as inline completion.
+      match = it;
+      home = url->GetWithEmptyPath();
+      ambiguous = false;
+      break;
+    }
+    if (MissingRepeatedLetter(input, *host)) {
+      const auto origin = url->GetWithEmptyPath();
+      if (match == rows.end()) {
+        match = it;
+        home = origin;
+      } else if (home != origin) {
+        ambiguous = true;
+      }
+    }
+  }
+  if (match == rows.end() || ambiguous) {
+    return;
+  }
+
+  // Put the actual target in the list. Return, click, accessibility and
+  // previews then agree even after a late search-engine response.
+  for (auto& row : rows) {
+    row.is_default = false;
+  }
+  const ui::ImageModel icon = match->icon;
+  // Even when the homepage is itself the highest-ranked result, put
+  // the best matching subpage ahead of unrelated or remote suggestions.
+  auto page = std::ranges::find_if(rows, [&](const auto& row) {
+    if (!IsCompletionCandidate(row)) {
+      return false;
+    }
+    const auto url = CandidateUrl(row);
+    return url && *url != home && url->GetWithEmptyPath() == home;
+  });
+  if (page != rows.end()) {
+    std::rotate(rows.begin(), page, page + 1);
+    rows.front().group = CommandBarSuggestionGroup::kNone;
+  }
+  auto existing = std::ranges::find_if(rows, [&](const auto& row) {
+    return IsCompletionCandidate(row) && row.destination_url == home;
+  });
+  if (existing != rows.end()) {
+    std::rotate(rows.begin(), existing, existing + 1);
+  } else {
+    CommandBarSuggestion site{
+        .kind = CommandBarSuggestionKind::kWebNavigation,
+        .title = base::UTF8ToUTF16(home.has_port() ? home.spec()
+                                                  : std::string(home.host())),
+        .secondary_text = german ? u"Startseite" : u"Homepage",
+        .icon = icon,
+        .destination_url = home,
+    };
+    rows.insert(rows.begin(), std::move(site));
+  }
+  rows.front().group = CommandBarSuggestionGroup::kNone;
+  rows.front().is_default = true;
+  rows = DeduplicateSuggestionsByDestination(std::move(rows));
+}
 
 bool ShouldOfferInlineCompletion(std::u16string_view previous_typed,
                                  std::u16string_view current,

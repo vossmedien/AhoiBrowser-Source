@@ -45,8 +45,8 @@ enum class CommandBarSuggestionKind {
   kInputFallback = 1,
   kSiteSearchProvider = 2,
   kSiteSearch = 3,
-  // Opt-in web suggestions from the default engine's suggest endpoint (see
-  // command_bar_web_suggestions.h): a destination URL and a search query.
+  // An HTTP(S) destination from a known local site or the opt-in suggestion
+  // service. The latter can also return search queries.
   kWebNavigation = 4,
   kWebQuery = 5,
   // A website guessed locally from the typed words whose host resolved in
@@ -94,8 +94,8 @@ std::optional<CommandBarSiteSearchProvider> MatchSiteSearchProvider(
 
 // Complete, presentation-ready suggestion. Local items come only from
 // CommandService; the fallback is derived synchronously from the entered URL
-// or the profile's native default/selected website search provider. Web rows
-// exist only when the profile opted in to search suggestions.
+// or the profile's native default/selected website search provider. The
+// engine contributes suggestions only when the profile opted in.
 struct CommandBarSuggestion {
   CommandBarSuggestionKind kind = CommandBarSuggestionKind::kLocalItem;
   std::u16string title;

@@ -3,7 +3,6 @@
 
 #include "ahoi/browser/media_handoff/media_handoff_notice.h"
 
-#include <algorithm>
 #include <memory>
 #include <string>
 #include <utility>
@@ -53,11 +52,7 @@ infobars::ContentInfoBarManager* NoticeManager(content::WebContents* contents) {
   return infobars::ContentInfoBarManager::FromWebContents(contents);
 }
 
-// The navigation reached the Apple Store checkout or was redirected through
-// it (#90): a checkout path, or HTTP 541 on the checkout host. The rejected
-// guest sign-in is a fetch, so its 541 is seen only by the page; the page then
-// ends on the store's 404 page through checkout/go/404.
-bool IsAppleCheckoutNavigation(content::NavigationHandle& handle) {
+bool IsAppleCheckoutFailure(content::NavigationHandle& handle) {
   const net::HttpResponseHeaders* headers = handle.GetResponseHeaders();
   const int status = headers ? headers->response_code() : 0;
   // An error page counts only for the checkout's own 541, never for a
@@ -66,10 +61,8 @@ bool IsAppleCheckoutNavigation(content::NavigationHandle& handle) {
     return status == kAppleStoreRejectedStatus &&
            IsAppleStoreCheckout(handle.GetURL(), status);
   }
-  return IsAppleStoreCheckout(handle.GetURL(), status) ||
-         std::ranges::any_of(handle.GetRedirectChain(), [](const GURL& url) {
-           return IsAppleStoreCheckout(url, 0);
-         });
+  return ShouldOfferAppleStoreHandoff(handle.GetURL(), status,
+                                     handle.GetRedirectChain());
 }
 
 // OK: "In Safari öffnen". Cancel: "Immer für diese Website". Link: "Nicht mehr
@@ -145,9 +138,8 @@ class MediaHandoffInfoBarDelegate final : public ConfirmInfoBarDelegate {
   const bool off_the_record_;
 };
 
-// The Apple Store checkout rejects Ahoi without Widevine (HTTP 541, #71).
 // The one button continues in Safari, in the bag of the same store region;
-// the text says why the bag does not come along. No rule is offered, so a
+// the text warns that the bag does not come along. No rule is offered, so a
 // checkout never opens Safari by itself and cannot bounce between browsers.
 class AppleCheckoutInfoBarDelegate final : public ConfirmInfoBarDelegate {
  public:
@@ -159,14 +151,10 @@ class AppleCheckoutInfoBarDelegate final : public ConfirmInfoBarDelegate {
     return AHOI_MEDIA_HANDOFF_INFOBAR_DELEGATE;
   }
   std::u16string GetMessageText() const override {
-    return Text(
-        u"Die Apple-Store-Kasse funktioniert in Ahoi nicht. In Safari "
-        u"fortsetzen? Ahoi gibt keine Cookies weiter, der Warenkorb kommt "
-        u"deshalb nicht mit: Melde dich in Safari mit deiner Apple-ID an oder "
-        u"lege ihn dort neu an.",
-        u"Apple Store checkout doesn't work in Ahoi. Continue in Safari? Ahoi "
-        u"shares no cookies, so your bag doesn't come along: sign in with "
-        u"your Apple ID in Safari or fill the bag there again.");
+    return Text(u"Apple Store konnte die Kasse nicht laden. Safari übernimmt "
+                u"den Warenkorb nicht.",
+                u"Apple Store checkout failed to load. Your bag won't carry "
+                u"over to Safari.");
   }
   int GetButtons() const override { return BUTTON_OK; }
   std::u16string GetButtonLabel(InfoBarButton button) const override {
@@ -209,7 +197,7 @@ void MediaHandoffNotice::DidFinishNavigation(
     return;
   }
   // Checked before the error page test: a 541 without a body commits as one.
-  if (IsAppleCheckoutNavigation(*handle)) {
+  if (IsAppleCheckoutFailure(*handle)) {
     if (infobars::ContentInfoBarManager* manager =
             NoticeManager(web_contents())) {
       manager->AddInfoBar(CreateConfirmInfoBar(

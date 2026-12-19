@@ -226,6 +226,22 @@ directory for an approved release. Never point release arguments at the warm
 development output. Only when provisioning a new output root on internal storage
 does the Inhouse helper allocate one with `inhouse-scratch ahoi-chromium`.
 
+Before reserving a release slot, compare the actual warm arguments with the
+requested profile. Run this from the checkout that will supply the release
+arguments, after the public export substitutes its open-codec profile if used.
+
+```sh
+python3 tools/gn_profile_warning.py "$AHOI_CHROMIUM_OUT_ROOT/AhoiRelease/args.gn" config/build/ahoi-release.gn
+```
+
+Group all work for one profile together. The public and internal variants
+share `AhoiRelease`. Switching symbols or codecs changes Ninja commands even
+when all object files still exist. The shared wrapper repeats this advisory
+before `gn gen`. It never logs values or changes the build configuration.
+Separately inspect `pgoProfile.changed` in the Chromium advance dry run.
+An upstream PGO change can invalidate the compiler commands with identical
+GN arguments. Keep the existing output in either case.
+
 Keep that exact root for subsequent incremental builds. The guarded builders
 select its fixed profile child (`AhoiDev`, `AhoiRelease`, etc.); source checkout,
 pin, overlay and toolchain checks stay unchanged. The explicit root must already

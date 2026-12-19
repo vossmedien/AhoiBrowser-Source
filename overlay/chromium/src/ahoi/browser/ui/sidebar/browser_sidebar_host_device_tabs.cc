@@ -54,7 +54,6 @@ std::u16string SyncText(std::u16string_view german,
 }
 
 }  // namespace
-
 void BrowserSidebarHostView::PublishLocalDeviceTabs() {
   if (!profile_sync_service_ || !window_id_.has_value() || !tab_strip_model_) {
     return;
@@ -67,7 +66,6 @@ void BrowserSidebarHostView::PublishLocalDeviceTabs() {
   profile_sync_service_->RequestSharedTabCapture(
       window_id_->AsLowercaseString());
 }
-
 sync::LocalTabCapture BrowserSidebarHostView::BuildSharedTabCapture(
     uint64_t generation) const {
   sync::LocalTabCapture capture{.generation = generation};
@@ -98,8 +96,7 @@ sync::LocalTabCapture BrowserSidebarHostView::BuildSharedTabCapture(
     if (!target) {
       return capture;
     }
-    // Presence describes its shared Page, not a passive stale runtime URL.
-    // Actual local navigations update the Page through SessionBridge first.
+    // Presence uses its shared Page; SessionBridge updates local navigation.
     capture.tabs.push_back(sync::LocalTabState{
         .stable_key = session_bridge_->GetPresenceStableKeyForTab(tab),
         .sync_id = *presence_id,
@@ -115,7 +112,6 @@ sync::LocalTabCapture BrowserSidebarHostView::BuildSharedTabCapture(
   capture.status = sync::LocalTabCaptureStatus::kComplete;
   return capture;
 }
-
 void BrowserSidebarHostView::PublishRequestedSharedTabCapture(
     uint64_t generation) {
   if (profile_sync_service_ && profile_sync_ui_attached_ && window_id_) {
@@ -123,7 +119,6 @@ void BrowserSidebarHostView::PublishRequestedSharedTabCapture(
         window_id_->AsLowercaseString(), BuildSharedTabCapture(generation));
   }
 }
-
 void BrowserSidebarHostView::OnAhoiSharedTabSyncStateChanged(
     const sync::SharedTabSyncState&) {
   observed_shared_tabs_.reset();
@@ -136,7 +131,8 @@ void BrowserSidebarHostView::PublishDeviceTabCommands() {
   }
   auto unprojected = device_tabs_snapshot_;
   std::erase_if(unprojected.remote_tabs, [this](const auto& tab) {
-    return HasProjectedSharedPage(tab);
+    return tab.target_kind == sync::SharedTabTargetKind::kLocalOnly ||
+           HasProjectedSharedPage(tab);
   });
   CHECK(command_service_->ReplaceItems(
       CommandItemType::kDeviceTab,
@@ -154,8 +150,7 @@ bool BrowserSidebarHostView::HasProjectedSharedPage(
     return false;
   }
   if (page.tombstone) {
-    // Explicitly deleted locally or via sync: suppress immediately rather than
-    // waiting for DeviceTabsService to receive the echoed TreeNode tombstone.
+    // Suppress a local or synced delete before the device echo arrives.
     return true;
   }
   if (page.type != tab_tree::TreeNodeType::kSavedPage) {
@@ -190,10 +185,8 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
           open_tabs_container_, session_bridge_, tab_strip_model_);
   const std::optional<base::Uuid> active_workspace =
       controller_ ? controller_->view_model().workspace_id() : std::nullopt;
-  // Root temporary pages already have a synchronised sort_key. Use that as
-  // the only cross-device ordering source, never presence activity or the
-  // local TabStripModel order. A native tab can still be active locally while
-  // its row remains at this common position.
+  // Root temporary pages use their synced sort_key, never presence or native
+  // tab order. A local active tab still remains at its common position.
   std::vector<base::Uuid> canonical_temporary_ids;
   if (active_workspace && session_bridge_ && session_bridge_->is_ready() &&
       session_bridge_->tab_tree_store()) {
@@ -235,9 +228,9 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
   const base::Time now = base::Time::Now();
   std::vector<base::Uuid> remote_ids;
   std::vector<std::unique_ptr<views::View>> remote_rows;
-
   const auto add_remote_row = [&](const sync::RemoteTabRecord& tab,
-                                  const GURL& remote_url) {
+                                  const GURL& remote_url,
+                                  bool is_local_only_placeholder) {
     sync::DeviceType device_type = sync::DeviceType::kOther;
     std::u16string device_name;
     std::u16string remote_status =
@@ -352,10 +345,12 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
              ui::TimeFormat::Simple(ui::TimeFormat::FORMAT_ELAPSED,
                                     ui::TimeFormat::LENGTH_SHORT, elapsed),
          .remote_status = std::move(remote_status),
-         .favicon = GetFaviconForUrl(remote_url),
+         .favicon = is_local_only_placeholder ? ui::ImageModel()
+                                              : GetFaviconForUrl(remote_url),
          .remote_actions_available = remote_actions_available,
          .selected_elsewhere =
-             tab.tree_node_id && IsRemoteTabSelected(*tab.tree_node_id)},
+             tab.tree_node_id && IsRemoteTabSelected(*tab.tree_node_id),
+         .is_local_only_placeholder = is_local_only_placeholder},
         std::move(actions)));
   };
 
@@ -363,9 +358,14 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
   for (const sync::RemoteTabRecord& tab : device_tabs_snapshot_.remote_tabs) {
     // Provider data is untrusted at the final presentation boundary too.
     const GURL remote_url(tab.url);
+    const bool is_local_only =
+        tab.target_kind == sync::SharedTabTargetKind::kLocalOnly;
     if (HasProjectedSharedPage(tab) || tab.tombstone ||
-        !remote_url.is_valid() || !remote_url.SchemeIsHTTPOrHTTPS() ||
-        remote_url.has_username() || remote_url.has_password()) {
+        (is_local_only ? !tab.url.empty() || !tab.local_scheme.has_value()
+                       : !remote_url.is_valid() ||
+                             !remote_url.SchemeIsHTTPOrHTTPS() ||
+                             remote_url.has_username() ||
+                             remote_url.has_password())) {
       continue;
     }
     if (!search_active && active_workspace.has_value() &&
@@ -382,7 +382,7 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
         !handled_tree_node_ids.insert(*tab.tree_node_id).second) {
       continue;
     }
-    add_remote_row(tab, remote_url);
+    add_remote_row(tab, remote_url, is_local_only);
   }
 
   // Remote temporary pages synced via TabTreeStore may exist without a live
@@ -396,6 +396,7 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
     for (const SidebarTreeViewModel::Row& row : tree_model.rows()) {
       const tab_tree::TreeNode* const node = tree_model.GetNode(row.node_id);
       if (!node || !node->is_temporary ||
+          node->target_kind == sync::SharedTabTargetKind::kLocalOnly ||
           handled_tree_node_ids.contains(node->id)) {
         continue;
       }
@@ -434,7 +435,7 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
       synthesized.opened_at = node->created_at;
       synthesized.last_active = node->modified_at;
       synthesized.pinned = false;
-      add_remote_row(synthesized, remote_url);
+      add_remote_row(synthesized, remote_url, false);
     }
   }
   if (!canonical_temporary_ids.empty() && remote_ids.size() > 1u) {
@@ -563,7 +564,8 @@ int BrowserSidebarHostView::ComputeTemporaryPageInsertIndex(
 }
 
 bool BrowserSidebarHostView::OpenRemoteTab(sync::RemoteTabRecord tab) {
-  if (!tab.tree_node_id || !session_bridge_ || !session_bridge_->is_ready()) {
+  if (tab.target_kind == sync::SharedTabTargetKind::kLocalOnly ||
+      !tab.tree_node_id || !session_bridge_ || !session_bridge_->is_ready()) {
     return false;
   }
   tab_tree::TreeNode page;

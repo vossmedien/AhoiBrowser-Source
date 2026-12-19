@@ -90,8 +90,8 @@ suite('AhoiArcStandardImportSurface', () => {
   }
 
   function getArcSection(): MutableArcImportSection {
-    return dialog.shadowRoot.querySelector<MutableArcImportSection>(
-        '#ahoiArcImport')!;
+    return (dialog.$ as unknown as {ahoiArcImport: MutableArcImportSection})
+        .ahoiArcImport;
   }
 
   test(

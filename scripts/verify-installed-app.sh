@@ -6,6 +6,14 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "${SCRIPT_DIR}/lib/common.sh"
 
 app_path="/Applications/AhoiBrowser.app"
+# Choose the expected release contract explicitly. A missing CloudKit profile
+# must never cause a downgrade to provider-free verification.
+case "$#:${1:-}" in
+  0:) profile_args=(--signing-profile cloudkit-production
+                   --provisioning-profile "${app_path}/Contents/embedded.provisionprofile") ;;
+  1:--without-sync) profile_args=(--signing-profile provider-free) ;;
+  *) ahoi_die "usage: $0 [--without-sync]" ;;
+esac
 ahoi_require_command plutil
 expected_team="${AHOI_TEAM_ID:-}"
 expected_authority="${AHOI_CODESIGN_IDENTITY:-}"
@@ -68,6 +76,7 @@ verify_signed_code() {
   relative_path="${candidate#"${app_path}"/}"
   entitlement_role="$(printf '%s' "${entitlements}" | \
     python3 "${AHOI_REPO_ROOT}/tools/verify_macos_entitlements.py" \
+      "${profile_args[@]}" --app "${app_path}" \
       --relative-path "${relative_path}")" || \
     ahoi_die "role-specific entitlement policy failed: ${candidate}"
   ahoi_note "entitlement role ${entitlement_role}: ${relative_path}"

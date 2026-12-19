@@ -26,6 +26,12 @@ bool ShouldOfferInlineCompletion(std::u16string_view previous_typed,
                                  std::u16string_view current,
                                  bool caret_at_end_without_selection);
 
+// Make the known site's origin the first Return target and leave its
+// matching subpage directly below it for Tab. Call after merging web rows.
+void PreferKnownSiteHome(std::u16string_view input,
+                         bool german,
+                         std::vector<CommandBarSuggestion>& rows);
+
 // The text to append to `typed`, from the first (highest ranked) local page
 // row of `rows` whose address starts with it, ignoring case. While `typed`
 // has no "/" after the host the completion ends at the host ("git" →

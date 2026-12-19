@@ -41,8 +41,6 @@
 namespace ahoi::sync {
 namespace {
 
-constexpr base::TimeDelta kAutomaticSyncInterval = base::Minutes(5);
-
 base::Uuid LoadOrGenerateDeviceId(Profile& profile, bool persist_if_created) {
   PrefService* const prefs = profile.GetPrefs();
   base::Uuid id = base::Uuid::ParseLowercase(prefs->GetString(kDeviceIdPref));
@@ -376,6 +374,8 @@ void ProfileSyncService::RequestSync(bool user_initiated) {
     return;
   }
   history_sync_timer_.Stop();
+  // Only a completed fetch may replace this watchdog with a short interval.
+  sync_timer_.Start(FROM_HERE, base::Minutes(5), this, &ProfileSyncService::SyncNow);
   backend_.AsyncCall(&ProfileSyncBackend::SyncNow)
       .WithArgs(base::BindPostTaskToCurrentDefault(
                     base::BindOnce(&ProfileSyncService::OnSyncCompleted,
@@ -502,7 +502,9 @@ void ProfileSyncService::OnSyncCompleted(
   if (!sync_enabled_ || backend_.is_null()) {
     return;
   }
+  const bool failed = !snapshot;
   OnBackendState(std::move(snapshot));
+  ScheduleAutomaticSync(failed);
 }
 
 void ProfileSyncService::OnIncomingState(
@@ -610,10 +612,6 @@ void ProfileSyncService::OnBackendState(
   }
   if (ui_bridge_) {
     ClaimRemoteCommands();
-  }
-  if (sync_enabled_ && !sync_timer_.IsRunning()) {
-    sync_timer_.Start(FROM_HERE, kAutomaticSyncInterval, this,
-                      &ProfileSyncService::SyncNow);
   }
   if (first_initialization && sync_enabled_) {
     SyncNow();

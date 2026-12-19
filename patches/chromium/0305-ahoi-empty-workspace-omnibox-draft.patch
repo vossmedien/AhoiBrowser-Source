@@ -1,0 +1,102 @@
+diff --git a/chrome/browser/ui/browser.cc b/chrome/browser/ui/browser.cc
+index 5ada87dbfd4f4f030f7b313150e07dc96b50774b..01f20cc8b010e47ccad15ba69c51949d27b3a2f4 100644
+--- a/chrome/browser/ui/browser.cc
++++ b/chrome/browser/ui/browser.cc
+@@ -796,5 +796,15 @@ void Browser::OnTabDeactivated(WebContents* contents) {
+   ExclusiveAccessManager::From(this)->OnTabDeactivated(contents);
+ 
++  // An empty Ahoi workspace deliberately clears the location bar while the
++  // native tab model still selects this contents. Its draft was saved when
++  // the empty surface was entered; saving the cleared bar again while moving
++  // from that workspace to another tab would overwrite it.
++  BrowserView* const browser_view =
++      IsAhoiBrowserSurface() ? window_->AsBrowserView() : nullptr;
++  if (browser_view && browser_view->IsAhoiEmptyStateVisible()) {
++    return;
++  }
++
+   // Save what the user's currently typing, so it can be restored when we
+   // switch back to this tab.
+   window_->GetLocationBar()->SaveStateToContents(contents);
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 12b9450d3cac2a01adee6d66c0ae4a1d9d5eb701..013e434591b2070ef8ed9a4de6103f8b09de7606 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -1701,6 +1701,19 @@ void BrowserView::SetAhoiEmptyStateVisible(bool visible,
+   const bool was_visible =
+       multi_contents_view_->IsAhoiEmptyStateVisibleForTesting();
+   multi_contents_view_->SetAhoiEmptyStateVisible(visible);
++  // A workspace switch can hide the active native tab without changing it.
++  // Save its in-progress omnibox state before clearing the empty surface so
++  // Chromium restores the draft only when this exact WebContents is shown.
++  if (!was_visible && visible && !native_tab_change && toolbar_ && browser_) {
++    content::WebContents* const active =
++        browser_->GetTabStripModel()->GetActiveWebContents();
++    if (active) {
++      if (LocationBar* const location_bar = toolbar_->location_bar()) {
++        location_bar->SaveStateToContents(active);
++      }
++    }
++  }
++
+   // The empty window shows no page, so its domain badge shows none either:
+   // closing the last web tab must not leave the closed page's domain at the
+   // top (#126). Leaving the empty state shows the active page's again.
+@@ -1761,6 +1774,17 @@ void BrowserView::SetAhoiEmptyStateVisible(bool visible,
+     content::WebContents* const active =
+         browser_->GetTabStripModel()->GetActiveWebContents();
+     UpdateToolbar(active);
++    if (visible && toolbar_) {
++      // Update(nullptr) refreshes permanent text but deliberately preserves
++      // a focused edit. End that edit only after saving it on the old tab.
++      if (LocationBar* const location_bar = toolbar_->location_bar()) {
++        location_bar->Revert();
++      }
++      // Cmd+L edits a separate overlay, not Chromium's location bar.
++      if (ahoi_command_bar_controller_) {
++        ahoi_command_bar_controller_->RequestClose();
++      }
++    }
+     UpdateTitleBar();
+     UpdateAccessibleNameForRootView();
+     UpdateAccessibleURLForRootView(visible || !active ? GURL()
+diff --git a/chrome/browser/ui/views/frame/multi_contents_view_browsertest.cc b/chrome/browser/ui/views/frame/multi_contents_view_browsertest.cc
+index 9801fb296bd4cb1d3b318adf9d806eebfdafeb1c..431b991d189697e003149f1ce352b2c5a92c5695 100644
+--- a/chrome/browser/ui/views/frame/multi_contents_view_browsertest.cc
++++ b/chrome/browser/ui/views/frame/multi_contents_view_browsertest.cc
+@@ -1073,14 +1073,35 @@ IN_PROC_BROWSER_TEST_F(MultiContentsViewBrowserTest,
+   content::WebContents* active_contents =
+       browser()->tab_strip_model()->GetActiveWebContents();
+   ASSERT_TRUE(active_contents);
++  LocationBar* const location_bar =
++      BrowserWindow::FromBrowser(browser())->GetLocationBar();
++  ASSERT_TRUE(location_bar);
++  OmniboxView* const omnibox = location_bar->GetOmniboxView();
++  ASSERT_TRUE(omnibox);
++  omnibox->SetUserText(u"workspace draft");
+   browser_view->SetAhoiEmptyStateVisible(true);
++  EXPECT_TRUE(omnibox->GetText().empty());
+   EXPECT_EQ(nullptr, browser_view->multi_contents_view()
+                          ->GetActiveContentsView()
+                          ->web_contents());
+   browser_view->SetAhoiEmptyStateVisible(false);
++  EXPECT_EQ(u"workspace draft", omnibox->GetText());
+   EXPECT_EQ(active_contents, browser_view->multi_contents_view()
+                                  ->GetActiveContentsView()
+                                  ->web_contents());
++
++  // Switching from an empty workspace directly to another workspace selects
++  // a native tab. That deactivation must not overwrite A's saved draft with
++  // the cleared empty-workspace omnibox state, nor show A's draft in C.
++  browser_view->SetAhoiEmptyStateVisible(true);
++  EXPECT_TRUE(omnibox->GetText().empty());
++  chrome::AddTabAt(browser(), GURL("about:blank"), -1, true);
++  ASSERT_EQ(2, browser()->tab_strip_model()->count());
++  EXPECT_NE(u"workspace draft", omnibox->GetText());
++  browser()->tab_strip_model()->ActivateTabAt(
++      0, TabStripUserGestureDetails(
++             TabStripUserGestureDetails::GestureType::kKeyboard));
++  EXPECT_EQ(u"workspace draft", omnibox->GetText());
+ }
+ 
+ IN_PROC_BROWSER_TEST_P(AhoiEmptyStateSplitRehydrateBrowserTest,

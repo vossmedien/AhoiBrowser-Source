@@ -26,7 +26,10 @@ std::optional<uint32_t> Ratio(double value) {
       std::llround(value * sync::SharedSplitRatios::kScale));
 }
 
-split_tabs::SplitTabVisualData Visuals(const sync::SharedSplitMetadata& split) {
+}  // namespace
+
+split_tabs::SplitTabVisualData SplitVisuals(
+    const sync::SharedSplitMetadata& split) {
   return split_tabs::SplitTabVisualData(
       split.topology.axis == sync::SharedSplitAxis::kHorizontal
           ? split_tabs::SplitTabLayout::kSideBySide
@@ -37,7 +40,6 @@ split_tabs::SplitTabVisualData Visuals(const sync::SharedSplitMetadata& split) {
       static_cast<double>(split.ratios.secondary) /
           sync::SharedSplitRatios::kScale);
 }
-}  // namespace
 
 std::optional<sync::SharedSplitMetadata> CaptureNativeSplit(
     SessionBridge& bridge,
@@ -178,7 +180,7 @@ bool MaterializeNativeSplit(SessionBridge& bridge,
       }
     }
   }
-  const auto visuals = Visuals(desired);
+  const auto visuals = SplitVisuals(desired);
   const auto valid_model = [&] {
     return authorization.Run() && bridge_lifetime && members.front() &&
            bridge.FindTabStripModelForTab(members.front().get()) == model;

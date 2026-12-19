@@ -90,6 +90,31 @@ class SessionBridgeRemoteCloseTest : public SessionBridgeTest {
 };
 
 TEST_F(SessionBridgeRemoteCloseTest,
+       ExplicitReactivationRejoinsWithFreshTemporaryIdentity) {
+  auto* page = AddTemporaryTab("https://example.test/keep-open");
+  const auto old_id = bridge_->SaveTabAtWorkspaceRoot(browser(), page);
+  ASSERT_TRUE(old_id);
+  auto* anchor = AddTemporaryTab("https://example.test/anchor");
+  ApplyRemoteTombstones({*old_id}, "receipt-saved-to-temporary");
+  ASSERT_TRUE(bridge_->IsSharedBindingInvalidatedForTab(page));
+  bridge_->RejoinTemporaryTabOnUserActivation(page);
+  task_environment()->RunUntilIdle();
+  EXPECT_FALSE(bridge_->FindSharedTreeNodeIdForTab(page));
+  auto* model = browser()->GetTabStripModel();
+  ASSERT_EQ(anchor, model->GetActiveTab());
+  model->ActivateTabAt(model->GetIndexOfTab(page));
+  bridge_->RejoinTemporaryTabOnUserActivation(page);
+  task_environment()->RunUntilIdle();
+  const auto fresh_id = bridge_->FindSharedTreeNodeIdForTab(page);
+  ASSERT_TRUE(fresh_id);
+  EXPECT_NE(*old_id, *fresh_id);
+  EXPECT_FALSE(bridge_->FindTreeNodeIdForTab(page));
+  bridge_->RejoinTemporaryTabOnUserActivation(page);
+  task_environment()->RunUntilIdle();
+  EXPECT_EQ(fresh_id, bridge_->FindSharedTreeNodeIdForTab(page));
+}
+
+TEST_F(SessionBridgeRemoteCloseTest,
        RemoteTombstoneClosesInactiveTemporaryTabsAndProtectsActiveTab) {
   tabs::TabInterface* inactive_a = AddTemporaryTab("https://example.test/a");
   tabs::TabInterface* inactive_b = AddTemporaryTab("https://example.test/b");

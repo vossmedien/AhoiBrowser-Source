@@ -98,22 +98,24 @@ std::optional<AppleStorePath> ParseAppleStorePath(const GURL& url) {
   return std::nullopt;
 }
 
-// Checkout pages below /[region/]shop/, compared without case: the guest and
-// Apple ID sign-in (signIn, its form endpoint signInx, but not signIn/orders
-// or other account pages), the checkout steps, the error page of a rejected
-// checkout (541) and its redirect to the store's 404 page (go/404).
+bool IsAppleCheckoutErrorPath(const std::vector<std::string_view>& page) {
+  return (page.size() == 1 && page[0] == "541") ||
+         (page.size() == 2 && base::EqualsCaseInsensitiveASCII(page[0], "go") &&
+          page[1] == "404");
+}
+
+// Guest and Apple Pay checkout, including signIn and its form endpoint
+// signInx, but not signIn/orders or other account pages.
 bool IsAppleCheckoutPage(const std::vector<std::string_view>& page) {
   const auto is = [&page](size_t index, std::string_view name) {
     return index < page.size() &&
            base::EqualsCaseInsensitiveASCII(page[index], name);
   };
-  if (is(0, "checkout")) {
+  if (is(0, "checkout") || (is(0, "apw") && is(1, "checkout"))) {
     return true;
   }
-  if (page.size() == 1) {
-    return is(0, "signin") || is(0, "signinx") || is(0, "541");
-  }
-  return page.size() == 2 && is(0, "go") && is(1, "404");
+  return (page.size() == 1 && (is(0, "signin") || is(0, "signinx"))) ||
+         IsAppleCheckoutErrorPath(page);
 }
 
 }  // namespace
@@ -158,6 +160,30 @@ bool IsAppleStoreCheckout(const GURL& url, int http_status) {
   }
   const std::optional<AppleStorePath> path = ParseAppleStorePath(url);
   return path && IsAppleCheckoutPage(path->page);
+}
+
+bool ShouldOfferAppleStoreHandoff(const GURL& url,
+                                 int http_status,
+                                 const std::vector<GURL>& redirects) {
+  if (IsAppleCheckoutHost(url)) {
+    if (http_status == kAppleStoreRejectedStatus) {
+      return true;
+    }
+    const auto path = ParseAppleStorePath(url);
+    return path && (IsAppleCheckoutErrorPath(path->page) ||
+                    (http_status == 404 && IsAppleCheckoutPage(path->page)));
+  }
+  // Guest sign-in can fail in a fetch. Only the resulting store error page
+  // plus a checkout redirect identifies that failure, not the redirect alone.
+  if (!url.is_valid() || !url.SchemeIs(url::kHttpsScheme) ||
+      url.host() != "www.apple.com") {
+    return false;
+  }
+  const auto path = ParseAppleStorePath(url);
+  return path && path->page.size() == 1 && path->page.front() == "404" &&
+         std::ranges::any_of(redirects, [](const GURL& hop) {
+           return IsAppleStoreCheckout(hop, 0);
+         });
 }
 
 GURL AppleStoreBagURL(const GURL& checkout_url) {

@@ -153,7 +153,7 @@ There is no silent update, broad MV2 allowlist, or unpacked-install exception.
 `scripts/fetch-ubo.sh` places the pinned 1.74.0 CRX (size and SHA-256 from
 `config/third-party-pins.json`) at `third_party/ahoi_ubo/prebuilt/` of the
 build checkout; `//third_party/ahoi_ubo:ubo_package_bundle_data` copies it into
-the app bundle's resources. The CRX is never committed. At each start of a
+the framework's resources, and nowhere else in the app bundle. The CRX is never committed. At each start of a
 regular profile `ubo_service_bundled.cc` decides once the extension system is
 ready (`ubo_bundled_state.cc`, `DecideUboBundledAction`):
 

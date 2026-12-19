@@ -7,14 +7,16 @@ manuelle Kommandoleisten-Befehl „In anderem Browser öffnen …“ mit freier 
 ## Was hier lebt
 
 - `media_handoff.h` — öffentliche Schnittstelle: `SanitizePageURL`, `IsKnownDrmService`,
-  `SiteForURL`, `IsAppleStoreCheckout`, `AppleStoreBagURL`, `CanOpenActivePageInBrowser`,
+  `SiteForURL`, `IsAppleStoreCheckout`, `ShouldOfferAppleStoreHandoff`, `AppleStoreBagURL`,
+  `CanOpenActivePageInBrowser`,
   `OpenActivePageInBrowser`, `ShowBrowserChooser`, `OpenInSafari`, `HandOffToSafari`.
 - `media_handoff_policy.cc` — Adressbereinigung (nur http(s), ohne Nutzername und Passwort),
   Dienstliste (netflix.com, disneyplus.com, primevideo.com, open.spotify.com, tv.apple.com,
   max.com, paramountplus.com, dazn.com samt Subdomains) und die Site einer Regel: der
   Listeneintrag, sonst die registrierbare Domain, sonst der Host. Dazu die Apple-Store-Kasse
   (#90): `https://secure[N].store.apple.com` mit `/[Region/]shop/` plus `signIn`, `signInx`
-  (ohne Folgesegment, also nicht `signIn/orders`), `checkout/…`, `541` oder `go/404`, oder
+  (ohne Folgesegment, also nicht `signIn/orders`), `checkout/…`, `apw/checkout` (Apple Pay),
+  `541` oder `go/404`, oder
   Antwort HTTP 541 auf diesem Host; sonst nichts von apple.com, `tv.apple.com` bleibt
   Dienst-Eintrag. `AppleStoreBagURL` bildet daraus den Warenkorb derselben Store-Region
   (`www.apple.com/<Region>/shop/bag`), ohne den Sitzungswert `ssi` der Kassenadresse. Ziel
@@ -35,14 +37,13 @@ manuelle Kommandoleisten-Befehl „In anderem Browser öffnen …“ mit freier 
     geschütztes Video (DRM). In Safari öffnen?“ mit „In Safari öffnen“, „Immer für diese Website“ und dem
     Link „Nicht mehr fragen“. In privaten Fenstern nur „In Safari öffnen“; dort wird keine
     Regel gespeichert. Der Ahoi-Tab bleibt offen.
-    Für die Apple-Store-Kasse (Kassenpfad, 541 auf dem Kassen-Host oder Weiterleitung durch
-    einen Kassenpfad, etwa die 404-Seite nach dem abgelehnten Gast-Schritt; eine Fehlerseite
-    nur bei 541, nie bei Netz- oder Zertifikatsfehlern) ein eigener Hinweis: „Die Apple-Store-Kasse funktioniert in Ahoi nicht.
-    In Safari fortsetzen?“ samt Erklärung, dass der Warenkorb ohne Cookies nicht mitkommt
-    (Apple-ID oder neu anlegen). Einziger Knopf „In Safari fortsetzen“ über `HandOffToSafari`
-    mit dem Warenkorb der Store-Region. Keine Regel und kein Automatismus, daher kein
-    Pendeln zwischen Ahoi und Safari. Ursache ist das fehlende Widevine-CDM (#71); Widevine
-    bleibt ein externes Gate (G-LEGAL #46), ein kopiertes CDM ist ausgeschlossen.
+    Erfolgreiche Anmeldungen, Gastkäufe und Apple Pay bleiben ohne Kassenhinweis.
+    `ShouldOfferAppleStoreHandoff` erkennt HTTP 541 auf dem Kassenhost, dessen bekannte
+    Fehlerpfade, HTTP 404 auf einem Kassenpfad und die Store-Fehlerseite `www.apple.com/…/shop/404`
+    nach einer Weiterleitung über die Kasse. Bei Chromium-Fehlerseiten zählt nur 541,
+    nie ein Netz- oder Zertifikatsfehler. „In Safari fortsetzen“ öffnet über `HandOffToSafari`
+    den regionalen Warenkorb ohne Cookies oder Sitzungsdaten. Kein automatischer Wechsel.
+    Aus HTTP 541 lässt sich die Verfügbarkeit von Apple Pay oder Widevine nicht ableiten.
   - `safari_rule_throttle.{h,cc}` — eine Hauptframe-Navigation zu einer Site mit Regel öffnet
     Safari und wird vor dem Request abgebrochen (getippt, Link, externer Aufruf). Nur
     browserinitiiert oder mit Nutzergeste, kein POST, nie in privaten Fenstern. Wiederherstellen,
@@ -78,8 +79,9 @@ manuelle Kommandoleisten-Befehl „In anderem Browser öffnen …“ mit freier 
 
 ## Tests
 
-Apple-Store-Kasse (#90): `MediaHandoffPolicyTest` prüft Hosts, Pfade, 541, die
-Gegenbeispiele apple.com/tv.apple.com und die Warenkorb-Adresse.
+Apple-Store-Kasse (#90): `MediaHandoffPolicyTest` prüft erfolgreiche Gast- und
+Apple-Pay-Wege, 541, direkte und weitergeleitete Fehlerseiten, unbeteiligte Hosts,
+tv.apple.com und die Warenkorb-Adresse.
 
 `ahoi_media_handoff_unittests`: `MediaHandoffPolicyTest` (Adressbereinigung, Dienstliste,
 Site), `MediaHandoffPrefsTest` (Listen, nicht syncbar) und `MediaHandoffMacTest` (leere Liste,

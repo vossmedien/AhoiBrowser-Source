@@ -16,7 +16,6 @@
 #include "cc/paint/paint_flags.h"
 #include "chrome/grit/generated_resources.h"
 #include "components/vector_icons/vector_icons.h"
-#include "third_party/skia/include/core/SkPath.h"
 #include "third_party/skia/include/core/SkRRect.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
@@ -104,7 +103,9 @@ class NavigationDomainPillView::SeamView final : public views::View {
     // discoverable without competing with the page below.
     const double m = pill_->reduced_motion_ ? 0.0 : pill_->morph();
     const SkColor accent =
-        sidebar::EdgeHintColor(provider->GetColor(visual_style::kAccent));
+        pill_->identity_.security == NavigationPageIdentity::Security::kWarning
+            ? provider->GetColor(ui::kColorSysError)
+            : sidebar::EdgeHintColor(provider->GetColor(visual_style::kAccent));
     const SkColor glass = SkColorSetA(provider->GetColor(pill_->glass_color_),
                                       pill_->glass_alpha_);
     const SkColor glow =
@@ -140,10 +141,10 @@ NavigationDomainPillView::NavigationDomainPillView(
   // below it holds its shadow.
   auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
       views::BoxLayout::Orientation::kHorizontal,
-      gfx::Insets::TLBR(
-          kDomainPillTopInset + kDomainPillSeamHeight + kDomainPillBadgeGap,
-          kDomainPillShadowMargin + kLeadingPadding, kDomainPillShadowMargin,
-          kDomainPillShadowMargin + kTrailingPadding),
+      gfx::Insets::TLBR(kDomainPillFrameHeight,
+                        kDomainPillShadowMargin + kLeadingPadding,
+                        kDomainPillShadowMargin,
+                        kDomainPillShadowMargin + kTrailingPadding),
       kIconTextGap));
   layout->set_main_axis_alignment(views::BoxLayout::MainAxisAlignment::kCenter);
   layout->set_cross_axis_alignment(
@@ -204,8 +205,8 @@ NavigationDomainPillView::NavigationDomainPillView(
   initial.border_thickness = 0;
   SetMaterial(initial);
   SetFocusBehavior(FocusBehavior::ALWAYS);
-  // Only seam and badge take the pointer, not the margin that holds the glow
-  // and shadow over the page.
+  // Crossing from the handle to its copy action stays one continuous hover.
+  SetNotifyEnterExitOnChild(true);
   SetEventTargeter(std::make_unique<views::ViewTargeter>(this));
   dim_animation_.SetSlideDuration(kDomainPillDimDuration);
   dim_animation_.SetTweenType(gfx::Tween::EASE_IN_OUT);
@@ -221,6 +222,7 @@ void NavigationDomainPillView::SetIdentity(
   if (identity == identity_) {
     return;
   }
+  Disengage();
   identity_ = identity;
   ApplyIdentity();
   PreferredSizeChanged();
@@ -272,6 +274,10 @@ void NavigationDomainPillView::SetMorphProgress(double navigation_visibility,
   const float opacity_before = badge_opacity();
   const bool turned = revealing != revealing_;
   navigation_visibility_ = std::clamp(navigation_visibility, 0.0, 1.0);
+  if (navigation_visibility_ > 0.0) {
+    peek_timer_.Stop();
+    peeking_ = false;
+  }
   reduced_motion_ = reduced_motion;
   revealing_ = revealing;
   // A motion that turns round mid-way carries the badge on from where it
@@ -340,19 +346,8 @@ gfx::RectF NavigationDomainPillView::SeamBounds() const {
 
 gfx::RectF NavigationDomainPillView::BadgeBounds() const {
   const float w = std::max(0.0f, width() - 2.0f * kDomainPillShadowMargin);
-  return gfx::RectF(
-      (width() - w) / 2.0f,
-      kDomainPillTopInset + kDomainPillSeamHeight + kDomainPillBadgeGap, w,
-      kDomainPillBadgeHeight);
-}
-
-bool NavigationDomainPillView::GetHitTestMask(SkPath* mask) const {
-  // Seam and badge, at least as wide as the seam.
-  const float w =
-      std::max(BadgeBounds().width(), static_cast<float>(kDomainPillSeamWidth));
-  *mask = SkPath::Rect(gfx::RectFToSkRect(
-      gfx::RectF((width() - w) / 2.0f, 0, w, kDomainPillHoverHeight)));
-  return true;
+  return gfx::RectF((width() - w) / 2.0f, kDomainPillFrameHeight, w,
+                    kDomainPillBadgeHeight);
 }
 
 void NavigationDomainPillView::Layout(PassKey) {
@@ -404,24 +399,6 @@ void NavigationDomainPillView::OnPaintBackground(gfx::Canvas* canvas) {
   canvas->sk_canvas()->drawRRect(badge, rim);
 }
 
-void NavigationDomainPillView::WakeUp() {
-  resting_ = false;
-  if (reduced_motion_) {
-    dim_animation_.Reset(0.0);
-  } else {
-    dim_animation_.Hide();
-  }
-  ApplyMorph();
-  idle_timer_.Start(FROM_HERE, kDomainPillIdleDelay,
-                    base::BindOnce(&NavigationDomainPillView::Rest,
-                                   base::Unretained(this)));
-}
-
-float NavigationDomainPillView::dim_factor() const {
-  return 1.0f - (1.0f - kDomainPillRestingOpacity) *
-                    static_cast<float>(dim_animation_.GetCurrentValue());
-}
-
 gfx::Size NavigationDomainPillView::CalculatePreferredSize(
     const views::SizeBounds& available_size) const {
   const gfx::Size content = views::Button::CalculatePreferredSize(
@@ -431,31 +408,6 @@ gfx::Size NavigationDomainPillView::CalculatePreferredSize(
                              kDomainPillSeamWidth + 2 * kDomainPillShadowMargin,
                              visual_style::kNavigationRevealNotchWidth}),
                    kDomainPillViewHeight);
-}
-
-void NavigationDomainPillView::OnMouseEntered(const ui::MouseEvent& event) {
-  views::Button::OnMouseEntered(event);
-  WakeUp();
-  // Keep the badge stable while the pointer approaches the copy button.
-  // The seam and the top edge still reveal the full navigation row.
-  if (!copy_button_->GetVisible() || event.y() < BadgeBounds().y()) {
-    engaged_ = true;
-    entered_callback_.Run();
-  }
-}
-
-void NavigationDomainPillView::OnMouseMoved(const ui::MouseEvent& event) {
-  views::Button::OnMouseMoved(event);
-  if (!engaged_ && event.y() < BadgeBounds().y()) {
-    engaged_ = true;
-    entered_callback_.Run();
-  }
-}
-
-void NavigationDomainPillView::OnMouseExited(const ui::MouseEvent& event) {
-  views::Button::OnMouseExited(event);
-  engaged_ = false;
-  exited_callback_.Run();
 }
 
 void NavigationDomainPillView::OnFocus() {
@@ -482,16 +434,6 @@ void NavigationDomainPillView::AnimationProgressed(
   if (animation != &dim_animation_) {
     views::Button::AnimationProgressed(animation);
     return;
-  }
-  ApplyMorph();
-}
-
-void NavigationDomainPillView::Rest() {
-  resting_ = true;
-  if (reduced_motion_) {
-    dim_animation_.Reset(1.0);
-  } else {
-    dim_animation_.Show();
   }
   ApplyMorph();
 }

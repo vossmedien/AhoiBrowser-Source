@@ -151,6 +151,7 @@ class SidebarTreeView final : public views::View,
   void SetTabListHooks(SidebarTabListHooks hooks);
   const SidebarTabListHooks& tab_list_hooks() const { return tab_list_hooks_; }
   void CancelRename();
+  void DismissRename();
   // The host owns native drag lifetime while this view owns geometric
   // acceptance. Keeping both states explicit lets the saved section remain a
   // visible drop surface between target enter/exit events, including when the
@@ -226,6 +227,9 @@ class SidebarTreeView final : public views::View,
   }
   const std::optional<base::Uuid>& editing_node_id_for_testing() const {
     return editing_node_id_;
+  }
+  size_t drag_visual_rows_build_count_for_testing() const {
+    return drag_visual_rows_build_count_;
   }
 
   // Row callbacks. These are public only so the separately compiled recycled
@@ -386,6 +390,8 @@ class SidebarTreeView final : public views::View,
   void ScheduleVisibleBoundsSynchronization();
   void SynchronizeRowsAfterVisibleBoundsChange();
   std::vector<VisualRow> BuildVisualRows() const;
+  const std::vector<VisualRow>& BuildDragVisualRows() const;
+  void InvalidateDragVisualRows();
   std::vector<VisualPosition> BuildVisualPositions(
       const std::vector<VisualRow>& visual_rows) const;
   static VisibleRange CalculateVisibleRange(
@@ -507,6 +513,10 @@ class SidebarTreeView final : public views::View,
   // remains within the same geometric drop zone. Rejected probes are cached
   // too; every model delta invalidates this cache.
   std::optional<DropIndicator> last_drop_probe_;
+  // Drag updates can arrive at display frequency while model geometry is
+  // unchanged. Keep that projection only until a model or split change.
+  mutable std::optional<std::vector<VisualRow>> drag_visual_rows_;
+  mutable size_t drag_visual_rows_build_count_ = 0;
   std::optional<base::Uuid> pending_folder_expand_id_;
   base::OneShotTimer folder_expand_timer_;
   views::BoundsAnimator row_bounds_animator_{this};

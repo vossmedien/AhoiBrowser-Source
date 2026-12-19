@@ -5,6 +5,7 @@
 #define AHOI_BROWSER_UI_SHELL_NAVIGATION_SURFACE_CONTROLLER_H_
 
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "ahoi/browser/ui/appearance/appearance_prefs.h"
@@ -103,6 +104,9 @@ class NavigationSurfaceController final : public gfx::AnimationDelegate,
   // A click on the pill reveals the row and runs this to focus the address
   // field.
   void SetFocusLocationCallback(base::RepeatingClosure callback);
+  // Whether `point` in the host belongs to the hidden row's handle or to the
+  // content card, so that a click must not move the window.
+  bool TakesClickAt(const gfx::Point& point) const;
   // Wires the browser-owned safe copy operation to the pill's separate,
   // keyboard-focusable copy control.
   void SetCopyActivePageLinkCallback(
@@ -160,9 +164,8 @@ class NavigationSurfaceController final : public gfx::AnimationDelegate,
   void OnDomainPillPressed();
   void OnDomainPillExited();
   void OnPointerMoved(const gfx::Point& screen_point);
-  // The top edge of the window above the content card, and a thin band into
-  // it, in the card's horizontal extent.
-  bool IsPointerAtTopEdge(const gfx::Point& screen_point) const;
+  // Coordinates relative to the browser host.
+  bool IsPointerAtTopEdge(const gfx::Point& point) const;
   // The navigation row's layout bounds in the pill's coordinates, where the
   // seam's morph ends (#124).
   gfx::RectF RowBoundsInPill() const;
@@ -196,6 +199,7 @@ class NavigationSurfaceController final : public gfx::AnimationDelegate,
   // The notch's successor: the hidden row's collapsed form (#106).
   raw_ptr<NavigationDomainPillView> domain_pill_ = nullptr;
   gfx::Rect content_card_bounds_;
+  std::optional<gfx::Point> last_pointer_screen_point_;
   base::RepeatingClosure focus_location_callback_;
   // Sees pointer moves over the page for the top edge, without taking them.
   std::unique_ptr<views::EventMonitor> top_edge_monitor_;

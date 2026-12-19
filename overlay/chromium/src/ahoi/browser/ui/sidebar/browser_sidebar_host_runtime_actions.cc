@@ -553,9 +553,16 @@ void BrowserSidebarHostView::ActivateRuntimeTab(
   }
   const int index = tab_strip_model_->GetIndexOfTab(tab.get());
   if (index >= 0) {
+    auto weak = weak_ptr_factory_.GetWeakPtr();
     tab_strip_model_->ActivateTabAt(
         index, TabStripUserGestureDetails(
                    TabStripUserGestureDetails::GestureType::kMouse));
+    if (!weak) {
+      return;
+    }
+    if (session_bridge_ && tab) {
+      session_bridge_->RejoinTemporaryTabOnUserActivation(tab.get());
+    }
     ScheduleCloseSidebarDiscoveryAfterActivation();
   }
 }

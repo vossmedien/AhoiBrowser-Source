@@ -38,6 +38,7 @@
 #include "base/task/cancelable_task_tracker.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/threading/sequence_bound.h"
+#include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "components/history/core/browser/history_service_observer.h"
 #include "components/keyed_service/core/keyed_service.h"
@@ -159,6 +160,7 @@ class ProfileSyncService final
   void Refresh();
   void SyncNow();
   void SyncNowFromUser();
+  bool RefreshTabsOnActivation();
   void ReadWorkspaceStructure(
       base::OnceCallback<void(std::optional<WorkspaceStructureProjection>)>
           callback);
@@ -226,6 +228,7 @@ class ProfileSyncService final
  private:
   void RequestSync(bool user_initiated);
   void ScheduleHistorySync();
+  void ScheduleAutomaticSync(bool failed = false);
   void OnIncomingState(std::optional<SyncStateSnapshot> snapshot,
                        SyncAuthorization authorization);
   friend class ProfileSyncServiceTest;
@@ -432,7 +435,8 @@ class ProfileSyncService final
   base::OneShotTimer publish_timer_;
   base::OneShotTimer browser_setting_sync_timer_;
   base::OneShotTimer history_sync_timer_;
-  base::RepeatingTimer sync_timer_;
+  base::OneShotTimer sync_timer_;
+  base::TimeTicks last_activation_refresh_;
   base::CancelableTaskTracker history_task_tracker_;
   PrefChangeRegistrar sync_pref_registrar_;
   // Separated namespace only: schedules its zone's retirement (WS-ISO-20)

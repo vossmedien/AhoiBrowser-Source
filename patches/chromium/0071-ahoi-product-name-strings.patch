@@ -1,8 +1,8 @@
 diff --git a/chrome/app/chromium_strings.grd b/chrome/app/chromium_strings.grd
-index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f5693f7cb 100644
+index d75ad7c6465e32bf37b9d897dd688c3a41798edd..92b14cd67f6f3c5dbd64cc8f503aa1289df6f7c6 100644
 --- a/chrome/app/chromium_strings.grd
 +++ b/chrome/app/chromium_strings.grd
-@@ -294,15 +294,15 @@ If you update this file, be sure also to update google_chrome_strings.grd. -->
+@@ -294,10 +294,10 @@
          </then>
          <else>
            <message name="IDS_PRODUCT_NAME" desc="The Chrome application name" translateable="false">
@@ -15,13 +15,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
            </message>
          </else>
        </if>
-       <message name="IDS_APP_MENU_YOUR_CHROME_HEADER" desc="Header title for the Your Chromium section in the main App Menu">
--        Your Chromium
-+        Your AhoiBrowser
-       </message>
-       <if expr="is_win">
-         <message name="IDS_SXS_SHORTCUT_NAME" desc="Unused in Chromium builds" translateable="false">
-@@ -320,7 +320,7 @@ If you update this file, be sure also to update google_chrome_strings.grd. -->
+@@ -317,7 +317,7 @@
        </if>
        <if expr="is_macosx or is_linux">
          <message name="IDS_FIRST_RUN_DIALOG_WINDOW_TITLE" desc="Window title of First Run dialog on Mac and Linux, displayed in title bar">
@@ -30,7 +24,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
        </if>
        <if expr="is_linux">
-@@ -343,7 +343,7 @@ If you update this file, be sure also to update google_chrome_strings.grd. -->
+@@ -340,7 +340,7 @@
          </message>
        </if>
        <message name="IDS_PRODUCT_LOGO_ENTERPRISE_ALT_TEXT" desc="Alt text for the Chromium Enterprise logo image." formatter_data="android_java">
@@ -39,7 +33,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
        <message name="IDS_SETTINGS_ACCOUNT_ROW_DESCRIPTION_WITH_MEMBERSHIP" is_accessibility_with_no_ui="true" desc="Read by screen readers for the account row at the top of the Settings page, which shows the user's name and email, when the user has an AI subscription. Tapping on the row opens the Account settings page." formatter_data="android_java">
          <ph name="USER_NAME">%1$s<ex>Jessica Doe</ex></ph>, <ph name="EMAIL">%2$s<ex>jessica@gmail.com</ex></ph>. Membership.
-@@ -406,18 +406,18 @@ If you update this file, be sure also to update google_chrome_strings.grd. -->
+@@ -403,18 +403,18 @@
          All tasks
        </message>
        <message name="IDS_SESSION_CRASHED_VIEW_UMA_OPTIN" desc="Text besides the checkbox to let users optin to UMA in the restore from previous crash bubble.">
@@ -61,7 +55,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
  
  New bookmarks can’t be saved in your account until you delete some. If you sign out now, unsaved bookmarks will be deleted.
          </message>
-@@ -460,7 +460,7 @@ New bookmarks can’t be saved in your account until you delete some. If you sig
+@@ -457,7 +457,7 @@
            </then>
            <else>
              <message name="IDS_BROWSER_WINDOW_TITLE_FORMAT" desc="The format for titles displayed in tabs and popup windows">
@@ -70,7 +64,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
              </message>
            </else>
          </if>
-@@ -468,7 +468,7 @@ New bookmarks can’t be saved in your account until you delete some. If you sig
+@@ -465,7 +465,7 @@
        <if expr="is_chromeos">
          <!-- Browser Window Title Format -->
          <message name="IDS_BROWSER_WINDOW_TITLE_FORMAT" desc="The format for titles displayed in tabbed browser windows">
@@ -79,7 +73,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
        </if>
        <if expr="not is_chromeos and not is_macosx">
-@@ -499,18 +499,18 @@ New bookmarks can’t be saved in your account until you delete some. If you sig
+@@ -496,18 +496,18 @@
          </then>
          <else>
            <message name="IDS_ACCESSIBLE_BROWSER_WINDOW_TITLE_FORMAT" desc="The format for the accessible name of a tabbed browser window">
@@ -102,7 +96,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
        <if expr="_is_chrome_for_testing_branded">
          <then>
-@@ -538,13 +538,13 @@ New bookmarks can’t be saved in your account until you delete some. If you sig
+@@ -535,13 +535,13 @@
          </then>
          <else>
            <message name="IDS_ABOUT_TERMS_OF_SERVICE" desc="The terms of service label in the About box." translateable="false">
@@ -118,7 +112,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
        </if>
        <if expr="is_win">
-@@ -578,7 +578,7 @@ New bookmarks can’t be saved in your account until you delete some. If you sig
+@@ -575,7 +575,7 @@
          </message>
        </if>
        <message name="IDS_ACCNAME_APP" desc="The accessible name for the app menu." translateable="false">
@@ -127,7 +121,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
        <!-- Hung Browser Detector -->
        <if expr="is_win">
-@@ -589,12 +589,12 @@ New bookmarks can’t be saved in your account until you delete some. If you sig
+@@ -586,12 +586,12 @@
        <!-- General app failure messages -->
        <if expr="not is_chromeos and not is_android">
          <message name="IDS_COULDNT_STARTUP_PROFILE_ERROR" desc="Error displayed when Chrome cannot start because profiles were not opened correctly.">
@@ -142,7 +136,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
        <!-- Uninstall messages -->
        <if expr="is_win">
-@@ -634,33 +634,33 @@ New bookmarks can’t be saved in your account until you delete some. If you sig
+@@ -631,33 +631,33 @@
        </if>
        <if expr="use_titlecase">
          <message name="IDS_STATUS_TRAY_KEEP_CHROME_RUNNING_IN_BACKGROUND" desc="In Title Case: The checkbox in the status tray context menu that controls whether chrome keeps running in the background after the last window is closed">
@@ -176,14 +170,15 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
        <message name="IDS_PROFILE_TOO_NEW_ERROR" desc="Error displayed on startup when the profile is from a newer version of the product and can not be read">
 -Your profile can not be used because it is from a newer version of Chromium.
-+Your profile can not be used because it is from a newer version of AhoiBrowser.
- 
+-
 -Some features may be unavailable. Please specify a different profile directory or use a newer version of Chromium.
++Your profile can not be used because it is from a newer version of AhoiBrowser.
++
 +Some features may be unavailable. Please specify a different profile directory or use a newer version of AhoiBrowser.
        </message>
        <message name="IDS_PREFERENCES_UNREADABLE_ERROR" desc="Error displayed on startup when user preferences file can not be read">
  Your preferences can not be read.
-@@ -670,7 +670,7 @@ Some features may be unavailable and changes to preferences won't be saved.
+@@ -667,7 +667,7 @@
        <message name="IDS_PREFERENCES_CORRUPT_ERROR" desc="Error displayed on startup when user preferences file can not be read">
  Your preferences file is corrupt or invalid.
  
@@ -192,7 +187,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
  
        <if expr="is_linux">
-@@ -681,7 +681,7 @@ Chromium is unable to recover your settings.
+@@ -678,7 +678,7 @@
  
        <!-- Password manager onboarding strings -->
        <message name="IDS_PASSWORD_MANAGER_TITLE_BRAND" desc="The product name used in the title of the password bubble." translateable="false">
@@ -201,7 +196,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
        <message name="IDS_PASSWORD_MANAGER_BRAND_NAME" desc="This string is used both as a standalone label and injected into sentences. Please translate this as a standalone noun in the Nominative case to ensure it looks correct in titles. Sentence structures surrounding it may read slightly awkwardly.">
          Password Manager
-@@ -694,7 +694,7 @@ Chromium is unable to recover your settings.
+@@ -691,7 +691,7 @@
        </message>
        <if expr="is_macosx">
        <message name="IDS_PASSWORDS_AUTHENTICATION_PROMPT_PREFIX" desc="Text shown in the beginning of the OS-level user authentication prompt before performing a seneitive operation such as show passwords in plain text.">
@@ -210,7 +205,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
        </if>
        <if expr="is_win">
-@@ -760,10 +760,10 @@ Chromium is unable to recover your settings.
+@@ -757,10 +757,10 @@
        </if>
        <if expr="not is_android">
          <message name="IDS_PASSWORD_MANAGER_IMPORT_DIALOG_TITLE" desc="The title of the file selection dialog for importing passwords">
@@ -223,7 +218,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
        </if>
        <!-- Options Dialog -->
-@@ -786,7 +786,7 @@ Chromium is unable to recover your settings.
+@@ -783,7 +783,7 @@
        </if>
        <if expr="is_macosx">
          <message name="IDS_PIN_INFOBAR_DOCK_TEXT" desc="Text to show in an infobar when Chromium is not in the Dock.">
@@ -232,7 +227,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
          <message name="IDS_PIN_INFOBAR_DOCK_BUTTON" desc="Label for the button on an infobar offering to keep Chromium in the Dock.">
            Keep in Dock
-@@ -828,25 +828,25 @@ Chromium is unable to recover your settings.
+@@ -825,25 +825,25 @@
        </if>
        <if expr="is_macosx">
          <message name="IDS_PIN_INFOBAR_EXPERIMENTAL_DOCK_MESSAGE_1" translateable="false" desc="Message text for the experimental pin infobar version 1 on Mac">
@@ -265,7 +260,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
        </if>
  
-@@ -895,118 +895,118 @@ Chromium is unable to recover your settings.
+@@ -892,118 +892,118 @@
        </if>
        <if expr="enable_pdf">
          <message name="IDS_PDF_GLIC_SUMMARIZE_IPH_TEXT_NEW" desc="Text of the In Product Help message shown for the button to summarize PDF.">
@@ -408,7 +403,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
          <if expr="is_android">
            <message name="IDS_EXTENSION_INSTALLED_MANAGE_INFO_IN_MAIN_MENU" desc="Text displayed in the post install dialog when the extensions menu is unpinned on Android informing them they can manage their extensions in the main menu.">
-@@ -1016,25 +1016,25 @@ Chromium is unable to recover your settings.
+@@ -1013,25 +1013,25 @@
  
          <!-- Extension alerts. -->
          <message name="IDS_EXTENSION_ALERT_ITEM_BLOCKLISTED_MALWARE" desc="A statement that an extension has been newly blocklisted for malware.">
@@ -441,7 +436,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
          <message name="IDS_OPEN_WEB_STORE_BUTTON_TEXT" desc="Text for the open Chrome Web Store button." formatter_data="android_java">
            Open Chrome Web Store
-@@ -1043,53 +1043,53 @@ Chromium is unable to recover your settings.
+@@ -1040,53 +1040,53 @@
  
        <!-- Extension Safety Check Detail Page strings -->
        <message name="IDS_SAFETY_CHECK_EXTENSIONS_MALWARE" desc="The text explaining the reason for disabling extension. The extension in question contains malware.">
@@ -511,7 +506,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
  
        <!-- Anchored Message-->
-@@ -1099,19 +1099,19 @@ Chromium is unable to recover your settings.
+@@ -1096,19 +1096,19 @@
  
        <!-- Main Chrome menu -->
        <message name="IDS_APPMENU_TOOLTIP" desc="The tooltip to show for the browser menu">
@@ -535,7 +530,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
  
        <if expr="use_titlecase and not is_chromeos">
-@@ -1123,12 +1123,12 @@ Chromium is unable to recover your settings.
+@@ -1120,12 +1120,12 @@
            </then>
            <else>
              <message name="IDS_ABOUT" desc="In Title Case: The text label of the About Chrome menu item">
@@ -550,7 +545,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
        </if>
        <if expr="not use_titlecase and not is_chromeos">
-@@ -1140,17 +1140,17 @@ Chromium is unable to recover your settings.
+@@ -1137,17 +1137,17 @@
            </then>
            <else>
              <message name="IDS_ABOUT" desc="The text label of the About Chrome menu item">
@@ -571,7 +566,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
          <message name="IDS_RELAUNCH_TO_UPDATE" desc="The text label of the relaunch to update ChromeOS menu item">
            Relaunch to update &amp;ChromiumOS
-@@ -1159,23 +1159,23 @@ Chromium is unable to recover your settings.
+@@ -1156,23 +1156,23 @@
  
        <if expr="is_macosx">
          <message name="IDS_APP_MENU_PRODUCT_NAME" desc="The application's short name, used for the Mac's application menu, activity monitor, etc. This should be less than 16 characters. Example: Chrome, not Google Chrome." translateable="false">
@@ -600,7 +595,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
        </if>
  
-@@ -1185,25 +1185,25 @@ Chromium is unable to recover your settings.
+@@ -1182,25 +1182,25 @@
  
        <!-- Chrome sign-in page -->
        <message name="IDS_CHROME_SIGNIN_TITLE" desc="Title on the about:chrome-signin page" translateable="false">
@@ -631,7 +626,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
        <message name="IDS_SESSION_RESTORE_LINK" desc="Text for the link in the session restore infobar to open the Settings page.">
           Settings.
-@@ -1213,68 +1213,68 @@ Chromium is unable to recover your settings.
+@@ -1210,68 +1210,68 @@
        </message>
        <!-- Enterprise sign-in dialog -->
        <message name="IDS_ENTERPRISE_VALUE_PROPOSITION_PROFILE_REQUIRED_BY_ORG_TITLE" desc="Title of the screen in the profile creation flow where the user is asked whether they want to confirm signing in to Chromium with their enterprise account when it is mandatory to sign in to Chromium with the enterprise account.">
@@ -715,7 +710,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
        <if expr="_is_chrome_for_testing_branded">
          <then>
-@@ -1284,30 +1284,30 @@ Chromium is unable to recover your settings.
+@@ -1281,30 +1281,30 @@
          </then>
          <else>
            <message name="IDS_NTP_CUSTOMIZE_BUTTON_LABEL" desc="Label for button on the New Tab Page that opens dialog to customize Chromium browser.">
@@ -752,7 +747,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
  
        <!-- Realbox Strings -->
-@@ -1321,7 +1321,7 @@ Chromium is unable to recover your settings.
+@@ -1318,7 +1318,7 @@
        <!-- Signin Email Confirmation tab modal dialog -->
        <if expr="not is_chromeos">
          <message name="IDS_SIGNIN_EMAIL_CONFIRMATION_TITLE" desc="Title of the signin email confirmation tab modal dialog.">
@@ -761,7 +756,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
        </if>
  
-@@ -1329,258 +1329,258 @@ Chromium is unable to recover your settings.
+@@ -1326,258 +1326,258 @@
        <if expr="not use_titlecase">
          <message name="IDS_AVATAR_BUTTON_INTERCEPT_BUBBLE_CHROME_SIGNIN_TEXT"
            desc="Text asking the user to sign into Chromium while the Chromium Signin Bubble intercept is shown.">
@@ -1094,7 +1089,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
        <if expr="is_win">
          <message name="IDS_APP_SHORTCUTS_SUBDIR_NAME_BETA" desc="Unused in Chromium builds" translateable="false">
-@@ -1591,44 +1591,44 @@ Chromium is unable to recover your settings.
+@@ -1588,44 +1588,44 @@
  
        <!-- MediaStream capture status tray icon -->
        <message name="IDS_MEDIA_STREAM_STATUS_TRAY_TEXT_AUDIO_AND_VIDEO" desc="Tool tip for the capture status tray icon when microphone and camera are being used">
@@ -1150,7 +1145,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
          <message name="IDS_TUTORIAL_PASSWORD_MANAGER_CLICK_PASSWORD_MANAGER" desc="The description of the 'click password manager' step in password manager tutorial">
            Click “Password Manager”
-@@ -1643,23 +1643,23 @@ Chromium is unable to recover your settings.
+@@ -1640,23 +1640,23 @@
  
        <!-- Settings API bubble -->
        <message name="IDS_EXTENSIONS_SETTINGS_API_SECOND_LINE_START_PAGES" desc="Second line in the Settings API bubble. Only shown if the secondary change by the extension was just the start pages. The triple single quotes are needed to preserve the space before and after the sentence which is needed when the language (Chrome is being translated to) uses space as word separator. Please preserve them, unless the language being translated to does not use space as word separator.">
@@ -1179,7 +1174,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
  
        <!-- Windows firewall rule strings. -->
-@@ -1686,51 +1686,51 @@ Chromium is unable to recover your settings.
+@@ -1683,51 +1683,51 @@
  
        <if expr="not is_android">
          <message name="IDS_CONTENT_CONTEXT_ACCESSIBILITY_LABELS_BUBBLE_TEXT" desc="The text of a bubble that confirms users allows integrating the accessibility labels service of Google to Chromium.">
@@ -1242,7 +1237,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
            </message>
          </if>
        </if>
-@@ -1738,23 +1738,23 @@ Chromium is unable to recover your settings.
+@@ -1735,23 +1735,23 @@
        <!-- Update Recommended dialog -->
        <if expr="not is_chromeos">
          <message name="IDS_UPDATE_RECOMMENDED_DIALOG_TITLE" desc="The window title for the Update Recommended dialog.">
@@ -1274,7 +1269,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
          <message name="IDS_RELAUNCH_AND_UPDATE" desc="The button in the Update Recommended dialog which updates and relaunches Chrome.">
            Relaunch
-@@ -1774,104 +1774,104 @@ Chromium is unable to recover your settings.
+@@ -1771,104 +1771,104 @@
  
        <if expr="is_win or is_macosx or is_linux">
          <message name="IDS_UPDATE_RECOMMENDED_DIALOG_TITLE_ALT" desc="Alternate window title for the Update Recommended dialog." translateable="false">
@@ -1406,7 +1401,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
  
        <!-- Runtime permission strings -->
-@@ -1904,7 +1904,7 @@ Chromium is unable to recover your settings.
+@@ -1901,7 +1901,7 @@
  
        <if expr="is_macosx">
          <message name="IDS_RUNTIME_PERMISSION_OS_REASON_TEXT" desc="Text provided to the macOS permission dialog, explaining why Chrome needs to access a protected resource (e.g., camera, microphone).">
@@ -1415,7 +1410,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
          <message name="IDS_LOCAL_NETWORK_ACCESS_PERMISSION_DESC" desc="Text shown in the macOS permission dialog, describing why Chrome needs the permission to access local network.">
            This will allow you to select from available devices and display content on them.
-@@ -1913,12 +1913,12 @@ Chromium is unable to recover your settings.
+@@ -1910,12 +1910,12 @@
  
        <!-- Side panel strings -->
        <message name="IDS_SIDE_PANEL_CUSTOMIZE_CHROME_TITLE" desc="The name of the Customize Chrome feature in the side panel combo box.">
@@ -1430,7 +1425,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
  
        <!-- Lens Overlay Strings -->
-@@ -2348,7 +2348,7 @@ Chromium is unable to recover your settings.
+@@ -2345,7 +2345,7 @@
          </message>
          <message name="IDS_LENS_PERMISSION_BUBBLE_DIALOG_LEARN_MORE_ABOUT_GOOGLE_LENS_LINK"
            desc="Accessibility label for text link that is shown to users to learn more about privacy in relation to Google Lens.">
@@ -1439,7 +1434,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
          <message name="IDS_LENS_PERMISSION_BUBBLE_DIALOG_TITLE"
            desc="The title of the lens permission search bubble dialog, introducing Lens as a way to search what's on their screen.">
-@@ -2403,194 +2403,194 @@ Chromium is unable to recover your settings.
+@@ -2400,194 +2400,194 @@
          <if expr="not is_chromeos">
            <message name="IDS_RELAUNCH_RECOMMENDED_TITLE" desc="The title of a dialog that tells users that a browser relaunch is recommended for an update available for some number of days.">
              {0, plural,
@@ -1699,7 +1694,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
  
          <!-- Default Browser Promo -->
-@@ -2623,13 +2623,13 @@ Chromium is unable to recover your settings.
+@@ -2620,13 +2620,13 @@
  
          <!-- Profile switch IPH -->
          <message name="IDS_PROFILE_SWITCH_PROMO" desc="Text of the In-Product-Help bubble for profile switching.">
@@ -1716,7 +1711,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
  
          <!-- Feature Showcase - Password Manager -->
-@@ -2637,7 +2637,7 @@ Chromium is unable to recover your settings.
+@@ -2634,7 +2634,7 @@
            Stay safe with Password Manager
          </message>
          <message name="IDS_FEATURE_SHOWCASE_PASSWORD_MANAGER_SUBTITLE" desc="Description for the Password Manager page in the Feature Showcase.">
@@ -1725,7 +1720,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
  
          <!-- Feature Showcase - Lens -->
-@@ -2650,14 +2650,14 @@ Chromium is unable to recover your settings.
+@@ -2647,14 +2647,14 @@
  
          <!-- Feature Showcase - Gemini -->
          <message name="IDS_FEATURE_SHOWCASE_GEMINI_TITLE" desc="This is the headline for the Gemini (AI assistant) opt-in screen. It introduces the benefit of AI assistance for productivity. (CHAR LIMIT = 60)">
@@ -1742,7 +1737,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
  
        <!-- Notification quiet permission IPH -->
-@@ -2670,20 +2670,20 @@ Chromium is unable to recover your settings.
+@@ -2667,20 +2667,20 @@
  
        <!-- ChromeLabs bubble -->
        <message name="IDS_CHROMELABS_RELAUNCH_FOOTER_MESSAGE" desc="Text that shows in the footer of the Chrome Labs bubble when relaunch is needed for changes to take effect.">
@@ -1767,7 +1762,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
        <message name="IDS_TAILORED_SECURITY_UNCONSENTED_PROMOTION_MESSAGE_DESCRIPTION" desc="Description shown in the message shown when a user changes their account-level tailored security setting encouraging them to enable Enhanced Safe Browsing">
          Enhanced protection does more to block phishing and malware
-@@ -2710,19 +2710,19 @@ Chromium is unable to recover your settings.
+@@ -2707,19 +2707,19 @@
  
        <!-- Advanced security settings -->
        <message name="IDS_SETTINGS_SECURITY_JAVASCRIPT_OPTIMIZATION_LINK_ROW_ENABLED" desc="Description for the link row of the Javascript-optimization page when javascript-optimization is enabled.">
@@ -1792,7 +1787,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
        <!-- ChromiumUpdater Strings -->
        <if expr="is_win">
-@@ -2973,86 +2973,86 @@ Chromium is unable to recover your settings.
+@@ -2970,86 +2970,86 @@
        <!-- Memory Saver Chip strings -->
        <if expr="not is_android">
          <message name="IDS_MEMORY_SAVER_DIALOG_BODY" desc="Body text for a dialog describing that Memory Saver mode will use less memory.">
@@ -1897,7 +1892,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
        <message name="IDS_GLIC_STATUS_ICON_TOOLTIP_CANARY" translateable="false" desc="This is the tooltip that is shown when the glic status icon is hovered and the Glic window is closed. It indicates that this is the Canary version of the browser.">
          Open Gemini (Canary)
-@@ -3064,7 +3064,7 @@ Chromium is unable to recover your settings.
+@@ -3061,7 +3061,7 @@
          Open Gemini (Beta)
        </message>
        <message name="IDS_GLIC_STATUS_ICON_TOOLTIP_CLOSE" translateable="false" desc="This is the tooltip that is shown when the glic status icon is hovered and the Glic window is open.">
@@ -1906,7 +1901,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
        <message name="IDS_GLIC_STATUS_ICON_TOOLTIP_CLOSE_CANARY" translateable="false" desc="This is the tooltip that is shown when the glic status icon is hovered and the Glic window is open. It indicates that this is the Canary version of the browser.">
          Close Gemini (Canary)
-@@ -3076,63 +3076,63 @@ Chromium is unable to recover your settings.
+@@ -3073,63 +3073,63 @@
          Close Gemini (Beta)
        </message>
        <message name="IDS_GLIC_STATUS_ICON_MENU_SHOW" translateable="false" desc="This is the menu item for showing the glic UI.">
@@ -1985,7 +1980,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
        <message name="IDS_SETTINGS_GEIC_DEFAULT_MANAGEMENT_DOMAIN" desc="Fallback noun phrase used in place of a domain name when the device manager domain is not known.">
          your organization
-@@ -3140,22 +3140,22 @@ Chromium is unable to recover your settings.
+@@ -3137,22 +3137,22 @@
  
        <if expr="is_macosx">
          <message name="IDS_OMNIBOX_EVERYWHERE_STATUS_ICON_MENU_TOGGLE" desc="In Title Case: Label for the toggle item in the Search in Chromium status tray context menu.">
@@ -2013,7 +2008,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
        <if expr="is_win">
          <message name="IDS_OMNIBOX_EVERYWHERE_NAME_BETA" desc="Unused; Chromium has no side-by-side channels." translateable="false">
-@@ -3173,96 +3173,96 @@ Chromium is unable to recover your settings.
+@@ -3170,96 +3170,96 @@
        </message>
        <if expr="is_macosx">
          <message name="IDS_SETTINGS_OMNIBOX_EVERYWHERE_TOGGLE" desc="Name of the toggle that controls whether Search with Chromium is shown in the Mac menu bar (on Mac only).">
@@ -2133,7 +2128,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
        <message name="IDS_DICE_MIGRATION_CONFIRMATION_TOAST_BUTTON" desc="The text on the button of the confirmation toast shown after the user clicks the accept button on the Dice Migration dialog, that allows the users to control the sync settings or sign out of Chrome.">
          Manage
-@@ -3272,12 +3272,12 @@ Chromium is unable to recover your settings.
+@@ -3269,12 +3269,12 @@
        <if expr="not is_android">
          <if expr="use_titlecase">
            <message name="IDS_PROFILE_MENU_ACCOUNT_SETTINGS_BUTTON" desc="Button in the avatar menu bubble view for opening Chrome account settings.">
@@ -2148,7 +2143,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
            </message>
          </if>
        </if>
-@@ -3291,13 +3291,13 @@ Chromium is unable to recover your settings.
+@@ -3288,13 +3288,13 @@
          </message>
  
          <message name="IDS_DICTATION_ONBOARDING_TITLE" desc="The title string in the onboarding dialog for the dictation feature." translateable="false">
@@ -2164,7 +2159,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
          <message name="IDS_DICTATION_ONBOARDING_BULLET_DISCLAIMER" desc="The disclaimer text in the onboarding dialog describing the use of AI and potential for mistakes and providing a link for more details." translateable="false">
            Dictation uses AI and can make mistakes. <ph name="LEARN_MORE_LINK">$1<ex>Learn more</ex></ph>
-@@ -3307,74 +3307,74 @@ Chromium is unable to recover your settings.
+@@ -3304,74 +3304,74 @@
        <!--Desktop to iOS promo strings-->
        <if expr="not is_android">
          <message name="IDS_IOS_DESKTOP_ESB_PROMO_BUBBLE_DESCRIPTION_REMINDER" desc="The description for the iOS desktop ESB promo bubble with a reminder button.">
@@ -2261,7 +2256,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
        </if>
  
-@@ -3385,7 +3385,7 @@ Chromium is unable to recover your settings.
+@@ -3382,7 +3382,7 @@
        </message>
        <message name="IDS_DEFAULT_SEARCH_ENGINE_RESET_NOTIFICATION_BODY"
           desc="Body text of the notification shown when Chromium resets the default search engine, explaining that a change from outside Chromium was detected.">
@@ -2270,7 +2265,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
        </message>
        <message name="IDS_DEFAULT_SEARCH_ENGINE_RESET_NOTIFICATION_GOT_IT_BUTTON"
           desc="Label for the 'Got it' button in the default search engine reset notification, which dismisses the UI.">
-@@ -3413,37 +3413,37 @@ Chromium is unable to recover your settings.
+@@ -3410,37 +3410,37 @@
  
        <!-- JS optimizations bubble -->
        <message name="IDS_JS_OPTIMIZATION_BUBBLE_BODY_NON_POLICY_BODY" desc="Body text for the JavaScript optimization bubble when disabled for other reasons.">
@@ -2317,7 +2312,7 @@ index 3feb116e80c45ee1e12b761dbda6a1cdc55fe13f..044a4e21ea8146a8b29f2379690a115f
          </message>
        </if>
  
-@@ -3529,10 +3529,10 @@ If this page isn’t working as expected, try allowing optimization.
+@@ -3526,10 +3526,10 @@
  
        <!-- Enterprise device signals disclaimer -->
        <message name="IDS_ENTERPRISE_DEVICE_SIGNALS_DISCLAIMER_TITLE" desc="Title of an enterprise device signals collection disclaimer modal dialog. The dialog is shown on Chrome startup to managed Chrome users who have not previously acknowledged device signals collection.">

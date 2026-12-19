@@ -15,10 +15,56 @@
 #include "base/logging.h"
 #include "base/time/time.h"
 #include "ui/compositor/layer.h"
+#include "ui/display/screen.h"
+#include "ui/events/event.h"
 #include "ui/gfx/geometry/transform.h"
 #include "ui/views/view.h"
 
 namespace ahoi {
+
+bool NavigationSurfaceController::IsPointerAtTopEdge(
+    const gfx::Point& point) const {
+  // Do not open the toolbar over page controls at the top of the card.
+  // With no frame (fullscreen) only the physical top pixel reveals it.
+  const int band = std::clamp(content_card_bounds_.y(), 1, 3);
+  return !content_card_bounds_.IsEmpty() && point.y() >= 0 &&
+         point.y() < band && point.x() >= content_card_bounds_.x() &&
+         point.x() < content_card_bounds_.right();
+}
+
+bool NavigationSurfaceController::TakesClickAt(const gfx::Point& point) const {
+  if (content_card_bounds_.Contains(point)) {
+    return true;
+  }
+  if (!host_ || !domain_pill_ || !domain_pill_->GetVisible() ||
+      !domain_pill_->GetCanProcessEventsWithinSubtree()) {
+    return false;
+  }
+  gfx::Point in_pill = point;
+  views::View::ConvertPointToTarget(host_, domain_pill_, &in_pill);
+  return domain_pill_->HitTestPoint(in_pill);
+}
+
+void NavigationSurfaceController::OnEvent(const ui::Event& event) {
+  OnPointerMoved(display::Screen::Get()->GetCursorScreenPoint());
+}
+
+void NavigationSurfaceController::OnPointerMoved(
+    const gfx::Point& screen_point) {
+  last_pointer_screen_point_ = screen_point;
+  if (!host_ || !host_->GetWidget() || !domain_pill_ ||
+      !CommandKeyRevealAllowed() ||
+      state_.state() != NavigationSurfaceState::State::kHidden) {
+    return;
+  }
+  gfx::Point point = screen_point;
+  views::View::ConvertPointFromScreen(host_, &point);
+  if (IsPointerAtTopEdge(point)) {
+    OnRevealNotchEntered();
+    return;
+  }
+  domain_pill_->UpdatePagePointer(point);
+}
 
 void NavigationSurfaceController::SetCopyActivePageLinkCallback(
     CopyActivePageLinkCallback callback) {
@@ -260,6 +306,12 @@ void NavigationSurfaceController::AnimationEnded(
     top_container_->SetVisible(false);
     // Back from the row, the badge shows the domain at full strength first.
     if (domain_pill_) {
+      // The pointer may have left the page's first line while the row showed.
+      if (last_pointer_screen_point_ && host_ && host_->GetWidget()) {
+        gfx::Point point = *last_pointer_screen_point_;
+        views::View::ConvertPointFromScreen(host_, &point);
+        domain_pill_->UpdatePagePointer(point);
+      }
       domain_pill_->WakeUp();
     }
   }

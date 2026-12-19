@@ -40,14 +40,6 @@
 
 namespace ahoi {
 
-namespace {
-
-// Height of the window's top edge, measured into the content card, where the
-// pointer reveals the hidden navigation like hovering the pill (#106).
-constexpr int kTopEdgeRevealBand = 3;
-
-}  // namespace
-
 bool IsToolbarAnchoredNavigationBubble(bool is_modal,
                                        const views::View* anchor_view,
                                        const views::View* toolbar) {
@@ -149,13 +141,15 @@ void NavigationSurfaceController::Layout(const gfx::Rect& content_card_bounds) {
   if (!domain_pill_) {
     return;
   }
-  // Seam and badge sit where the notch sat, centred at the card's top edge;
-  // the view's margin holds their glow and shadow and takes no events.
+  // Borrow only the existing frame. The page never moves or gives up height.
+  const int frame =
+      std::clamp(content_card_bounds.y(), 0, kDomainPillFrameHeight);
+  domain_pill_->SetFrameHeight(frame);
   const gfx::Size preferred = domain_pill_->GetPreferredSize();
   const int width = std::min(preferred.width(), content_card_bounds.width());
   const int x = content_card_bounds.x() +
                 std::max(0, (content_card_bounds.width() - width) / 2);
-  domain_pill_->SetBounds(x, content_card_bounds.y(), width,
+  domain_pill_->SetBounds(x, content_card_bounds.y() - frame, width,
                           preferred.height());
   if (state_.state() == NavigationSurfaceState::State::kHidden &&
       !visibility_animation_.is_animating()) {
@@ -214,6 +208,11 @@ void NavigationSurfaceController::RevealImmediately() {
 
 void NavigationSurfaceController::OnDidChangeFocus(views::View* focused_before,
                                                    views::View* focused_now) {
+  if (domain_pill_ &&
+      ((focused_before && domain_pill_->Contains(focused_before)) ||
+       (focused_now && domain_pill_->Contains(focused_now)))) {
+    domain_pill_->WakeUp();
+  }
   UpdateInteractionReasons(focused_now);
 }
 
@@ -226,9 +225,13 @@ void NavigationSurfaceController::OnFocusManagerDestroying(
 
 void NavigationSurfaceController::MouseMovedOutOfHost() {
   // A pointer still resting at the top edge keeps the row it revealed.
-  if (IsPointerAtTopEdge(display::Screen::Get()->GetCursorScreenPoint())) {
-    StartMouseWatcher();
-    return;
+  if (host_ && host_->GetWidget()) {
+    gfx::Point point = display::Screen::Get()->GetCursorScreenPoint();
+    views::View::ConvertPointFromScreen(host_, &point);
+    if (IsPointerAtTopEdge(point)) {
+      StartMouseWatcher();
+      return;
+    }
   }
   state_.SetReasonActive(NavigationSurfaceState::Reason::kRevealNotchHover,
                          false);
@@ -336,40 +339,6 @@ void NavigationSurfaceController::SetPageIdentity(
 void NavigationSurfaceController::SetFocusLocationCallback(
     base::RepeatingClosure callback) {
   focus_location_callback_ = std::move(callback);
-}
-
-bool NavigationSurfaceController::IsPointerAtTopEdge(
-    const gfx::Point& screen_point) const {
-  if (!host_ || !host_->GetWidget() || content_card_bounds_.IsEmpty()) {
-    return false;
-  }
-  gfx::Point point = screen_point;
-  views::View::ConvertPointFromScreen(host_, &point);
-  if (point.x() < content_card_bounds_.x() ||
-      point.x() >= content_card_bounds_.right()) {
-    return false;
-  }
-  // The band along the card's top edge, and the window's own top edge (the
-  // display's in fullscreen). The titlebar band in between, with the window
-  // controls and the drag area, stays out.
-  const bool at_window_top = point.y() >= 0 && point.y() < kTopEdgeRevealBand;
-  const bool at_card_top =
-      point.y() >= content_card_bounds_.y() - kTopEdgeRevealBand &&
-      point.y() < content_card_bounds_.y() + kTopEdgeRevealBand;
-  return at_window_top || at_card_top;
-}
-
-void NavigationSurfaceController::OnEvent(const ui::Event& event) {
-  OnPointerMoved(display::Screen::Get()->GetCursorScreenPoint());
-}
-
-void NavigationSurfaceController::OnPointerMoved(
-    const gfx::Point& screen_point) {
-  if (state_.state() != NavigationSurfaceState::State::kHidden ||
-      !IsPointerAtTopEdge(screen_point)) {
-    return;
-  }
-  OnRevealNotchEntered();
 }
 
 void NavigationSurfaceController::StartCommandKeyMonitor() {

@@ -156,8 +156,27 @@ std::string SessionBridge::GetPresenceStableKeyForTab(
        handle});
 }
 
+// A protected tab can remain open after its shared page was deleted. Rejoin
+// only on explicit selection, never on restore, remote focus or passive refresh.
+void SessionBridge::RejoinTemporaryTabOnUserActivation(tabs::TabInterface* tab) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!is_ready() || !tab || !tab->IsActivated() || tab->IsPinned() ||
+      !IsSharedBindingInvalidatedForTab(tab)) {
+    return;
+  }
+  auto& runtime = runtime_tabs_.at(tab);
+  if (!runtime.is_temporary || runtime.node_id || !runtime.workspace_id ||
+      runtime.closing_with_deleted_workspace ||
+      !WorkspaceExists(*runtime.workspace_id)) {
+    return;
+  }
+  runtime.shared_binding_invalidated = false;
+  runtime.pending_node_id = base::Uuid::GenerateRandomV4();
+  ScheduleTreeNodeBinding(tab);
+}
+
 void SessionBridge::HandleTombstonedTabBinding(tabs::TabInterface* tab,
-                                               const base::Uuid& node_id,
+                                               base::Uuid node_id,
                                                bool invalidate_binding) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   bool close_remotely_tombstoned_temporary = false;

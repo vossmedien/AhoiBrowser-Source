@@ -6,6 +6,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "ui/gfx/native_ui_types.h"
 #include "url/gurl.h"
@@ -26,16 +27,21 @@ bool IsKnownDrmService(const GURL& url);
 // the registrable domain, otherwise the host. Empty for non-http(s) URLs.
 std::string SiteForURL(const GURL& url);
 
-// The status the Apple Store checkout answers a browser without Widevine with
-// (#71); its error page lives at /shop/541 on the checkout host.
+// Observed checkout rejection (#71). This is not an Apple Pay capability test.
 inline constexpr int kAppleStoreRejectedStatus = 541;
 
 // True for the Apple Store checkout on https://secure[N].store.apple.com: its
-// sign-in and checkout paths (/[region/]shop/signIn, signInx, checkout/...,
+// sign-in and checkout paths (/[region/]shop/signIn, signInx, [apw/]checkout/...,
 // 541, go/404), or any page there answered with `http_status` 541. Never
 // other apple.com pages, so the store itself and tv.apple.com stay as they are
 // (#90).
 bool IsAppleStoreCheckout(const GURL& url, int http_status);
+
+// A successful sign-in, guest or Apple Pay navigation needs no Safari notice,
+// even if a checkout URL occurs in the redirect chain.
+bool ShouldOfferAppleStoreHandoff(const GURL& url,
+                                 int http_status,
+                                 const std::vector<GURL>& redirects);
 
 // The bag of the store region of `checkout_url`, a checkout or apple.com store
 // address (www.apple.com/<region>/shop/bag), where Safari continues. The

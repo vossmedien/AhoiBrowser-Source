@@ -130,11 +130,6 @@ source_set("service") {
     "//net",
     "//services/network/public/mojom",
   ]
-  if (is_mac && enable_ahoi_ubo_classic) {
-    # The pinned CRX the bundled preinstall reads (V2); fetched by
-    # scripts/fetch-ubo.sh, never committed.
-    deps += [ "//third_party/ahoi_ubo:ubo_package_bundle_data" ]
-  }
 }
 
 # Holds a profile's first web navigations until its bundled uBO copy is

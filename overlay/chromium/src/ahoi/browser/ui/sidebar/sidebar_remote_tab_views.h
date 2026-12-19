@@ -37,6 +37,7 @@ struct RemoteTabRowModel {
   ui::ImageModel favicon;
   bool remote_actions_available = false;
   bool selected_elsewhere = false;
+  bool is_local_only_placeholder = false;
 };
 
 struct RemoteTabRowActions {

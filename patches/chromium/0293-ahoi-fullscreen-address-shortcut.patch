@@ -1,17 +1,17 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -2756,6 +2756,9 @@
- }
+@@ -2806,6 +2806,9 @@
+     return;
+   }
  
- void BrowserView::FullscreenStateChanged() {
 +  if (ahoi_navigation_surface_controller_ && !IsFullscreen()) {
 +    ahoi_navigation_surface_controller_->ReleaseFullscreenShortcut();
 +  }
  #if BUILDFLAG(IS_CHROMEOS)
    const auto* frame_view =
        views::AsViewClass<BrowserFrameViewChromeOS>(GetFrameView());
-@@ -6393,6 +6396,12 @@
+@@ -6475,6 +6478,12 @@
    if (!command || !command->rebindable || !browser_) {
      return false;
    }
@@ -24,7 +24,7 @@ diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/v
    if (command_id == shortcuts::kRevealActiveTab) {
      return vertical_tab_strip_region_view_ &&
             ahoi::sidebar::RevealActiveBrowserSidebarTab(
-@@ -6479,6 +6488,10 @@
+@@ -6561,6 +6570,10 @@
    }
    if (command_id == shortcuts::kCommandBarNewTab) {
      return ShowAhoiCommandBar(IDC_NEW_TAB);

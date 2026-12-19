@@ -185,4 +185,69 @@ void BrowserSidebarHostView::AddedToWidget() {
   }
 }
 
+void BrowserSidebarHostView::RemovedFromWidget() {
+  TrackBrowserSidebarHostForCrossLevelDrop(this, false);
+  bookmark_observation_.Reset();
+  bookmark_model_ = nullptr;
+  if (tab_preview_controller_) {
+    tab_preview_controller_->Hide();
+  }
+  InvalidateAndCloseGroupRecentBubble();
+  ResetDragPresentation();
+  widget_drag_observation_.Reset();
+  views::View::RemovedFromWidget();
+}
+
+void BrowserSidebarHostView::OnWidgetDragDropWillStart(views::Widget* widget) {
+  // Do not clear presentation here. Depending on the macOS/AppKit path,
+  // DragController::OnWillStartDragForView can publish the source either just
+  // before or just after this Widget notification. Clearing synchronously
+  // made the drop targets disappear intermittently for otherwise valid
+  // native drags. OnDragDone, every drop callback, widget completion and view
+  // removal all remain authoritative cleanup boundaries.
+}
+
+void BrowserSidebarHostView::OnWidgetDragDropCompleted(views::Widget* widget) {
+  if (widget_drag_observation_.IsObservingSource(widget)) {
+    ResetDragPresentation();
+  }
+}
+
+void BrowserSidebarHostView::OnWidgetActivationChanged(views::Widget* widget,
+                                                       bool active) {
+  if (!widget_drag_observation_.IsObservingSource(widget)) {
+    return;
+  }
+  if (active) {
+    if (profile_sync_service_ && profile_sync_ui_attached_ &&
+        profile_sync_service_->RefreshTabsOnActivation() && window_id_) {
+      // Re-sample all attached windows after a deferred startup capture.
+      profile_sync_service_->RequestSharedTabCapture(
+          window_id_->AsLowercaseString());
+    }
+    return;
+  }
+  if (tab_preview_controller_) {
+    tab_preview_controller_->Hide();
+  }
+  if (!group_recent_.widget) {
+    InvalidateAndCloseGroupRecentBubble();
+    return;
+  }
+  // Wait for the popup to acquire focus before dismissing it.
+  group_recent_.show_timer.Stop();
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](base::WeakPtr<BrowserSidebarHostView> owner) {
+            if (owner &&
+                (!owner->GetWidget() || !owner->GetWidget()->IsActive()) &&
+                (!owner->group_recent_.widget ||
+                 !owner->group_recent_.widget->IsActive())) {
+              owner->InvalidateAndCloseGroupRecentBubble();
+            }
+          },
+          weak_ptr_factory_.GetWeakPtr()));
+}
+
 }  // namespace ahoi::sidebar
