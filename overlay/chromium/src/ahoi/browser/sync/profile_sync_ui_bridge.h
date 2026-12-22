@@ -21,6 +21,10 @@
 
 namespace ahoi::sync {
 
+// This checks the initial URL only. DNS and redirects remain subject to
+// Chromium network policy and the recipient must still accept the request.
+[[nodiscard]] bool IsRemoteDownloadDestinationAllowed(const GURL& url);
+
 // UI-free boundary implemented by the profile's regular SessionBridge. The
 // sync service owns no Browser, window, tab, or SessionBridge factory and can
 // therefore remain below chrome/browser/ui in the dependency graph.
@@ -90,6 +94,13 @@ class ProfileSyncUiBridge {
   [[nodiscard]] virtual bool OpenNormalTabFromRemoteCommand(
       const GURL& url,
       std::optional<base::Uuid> workspace_id) = 0;
+  // The implementation owns a native, local confirmation surface. It must
+  // call |authorization| at acceptance time and start no download when it is
+  // false. The URL is the encrypted command payload, never persisted here.
+  virtual void ConfirmRemoteDownloadFromCommand(
+      const GURL& url,
+      base::RepeatingCallback<bool()> authorization,
+      base::OnceCallback<void(bool)> completion);
   [[nodiscard]] virtual bool FocusNormalTabFromRemoteCommand(
       std::string_view local_stable_key) = 0;
   [[nodiscard]] virtual bool CloseNormalTabFromRemoteCommand(

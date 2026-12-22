@@ -312,6 +312,19 @@ export interface ShortcutCommandItem {
   hint: string;
 }
 
+export interface GuideShortcutItem {
+  id: string;
+  title: string;
+  keys: string[];
+}
+
+export interface GuideChapter {
+  id: string;
+  title: string;
+  description: string;
+  shortcuts: GuideShortcutItem[];
+}
+
 export interface ShortcutLabels {
   title: string;
   description: string;
@@ -326,10 +339,17 @@ export interface ShortcutLabels {
   customized: string;
   defaultIs: string;
   noMatch: string;
+  guideTitle: string;
+  guideDescription: string;
+  guideSearch: string;
+  guideNoMatch: string;
+  guideShortcuts: string;
+  guideReopen: string;
 }
 
 export interface ShortcutStatusResponse {
   labels: ShortcutLabels;
+  guide: GuideChapter[];
   commands: ShortcutCommandItem[];
   canChange: boolean;
   action: string;

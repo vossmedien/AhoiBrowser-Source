@@ -16,6 +16,7 @@
 #include "base/memory/weak_ptr.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
+#include "base/timer/timer.h"
 
 namespace ahoi::sync {
 
@@ -32,6 +33,11 @@ class SyncPump final {
     size_t upload_batch_size = 100;
     base::TimeDelta initial_retry_delay = base::Seconds(5);
     base::TimeDelta maximum_retry_delay = base::Hours(1);
+    // Being offline, asleep or briefly fenced ends without a notification, so
+    // a long backoff would keep a Mac apart well after its network returned.
+    base::TimeDelta maximum_transient_retry_delay = base::Minutes(1);
+    // A provider call that never answers must not hold the pump forever.
+    base::TimeDelta provider_call_timeout = base::Minutes(5);
     bool bookmark_sync_enabled = false;
     // A "merge_required" upload first imports the staged server version and
     // resends within the same cycle; only then does a short retry follow.
@@ -69,6 +75,8 @@ class SyncPump final {
   void StartPendingReceive();
   void FinishReceive(bool success);
   void StartCycle(bool user_initiated = false);
+  void StartCallTimeout();
+  void OnCallTimeout();
   void UploadNextPage();
   void OnUploadFinished(std::vector<SyncChange> attempted,
                         SyncAuthorization transport_authorization,
@@ -100,6 +108,9 @@ class SyncPump final {
   bool receive_only_ = false;
   bool received_changes_ = false;
   bool queued_user_sync_ = false;
+  // The upload failure to report once this cycle has still downloaded.
+  std::string upload_error_;
+  base::OneShotTimer call_timeout_;
   // Resend rounds in this cycle, and merge failures since the last success.
   int merge_rounds_ = 0;
   int merge_failures_ = 0;

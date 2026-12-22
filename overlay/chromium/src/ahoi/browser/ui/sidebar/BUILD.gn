@@ -557,6 +557,7 @@ source_set("unit_tests") {
     "sidebar_tree_view_external_drop_unittest.cc",
     "sidebar_tree_view_interaction_unittest.cc",
     "sidebar_tree_view_rename_unittest.cc",
+    "sidebar_tree_view_split_unittest.cc",
     "sidebar_tree_view_multi_select_unittest.cc",
     "sidebar_tree_view_model_unittest.cc",
     "sidebar_tree_view_test_support.cc",
@@ -662,6 +663,7 @@ source_set("search_unit_tests") {
     "sidebar_tree_view_drop_ghost_unittest.cc",
     "sidebar_tree_view_interaction_unittest.cc",
     "sidebar_tree_view_rename_unittest.cc",
+    "sidebar_tree_view_split_unittest.cc",
     "sidebar_tree_view_multi_select_unittest.cc",
     "sidebar_tree_view_test_support.cc",
     "sidebar_tree_view_test_support.h",
@@ -726,7 +728,6 @@ test("ahoi_sidebar_tree_unittests") {
   deps = [
     ":unit_tests",
     "//ahoi/browser/ui/shell:window_commands_unit_tests",
-    "//ahoi/browser/ui/translate:translate_toolbar_button_unit_tests",
     "//chrome/test:test_support_unit",
     "//testing/gtest",
   ]

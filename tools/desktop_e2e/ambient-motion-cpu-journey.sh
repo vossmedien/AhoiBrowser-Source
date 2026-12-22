@@ -42,7 +42,7 @@ sample_cpu() {
 window_cpu() {
   # Never subtract totals for different process sets. A vanished process
   # would otherwise subtract all its prior CPU time from this window.
-  awk -v w="$WINDOW" -v start="$1" -v end="$2" 'BEGIN{
+  LC_ALL=C awk -v w="$WINDOW" -v start="$1" -v end="$2" 'BEGIN{
     if(split(start,a)!=2 || split(end,b)!=2 || a[1]!=b[1] ||
        b[2]+0<a[2]+0 || w<=0) exit 1
     printf "%.1f",100*(b[2]-a[2])/w

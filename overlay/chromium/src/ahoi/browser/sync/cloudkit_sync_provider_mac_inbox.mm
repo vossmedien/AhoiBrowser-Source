@@ -18,8 +18,7 @@ void CloudKitSyncProviderMac::Core::ReceiveFetchedRecord(CKRecord* record) {
             record, zone_id_, configuration_.key_version,
             configuration_.verified_key_sha256)) {
       key_setup_issue_ = "key_setup_claim_changed";
-      ++transport_generation_;
-      RequestOperationCancellation();
+      RevokePendingCallsLocked();
     }
     return;  // Authenticated control metadata is never a domain/quarantine row.
   }
@@ -67,8 +66,7 @@ void CloudKitSyncProviderMac::Core::ReceiveFetchedDeletion(
       ([record_id.recordName isEqual:@"payload-key-bootstrap-v1"] ||
        [record_type isEqual:@"AhoiKeyBootstrapClaim"])) {
     key_setup_issue_ = "key_setup_claim_changed";
-    ++transport_generation_;
-    RequestOperationCancellation();
+    RevokePendingCallsLocked();
   }
   if ([record_id.zoneID isEqual:zone_id_]) {
     const std::string key = ToString(record_id.recordName);

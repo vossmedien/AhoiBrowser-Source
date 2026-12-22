@@ -35,6 +35,7 @@ struct MobilePortableWorkspaceView: View {
             exportSection
             importSection
         }
+        .scrollContentBackground(.hidden).background(MobileBrowserChromeTheme.mist)
         .navigationTitle(CompanionL10n.string(
             "settings.portable.title", fallback: "Workspace File"))
         .navigationBarTitleDisplayMode(.inline)

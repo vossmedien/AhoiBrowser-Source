@@ -194,6 +194,7 @@ SyncStore::Result SyncStore::CompactExpiredTombstones(
       return Result::kDatabaseError;
     }
 
+    ForgetDecodedRecords(candidate.type);
     sql::Statement remove_record(db_.GetUniqueStatement(
         "DELETE FROM sync_records WHERE entity_type=? AND entity_id=?"));
     remove_record.BindInt(0, static_cast<int>(candidate.type));

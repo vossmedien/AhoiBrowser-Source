@@ -133,12 +133,6 @@ extension AhoiMobileBrowserView {
             browser: browser,
             permissions: permissions
         )
-        .mobilePageTranslationIssueAlert(
-            browser: browser,
-            canPresent: !isAnyPresentationVisible && afterBrowserActions == nil
-                && browser.lastError == nil && permissions.pendingRequest == nil
-                && httpAuthentication.pendingRequest == nil
-        )
         .overlay {
             if let presenter = browser.selectedDialogPresenter {
                 MobileWebDialogHost(
@@ -159,19 +153,16 @@ extension AhoiMobileBrowserView {
     var sheetRequest: Binding<MobilePresentationRequest?> {
         Binding(
             get: {
-                // The iPad address editor is the overlay, never a sheet. After
-                // a change to compact width the sheet waits until the card and
-                // its keyboard have gone (#51 K1).
                 guard let request = presentationRouter.sheetRequest else { return nil }
-                if request.presentation == .address, usesAddressOverlay || !addressOverlayHidden { return nil }
+                if request.presentation == .tabs, horizontalSizeClass != .regular { return nil }
+                if request.presentation == .address { return nil }
                 return request
             },
             set: { requested in
                 guard requested == nil,
                       let current = presentationRouter.presentation else { return }
-                // A compact address sheet that leaves because the window grew
-                // to regular width hands over to the overlay; it stays open.
-                if current == .address, usesAddressOverlay { return }
+                if current == .tabs, horizontalSizeClass != .regular { return }
+                if current == .address { return }
                 // A programmatic dismissal already cleared the presentation and
                 // must keep a queued successor; only the user's dismissal lands
                 // here with a still-active presentation.
@@ -195,7 +186,7 @@ extension AhoiMobileBrowserView {
     func presentedView(for presentation: MobilePresentation) -> some View {
         switch presentation {
         case .address:
-            addressSheet
+            EmptyView() // The address card owns its transition above the keyboard.
         case .tabs:
             tabSwitcher
         case .library:
@@ -211,7 +202,12 @@ extension AhoiMobileBrowserView {
             }
         case .history:
             MobileBrowserHistoryView(model: companionModel) { url in
-                browser.handleExternalURL(url, routesByWorkspaceRules: false)
+                guard let target = try? MobileBrowserInputRouter.validateWebURL(url) else { return }
+                if let tab = browser.selectedTab, tab.mode == .normal, !browser.isSeparatedWorkspace(tab.workspaceID) {
+                    browser.navigate(target.absoluteString)
+                } else {
+                    browser.handleExternalURL(target, routesByWorkspaceRules: false)
+                }
             }
         case .downloads:
             downloadsSheet
@@ -227,54 +223,47 @@ extension AhoiMobileBrowserView {
             MobileFirstRunView(
                 model: companionModel,
                 searchEngine: MobileSearchEngine.resolved(from: searchEngineRawValue),
-                accentTint: chromeTintColor,
+                accentTint: MobileBrowserChromeTheme.lagoon,
                 onSetUpSync: { presentationRouter.present(.settings) },
                 onFinish: { presentationRouter.dismiss(.firstRun) }
             )
+            .onAppear { _ = MobileFirstRun.markPresented(defaults: companionModel.defaults) }
         case .clearWebsiteData, .clearPrivateTabs:
             EmptyView()
         }
     }
-    var addressSheet: some View {
-        MobileAddressCommandSheet(
-            companionModel: companionModel,
-            browser: browser,
-            isPresented: presentationBinding(.address),
-            addressText: $addressText,
-            addressSelection: $addressSelection,
-            searchEngine: MobileSearchEngine.resolved(from: searchEngineRawValue),
-            onOpenTreeNode: openSharedPage
-        )
-    }
-
-    /// iPad (regular width): the address editor is an app-owned card over
-    /// the page instead of a UIKit form sheet (#51 K1). iPhone and compact
-    /// width keep the sheet.
-    var usesAddressOverlay: Bool {
-        // A large iPhone in landscape is regular width too; above its
-        // keyboard there is no room for the card.
-        horizontalSizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad
-    }
-
     var addressOverlay: some View {
         MobileAddressOverlayHost(
-            isPresented: usesAddressOverlay && presentationRouter.presentation == .address,
+            isPresented: presentationRouter.presentation == .address,
             reduceMotion: resolvedPerformanceReduceMotionOverride ?? reduceMotion,
-            onDismissed: completeSheetDismissal,
-            onHidden: { addressOverlayHidden = $0 }
-        ) { outsideTaps in
+            onDismissed: completeSheetDismissal
+        ) { outsideTaps, expanded in
             MobileAddressCommandSheet(
                 companionModel: companionModel,
                 browser: browser,
-                isPresented: presentationBinding(.address),
-                addressText: $addressText,
-                addressSelection: $addressSelection,
+                isPresented: addressPresentationBinding,
+                initialText: addressText, focusRequest: addressFocusRequest,
+                expanded: expanded,
                 searchEngine: MobileSearchEngine.resolved(from: searchEngineRawValue),
-                chrome: .overlay,
                 cancelRequests: outsideTaps,
-                onOpenTreeNode: openSharedPage
+                actions: addressCommandActions
             )
         }
+    }
+
+    var addressCommandActions: MobileAddressCommandActions {
+        .init(
+            present: presentationRouter.present,
+            openTreeNode: openSharedPage,
+            navigate: commitAddressNavigation,
+            prepareNewTab: { mode in
+                prepareNewTab(workspaceID: mode == .normal ? browser.activeNormalWorkspaceID : nil, mode: mode)
+            },
+            isPrivateDestination: {
+                if let pendingNewTab { return pendingNewTab.mode == .privateBrowsing }
+                return browser.selectedTab?.mode == .privateBrowsing
+            }
+        )
     }
 
     var tabSwitcher: some View {
@@ -285,7 +274,15 @@ extension AhoiMobileBrowserView {
             selectedMode: $tabSwitcherMode,
             renameTab: $renameTab,
             renameText: $renameText,
-            siteGroupSettingsPresented: $tabGroupSettingsPresented
+            siteGroupSettingsPresented: $tabGroupSettingsPresented,
+            showsHierarchy: horizontalSizeClass != .regular,
+            collapsedFolders: $compactCollapsedFolders,
+            onSelectWorkspace: selectWorkspace,
+            onPresent: presentationRouter.present,
+            onOpenTreeNode: openSharedPage,
+            onCreate: { workspace, mode in
+                beginNewTab(workspaceID: workspace, mode: mode)
+            }
         )
     }
 
@@ -310,7 +307,6 @@ extension AhoiMobileBrowserView {
                 afterActionsSheet(action)
             },
             onFindOnPage: { afterActionsSheet { findNavigatorPresented = true } },
-            onTranslatePage: { afterActionsSheet { browser.toggleSelectedPageTranslation() } },
             onPresentLibrary: { presentationRouter.present(.library) },
             onPresentHistory: { presentationRouter.present(.history) },
             onPresentDownloads: { presentationRouter.present(.downloads) },
@@ -318,6 +314,11 @@ extension AhoiMobileBrowserView {
             onToggleSidebar: toggleSidebar,
             onSwitchWorkspace: switchWorkspace,
             onSaveToWorkspace: saveSelectedPage,
+            onCreateTab: { mode in
+                afterActionsSheet {
+                    beginNewTab(workspaceID: mode == .normal ? browser.activeNormalWorkspaceID : nil, mode: mode)
+                }
+            },
             onSaveBookmark: {
                 guard let tab = browser.selectedTab, tab.mode == .normal,
                       let url = MobileTabRecord.normalizedURLString(tab.url) else { return }
@@ -341,6 +342,8 @@ extension AhoiMobileBrowserView {
             onOpenTreeNode: openSharedPage,
             libraryBrowser: selectedMode == .normal ? browser : nil,
             accentTint: chromeTintColor,
+            onHistory: { presentationRouter.present(.history) },
+            onDownloads: { presentationRouter.present(.downloads) },
             onDone: { presentationRouter.dismiss(.library) }
         )
         .presentationDetents([.medium, .large])
@@ -359,13 +362,35 @@ extension AhoiMobileBrowserView {
 
     var isPrivateContentVisible: Bool {
         browser.selectedTab?.mode == .privateBrowsing ||
+            (presentationRouter.presentation == .address && pendingNewTab?.mode == .privateBrowsing) ||
             (presentationRouter.presentation == .tabs && tabSwitcherMode == .privateBrowsing)
     }
 
+    var addressPresentationBinding: Binding<Bool> {
+        Binding(
+            get: { presentationRouter.presentation == .address },
+            set: { presented in
+                guard !presented else { return }
+                pendingNewTab = nil
+                presentationRouter.dismiss(.address)
+            }
+        )
+    }
+
     func presentAddress() {
+        // Command-L in an open editor selects its current draft. Never
+        // redirect a pending private navigation to the underlying tab.
+        if presentationRouter.presentation == .address {
+            addressFocusRequest &+= 1
+            return
+        }
+        pendingNewTab = nil
+        showAddressEditor()
+    }
+
+    func showAddressEditor() {
         expandHarborDeck()
-        addressText = addressPresentation.url?.absoluteString ?? ""
-        selectAllAddressText()
+        addressText = pendingNewTab == nil ? addressPresentation.url?.absoluteString ?? "" : ""
         if presentationRouter.presentation != .address {
             MobileKeyboardDismissal.shared.prepareSheetPresentation()
         }
@@ -411,7 +436,7 @@ extension AhoiMobileBrowserView {
         presentationRouter.dismissAll()
         bookmarkCapture = nil
         downloadPreviewURL = nil
-        renameTab = nil; renameText = ""; addressText = ""; addressSelection = nil
+        renameTab = nil; renameText = ""; addressText = ""; pendingNewTab = nil
         tabGroupSettingsPresented = false
         findNavigatorPresented = false
         // The private session is over: a reopened tab switcher must not keep

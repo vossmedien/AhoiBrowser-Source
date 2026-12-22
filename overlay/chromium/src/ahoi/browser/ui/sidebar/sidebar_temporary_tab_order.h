@@ -92,6 +92,14 @@ std::vector<TemporaryRowOrderEntry> BuildCanonicalTemporaryRowAnchors(
     const std::vector<TemporaryRowOrderEntry>& previous_order,
     const std::vector<base::Uuid>& canonical_node_ids);
 
+// Finds the splits whose panes are all unopened rows of `remote_ids`, e.g. a
+// split that is open on another device. Each result lists the indices of its
+// panes in `remote_ids` in pane order. A split with a missing, repeated or
+// already grouped pane is left out, so its rows stay separate.
+std::vector<std::vector<size_t>> FindRemoteTemporarySplitRows(
+    const std::vector<base::Uuid>& remote_ids,
+    const std::vector<std::vector<base::Uuid>>& split_member_ids);
+
 // Merges live temporary units (preserving strict TabStripModel order) and
 // unopened remote temporary tabs into one stable visual sequence. Opening a
 // remote tab keeps it at its prior position relative to surrounding remote and

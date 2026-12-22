@@ -12,6 +12,7 @@ struct CompanionSettingsAdvancedView: View {
 
     var body: some View {
         Form {
+            CompanionExtensionSetupSection(model: model)
             if model.syncSafetyState.accountTransitionPending ||
                 model.syncSafetyState.zoneRecoveryPending {
                 Section {
@@ -189,6 +190,7 @@ struct CompanionSettingsAdvancedView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden).background(MobileBrowserChromeTheme.mist)
         .accessibilityIdentifier("settings.advanced.form")
         .navigationTitle(CompanionL10n.string("settings.advanced.title", fallback: "Advanced"))
         .navigationBarTitleDisplayMode(.inline)

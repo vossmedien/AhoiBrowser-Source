@@ -6,9 +6,12 @@
 #include <algorithm>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include "ahoi/browser/ui/appearance/sidebar_density_views.h"
 #include "ahoi/browser/ui/visual_style.h"
+#include "ahoi/browser/ui/sidebar/sidebar_split_resize_area.h"
+#include "base/containers/adapters.h"
 #include "base/uuid.h"
 #include "ui/compositor/layer.h"
 #include "ui/gfx/animation/animation.h"
@@ -123,7 +126,28 @@ void SidebarTreeView::UpdateDropGhostPresentation() {
   drop_ghost_->SetPaintToLayer();
   drop_ghost_->layer()->SetOpacity(0.58f);
   drop_ghost_->SetVisible(true);
-  ReorderChildView(drop_ghost_, children().size() - 1u);
+  KeepOverlaysOnTop();
+}
+
+void SidebarTreeView::KeepOverlaysOnTop() {
+  // Every move invalidates the layout and this runs inside Layout(). Overlays
+  // that each claim the last slot swap places forever and keep the browser
+  // process busy with one layout per frame, so assign fixed slots, last first.
+  std::vector<views::View*> overlays;
+  for (const auto& [key, area] : split_resize_areas_) {
+    overlays.push_back(area);
+  }
+  for (views::View* overlay : {static_cast<views::View*>(drop_ghost_.get()),
+                               static_cast<views::View*>(
+                                   insertion_marker_.get())}) {
+    if (overlay) {
+      overlays.push_back(overlay);
+    }
+  }
+  size_t slot = children().size();
+  for (views::View* overlay : base::Reversed(overlays)) {
+    ReorderChildView(overlay, --slot);
+  }
 }
 
 }  // namespace ahoi::sidebar

@@ -204,6 +204,9 @@ enum class RemoteCommandKind {
   kOpen = 0,
   kFocus = 1,
   kClose = 2,
+  // A URL-only request. The Mac must present its own confirmation before it
+  // starts a download; it is never an unattended file transfer.
+  kDownload = 3,
 };
 
 enum class RemoteCommandStatus {
@@ -552,6 +555,8 @@ struct SyncStateSnapshot {
   std::vector<BookmarkRecord> bookmarks;
   std::vector<DeviceCapabilityRecord> device_capabilities;
   SharedTabSyncState shared_tabs;
+  // Changes with every split group or archive entry row of the local store.
+  uint64_t structure_revision = 0;
 
   friend bool operator==(const SyncStateSnapshot&,
                          const SyncStateSnapshot&) = default;

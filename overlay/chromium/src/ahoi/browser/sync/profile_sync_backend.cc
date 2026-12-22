@@ -65,11 +65,12 @@ base::Uuid StableHistoryVisitId(const base::Uuid& device_id,
 }
 
 template <typename Record>
-std::vector<Record> RecordsOfType(const std::vector<SyncRecord>& source) {
+std::vector<Record> RecordsOfType(std::vector<SyncRecord>& source) {
   std::vector<Record> result;
-  for (const SyncRecord& record : source) {
-    if (const Record* value = std::get_if<Record>(&record)) {
-      result.push_back(*value);
+  result.reserve(source.size());
+  for (SyncRecord& record : source) {
+    if (Record* value = std::get_if<Record>(&record)) {
+      result.push_back(std::move(*value));
     }
   }
   return result;
@@ -488,6 +489,18 @@ void ProfileSyncBackend::SyncNow(
     bool user_initiated) {
   TouchSession();
 #if BUILDFLAG(IS_MAC)
+  // An offline start or a hung system service ended the setup for the whole
+  // session. These read-only steps found nothing wrong, so they may repeat.
+  if (!pump_ &&
+      (key_setup_issue_ == "key_setup_fetch_failed" ||
+       key_setup_issue_ == "key_setup_timed_out" ||
+       key_setup_issue_ == "key_setup_busy" ||
+       key_setup_issue_ == "key_setup_account_unavailable") &&
+      (last_key_setup_retry_.is_null() ||
+       base::TimeTicks::Now() - last_key_setup_retry_ >= base::Minutes(1))) {
+    last_key_setup_retry_ = base::TimeTicks::Now();
+    std::ignore = RetrySyncKeySetup();
+  }
   if (!pump_ && key_bootstrap_) {
     key_bootstrap_->CheckWaitingKey();
     if (key_bootstrap_->pending()) {
@@ -730,6 +743,7 @@ std::optional<SyncStateSnapshot> ProfileSyncBackend::CurrentState() {
   }
   state.device_capabilities = RecordsOfType<DeviceCapabilityRecord>(records);
   state.shared_tabs = SharedTabState();
+  state.structure_revision = store_->structure_revision();
   return state;
 }
 

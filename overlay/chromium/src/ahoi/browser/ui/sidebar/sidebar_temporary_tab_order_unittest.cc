@@ -570,5 +570,25 @@ TEST(SidebarTemporaryTabOrderTest,
   EXPECT_EQ((std::vector<base::Uuid>{r_new, r1, r2, l1, l_new}), merged);
 }
 
+TEST(SidebarTemporaryTabOrderTest, RemoteSplitPanesShareOneRow) {
+  const base::Uuid single = Id();
+  const base::Uuid left = Id();
+  const base::Uuid right = Id();
+  const base::Uuid absent = Id();
+  const std::vector<base::Uuid> remote = {right, single, left};
+
+  // Pane order comes from the split, not from the list.
+  EXPECT_EQ((std::vector<std::vector<size_t>>{{2u, 0u}}),
+            FindRemoteTemporarySplitRows(remote, {{left, right}}));
+  // A pane that is open here, archived or not synced yet: no shared row.
+  EXPECT_TRUE(FindRemoteTemporarySplitRows(remote, {{left, absent}}).empty());
+  EXPECT_TRUE(FindRemoteTemporarySplitRows(remote, {{left, left}}).empty());
+  EXPECT_TRUE(FindRemoteTemporarySplitRows(remote, {}).empty());
+  // One page never appears in two rows.
+  EXPECT_EQ((std::vector<std::vector<size_t>>{{2u, 0u}}),
+            FindRemoteTemporarySplitRows(remote,
+                                         {{left, right}, {right, single}}));
+}
+
 }  // namespace
 }  // namespace ahoi::sidebar

@@ -368,6 +368,14 @@ bool ValidateRecord(const SyncRecord& record, std::string* error) {
                 return false;
               }
               break;
+            case RemoteCommandKind::kDownload:
+              // Downloads carry only a URL. In particular, they must not
+              // inherit a workspace or tab context from an open command.
+              if (value.tab_id || value.workspace_id ||
+                  !ValidUrl(value.url, "invalid command url", error)) {
+                return false;
+              }
+              break;
             case RemoteCommandKind::kFocus:
             case RemoteCommandKind::kClose:
               if (!value.tab_id || value.workspace_id || !value.url.empty()) {

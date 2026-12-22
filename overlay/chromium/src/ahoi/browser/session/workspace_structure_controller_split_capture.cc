@@ -59,6 +59,7 @@ void WorkspaceStructureController::TombstoneRemovedSplits() {
       continue;
     }
     local_changes_.insert(id);
+    blocked_publications_.erase(id);
     remote_authorities_.erase(id);
     entry.pending.clear();
     entry.pending_expected.clear();

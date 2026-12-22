@@ -34,4 +34,25 @@ std::u16string GetRuntimeTabTitle(tabs::TabInterface* tab, const GURL& url) {
   return title.empty() ? u"Ahoi" : title;
 }
 
+std::string SortKeyAfter(const std::string& last) {
+  // Appending one character per new tab let the key grow without bound, and
+  // moving tabs or merging Workspaces refuses keys above 1024 bytes. From 16
+  // characters on, the key counts up like a number of that many digits.
+  constexpr size_t kDigits = 16;
+  if (last.size() < kDigits) {
+    return last + "@";
+  }
+  std::string key = last.substr(0, kDigits);
+  while (!key.empty()) {
+    const char tail = key.back();
+    if (tail >= '0' && tail < 'z') {
+      ++key.back();
+      key.resize(kDigits, '0');
+      return key;
+    }
+    key.pop_back();
+  }
+  return last + "@";
+}
+
 }  // namespace ahoi::session_internal

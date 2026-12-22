@@ -96,11 +96,8 @@ struct MobileTabArchiveSection: View {
         let archivedAt = Date(timeIntervalSince1970: Double(
             entry.archivedAtWindowsMicroseconds - LocalFirstRepository.windowsToUnixMicroseconds) / 1_000_000)
         let when = RelativeDateTimeFormatter().localizedString(for: archivedAt, relativeTo: Date())
-        return HStack(spacing: 10) {
-            Image(systemName: entry.snapshot.split == nil ? "archivebox" : "rectangle.split.2x1")
-                .frame(width: 24, height: 24)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
+        return HStack(spacing: 12) {
+            archivePreview(page, split: entry.snapshot.split != nil)
             VStack(alignment: .leading, spacing: 2) {
                 Text(page?.title.isEmpty == false ? page!.title : (page?.target.url ?? ""))
                     .lineLimit(1)
@@ -121,6 +118,30 @@ struct MobileTabArchiveSection: View {
             .disabled(entry.snapshot.split != nil)
             .accessibilityIdentifier("browser.archive.restore.\(entry.id.uuidString.lowercased())")
         }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private func archivePreview(_ page: SharedArchivePageSnapshot?, split: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 4) {
+                Circle().fill(MobileBrowserChromeTheme.lagoon).frame(width: 6, height: 6)
+                Capsule().fill(.secondary.opacity(0.25)).frame(width: 30, height: 4)
+                Spacer(minLength: 0)
+            }
+            Text(page?.title.isEmpty == false ? page!.title : (page?.target.url ?? ""))
+                .font(.caption2.weight(.semibold)).lineLimit(2).foregroundStyle(.primary)
+            Spacer(minLength: 0)
+            Capsule().fill(.secondary.opacity(0.14)).frame(height: 4)
+        }
+        .padding(8)
+        .frame(width: 112, height: 70, alignment: .topLeading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(alignment: .topTrailing) {
+            Image(systemName: split ? "rectangle.split.2x1" : "archivebox")
+                .font(.caption2).foregroundStyle(.secondary).padding(7)
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -151,14 +172,13 @@ struct MobileTabCloseAllBar: View {
                     .fontWeight(.semibold)
                     .frame(minHeight: 44)
             }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
             .disabled(temporary.isEmpty)
             .accessibilityIdentifier("browser.tabs.close-all")
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(.bar)
+        .padding(.vertical, 2)
         // Its own container: the list's identifier must not replace the
         // identifiers of the bar's controls.
         .accessibilityElement(children: .contain)

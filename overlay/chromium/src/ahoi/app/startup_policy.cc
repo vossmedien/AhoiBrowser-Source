@@ -45,6 +45,10 @@ constexpr auto kProductDisabledFeatures = std::to_array<std::string_view>({
     "AIRewriterAPI",
     "AISummarizationAPI",
     "AIWriterAPI",
+    // Chromium's browser-integrated cloud dictation is separate from macOS
+    // Dictation and VoiceOver. Ahoi does not expose it.
+    "Dictation",
+    "DictationPressAndHold",
     // Gemini in Chrome (Glic), its browser actor and Google's AI Mode
     // workspace control. With them gone Settings no longer offers the
     // "AI innovations" page (user report, 13 October 2026).

@@ -52,6 +52,7 @@ class CloudKitSyncProviderMac final : public SyncProvider {
   SyncAuthorization GetDownloadAuthorization(
       const std::string& change_token) override;
   void SetBookmarkSyncEnabled(bool enabled) override;
+  void CancelPendingOperations() override;
   bool IsBookmarkConsentRevoked() override;
   BookmarkSyncAuthorization GetBookmarkSyncAuthorization() override;
   SyncAuthorization GetTransportAuthorization() override;

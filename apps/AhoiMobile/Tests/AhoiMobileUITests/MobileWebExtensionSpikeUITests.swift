@@ -332,6 +332,9 @@ final class MobileWebExtensionSpikeUITests: MobileBrowserUITestCase {
         reveal(settings, in: app)
         settings.tap()
         XCTAssertTrue(app.buttons["settings.done"].waitForExistence(timeout: 5))
+        let advanced = app.buttons["settings.advanced"]
+        reveal(advanced, in: app)
+        advanced.tap()
         let load = app.buttons["settings.extensions.spike.import-folder"]
         reveal(load, in: app)
     }

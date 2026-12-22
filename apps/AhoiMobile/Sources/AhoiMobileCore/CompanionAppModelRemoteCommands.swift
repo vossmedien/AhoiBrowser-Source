@@ -50,13 +50,39 @@ extension CompanionAppModel {
         _ url: String,
         to target: DeviceID,
         workspaceID: WorkspaceID?
-    ) async {
+    ) async -> CompanionRemoteCommandStatusItem? {
         await sendRemoteCommand(
             .open(.init(url: url, workspaceID: workspaceID)),
             target: target,
             action: CompanionL10n.string(
                 "remote.action.send_link",
                 fallback: "Send link"
+            )
+        )
+    }
+
+    public func requestDownload(
+        _ url: String,
+        to target: DeviceID
+    ) async -> CompanionRemoteCommandStatusItem? {
+        guard snapshot.devices.contains(where: { $0.id == target && $0.kind == .mac && !$0.isDeleted && !$0.isRevoked }),
+              MobileLinkShelfPolicy.supportsDownload(target, capabilities: snapshot.deviceCapabilities) else {
+            remoteCommandStatus = CompanionL10n.string("remote.download.unavailable", fallback: "This Mac does not support download requests.")
+            return nil
+        }
+        guard MobileLinkShelfPolicy.acceptedURL(url) != nil else {
+            remoteCommandStatus = CompanionL10n.string(
+                "remote.download.invalid_link",
+                fallback: "Only safe web links can be requested."
+            )
+            return nil
+        }
+        return await sendRemoteCommand(
+            .download(.init(url: url)),
+            target: target,
+            action: CompanionL10n.string(
+                "remote.action.download",
+                fallback: "Download request"
             )
         )
     }
@@ -100,24 +126,25 @@ extension CompanionAppModel {
         reconcileRemoteCommandStates(states, nowMilliseconds: nowMilliseconds)
     }
 
+    @discardableResult
     private func sendRemoteCommand(
         _ command: RemoteCommand,
         target: DeviceID,
         action: String
-    ) async {
+    ) async -> CompanionRemoteCommandStatusItem? {
         guard canTargetRemoteCommand(target) else {
             remoteCommandStatus = CompanionL10n.string(
                 "remote.device_unavailable",
                 fallback: "This device is unavailable or has been revoked."
             )
-            return
+            return nil
         }
         guard let syncBridge, let provider = syncProvider else {
             remoteCommandStatus = CompanionL10n.string(
                 "remote.not_configured",
                 fallback: "Remote control is not configured."
             )
-            return
+            return nil
         }
         do {
             let sourceDeviceID = try await syncBridge.remoteControlSourceDeviceID()
@@ -128,14 +155,14 @@ extension CompanionAppModel {
                     "remote.source_revoked",
                     fallback: "This device's remote-control identity is revoked."
                 )
-                return
+                return nil
             }
             guard try await !syncBridge.remoteControlIdentityIsRevoked() else {
                 remoteCommandStatus = CompanionL10n.string(
                     "remote.source_revoked",
                     fallback: "This device's remote-control identity is revoked."
                 )
-                return
+                return nil
             }
         } catch {
             remoteCommandStatus = CompanionL10n.string(
@@ -143,7 +170,7 @@ extension CompanionAppModel {
                 fallback: "Remote control is not configured."
             )
             presentOperationFailure(error)
-            return
+            return nil
         }
         do {
             remoteCommandStatus = CompanionL10n.format(
@@ -165,7 +192,7 @@ extension CompanionAppModel {
             let generation = syncGeneration
             await sync()
             guard isCurrentSyncRuntime(provider, generation: generation),
-                  self.syncBridge === syncBridge else { return }
+                  self.syncBridge === syncBridge else { return nil }
             let updated = await syncBridge.remoteCommandState(state.id)
             let item = updateRemoteCommandStatusItem(updated ?? state, action: action)
             remoteCommandStatus = statusText(item)
@@ -176,6 +203,7 @@ extension CompanionAppModel {
             // Later acknowledgements are imported by the provider callback or
             // an explicit launch/foreground/manual sync. A per-command timer
             // would multiply foreground wakeups and violate that contract.
+            return item
         } catch {
             remoteCommandStatus = CompanionL10n.format(
                 "remote.send_failed",
@@ -184,6 +212,7 @@ extension CompanionAppModel {
             )
             presentOperationFailure(error)
             syncStatus = syncProvider?.status()
+            return nil
         }
     }
 
@@ -324,6 +353,8 @@ extension CompanionAppModel {
         switch command {
         case .open:
             CompanionL10n.string("remote.action.open", fallback: "Open")
+        case .download:
+            CompanionL10n.string("remote.action.download", fallback: "Download request")
         case .focus:
             CompanionL10n.string("remote.action.focus", fallback: "Focus")
         case .close:

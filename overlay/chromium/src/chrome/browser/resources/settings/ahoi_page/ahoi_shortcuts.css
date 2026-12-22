@@ -31,6 +31,53 @@
   margin-inline: var(--cr-section-padding);
 }
 
+.guide-reopen {
+  margin-block: 0 12px;
+}
+
+.guide-list {
+  display: flex;
+  flex-direction: column;
+  margin-block-end: 12px;
+}
+
+.guide-chapter {
+  border-top: var(--cr-separator-line);
+  padding-block: 12px;
+}
+
+.guide-chapter:first-child {
+  border-top: none;
+}
+
+.guide-description {
+  margin-block: 4px 0;
+}
+
+.guide-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.guide-shortcut {
+  align-items: center;
+  background: var(--cr-hover-background-color);
+  border: 1px solid var(--cr-separator-color);
+  border-radius: 8px;
+  display: flex;
+  font-size: 12px;
+  gap: 8px;
+  line-height: 17px;
+  padding: 5px 8px;
+}
+
+.guide-key {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
 .shortcut-row {
   align-items: center;
   border-top: var(--cr-separator-line);

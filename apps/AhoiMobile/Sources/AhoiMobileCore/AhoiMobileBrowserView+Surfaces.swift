@@ -6,25 +6,71 @@ import AhoiCloudKitSpike
 
 // Browser surface, chrome and library placement for the mobile root view.
 extension AhoiMobileBrowserView {
+    private var compactSidebarOpen: Bool {
+        presentationRouter.presentation == .tabs && horizontalSizeClass != .regular
+    }
+
     var adaptiveBrowserLayout: some View {
         Group {
             if horizontalSizeClass == .regular {
                 NavigationSplitView(columnVisibility: $columnVisibility) {
                     librarySidebar
+                        .navigationSplitViewColumnWidth(min: 260, ideal: 294, max: 360)
                         .toolbar(removing: .sidebarToggle)
                 } detail: {
                     browserSurface
                         .toolbar { regularToolbar }
                 }
+                .navigationSplitViewStyle(.balanced)
             } else {
                 browserSurface
             }
         }
-        .accessibilityHidden(privatePrivacyCoverPresented)
+        .onChange(of: browser.selectedTabID, initial: true) { _, _ in refreshMediaCard() }
+        .onChange(of: browser.selectedPage?.isLoading) { _, _ in refreshMediaCard() }
+        .onChange(of: scenePhase) { _, _ in refreshMediaCard() }
+        .onChange(of: isAnyPresentationVisible) { _, _ in refreshMediaCard() }
+        .onDisappear { harborMediaProbe.clear() }
+        .allowsHitTesting(!compactSidebarOpen && !privatePrivacyCoverPresented)
+        .accessibilityHidden(privatePrivacyCoverPresented || compactSidebarOpen)
         .animation(
             effectiveReduceMotion ? nil : AhoiMotion.contentCrossfade(),
             value: browser.selectedTab?.websiteTintARGB
         )
+    }
+
+    var compactSidebar: some View {
+        let open = compactSidebarOpen
+        return GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                if open {
+                    Color.black.opacity(0.35)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: closeCompactSidebar)
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
+                    tabSwitcher
+                        .frame(width: min(390, max(geometry.size.width - 72,
+                                                  geometry.size.width * 0.84)))
+                        .frame(maxHeight: .infinity)
+                        .accessibilityAddTraits(.isModal)
+                        .transition(effectiveReduceMotion ? .opacity : .move(edge: .leading))
+                        .onDisappear {
+                            // The compact drawer has no UIKit sheet dismissal callback.
+                            if presentationRouter.presentation == nil { completeSheetDismissal() }
+                        }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .animation(effectiveReduceMotion ? nil : (open ? AhoiMotion.enter(.emphasized) : AhoiMotion.exit()), value: open)
+        }
+        .allowsHitTesting(open)
+    }
+
+    private func closeCompactSidebar() {
+        guard renameTab == nil, !tabGroupSettingsPresented else { return }
+        presentationRouter.dismiss(.tabs)
     }
 
     /// Below this width, such as an upright iPad with its sidebar open, the
@@ -46,30 +92,34 @@ extension AhoiMobileBrowserView {
                     fallback: "Show or hide sidebar"
                 ))
 
-                Button(action: goBackOrReturnToOpener) {
-                    Image(systemName: "chevron.backward")
+                if !toolbarIsNarrow || browser.selectedPage?.backForwardList.backList.isEmpty == false || browser.backReturnTarget != nil {
+                    Button(action: goBackOrReturnToOpener) {
+                        Image(systemName: "chevron.backward")
+                    }
+                    .disabled(browser.selectedPage?.backForwardList.backList.isEmpty != false &&
+                        browser.backReturnTarget == nil)
+                    .hoverEffect(.highlight)
+                    .help(CompanionL10n.string("browser.back", fallback: "Back") + " (⌘[)")
+                    .accessibilityIdentifier("browser.back")
+                    .accessibilityLabel(CompanionL10n.string(
+                        "browser.back",
+                        fallback: "Back"
+                    ))
                 }
-                .disabled(browser.selectedPage?.backForwardList.backList.isEmpty != false &&
-                    browser.backReturnTarget == nil)
-                .hoverEffect(.highlight)
-                .help(CompanionL10n.string("browser.back", fallback: "Back") + " (⌘[)")
-                .accessibilityIdentifier("browser.back")
-                .accessibilityLabel(CompanionL10n.string(
-                    "browser.back",
-                    fallback: "Back"
-                ))
 
-                Button(action: browser.goForward) {
-                    Image(systemName: "chevron.forward")
+                if !toolbarIsNarrow || browser.selectedPage?.backForwardList.forwardList.isEmpty == false {
+                    Button(action: browser.goForward) {
+                        Image(systemName: "chevron.forward")
+                    }
+                    .disabled(browser.selectedPage?.backForwardList.forwardList.isEmpty != false)
+                    .hoverEffect(.highlight)
+                    .help(CompanionL10n.string("browser.forward", fallback: "Forward") + " (⌘])")
+                    .accessibilityIdentifier("browser.forward")
+                    .accessibilityLabel(CompanionL10n.string(
+                        "browser.forward",
+                        fallback: "Forward"
+                    ))
                 }
-                .disabled(browser.selectedPage?.backForwardList.forwardList.isEmpty != false)
-                .hoverEffect(.highlight)
-                .help(CompanionL10n.string("browser.forward", fallback: "Forward") + " (⌘])")
-                .accessibilityIdentifier("browser.forward")
-                .accessibilityLabel(CompanionL10n.string(
-                    "browser.forward",
-                    fallback: "Forward"
-                ))
             }
 
             ToolbarItem(placement: .principal) {
@@ -95,11 +145,7 @@ extension AhoiMobileBrowserView {
 
                 if !toolbarIsNarrow {
                     Button {
-                        _ = browser.createTab(
-                            workspaceID: selectedWorkspace?.id,
-                            mode: selectedMode
-                        )
-                        reconcileSidebarTabs()
+                        beginNewTab(workspaceID: browser.activeNormalWorkspaceID, mode: selectedMode)
                     } label: {
                         Image(systemName: "plus")
                     }
@@ -133,8 +179,9 @@ extension AhoiMobileBrowserView {
 
     var browserSurface: some View {
         let regular = horizontalSizeClass == .regular
-        let deckInset = regular ? 0 : MobileBrowserChromeTheme.compactHarborDeckHeight
-        return ZStack(alignment: .bottom) {
+        // The deck can occupy two rows with large text. Keep the web and
+        // start-page scroll views entirely outside its touch area.
+        return VStack(spacing: 0) {
             ZStack {
                 if browser.selectedPageIsRetrying {
                     MobilePageRetryingView()
@@ -177,7 +224,6 @@ extension AhoiMobileBrowserView {
                         )))
                 }
             }
-            .padding(.bottom, deckInset)
             .overlay(alignment: .bottom) {
                 if let failedDownload = visibleDownloadFailure {
                     MobileDownloadFailureCard(
@@ -187,12 +233,11 @@ extension AhoiMobileBrowserView {
                         onDismiss: { downloads.dismissTerminalDownload(failedDownload.id) }
                     )
                     .padding(.horizontal, 12)
-                    .padding(.bottom, deckInset + 12)
+                    .padding(.bottom, 12)
                 }
             }
             if !regular {
-                // Keep the floating deck above the scrolling page for hit testing.
-                harborDeck.zIndex(1)
+                harborDeck.layoutPriority(1)
             }
         }
         .background(Color(uiColor: .systemBackground))
@@ -254,15 +299,36 @@ extension AhoiMobileBrowserView {
                 snapshot: companionModel.snapshot,
                 workspaceID: selectedWorkspace?.id
             ),
-            accentTint: chromeTintColor,
-            onOpen: openFocusVoyageItem
+            accentTint: isPrivateBrowsing ? MobileBrowserChromeTheme.privateAccent : MobileBrowserChromeTheme.lagoon,
+            onOpen: openFocusVoyageItem,
+            onPresent: { route in
+                if route == .tabs { presentTabs() } else { presentationRouter.present(route) }
+            },
+            workspaceMenu: voyageWorkspaceMenu
         )
         .environment(\.colorScheme, isPrivateBrowsing ? .dark : colorScheme)
+    }
+
+    private var voyageWorkspaceMenu: AnyView? {
+        let spaces = companionModel.snapshot.visibleWorkspaces
+        guard !isPrivateBrowsing, !spaces.isEmpty else { return nil }
+        return AnyView(Menu {
+            ForEach(spaces) { space in
+                Button { selectWorkspace(space.id) } label: {
+                    Label(space.name, systemImage: space.id == selectedWorkspace?.id
+                          ? "checkmark" : MobileWorkspaceIconPolicy.systemName(for: space))
+                }
+            }
+        } label: {
+            MobileWorkspaceTitle(name: selectedWorkspace?.name ?? "AhoiBrowser", showsMenu: true)
+        }
+        .accessibilityIdentifier("browser.focus-voyage.workspace"))
     }
 
     var harborDeck: some View {
         MobileHarborDeckView(
             inToolbar: horizontalSizeClass == .regular,
+            narrowToolbar: toolbarIsNarrow,
             mode: selectedMode,
             isCollapsed: horizontalSizeClass != .regular && harborDeckCollapsed,
             workspaceName: selectedWorkspace?.name,
@@ -290,10 +356,20 @@ extension AhoiMobileBrowserView {
                 expandHarborDeck()
                 presentationRouter.present(.browserActions)
             },
+            onCreateTab: {
+                beginNewTab(workspaceID: browser.activeNormalWorkspaceID, mode: selectedMode)
+            },
             onSwitchWorkspace: switchWorkspace,
             onSelectWorkspace: selectWorkspace,
             onSwitchRecentTab: { browser.switchRecentTab(direction: $0) },
-            recentTabPreview: { browser.recentTabPreview(direction: $0) }
+            recentTabPreview: { browser.recentTabPreview(direction: $0) },
+            recentTabThumbnail: { browser.tabPreviews.image(for: $0) },
+            nearbyTabs: scrubberCandidates,
+            chooseNearbyTab: { id in
+                if scrubberCandidates().contains(where: { $0.id == id }) { browser.select(id) }
+            },
+            activity: harborDeckActivity(media: harborMediaProbe.status),
+            onActivateActivity: activateHarborDeckActivity
         )
         .accessibilitySortPriority(10)
     }
@@ -308,7 +384,11 @@ extension AhoiMobileBrowserView {
             onSelectTab: browser.select,
             onOpenPage: openSidebarPage,
             onOpenTreeNode: openSharedPage,
-            onCreateTab: createSidebarTab, onCloseTab: closeTab
+            onCreateTab: { workspace, mode in
+                beginNewTab(workspaceID: workspace, mode: mode)
+            }, onCloseTab: closeTab,
+            onLibrary: { presentationRouter.present(.library) },
+            onSettings: { presentationRouter.present(.settings) }
         )
     }
 

@@ -315,9 +315,10 @@ class ChromiumDependencyContractTests(unittest.TestCase):
 
     def test_build_profile_binding_rejects_cli_profile_drift(self):
         root = build_provenance.ROOT
-        chromium = build_provenance.CHROMIUM_SRC
+        default_output = build_provenance.CHROMIUM_SRC / "out"
+        output = pathlib.Path(os.environ.get("AHOI_CHROMIUM_OUT_ROOT", default_output))
         dev_args = (root / "config/build/ahoi-dev.gn").resolve()
-        dev_out = (chromium / "out/AhoiDev").resolve()
+        dev_out = (output / "AhoiDev").resolve()
         dev_app = (dev_out / "AhoiBrowser.app").resolve()
         plist = {
             "AhoiBuildProfile": "dev",
@@ -337,7 +338,7 @@ class ChromiumDependencyContractTests(unittest.TestCase):
             )
 
         full_dev_args = (root / "config/build/ahoi-full-dev.gn").resolve()
-        full_dev_out = (chromium / "out/AhoiFullDev").resolve()
+        full_dev_out = (output / "AhoiFullDev").resolve()
         full_dev_app = (full_dev_out / "AhoiBrowser.app").resolve()
         full_dev_plist = {
             "AhoiBuildProfile": "full-dev",
@@ -362,7 +363,7 @@ class ChromiumDependencyContractTests(unittest.TestCase):
         full_release_args = (
             root / "config/build/ahoi-full-release.gn"
         ).resolve()
-        full_release_out = (chromium / "out/AhoiFullRelease").resolve()
+        full_release_out = (output / "AhoiFullRelease").resolve()
         full_release_app = (full_release_out / "AhoiBrowser.app").resolve()
         full_release_plist = {
             "AhoiBuildProfile": "full-release",
@@ -396,23 +397,23 @@ class ChromiumDependencyContractTests(unittest.TestCase):
         )
         upstream = build_provenance.expected_xcode_for_kind("upstream", toolchain)
         self.assertEqual("compatible-development", dev["mode"])
-        # Development follows the installed toolchain (27.2); release keeps the
+        # Development follows the installed toolchain (27.3); release keeps the
         # reference pin.
-        self.assertEqual("27.2", dev["version"])
-        self.assertEqual("27B52", dev["build"])
-        self.assertEqual("27.2", dev["macOSSDKVersion"])
-        self.assertEqual("26B118", dev["macOSSDKBuild"])
-        self.assertEqual("27.2", dev["iOSSDKVersion"])
-        self.assertEqual("24B8118", dev["iOSSDKBuild"])
+        self.assertEqual("27.3", dev["version"])
+        self.assertEqual("27C47", dev["build"])
+        self.assertEqual("27.3", dev["macOSSDKVersion"])
+        self.assertEqual("26C57", dev["macOSSDKBuild"])
+        self.assertEqual("27.3", dev["iOSSDKVersion"])
+        self.assertEqual("24C60", dev["iOSSDKBuild"])
         self.assertEqual(dev, full_dev)
         # The 2026-10-16 policy selects the latest stable Xcode in both modes.
         self.assertEqual("pinned-reference", release["mode"])
-        self.assertEqual("27.2", release["version"])
-        self.assertEqual("27B52", release["build"])
-        self.assertEqual("27.2", release["macOSSDKVersion"])
-        self.assertEqual("26B118", release["macOSSDKBuild"])
-        self.assertEqual("27.2", release["iOSSDKVersion"])
-        self.assertEqual("24B8118", release["iOSSDKBuild"])
+        self.assertEqual("27.3", release["version"])
+        self.assertEqual("27C47", release["build"])
+        self.assertEqual("27.3", release["macOSSDKVersion"])
+        self.assertEqual("26C57", release["macOSSDKBuild"])
+        self.assertEqual("27.3", release["iOSSDKVersion"])
+        self.assertEqual("24C60", release["iOSSDKBuild"])
         self.assertEqual(release, upstream)
         self.assertEqual(release, full_release)
         with self.assertRaisesRegex(SystemExit, "unsupported build provenance kind"):

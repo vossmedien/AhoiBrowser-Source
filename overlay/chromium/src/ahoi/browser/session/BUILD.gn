@@ -240,6 +240,8 @@ source_set("session") {
   sources = [
     "native_workspace_structure.cc",
     "native_workspace_structure.h",
+    "remote_download_confirmation.cc",
+    "remote_download_confirmation.h",
     "session_bridge.cc",
     "session_bridge_recovery.cc",
     "session_bridge_cross_level_move.cc",
@@ -251,6 +253,7 @@ source_set("session") {
     "session_bridge_observers.cc",
     "session_bridge_tab_order.cc",
     "session_bridge_runtime.cc",
+    "session_bridge_remote_download.cc",
     "session_bridge_session.cc",
     "session_bridge_tab_close.cc",
     "session_bridge_structure_persistence.cc",
@@ -308,12 +311,16 @@ source_set("session") {
     "//chrome/browser/ui/tabs/back_to_opener",
     "//chrome/browser/ui/tabs:tab_strip",
     "//components/keyed_service/content",
+    "//components/constrained_window",
+    "//components/download/public/common:public",
     "//components/sessions",
     "//components/prefs",
     "//components/split_tabs",
     "//content/public/browser",
     "//extensions/browser",
     "//services/network/public/mojom",
+    "//net/traffic_annotation",
+    "//ui/views",
   ]
 }
 
@@ -370,6 +377,7 @@ source_set("unit_tests") {
     "website_session_browsing_data_unittest.cc",
     "workspace_directory_order_unittest.cc",
     "workspace_session_metadata_unittest.cc",
+    "workspace_structure_apply_unittest.cc",
     "workspace_structure_invalidation_unittest.cc",
     "workspace_structure_split_capture_unittest.cc",
     "workspace_structure_state_unittest.cc",

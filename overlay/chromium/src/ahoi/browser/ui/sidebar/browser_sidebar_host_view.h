@@ -261,6 +261,8 @@ class BrowserSidebarHostView final
   ui::ImageModel GetFaviconForUrl(const GURL& page_url);
   int ComputeTemporaryPageInsertIndex(const tab_tree::TreeNode& page);
   bool OpenRemoteTab(sync::RemoteTabRecord tab);
+  // Opens the page and, when it belongs to a split, the split's closed panes.
+  bool OpenPageWithSplit(const tab_tree::TreeNode& node);
   void ActivateRuntimeTab(base::WeakPtr<tabs::TabInterface> tab);
   void CloseRuntimeTab(base::WeakPtr<tabs::TabInterface> tab);
   std::vector<base::Uuid> CollectUnopenedRemoteTemporaryNodeIds(

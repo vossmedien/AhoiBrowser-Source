@@ -5,7 +5,16 @@
 
 #include <utility>
 
+#include "net/base/url_util.h"
+
 namespace ahoi::sync {
+
+bool IsRemoteDownloadDestinationAllowed(const GURL& url) {
+  return url.is_valid() && url.SchemeIsHTTPOrHTTPS() &&
+         !url.has_username() && !url.has_password() && !url.host().empty() &&
+         !url.HostIsIPAddress() && !net::IsLocalhost(url) &&
+         !net::IsHostnameNonUnique(url.host());
+}
 
 NativeExtensionSetupSnapshot ProfileSyncUiBridge::ReadNativeExtensionSetup() {
   return {};
@@ -36,6 +45,13 @@ void ProfileSyncUiBridge::ApplySyncedTabTreeSnapshotWithReceipt(
     base::RepeatingCallback<bool()> authorization,
     base::OnceCallback<void(tab_tree::TabTreeStore::Result)> completion) {
   std::move(completion).Run(tab_tree::TabTreeStore::Result::kInvalidArgument);
+}
+
+void ProfileSyncUiBridge::ConfirmRemoteDownloadFromCommand(
+    const GURL& url,
+    base::RepeatingCallback<bool()> authorization,
+    base::OnceCallback<void(bool)> completion) {
+  std::move(completion).Run(false);
 }
 
 }  // namespace ahoi::sync

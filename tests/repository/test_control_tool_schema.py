@@ -26,6 +26,8 @@ NODE = shutil.which("node")
 
 # 43 characters, above the contract's minLength of 32.
 TOKEN = "contract-test-token-0123456789abcdefghij"
+# Answered by the bridge itself, listed after the ACP contract.
+BRIDGE_TOOLS = ["bridge.profile", "bridge.save_value"]
 KEYCHAIN_TOKEN = "keychain-token-0123456789abcdefghijklmn"
 KEYCHAIN_SERVICE = "app.ahoibrowser.control"
 READ_ONLY_SCOPES = {"read_structure", "read_content", "read_private"}
@@ -236,7 +238,7 @@ class ControlToolSchemaTest(unittest.TestCase):
         listed = json.loads(completed.stdout)["tools"]
 
         self.assertEqual(
-            [tool["name"] for tool in self.expected],
+            [tool["name"] for tool in self.expected] + BRIDGE_TOOLS,
             [tool["name"] for tool in listed],
         )
         for contract_tool, tool in zip(self.expected, listed):
@@ -461,7 +463,7 @@ class ControlToolSchemaTest(unittest.TestCase):
         self.assertEqual("ahoi-mcp", server_info["name"])
 
         self.assertEqual(
-            [tool["name"] for tool in self.expected],
+            [tool["name"] for tool in self.expected] + BRIDGE_TOOLS,
             [tool["name"] for tool in tools["result"]["tools"]],
         )
         content = json.loads(called["result"]["content"][0]["text"])

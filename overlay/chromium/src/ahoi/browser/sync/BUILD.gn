@@ -51,6 +51,7 @@ source_set("extension_storage_types") {
 source_set("profile_sync_ui_bridge") {
   public = [ "profile_sync_ui_bridge.h" ]
   sources = [ "profile_sync_ui_bridge.cc" ]
+  deps = [ "//net" ]
   public_deps = [
     ":extension_setup_types",
     ":shared_tab_types",
@@ -222,6 +223,7 @@ source_set("profile_sync_service") {
     "profile_sync_service_factory.h",
     "profile_sync_service_history.cc",
     "profile_sync_service_product.cc",
+    "profile_sync_service_remote_commands.cc",
     "profile_sync_service_search_setting.cc",
     "profile_sync_service_settings.cc",
     "profile_sync_service_shared_capture.cc",
@@ -346,6 +348,7 @@ source_set("unit_tests") {
     ":extension_setup_types",
     ":profile_sync_preferences",
     ":profile_sync_service",
+    ":profile_sync_ui_bridge",
     ":sync",
     "//ahoi/browser/session:session_preferences",
     "//ahoi/browser/ui/appearance:appearance_preferences",

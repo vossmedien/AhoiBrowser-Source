@@ -58,6 +58,33 @@ TEST_F(ShortcutSettingsModelTest, ShowsEveryCatalogCommandWithItsKeys) {
   EXPECT_TRUE(*state.FindBool("canChange"));
 }
 
+TEST_F(ShortcutSettingsModelTest,
+       GuideListsTheSixShippedWorkflowsAndEffectiveShortcutKeys) {
+  EXPECT_TRUE(ApplyShortcutAction(&prefs_, "set",
+                                  base::DictValue()
+                                      .Set("id", shortcuts::kCommandBar)
+                                      .Set("keyCode", ui::VKEY_K)
+                                      .Set("cmd", true)
+                                      .Set("ctrl", true),
+                                  {})
+                  .error.empty());
+  const base::DictValue state =
+      BuildShortcutState(shortcuts::ReadOverrides(prefs_), true);
+  const base::ListValue* const guide = state.FindList("guide");
+  ASSERT_TRUE(guide);
+  ASSERT_EQ(6u, guide->size());
+  const base::DictValue& commands = (*guide)[5].GetDict();
+  EXPECT_EQ("commands", *commands.FindString("id"));
+  const base::ListValue* const command_shortcuts =
+      commands.FindList("shortcuts");
+  ASSERT_TRUE(command_shortcuts);
+  const base::ListValue* const command_keys =
+      (*command_shortcuts)[0].GetDict().FindList("keys");
+  ASSERT_TRUE(command_keys);
+  ASSERT_FALSE(command_keys->empty());
+  EXPECT_EQ("⌃⌘K", (*command_keys)[0].GetString());
+}
+
 TEST_F(ShortcutSettingsModelTest, FormerlyFixedCommandsChangeInTheEditor) {
   const std::string_view kIds[] = {
       shortcuts::kQuickWindow, shortcuts::kSidebarUndo,

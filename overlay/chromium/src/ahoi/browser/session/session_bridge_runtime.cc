@@ -64,6 +64,16 @@ std::u16string SanitizeCommandTitle(std::u16string title,
 
 }  // namespace
 
+size_t SessionBridge::tracked_window_count() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  return windows_.size();
+}
+
+size_t SessionBridge::tracked_tab_count() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  return runtime_tabs_.size();
+}
+
 void SessionBridge::TrackRuntimeTab(TabStripModel* model,
                                     tabs::TabInterface* tab,
                                     content::WebContents* contents) {
@@ -290,7 +300,9 @@ void SessionBridge::CreateTemporaryNodeForTab(tabs::TabInterface* tab) {
       .type = tab_tree::TreeNodeType::kSavedPage,
       .title = session_internal::GetRuntimeTabTitle(tab, url),
       .url = url,
-      .sort_key = siblings.empty() ? "@" : siblings.back().sort_key + "@",
+      .sort_key = siblings.empty() ? "@"
+                                   : session_internal::SortKeyAfter(
+                                         siblings.back().sort_key),
       .created_at = now,
       .modified_at = now,
       .is_temporary = true,

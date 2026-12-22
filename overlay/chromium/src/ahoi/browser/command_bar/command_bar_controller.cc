@@ -70,90 +70,7 @@ namespace ahoi {
 
 namespace {
 
-// Local rows; the opt-in web group adds up to kMaximumWebSuggestions above.
-constexpr size_t kMaximumSuggestions = 5u;
-
-bool IsPageItem(CommandItemType type) {
-  return type == CommandItemType::kOpenTab ||
-         type == CommandItemType::kSavedPage ||
-         type == CommandItemType::kHistory;
-}
-
-// Only page rows use the trailing kind label. Commands keep their shortcuts.
-void PresentPageItem(const CommandItem& item,
-                     CommandBarSuggestion& suggestion) {
-  if (!IsPageItem(item.type)) {
-    return;
-  }
-  std::u16string domain;
-  if (item.url.has_value() && item.url->SchemeIsHTTPOrHTTPS()) {
-    std::string_view host = item.url->host();
-    if (host.starts_with("www.")) {
-      host.remove_prefix(4u);
-    }
-    domain = base::UTF8ToUTF16(host);
-  }
-  const base::TimeDelta age = base::Time::Now() - item.last_used;
-  if (item.type == CommandItemType::kHistory && !item.last_used.is_null() &&
-      age.is_positive()) {
-    suggestion.subtitle = ui::TimeFormat::Simple(
-        ui::TimeFormat::FORMAT_ELAPSED, ui::TimeFormat::LENGTH_LONG, age);
-  } else if (!domain.empty()) {
-    suggestion.subtitle = std::move(domain);
-  } else {
-    suggestion.subtitle = item.secondary_text;
-  }
-  suggestion.secondary_text = l10n_util::GetStringUTF16(
-      item.type == CommandItemType::kOpenTab ? IDS_AHOI_COMMAND_BAR_KIND_OPEN_TAB
-      : item.type == CommandItemType::kSavedPage
-          ? IDS_AHOI_COMMAND_BAR_KIND_SAVED_PAGE
-          : IDS_AHOI_COMMAND_BAR_KIND_HISTORY);
-}
-constexpr size_t kMaximumIndexedCandidates = 64u;
 constexpr base::TimeDelta kHistoryRefreshInterval = base::Seconds(30);
-
-const gfx::VectorIcon* GetCommandIcon(std::string_view stable_id) {
-  if (stable_id == "page.copy-link")
-    return &vector_icons::kLinkIcon;
-  if (stable_id == "page.copy-markdown-link")
-    return &vector_icons::kContentCopyIcon;
-  if (stable_id == "page.reading-mode")
-    return &vector_icons::kDescriptionIcon;
-  if (stable_id == "page.open-in-browser")
-    return &vector_icons::kOpenInNewFlippableIcon;
-  if (stable_id == "browser.downloads")
-    return &vector_icons::kDownloadIcon;
-  if (stable_id == "browser.history")
-    return &vector_icons::kHistoryIcon;
-  if (stable_id == "browser.settings")
-    return &vector_icons::kSettingsIcon;
-  if (stable_id == "browser.reload" ||
-      stable_id == "browser.reload-bypassing-cache" ||
-      stable_id == "developer.clear-site-cache" ||
-      stable_id == "developer.reset-page") {
-    return &vector_icons::kRefreshIcon;
-  }
-  if (stable_id == "developer.reveal-passwords" ||
-      stable_id.starts_with("http-auth.")) {
-    return &vector_icons::kPasswordManagerIcon;
-  }
-  if (stable_id == "developer.toggle-images" ||
-      stable_id == "developer.screenshot-visible" ||
-      stable_id == "developer.screenshot-full-page") {
-    return &vector_icons::kPhotoIcon;
-  }
-  if (stable_id.starts_with(internal::kMoveToWorkspaceCommandPrefix)) {
-    return &vector_icons::kArrowRightAltIcon;
-  }
-  if (stable_id.starts_with(internal::kMergeWorkspaceCommandPrefix)) {
-    return &vector_icons::kFolderOpenIcon;
-  }
-  if (stable_id.starts_with("developer.") || stable_id == "browser.devtools" ||
-      stable_id == "browser.view-source") {
-    return &vector_icons::kCodeIcon;
-  }
-  return nullptr;
-}
 
 }  // namespace
 
@@ -263,9 +180,8 @@ void CommandBarController::OnCommandIndexChanged(CommandItemType type) {
     // ObserverList forbids reentrant ReplaceItems and CHECK-crashes, e.g.
     // when command-bar tab activation switches the Workspace first.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE,
-        base::BindOnce(&CommandBarController::PublishBrowserCommands,
-                       weak_ptr_factory_.GetWeakPtr()));
+        FROM_HERE, base::BindOnce(&CommandBarController::PublishBrowserCommands,
+                                  weak_ptr_factory_.GetWeakPtr()));
   }
   if (type == CommandItemType::kOpenTab ||
       type == CommandItemType::kBrowserCommand) {
@@ -410,7 +326,8 @@ bool CommandBarController::Show(CommandBarDisposition disposition) {
 
   const std::u16string initial_query = GetInitialQuery(disposition);
   const bool prefer_input_fallback =
-      disposition == CommandBarDisposition::kCurrentTab && !initial_query.empty();
+      disposition == CommandBarDisposition::kCurrentTab &&
+      !initial_query.empty();
   view_->SetInitialQuery(initial_query, prefer_input_fallback);
   if (!modal_overlay_controller_->ShowPanel(
           bubble_widget_.get(),
@@ -427,99 +344,6 @@ bool CommandBarController::Show(CommandBarDisposition disposition) {
   }
   view_->FocusInput();
   return true;
-}
-
-std::vector<CommandBarSuggestion> CommandBarController::GetSuggestions(
-    std::u16string_view input) {
-  if (!execution_adapter_) {
-    return {};
-  }
-  if (view_ && view_->site_search_provider()) {
-    const auto search = execution_adapter_->PreviewSiteSearch(
-        input, *view_->site_search_provider());
-    // Website mode treats all input as search terms, including URL-shaped
-    // text and local-scope prefixes. It never queries a local index.
-    return search ? std::vector<CommandBarSuggestion>{*search}
-                  : std::vector<CommandBarSuggestion>();
-  }
-  std::vector<CommandBarSuggestion> suggestions;
-  const std::optional<CommandBarSuggestion> fallback =
-      execution_adapter_->PreviewInput(input);
-  suggestions.reserve(kMaximumSuggestions);
-
-  SessionBridge* session_bridge =
-      browser_->GetProfile()->IsOffTheRecord()
-          ? nullptr
-          : SessionBridgeFactory::GetForProfile(browser_->GetProfile());
-
-  for (const RankedCommand& ranked :
-       command_service_->Query(input, kMaximumIndexedCandidates)) {
-    if (!execution_adapter_->CanExecuteItem(ranked.item)) {
-      continue;
-    }
-    CommandBarSuggestion suggestion{
-        .kind = CommandBarSuggestionKind::kLocalItem,
-        .title = ranked.item.title,
-        .secondary_text = ranked.item.secondary_text,
-        .item = ranked.item,
-        .destination_url = ranked.item.url,
-    };
-    if (ranked.item.type == CommandItemType::kBrowserCommand) {
-      if (const gfx::VectorIcon* const icon =
-              GetCommandIcon(ranked.item.stable_id)) {
-        suggestion.icon = ui::ImageModel::FromVectorIcon(
-            *icon, visual_style::kMutedText,
-            visual_style::kCommandBarResultIconSize);
-      }
-    }
-    if ((ranked.item.type == CommandItemType::kOpenTab ||
-         ranked.item.type == CommandItemType::kSavedPage) &&
-        session_bridge) {
-      tabs::TabInterface* tab =
-          session_bridge->FindTabForOpenTabStableId(ranked.item.stable_id);
-      suggestion.is_active_tab =
-          ranked.item.type == CommandItemType::kOpenTab && tab &&
-          tab_strip_model_ && tab == tab_strip_model_->GetActiveTab();
-      content::WebContents* contents = tab ? tab->GetContents() : nullptr;
-      favicon::ContentFaviconDriver* favicon_driver =
-          contents ? favicon::ContentFaviconDriver::FromWebContents(contents)
-                   : nullptr;
-      if (favicon_driver) {
-        suggestion.icon =
-            ui::ImageModel::FromImage(favicon_driver->GetFavicon());
-      }
-    }
-    if (suggestion.icon.IsEmpty() && ranked.item.url.has_value() &&
-        IsPageItem(ranked.item.type)) {
-      // The favicon database, then (regular profiles) the site's own icon.
-      suggestion.icon = GetWebNavigationIcon(*ranked.item.url);
-    }
-    PresentPageItem(ranked.item, suggestion);
-    suggestions.push_back(std::move(suggestion));
-    if (suggestions.size() == kMaximumSuggestions) {
-      break;
-    }
-  }
-
-  suggestions = MergeCommandBarSuggestions(
-      AddBookmarkRows(input, std::move(suggestions)), fallback,
-      kMaximumSuggestions);
-  if (const auto provider = MatchSiteSearchProvider(
-          input, execution_adapter_->GetSiteSearchProviders())) {
-    suggestions.insert(
-        suggestions.begin(),
-        CommandBarSuggestion{
-            .kind = CommandBarSuggestionKind::kSiteSearchProvider,
-            .title = l10n_util::GetStringFUTF16(IDS_OMNIBOX_KEYWORD_TEXT_MD,
-                                                provider->name),
-            .secondary_text = base::StrCat({provider->keyword, u" · Tab"}),
-            .site_search_provider = provider,
-        });
-    if (suggestions.size() > kMaximumSuggestions) {
-      suggestions.resize(kMaximumSuggestions);
-    }
-  }
-  return FinishSuggestions(input, std::move(suggestions));
 }
 
 bool CommandBarController::ExecuteSuggestion(

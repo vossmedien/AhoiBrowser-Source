@@ -1,6 +1,12 @@
 import SwiftUI
 import AhoiCloudKitSpike
 
+extension CompanionAppModel {
+    var tabsFromOtherDevices: [RemoteTab] {
+        snapshot.visibleRemoteTabs.filter { $0.deviceID != repository.localDeviceID }
+    }
+}
+
 /// Library-only rendering of the existing SITEGROUPS projection. The selected
 /// normal Workspace bounds the input, so private and separated data cannot
 /// appear as a fallback in the shared library.
@@ -44,6 +50,34 @@ struct MobileLibrarySiteGroupsSection: View {
               let workspaceID = tab.workspaceID,
               !browser.isSeparatedWorkspace(workspaceID) else { return [] }
         return browser.normalTabs.filter { $0.workspaceID == workspaceID }
+    }
+}
+
+struct MobileLibraryShortcuts: View {
+    let onSaved: () -> Void
+    let onHistory: (() -> Void)?
+    let onDownloads: (() -> Void)?
+
+    var body: some View {
+        Section {
+            link("library.saved", "Saved", "bookmark", "saved", onSaved)
+            if let onHistory { link("browser.history.title", "History", "clock", "history", onHistory) }
+            if let onDownloads { link("browser.downloads", "Downloads", "arrow.down.circle", "downloads", onDownloads) }
+        }
+        .tint(MobileBrowserChromeTheme.lagoon)
+    }
+
+    private func link(_ key: String, _ title: String, _ icon: String, _ id: String,
+                      _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Label(CompanionL10n.string(key, fallback: title), systemImage: icon)
+                Spacer()
+                Image(systemName: "chevron.forward").font(.caption.bold()).foregroundStyle(.tertiary)
+            }
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("browser.library." + id)
     }
 }
 
@@ -91,7 +125,11 @@ struct WorkspaceMergeUndoBanner: View {
             .accessibilityIdentifier("browser.library.workspace.merge.undo.dismiss")
         }
         .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(MobileBrowserChromeTheme.lagoon.opacity(0.14), lineWidth: 1)
+        }
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
     }

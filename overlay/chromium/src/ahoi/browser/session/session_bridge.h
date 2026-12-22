@@ -230,19 +230,17 @@ class SessionBridge : public KeyedService,
   [[nodiscard]] bool OpenNormalTabFromRemoteCommand(
       const GURL& url,
       std::optional<base::Uuid> workspace_id) override;
+  void ConfirmRemoteDownloadFromCommand(
+      const GURL& url,
+      base::RepeatingCallback<bool()> authorization,
+      base::OnceCallback<void(bool)> completion) override;
   [[nodiscard]] bool FocusNormalTabFromRemoteCommand(
       std::string_view local_stable_key) override;
   [[nodiscard]] bool CloseNormalTabFromRemoteCommand(
       std::string_view local_stable_key) override;
 
-  size_t tracked_window_count() const {
-    DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-    return windows_.size();
-  }
-  size_t tracked_tab_count() const {
-    DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-    return runtime_tabs_.size();
-  }
+  size_t tracked_window_count() const;
+  size_t tracked_tab_count() const;
 
   tab_tree::TabTreeStore* tab_tree_store() {
     DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
@@ -529,6 +527,8 @@ class SessionBridge : public KeyedService,
     // its close. It is never bound, re-homed or given a temporary node.
     bool closing_with_deleted_workspace = false;
     std::u16string last_observed_title;
+    base::TimeTicks last_title_write;  // Limits pages with a ticking title.
+    bool title_write_pending = false;
     GURL last_observed_url;
     base::Time last_activated_at;
     base::CallbackListSubscription tab_ui_change_subscription;

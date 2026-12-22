@@ -8,6 +8,9 @@ final class MobileLinkPreviewSession: ObservableObject, Identifiable {
     let page: WebPage
     let dialogPresenter: MobileWebDialogPresenter
     @Published var failure: MobilePageFailureKind?
+    // Set while the preview is being dismissed. The existing WebPage remains
+    // attached and is adopted after the cover has actually disappeared.
+    var opensInBackground = false
 
     init(
         id: UUID,
@@ -77,7 +80,7 @@ extension MobileBrowserController {
     /// cover's `onDismiss` then calls `completeStagedLinkPreviewAdoption()`,
     /// which moves the already loaded page into the new tab without reload.
     @discardableResult
-    func adoptLinkPreview(id: UUID) -> Bool {
+    func adoptLinkPreview(id: UUID, asBackgroundTab: Bool = false) -> Bool {
         guard let preview = linkPreview,
               preview.id == id,
               let sourceTab = tabs.first(where: { $0.id == preview.link.sourceTabID }),
@@ -90,6 +93,7 @@ extension MobileBrowserController {
             return false
         }
         discardStagedLinkPreviewAdoption()
+        preview.opensInBackground = asBackgroundTab
         stagedLinkPreviewAdoption = preview
         linkPreview = nil
         return true
@@ -124,7 +128,9 @@ extension MobileBrowserController {
         reconcileContentBlocker(page: preview.page, tabID: record.id,
                                 protectUntilCommit: preview.page.isLoading)
         observeNavigations(of: preview.page, tabID: record.id)
-        selectedTabID = record.id
+        if !preview.opensInBackground {
+            selectedTabID = record.id
+        }
         discardInactivePages(keeping: 5)
         recordTabState()
         persistSoon()
@@ -242,6 +248,8 @@ struct MobileLinkPreviewView: View {
                 }
                 .safeAreaInset(edge: .top) {
                     originBanner
+                        .contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 12).onEnded { resolvePeekGesture($0) })
                 }
                 .navigationTitle(CompanionL10n.string(
                     "browser.link_preview.title",
@@ -288,6 +296,25 @@ struct MobileLinkPreviewView: View {
         }
     }
 
+    private func resolvePeekGesture(_ value: DragGesture.Value) {
+        switch MobilePeekDragPolicy.resolve(
+            translation: value.translation,
+            predictedEndTranslation: value.predictedEndTranslation
+        ) {
+        case .open:
+            guard browser.adoptLinkPreview(id: preview.id) else { return }
+            dismiss()
+        case .background:
+            guard browser.adoptLinkPreview(id: preview.id, asBackgroundTab: true) else { return }
+            dismiss()
+        case .dismiss:
+            browser.dismissLinkPreview(id: preview.id)
+            dismiss()
+        case .continuePreview:
+            break
+        }
+    }
+
     private var originBanner: some View {
         VStack(alignment: .leading, spacing: 4) {
             Label(destinationOrigin, systemImage: securitySymbol)
@@ -318,5 +345,40 @@ struct MobileLinkPreviewView: View {
         (preview.page.url ?? preview.link.url).scheme?.lowercased() == "https"
             ? "lock.fill"
             : "exclamationmark.triangle"
+    }
+}
+
+enum MobilePeekDragResolution: Equatable {
+    case continuePreview
+    case open
+    case background
+    case dismiss
+}
+
+/// Resolves one deliberate gesture only. The stronger predicted translation
+/// makes a quick down swipe dismiss just as reliably as a slower drag.
+enum MobilePeekDragPolicy {
+    private static let verticalThreshold: CGFloat = 96
+    private static let horizontalThreshold: CGFloat = 112
+
+    static func resolve(
+        translation: CGSize,
+        predictedEndTranslation: CGSize
+    ) -> MobilePeekDragResolution {
+        let projected = CGSize(
+            width: strongest(translation.width, predictedEndTranslation.width),
+            height: strongest(translation.height, predictedEndTranslation.height)
+        )
+        if abs(projected.height) >= abs(projected.width) {
+            if projected.height <= -verticalThreshold { return .open }
+            if projected.height >= verticalThreshold { return .dismiss }
+        } else if abs(projected.width) >= horizontalThreshold {
+            return .background
+        }
+        return .continuePreview
+    }
+
+    private static func strongest(_ actual: CGFloat, _ projected: CGFloat) -> CGFloat {
+        abs(projected) > abs(actual) ? projected : actual
     }
 }

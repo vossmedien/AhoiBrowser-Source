@@ -137,6 +137,8 @@ void SidebarTreeView::OnSelectionChanged(
       row->SetSelected(false);
     }
   }
+  // The surface of a whole split group follows its selected pane.
+  SchedulePaint();
   if (new_selection.has_value()) {
     if (const std::optional<size_t> index =
             model().GetRowForNode(*new_selection)) {
@@ -422,6 +424,26 @@ gfx::Rect SidebarTreeView::GetSegmentBounds(const VisualRow& visual_row,
   return gfx::Rect(x, visual_row.y, std::max(width, 1), visual_row.height);
 }
 
+bool SidebarTreeView::IsSplitRowSelected(const VisualRow& visual_row) const {
+  const auto& rows = model().rows();
+  return std::ranges::any_of(visual_row.model_indices, [&](size_t index) {
+    return index < rows.size() &&
+           (model().selected_node_id() == rows[index].node_id ||
+            IsMultiSelected(rows[index].node_id));
+  });
+}
+
+bool SidebarTreeView::IsSplitSelectedForTesting(
+    const base::Uuid& member) const {
+  const auto& rows = model().rows();
+  return std::ranges::any_of(BuildVisualRows(), [&](const VisualRow& row) {
+    return row.model_indices.size() > 1 && IsSplitRowSelected(row) &&
+           std::ranges::any_of(row.model_indices, [&](size_t index) {
+             return rows[index].node_id == member;
+           });
+  });
+}
+
 void SidebarTreeView::SynchronizeSplitResizeAreas(
     const std::vector<VisualRow>& visual_rows,
     const VisibleRange& visible_range,
@@ -503,7 +525,6 @@ void SidebarTreeView::SynchronizeSplitResizeAreas(
       resize_area->SetBoundsRect(hit_bounds);
       resize_area->SetEnabled(!native_drag_in_progress);
       resize_area->SetVisible(!hit_bounds.IsEmpty());
-      ReorderChildView(resize_area, children().size() - 1u);
     }
   }
 

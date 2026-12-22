@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <set>
 #include <utility>
+#include <variant>
+#include <vector>
 
 #include "ahoi/browser/sync/sync_merge.h"
 #include "ahoi/browser/sync/sync_store.h"
@@ -87,6 +89,67 @@ SyncStore::Result SyncStore::PutLocalBatch(
   }
   if (changed) {
     NotifyChanged();
+  }
+  return Result::kOk;
+}
+
+void SyncStore::ForgetDecodedRecords(EntityType type) {
+  decoded_records_.erase(type);
+  if (type == EntityType::kSplitGroup || type == EntityType::kTabArchiveEntry) {
+    ++structure_revision_;
+  }
+}
+
+SyncStore::Result SyncStore::GetRecords(
+    EntityType type,
+    std::vector<SyncRecord>* records) const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!IsReady()) {
+    return Result::kNotInitialized;
+  }
+  if (!records) {
+    return Result::kInvalidArgument;
+  }
+  // Every sync pass reads each type several times, while a pass usually
+  // changes none or a few rows. Decoding and validating the same JSON again
+  // kept a core busy on Macs with some thousand records.
+  if (const auto decoded = decoded_records_.find(type);
+      decoded != decoded_records_.end()) {
+    *records = decoded->second;
+    return Result::kOk;
+  }
+  std::vector<StoredRecord> stored;
+  if (!ReadStoredRecords(type, &stored)) {
+    return Result::kDatabaseError;
+  }
+  records->clear();
+  records->reserve(stored.size());
+  for (StoredRecord& item : stored) {
+    records->push_back(std::move(item.record));
+  }
+  // Rows of an open transaction may still roll back; never retain those.
+  if (!db_.HasActiveTransactions()) {
+    decoded_records_.insert_or_assign(type, *records);
+  }
+  return Result::kOk;
+}
+
+SyncStore::Result SyncStore::GetRemoteTabs(
+    std::vector<RemoteTabRecord>* records) const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!records) {
+    return Result::kInvalidArgument;
+  }
+  std::vector<SyncRecord> all;
+  const Result result = GetRecords(EntityType::kRemoteTab, &all);
+  if (result != Result::kOk) {
+    return result;
+  }
+  records->clear();
+  for (SyncRecord& item : all) {
+    if (RemoteTabRecord* tab = std::get_if<RemoteTabRecord>(&item)) {
+      records->push_back(std::move(*tab));
+    }
   }
   return Result::kOk;
 }

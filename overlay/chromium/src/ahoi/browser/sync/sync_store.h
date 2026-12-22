@@ -168,6 +168,11 @@ class SyncStore {
   [[nodiscard]] Result ReadCompactedWorkspaceMergeTargets(
       std::map<base::Uuid, base::Uuid>* targets) const;
 
+  // Changes whenever a split group or archive entry row may have changed.
+  [[nodiscard]] uint64_t structure_revision() const {
+    DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+    return structure_revision_;
+  }
   [[nodiscard]] std::string GetChangeToken() const;
   [[nodiscard]] RetryState GetRetryState() const;
   [[nodiscard]] Result MarkRetry(base::Time next_attempt, std::string error);
@@ -243,11 +248,20 @@ class SyncStore {
       size_t max_receipts = kDefaultRetainedNativeTreeReceipts,
       size_t max_observations = kDefaultRetainedNativeTreeObservations)
       VALID_CONTEXT_REQUIRED(sequence_checker_);
+  [[nodiscard]] bool IsRetryClear() const
+      VALID_CONTEXT_REQUIRED(sequence_checker_);
+  // Must run before every write to `sync_records`, inside its transaction.
+  void ForgetDecodedRecords(EntityType type)
+      VALID_CONTEXT_REQUIRED(sequence_checker_);
   void ReclaimFreeSpaceIfNeeded() VALID_CONTEXT_REQUIRED(sequence_checker_);
   void NotifyChanged();
 
   mutable sql::Database db_ GUARDED_BY_CONTEXT(sequence_checker_);
   bool in_memory_ GUARDED_BY_CONTEXT(sequence_checker_) = false;
+  // Decoded rows as committed, dropped by the first write to their type.
+  mutable std::map<EntityType, std::vector<SyncRecord>> decoded_records_
+      GUARDED_BY_CONTEXT(sequence_checker_);
+  uint64_t structure_revision_ GUARDED_BY_CONTEXT(sequence_checker_) = 0;
   bool incompatible_schema_ = false;
   bool newer_schema_ = false;
   base::ObserverList<SyncStoreObserver> observers_;

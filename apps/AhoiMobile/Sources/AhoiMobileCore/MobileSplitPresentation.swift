@@ -2,8 +2,8 @@ import Foundation
 import AhoiCloudKitSpike
 
 /// A split synced from the Mac (#34, V5.1). The iPad shows its member pages
-/// side by side while one of them is selected; the iPhone keeps them as
-/// ordinary tabs (too narrow for two pages). The record itself is the shared
+/// side by side while one of them is selected; the iPhone shows one page at
+/// a time with a strip to switch members. The record itself is the shared
 /// contract: membership, order, axis and ratios come from the Mac.
 struct MobileSplitLayout: Equatable {
     let splitID: UUID

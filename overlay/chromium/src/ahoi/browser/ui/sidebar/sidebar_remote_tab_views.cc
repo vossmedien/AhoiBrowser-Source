@@ -467,6 +467,13 @@ std::optional<sync::RemoteTabRecord> GetRemoteTabForView(views::View* view) {
   return row ? std::make_optional(row->tab()) : std::nullopt;
 }
 
+bool IsRemoteTemporaryRow(views::View* view) {
+  return view && (GetRemoteTabForView(view).has_value() ||
+                  std::ranges::any_of(view->children(), [](views::View* child) {
+                    return GetRemoteTabForView(child).has_value();
+                  }));
+}
+
 void SetRemoteTabSearchSelected(views::View* view, bool selected) {
   if (auto* row = views::AsViewClass<RemoteTabRowView>(view)) {
     row->SetSearchSelected(selected);

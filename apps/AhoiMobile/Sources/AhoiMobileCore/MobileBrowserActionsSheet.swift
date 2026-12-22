@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import AhoiCloudKitSpike
 
-private enum MobilePageActionAlert: String, Identifiable {
+enum MobilePageActionAlert: String, Identifiable {
     case homeUpdateFailed
     case readerUnavailable
     case mediaUnavailable
@@ -19,8 +19,8 @@ struct MobileBrowserActionsSheet: View {
     @State private var readerArticle: MobileReaderArticle?
     @State private var readerTask: Task<Void, Never>?
     @State var readerLoading = false
-    @State private var homeUpdateInFlight = false
-    @State private var pageActionAlert: MobilePageActionAlert?
+    @State var homeUpdateInFlight = false
+    @State var pageActionAlert: MobilePageActionAlert?
     @State private var mediaHandoff: MobileMediaHandoffRequest?
     @State private var sendLinkPresented = false
 
@@ -28,7 +28,6 @@ struct MobileBrowserActionsSheet: View {
     private let visibleDownloadCount: Int
     private let onWebExtensionAction: @MainActor (Bool) -> Void
     private let onFindOnPage: @MainActor () -> Void
-    private let onTranslatePage: @MainActor () -> Void
     let onPresentLibrary: @MainActor () -> Void
     private let onPresentHistory: @MainActor () -> Void
     private let onPresentDownloads: @MainActor () -> Void
@@ -36,6 +35,7 @@ struct MobileBrowserActionsSheet: View {
     private let onToggleSidebar: @MainActor () -> Void
     private let onSwitchWorkspace: @MainActor (Int) -> Void
     private let onSaveToWorkspace: @MainActor (Workspace) -> Void
+    let onCreateTab: @MainActor (MobileBrowsingMode) -> Void
     let onSaveBookmark: @MainActor () -> Void
     private let onCloseSelectedTab: @MainActor () -> Void
     private let onClearPrivateTabs: @MainActor () -> Void
@@ -49,7 +49,6 @@ struct MobileBrowserActionsSheet: View {
         visibleDownloadCount: Int,
         onWebExtensionAction: @escaping @MainActor (Bool) -> Void,
         onFindOnPage: @escaping @MainActor () -> Void,
-        onTranslatePage: @escaping @MainActor () -> Void,
         onPresentLibrary: @escaping @MainActor () -> Void,
         onPresentHistory: @escaping @MainActor () -> Void,
         onPresentDownloads: @escaping @MainActor () -> Void,
@@ -57,6 +56,7 @@ struct MobileBrowserActionsSheet: View {
         onToggleSidebar: @escaping @MainActor () -> Void,
         onSwitchWorkspace: @escaping @MainActor (Int) -> Void,
         onSaveToWorkspace: @escaping @MainActor (Workspace) -> Void,
+        onCreateTab: @escaping @MainActor (MobileBrowsingMode) -> Void,
         onSaveBookmark: @escaping @MainActor () -> Void,
         onCloseSelectedTab: @escaping @MainActor () -> Void,
         onClearPrivateTabs: @escaping @MainActor () -> Void,
@@ -69,7 +69,6 @@ struct MobileBrowserActionsSheet: View {
         self.visibleDownloadCount = visibleDownloadCount
         self.onWebExtensionAction = onWebExtensionAction
         self.onFindOnPage = onFindOnPage
-        self.onTranslatePage = onTranslatePage
         self.onPresentLibrary = onPresentLibrary
         self.onPresentHistory = onPresentHistory
         self.onPresentDownloads = onPresentDownloads
@@ -77,6 +76,7 @@ struct MobileBrowserActionsSheet: View {
         self.onToggleSidebar = onToggleSidebar
         self.onSwitchWorkspace = onSwitchWorkspace
         self.onSaveToWorkspace = onSaveToWorkspace
+        self.onCreateTab = onCreateTab
         self.onSaveBookmark = onSaveBookmark
         self.onCloseSelectedTab = onCloseSelectedTab
         self.onClearPrivateTabs = onClearPrivateTabs
@@ -104,6 +104,12 @@ struct MobileBrowserActionsSheet: View {
                 Section { appTiles }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
+
+                if let tab = browser.selectedTab, tab.mode == .normal,
+                   !browser.isSeparatedWorkspace(tab.workspaceID) {
+                    MobilePageTools(browser: browser, model: companionModel, hasSendTarget: hasSendTarget)
+                        .disabled(!pageActionsAllowed)
+                }
 
                 if let page = browser.selectedPage, page.url != nil {
                     Section(CompanionL10n.string("browser.actions.page", fallback: "Page")) {
@@ -160,14 +166,6 @@ struct MobileBrowserActionsSheet: View {
                             .accessibilityIdentifier("browser.actions.send-to-mac")
                         }
 
-                        MobilePageTranslationAction(
-                            browser: browser,
-                            // A running translation can always be cancelled.
-                            isEnabled: pageActionsAllowed && (!page.isLoading ||
-                                browser.selectedPageTranslationState != .idle),
-                            action: onTranslatePage
-                        )
-
                         if MobileMediaHandoffRequest.isSupported {
                             Button {
                                 guard pageActionsAllowed, mediaHandoff == nil else { return }
@@ -198,7 +196,9 @@ struct MobileBrowserActionsSheet: View {
 
                         MobilePageSettingsMenu(browser: browser)
 
-                        Button { _ = browser.duplicateSelectedTab() } label: {
+                        Button {
+                            if browser.duplicateSelectedTab() != nil { isPresented = false }
+                        } label: {
                             Label(
                                 CompanionL10n.string(
                                     "browser.duplicate_tab",
@@ -264,7 +264,9 @@ struct MobileBrowserActionsSheet: View {
                     .disabled(companionModel.snapshot.visibleWorkspaces.isEmpty)
                     .accessibilityIdentifier("browser.actions.workspace-switch")
 
-                    if browser.selectedTab?.mode == .normal,
+                    if let tab = browser.selectedTab, tab.mode == .normal,
+                       tab.sharedBindingState != .deferred, tab.sharedBindingState != .deleted,
+                       tab.treeNodeID != nil || MobileTabRecord.normalizedURLString(tab.url) != nil,
                        !companionModel.snapshot.visibleWorkspaces.isEmpty {
                         Menu {
                             ForEach(companionModel.snapshot.visibleWorkspaces) { workspace in
@@ -320,31 +322,20 @@ struct MobileBrowserActionsSheet: View {
                     }
                 }
 
-                Section(CompanionL10n.string("browser.actions.browser", fallback: "Browser")) {
-                    Button(action: onPresentSettings) {
-                        Label(
-                            CompanionL10n.string("settings.title", fallback: "Settings"),
-                            systemImage: "gearshape"
-                        )
-                    }
-                    .accessibilityIdentifier("browser.actions.settings")
-
 #if DEBUG
-                    if exposesMemoryPressureE2EControl {
-                        Button {
-                            NotificationCenter.default.post(
-                                name: UIApplication.didReceiveMemoryWarningNotification,
-                                object: nil
-                            )
-                            isPresented = false
-                        } label: {
-                            Label("Simulate Memory Warning", systemImage: "memorychip")
-                        }
-                        .accessibilityIdentifier("browser.e2e.memory-warning")
+                if exposesMemoryPressureE2EControl {
+                    Button {
+                        NotificationCenter.default.post(
+                            name: UIApplication.didReceiveMemoryWarningNotification,
+                            object: nil
+                        )
+                        isPresented = false
+                    } label: {
+                        Label("Simulate Memory Warning", systemImage: "memorychip")
                     }
-#endif
+                    .accessibilityIdentifier("browser.e2e.memory-warning")
                 }
-
+#endif
                 Section(CompanionL10n.string("browser.actions.data", fallback: "Privacy & Data")) {
                     if !browser.privateTabs.isEmpty {
                         Button(role: .destructive, action: onClearPrivateTabs) {
@@ -369,7 +360,8 @@ struct MobileBrowserActionsSheet: View {
                     .accessibilityIdentifier("browser.clear-website-data")
                 }
             }
-            .listStyle(.insetGrouped)
+            .tint(MobileBrowserChromeTheme.lagoon)
+            .listStyle(.insetGrouped).scrollContentBackground(.hidden).background(MobileBrowserChromeTheme.mist)
             .listSectionSpacing(.compact)
             .accessibilityIdentifier("browser.actions.list")
             .navigationTitle(CompanionL10n.string(
@@ -378,6 +370,12 @@ struct MobileBrowserActionsSheet: View {
             ))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: onPresentSettings) {
+                        Label(CompanionL10n.string("settings.title", fallback: "Settings"), systemImage: "gearshape")
+                    }
+                    .accessibilityIdentifier("browser.actions.settings")
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(CompanionL10n.string("action.done", fallback: "Done")) {
                         isPresented = false
@@ -411,10 +409,17 @@ struct MobileBrowserActionsSheet: View {
             )
         }
         .sheet(item: $readerArticle) { article in
-            MobileReaderView(article: article) {
-                readerArticle = nil
-                isPresented = false
-            }
+            MobileReadingExperienceView(
+                article: article,
+                isPrivate: browser.selectedTab?.mode != .normal || browser.isSeparatedWorkspace(browser.selectedTab?.workspaceID),
+                onReturn: { readerArticle = nil; isPresented = false },
+                onBookmark: {
+                    guard pageActionsAllowed, browser.selectedTab?.mode == .normal,
+                          !browser.isSeparatedWorkspace(browser.selectedTab?.workspaceID) else { return }
+                    readerArticle = nil
+                    onSaveBookmark()
+                }
+            )
         }
         .alert(pageActionAlertTitle, isPresented: pageActionAlertIsPresented) {
             Button(CompanionL10n.string("action.done", fallback: "Done"), role: .cancel) { }
@@ -439,14 +444,14 @@ struct MobileBrowserActionsSheet: View {
         }
     }
 
-    private var pageActionAlertIsPresented: Binding<Bool> {
+    var pageActionAlertIsPresented: Binding<Bool> {
         Binding(
             get: { pageActionAlert != nil },
             set: { if !$0 { pageActionAlert = nil } }
         )
     }
 
-    private var pageActionAlertTitle: String {
+    var pageActionAlertTitle: String {
         switch pageActionAlert {
         case .homeUpdateFailed:
             CompanionL10n.string("browser.home.failed.title", fallback: "Home Address Not Updated")
@@ -457,7 +462,7 @@ struct MobileBrowserActionsSheet: View {
         }
     }
 
-    private var pageActionAlertMessage: String {
+    var pageActionAlertMessage: String {
         switch pageActionAlert {
         case .homeUpdateFailed:
             CompanionL10n.string(
@@ -480,98 +485,6 @@ struct MobileBrowserActionsSheet: View {
     var pageActionsAllowed: Bool {
         scenePhase == .active && (browser.selectedTab?.mode != .privateBrowsing ||
                                  !companionModel.privateSessionLock.isLocked)
-    }
-
-    private var selectedSavedPage: TreeNode? {
-        guard let tab = browser.selectedTab, tab.mode == .normal, tab.isSaved,
-              tab.sharedBindingState == .current, let id = tab.treeNodeID else { return nil }
-        return companionModel.snapshot.presentedTreeNodes.first {
-            $0.id == id && $0.kind == .savedPage && !$0.isTemporary
-        }
-    }
-
-    @ViewBuilder
-    private func savedPageHomeActions(_ node: TreeNode) -> some View {
-        if let home = node.homeTarget, home.kind == .web, let url = URL(string: home.url) {
-            let differs = currentPageTarget != home
-            Button {
-                guard pageActionsAllowed, selectedSavedPage?.id == node.id,
-                      selectedSavedPage?.homeTarget == home else { return }
-                browser.navigate(url.absoluteString)
-                isPresented = false
-            } label: {
-                Label(
-                    CompanionL10n.string(
-                        "browser.home.return",
-                        fallback: "Go to Home Address"
-                    ),
-                    systemImage: differs ? "house.fill" : "house"
-                )
-            }
-            .disabled(!pageActionsAllowed || !differs)
-            .accessibilityIdentifier("browser.actions.home-return")
-            Text(CompanionL10n.string(differs ? "browser.home.away" : "browser.home.current",
-                                     fallback: differs ? "Away from Home Address" : "At Home Address"))
-                .font(.caption).foregroundStyle(.secondary)
-                .accessibilityIdentifier("browser.actions.home-state")
-        } else if node.homeTarget?.kind == .localOnly {
-            Text(CompanionL10n.string(
-                "browser.home.local",
-                fallback: "This Home Address is local to its original device."
-            ))
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        Button {
-            guard pageActionsAllowed, !homeUpdateInFlight, let tab = browser.selectedTab,
-                  tab.treeNodeID == node.id, let target = currentPageTarget else { return }
-            let expectedHome = node.homeTarget
-            homeUpdateInFlight = true
-            Task { @MainActor in
-                let committed = await companionModel.setSavedPageHome(
-                    tab,
-                    expectedHome: expectedHome,
-                    target: target
-                )
-                homeUpdateInFlight = false
-                if committed == nil, isPresented {
-                    pageActionAlert = .homeUpdateFailed
-                }
-            }
-        } label: {
-            if homeUpdateInFlight {
-                HStack {
-                    ProgressView()
-                    Text(CompanionL10n.string(
-                        "browser.home.updating",
-                        fallback: "Updating Home Address…"
-                    ))
-                }
-            } else {
-                Label(
-                    CompanionL10n.string(
-                        "browser.home.set",
-                        fallback: "Use Current Page as Home Address"
-                    ),
-                    systemImage: "house.badge.plus"
-                )
-            }
-        }
-        .disabled(
-            !pageActionsAllowed || homeUpdateInFlight || browser.selectedPage?.isLoading != false ||
-                currentPageTarget == nil || currentPageTarget == node.homeTarget
-        )
-        .accessibilityIdentifier("browser.actions.home-set")
-        Text(CompanionL10n.string(
-            "browser.home.help",
-            fallback: "A Home Address is this saved page's fixed starting point. Browsing in the tab doesn't change it; “Go to Home Address” takes you back."
-        ))
-            .font(.caption).foregroundStyle(.secondary)
-            .accessibilityIdentifier("browser.actions.home-help")
-    }
-
-    private var currentPageTarget: SharedTabTarget? {
-        guard let url = MobilePageLink.safeURL(browser.selectedPage?.url) else { return nil }
-        return try? SharedTabTarget(kind: .web, url: url.absoluteString)
     }
 
     private func copyPageLink(markdown: Bool) {

@@ -53,6 +53,9 @@ class CloudKitSyncProviderMac::Core
        SettingAuthorizationSource setting_authorization = {});
   ~Core();
   void SetBookmarkSyncEnabled(bool enabled);
+  void CancelPendingOperations();
+  // Starts a new transport generation without leaving a caller unanswered.
+  void RevokePendingCallsLocked();
   SyncAuthorization GetSettingAuthorization(const base::Uuid& id) {
     base::AutoLock guard(lock_);
     return GetSettingAuthorizationLocked(id);

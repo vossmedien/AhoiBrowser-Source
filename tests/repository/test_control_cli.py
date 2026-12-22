@@ -41,6 +41,9 @@ class BridgeCliTest(unittest.TestCase):
         schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
         expected = sorted(tool["name"] for tool in schema["tools"]
                           if tool["name"] != "session.hello")
+        # The bridge answers these itself; the ACP contract never uses the prefix.
+        self.assertFalse([name for name in expected if name.startswith("bridge.")])
+        expected = sorted([*expected, "bridge.profile", "bridge.save_value"])
         self.assertEqual(expected, offered)
 
     def test_missing_socket_fails_with_a_readable_message(self):

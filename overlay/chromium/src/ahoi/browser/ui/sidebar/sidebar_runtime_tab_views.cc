@@ -482,7 +482,7 @@ bool SetOpenTabSplitSegmentPresentation(views::View* view) {
   return true;
 }
 
-bool IsOpenTabRowActiveForTesting(const views::View* view) {
+bool IsOpenTabRowActive(const views::View* view) {
   const auto* const row = views::AsViewClass<OpenTabRowView>(view);
   return row && row->active();
 }

@@ -24,6 +24,7 @@
 #include "ahoi/browser/sync/workspace_zone_retirement.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
+#include "base/power_monitor/power_monitor.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/bind_post_task.h"
 #include "base/task/thread_pool.h"
@@ -111,6 +112,7 @@ ProfileSyncService::ProfileSyncService(Profile* profile,
   }
   InitializeProductSync();
   InitializeBookmarkSync();
+  base::PowerMonitor::GetInstance()->AddPowerSuspendObserver(this);
   if (history_service_) {
     history_service_->AddObserver(this);
   }
@@ -209,6 +211,7 @@ void ProfileSyncService::StopBackend() {
   applied_history_versions_.clear();
   applied_appearance_versions_.clear();
   snapshot_ = {};
+  structure_revision_ = 0;
   transport_status_ = {};
   permitted_settings_.clear();
   extension_inventory_.clear();
@@ -471,6 +474,7 @@ void ProfileSyncService::Shutdown() {
     return;
   }
   shutting_down_ = true;
+  base::PowerMonitor::GetInstance()->RemovePowerSuspendObserver(this);
   publish_timer_.Stop();
   history_sync_timer_.Stop();
   sync_timer_.Stop();
@@ -605,8 +609,14 @@ void ProfileSyncService::OnBackendState(
       remote_control_prerequisite() != RemoteControlPrerequisite::kReady) {
     profile_->GetPrefs()->SetBoolean(kRemoteControlEnabledPref, false);
   }
+  const bool structure_changed =
+      structure_revision_ != state->structure_revision;
+  structure_revision_ = state->structure_revision;
   ApplyDomainState(*state);
   OnBackendSnapshot(std::move(state->device_tabs));
+  if (structure_changed) {
+    observers_.Notify(&Observer::OnAhoiWorkspaceStructureChanged);
+  }
   if (transport_changed) {
     NotifyObservers();
   }
@@ -665,57 +675,6 @@ void ProfileSyncService::ClaimRemoteCommands() {
       .WithArgs(CurrentRemoteCommandPolicy(), base::Time::Now())
       .Then(base::BindOnce(&ProfileSyncService::OnRemoteCommandsClaimed,
                            backend_weak_ptr_factory_.GetWeakPtr()));
-}
-
-void ProfileSyncService::OnRemoteCommandsClaimed(
-    std::vector<RemoteCommandRecord> commands) {
-  if (shutting_down_ || !sync_enabled_ || backend_.is_null()) {
-    return;
-  }
-  for (const RemoteCommandRecord& command : commands) {
-    // ClaimRemoteCommands() runs on the blocking backend sequence with a
-    // by-value policy snapshot. Re-read and cryptographically validate the
-    // current UI-sequence authority immediately before dispatch so a disable,
-    // transport/recovery transition, or sender-key revoke/rotation that occurs
-    // while the claim is in flight always wins. The backend remains the sole
-    // owner of queued -> delivered and replay-consumption semantics.
-    const RemoteCommandValidationFailure authorization =
-        RevalidateDeliveredRemoteCommandForExecution(
-            command, local_device_id_, CurrentRemoteCommandPolicy(),
-            base::Time::Now());
-    if (authorization != RemoteCommandValidationFailure::kNone) {
-      CompleteRemoteCommand(command, false,
-                            SafeRemoteCommandFailureCode(authorization));
-      continue;
-    }
-    bool executed = false;
-    if (ui_bridge_) {
-      switch (command.kind) {
-        case RemoteCommandKind::kOpen:
-          executed = ui_bridge_->OpenNormalTabFromRemoteCommand(
-              GURL(command.url), command.workspace_id);
-          break;
-        case RemoteCommandKind::kFocus:
-        case RemoteCommandKind::kClose: {
-          const auto key =
-              command.tab_id ? local_tab_keys_by_sync_id_.find(*command.tab_id)
-                             : local_tab_keys_by_sync_id_.end();
-          if (key != local_tab_keys_by_sync_id_.end()) {
-            executed =
-                command.kind == RemoteCommandKind::kFocus
-                    ? ui_bridge_->FocusNormalTabFromRemoteCommand(key->second)
-                    : ui_bridge_->CloseNormalTabFromRemoteCommand(key->second);
-          }
-          break;
-        }
-      }
-    }
-    CompleteRemoteCommand(command, executed,
-                          executed ? "executed" : "not_found");
-  }
-  if (!commands.empty()) {
-    SyncNow();
-  }
 }
 
 void ProfileSyncService::CompleteRemoteCommand(

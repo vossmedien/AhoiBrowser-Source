@@ -5,9 +5,9 @@ import SwiftUI
 /// duplicate buttons when the deck collapses or expands.
 struct MobileHarborControlsLayout: Layout {
     private enum Control: Int {
+        case tabs
         case back
         case address
-        case tabs
         case more
     }
 
@@ -21,7 +21,7 @@ struct MobileHarborControlsLayout: Layout {
     private let rowSpacing: CGFloat = 6
     // The native actions keep 44pt hit targets. Reserve a readable short host
     // instead of accepting a 96pt capsule whose icons/padding leave only "exa…".
-    // Back, address, Tabs and More (board V01) then share one row down to a
+    // Tabs, Back, address and More then share one row down to a
     // 375pt iPhone; anything narrower uses the stacked arrangement.
     private let minimumAddressWidth: CGFloat = 180
     private let minimumHitSize: CGFloat = 44
@@ -127,7 +127,7 @@ struct MobileHarborControlsLayout: Layout {
             maximumHeight(of: buttons, sizes: sizes)
         )
         placeRow(
-            [.back, .address, .tabs, .more],
+            [.tabs, .back, .address, .more],
             in: bounds,
             rowHeight: rowHeight,
             addressWidth: addressWidth,
@@ -269,5 +269,5 @@ struct MobileHarborControlsLayout: Layout {
     }
 
     /// Everything beside the address, in reading order.
-    private var buttons: [Control] { [.back, .tabs, .more] }
+    private var buttons: [Control] { [.tabs, .back, .more] }
 }

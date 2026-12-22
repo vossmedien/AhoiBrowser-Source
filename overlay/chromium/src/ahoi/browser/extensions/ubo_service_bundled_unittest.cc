@@ -17,6 +17,9 @@
 #include "extensions/browser/extension_prefs.h"
 #include "extensions/browser/extension_registry.h"
 #include "extensions/browser/extension_system.h"
+#include "extensions/browser/extension_util.h"
+#include "extensions/common/extension.h"
+#include "extensions/common/permissions/permissions_data.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace ahoi::extensions {
@@ -169,6 +172,9 @@ TEST_F(UboServiceBundledTest, ReauthorizesAndReenablesAfterDisabledBuild) {
   auto* ext_prefs = ::extensions::ExtensionPrefs::Get(profile_.get());
   scoped_refptr<const ::extensions::Extension> classic =
       PinnedBootstrapExtension();
+  // The browser binds a loaded extension to its Profile; the registry does not.
+  classic->permissions_data()->SetContextId(
+      ::extensions::util::GetBrowserContextId(profile_.get()));
   ASSERT_TRUE(registry->AddDisabled(classic));
   ext_prefs->AddDisableReason(
       kUboClassicExtensionId,

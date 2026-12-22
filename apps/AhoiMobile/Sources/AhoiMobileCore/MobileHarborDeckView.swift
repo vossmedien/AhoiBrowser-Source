@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import AhoiCloudKitSpike
 
 struct MobileHarborDeckView: View {
@@ -10,6 +11,7 @@ struct MobileHarborDeckView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .subheadline) private var workspaceSize: CGFloat = 44
     let inToolbar: Bool
+    let narrowToolbar: Bool
     let mode: MobileBrowsingMode
     let isCollapsed: Bool
     let workspaceName: String?
@@ -33,17 +35,31 @@ struct MobileHarborDeckView: View {
     let onReloadOrStop: () -> Void
     let onPresentTabs: () -> Void
     let onPresentMore: () -> Void
+    /// On an empty phone surface, this replaces a disabled Back button with
+    /// a real primary action without adding a fifth cramped control.
+    var onCreateTab: (() -> Void)? = nil
     let onSwitchWorkspace: (Int) -> Void
     let onSelectWorkspace: (WorkspaceID) -> Void
     /// Flick through recently used tabs (ADR 0012, MOB-FLICK); false if none.
     let onSwitchRecentTab: (Int) -> Bool
     /// The tab a flick in a direction would reach, for the drag preview.
     var recentTabPreview: (Int) -> MobileTabRecord? = { _ in nil }
+    /// A normal tab's in-memory WebKit picture. The browser owns the cache;
+    /// this surface never asks WebKit to render while a finger is dragging.
+    var recentTabThumbnail: (MobileTabRecord) -> UIImage? = { _ in nil }
+    /// A brief, non-private task card above the dock (download, reader, or
+    /// media). It is intentionally supplied by the browser root so this view
+    /// cannot observe private runtime state.
+    var nearbyTabs: () -> [MobileTabRecord] = { [] }
+    var chooseNearbyTab: (UUID) -> Void = { _ in }
+    var activity: MobileHarborDeckActivity? = nil
+    /// Opens or controls the activity without exposing a runtime owner here.
+    var onActivateActivity: (MobileHarborDeckActivity) -> Void = { _ in }
     @State private var flickPreview: MobileRecentTabFlickState?
     private var reduceMotion: Bool { reduceMotionOverride ?? systemReduceMotion }
     var body: some View {
         if inToolbar {
-            HStack(spacing: 2) {
+            HStack(spacing: 6) {
                 addressPill
                     .help(CompanionL10n.string("browser.ipad.toolbar.address", fallback: "Open address and search") + " (⌘L)")
                 reloadButton
@@ -53,7 +69,7 @@ struct MobileHarborDeckView: View {
                     ) + (isLoading ? "" : " (⌘R)"))
             }
             .buttonStyle(.plain)
-            .frame(minWidth: 140, idealWidth: 360, maxWidth: 620)
+            .frame(minWidth: 180, idealWidth: 360, maxWidth: 620)
         } else {
             floatingDeck
         }
@@ -62,20 +78,16 @@ struct MobileHarborDeckView: View {
     private var floatingDeck: some View {
         deckContent
         .font(.body.weight(.semibold))
-        .padding(.horizontal, isCollapsed ? 7 : 10)
-        .padding(.vertical, isCollapsed ? 4 : 9)
+        .padding(.horizontal, isCollapsed ? 6 : 8)
+        .padding(.vertical, isCollapsed ? 4 : 6)
         .background(cardBackground, in: RoundedRectangle(
             cornerRadius: deckCornerRadius,
             style: .continuous
         ))
         .overlay {
-            ZStack {
-                RoundedRectangle(cornerRadius: deckCornerRadius, style: .continuous)
-                    .fill(accentTint.opacity(reduceTransparency ? 0.13 : 0.085))
-                RoundedRectangle(cornerRadius: deckCornerRadius, style: .continuous)
-                    .stroke(accentTint.opacity(chromeStrokeOpacity), lineWidth: 1)
-            }
-            .allowsHitTesting(false)
+            RoundedRectangle(cornerRadius: deckCornerRadius, style: .continuous)
+                .stroke(accentTint.opacity(chromeStrokeOpacity), lineWidth: 1)
+                .allowsHitTesting(false)
         }
         .shadow(
             color: Color.black.opacity(isCollapsed ? 0.09 : 0.13),
@@ -83,20 +95,51 @@ struct MobileHarborDeckView: View {
             y: isCollapsed ? 3 : 7
         )
         .padding(.horizontal, isCollapsed ? 6 : 8)
-        .padding(.vertical, isCollapsed ? 4 : 7)
+        // Move the 2 pt lost inside each edge outside. WebKit keeps its viewport.
+        .padding(.vertical, isCollapsed ? 9 : 7)
         .background(mode == .privateBrowsing
                     ? MobileBrowserChromeTheme.privateBackground
                     : Color(uiColor: .systemBackground))
         .buttonStyle(MobileChromeButtonStyle())
+        .overlay(alignment: .top) { aboveDeckCard.frame(height: 0, alignment: .bottom) }
         .environment(\.colorScheme, mode == .privateBrowsing ? .dark : colorScheme)
     }
+    @ViewBuilder private var aboveDeckCard: some View {
+        if let flickPreview {
+            MobileRecentTabFlickPreview(
+                tab: flickPreview.tab, direction: flickPreview.direction,
+                willCommit: flickPreview.willCommit,
+                thresholdProgress: flickPreview.thresholdProgress,
+                accentTint: accentTint,
+                thumbnail: flickPreview.tab.mode == .normal
+                    ? recentTabThumbnail(flickPreview.tab)
+                    : nil
+            )
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, inToolbar ? 0 : 28)
+            .offset(x: reduceMotion ? 0 : max(-24, min(24, flickPreview.offset)), y: inToolbar ? 58 : -4)
+            .allowsHitTesting(false)
+            .transition(flickPreviewTransition)
+        } else if let activity, mode == .normal {
+            MobileHarborDeckActivityView(
+                activity: activity, accentTint: accentTint,
+                onActivate: onActivateActivity
+            )
+                .padding(.horizontal, 20)
+                .offset(y: inToolbar ? 58 : -4)
+                .transition(flickPreviewTransition)
+        }
+    }
+
     private var deckContent: some View {
         MobileHarborControlsLayout(
             usesAccessibilityLayout: dynamicTypeSize.isAccessibilitySize
         ) {
-            backButton
+            MobileTabCountButton(count: visibleTabCount, onPresentTabs: onPresentTabs, opensSidebar: true)
+                .modifier(MobileSidebarScrubber(candidates: nearbyTabs, select: chooseNearbyTab, tint: accentTint))
+                .zIndex(1)
+            navigationButton
             addressPill
-            MobileTabCountButton(count: visibleTabCount, onPresentTabs: onPresentTabs)
             moreButton
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -124,44 +167,79 @@ struct MobileHarborDeckView: View {
         }
     }
 
+    @ViewBuilder
+    private var navigationButton: some View {
+        if !inToolbar, !hasPage, !canGoBack, let onCreateTab {
+            Button(action: onCreateTab) {
+                chromeIcon("plus")
+            }
+            .hoverEffect(.highlight)
+            .accessibilityIdentifier("browser.harbor-deck.new-tab")
+            .accessibilityLabel(CompanionL10n.string(
+                mode == .privateBrowsing ? "browser.new_private_tab" : "browser.new_tab",
+                fallback: mode == .privateBrowsing ? "New Private Tab" : "New Tab"
+            ))
+        } else {
+            backButton
+        }
+    }
+
     // Workspace and address must be separate hit targets, including for VoiceOver.
     private var addressPill: some View {
         HStack(spacing: 0) {
-            if !isCollapsed { workspaceMenu }
+            if inToolbar, !isCollapsed, !narrowToolbar || canSwitchWorkspace { workspaceMenu }
             addressButton
             if !isCollapsed, !inToolbar, hasPage {
-                reloadButton.transition(chromeVisibilityTransition)
+                reloadButton
+                    .transition(chromeVisibilityTransition)
             }
         }
-        .background(addressBackground, in: Capsule())
-        .overlay {
-            ZStack {
-                Capsule().fill(accentTint.opacity(reduceTransparency ? 0.12 : 0.075))
-                Capsule().stroke(accentTint.opacity(addressStrokeOpacity), lineWidth: 1)
+        .background {
+            if inToolbar {
+                Capsule().fill(addressBackground)
             }
-            .allowsHitTesting(false)
+        }
+        .overlay {
+            if inToolbar {
+                Capsule()
+                    .stroke(accentTint.opacity(addressStrokeOpacity), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if isLoading {
+                Capsule()
+                    .fill(addressIconTint)
+                    .frame(width: 22, height: 2)
+                    .padding(.top, inToolbar ? 4 : 1)
+                    .padding(.trailing, 14)
+                    .accessibilityHidden(true)
+            }
         }
     }
 
     private var addressButton: some View {
         Button(action: onPresentAddress) {
-            HStack(spacing: 7) {
+            HStack(spacing: 8) {
                 Image(systemName: securitySystemImage)
-                    .font(.caption)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(addressIconTint)
                     .contentTransition(symbolContentTransition)
                     .animation(contentAnimation, value: securitySystemImage)
                     .accessibilityHidden(true)
-                Text(isCollapsed ? compactAddressLabel : addressLabel)
+                Text(dynamicTypeSize.isAccessibilitySize && !hasPage && mode == .normal
+                     ? CompanionL10n.string("search.title", fallback: "Search")
+                     : (isCollapsed ? compactAddressLabel : addressLabel))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .minimumScaleFactor(0.85)
-                    .font(.subheadline.weight(.medium))
+                    .font(.subheadline.weight(.semibold))
                     .contentTransition(.opacity)
                     .animation(contentAnimation, value: addressLabel)
                 Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .padding(.horizontal, isCollapsed ? 12 : 4)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.horizontal, inToolbar ? 12 : 8)
             .contentShape(Rectangle())
         }
         .hoverEffect(.highlight)
@@ -185,7 +263,7 @@ struct MobileHarborDeckView: View {
             DragGesture(minimumDistance: 28)
                 .onChanged(updateFlickPreview)
                 .onEnded { value in
-                    flickPreview = nil
+                    dismissFlickPreview()
                     guard let direction = MobileRecentTabFlickState.direction(
                         of: value.translation, committing: true
                     ) else { return }
@@ -194,19 +272,8 @@ struct MobileHarborDeckView: View {
                 }
         )
         .overlay(alignment: .top) {
-            if let flickPreview {
-                MobileRecentTabFlickPreview(
-                    tab: flickPreview.tab,
-                    direction: flickPreview.direction,
-                    willCommit: flickPreview.willCommit,
-                    accentTint: accentTint
-                )
-                .offset(x: flickPreview.offset, y: inToolbar ? 58 : -58)
-                .allowsHitTesting(false)
-                .transition(chromeVisibilityTransition)
-            }
+            if inToolbar { aboveDeckCard }
         }
-        .animation(contentAnimation, value: flickPreview?.tab.id)
         .accessibilityAction(named: Text(CompanionL10n.string(
             "browser.tabs.previous", fallback: "Previous Tab"
         ))) { flickRecentTab(1) }
@@ -254,9 +321,9 @@ struct MobileHarborDeckView: View {
                     ? MobileBrowserChromeTheme.brandMoment
                     : MobileBrowserChromeTheme.privateAccent)
                 .frame(width: 28, height: 28)
-                .background(accentTint.opacity(0.16), in: Circle())
-                .frame(width: 44, height: min(60, max(44, workspaceSize)))
-                .contentShape(Circle())
+                .background(accentTint.opacity(0.16), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .frame(width: 44, height: min(52, max(44, workspaceSize)))
+                .contentShape(Rectangle())
         }
         .hoverEffect(.highlight)
         .disabled(!canSwitchWorkspace)
@@ -279,19 +346,26 @@ struct MobileHarborDeckView: View {
               let direction = MobileRecentTabFlickState.direction(
                 of: value.translation, committing: false
               ) else {
-            flickPreview = nil
+            dismissFlickPreview()
             return
         }
         let tab = flickPreview?.direction == direction
             ? flickPreview?.tab
             : recentTabPreview(direction)
         guard let tab else {
-            flickPreview = nil
+            dismissFlickPreview()
             return
         }
         flickPreview = MobileRecentTabFlickState(
             tab: tab, direction: direction, translation: value.translation
         )
+    }
+
+    private func dismissFlickPreview() {
+        guard flickPreview != nil else { return }
+        withAnimation(flickPreviewAnimation) {
+            flickPreview = nil
+        }
     }
 
     private var reloadButton: some View {
@@ -337,7 +411,7 @@ struct MobileHarborDeckView: View {
     }
 
     private var compactAddressLabel: String {
-        "\(deckTitle) · \(addressLabel)"
+        hasPage ? addressLabel : "\(deckTitle) · \(addressLabel)"
     }
 
     private var workspaceSymbol: String {
@@ -356,6 +430,16 @@ struct MobileHarborDeckView: View {
             return .opacity.animation(contentAnimation)
         }
         return .opacity.combined(with: .offset(y: 8))
+    }
+
+    private var flickPreviewTransition: AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .opacity.combined(with: .scale(scale: 0.96, anchor: .bottom))
+    }
+
+    private var flickPreviewAnimation: Animation? {
+        guard !reduceMotion else { return nil }
+        return .interactiveSpring(response: 0.24, dampingFraction: 0.88, blendDuration: 0.1)
     }
 
     private var symbolContentTransition: ContentTransition {
@@ -385,6 +469,12 @@ struct MobileHarborDeckView: View {
     }
 
     private var deckCornerRadius: CGFloat { isCollapsed ? 18 : 24 }
+
+    private var addressIconTint: Color {
+        mode == .privateBrowsing
+            ? MobileBrowserChromeTheme.privateAccent
+            : accentTint
+    }
 }
 
 struct MobileTabCountButton: View {
@@ -393,20 +483,28 @@ struct MobileTabCountButton: View {
     let count: Int
     let onPresentTabs: () -> Void
 
+    var opensSidebar = false
+
     private var reduceMotion: Bool { reduceMotionOverride ?? systemReduceMotion }
 
     var body: some View {
         Button(action: onPresentTabs) {
             ZStack {
-                RoundedRectangle(cornerRadius: 5)
-                    .stroke(lineWidth: 1.5)
-                    .frame(width: 24, height: 24)
-                Text("\(count)")
-                    .font(.caption2.monospacedDigit().weight(.bold))
-                    .contentTransition(tabCountContentTransition)
-                    .animation(MobileBrowserChromeTheme.chromeContentAnimation(
-                        toCollapsed: false, reduceMotion: reduceMotion
-                    ), value: count)
+                if opensSidebar {
+                    Image(systemName: "sidebar.left").font(.body.weight(.medium))
+                        .overlay(alignment: .topTrailing) {
+                            countText.font(.system(size: 10, weight: .bold, design: .rounded))
+                                .foregroundStyle(Color(uiColor: .systemBackground))
+                                .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
+                                .background(MobileBrowserChromeTheme.lagoon, in: Capsule())
+                                .offset(x: 8, y: -7)
+                        }
+                } else {
+                    countText.font(.system(size: 12, weight: .bold, design: .rounded))
+                        .frame(minWidth: 20, minHeight: 20)
+                        .padding(.horizontal, 2)
+                        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(lineWidth: 1.7) }
+                }
             }
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
@@ -423,6 +521,15 @@ struct MobileTabCountButton: View {
                 )
         )
         .accessibilityValue(Text(String(count)))
+    }
+
+    private var countText: some View {
+        Text(count > 99 ? "99+" : String(count))
+            .monospacedDigit()
+            .contentTransition(tabCountContentTransition)
+            .animation(MobileBrowserChromeTheme.chromeContentAnimation(
+                toCollapsed: false, reduceMotion: reduceMotion
+            ), value: count)
     }
 
     private var tabCountContentTransition: ContentTransition {

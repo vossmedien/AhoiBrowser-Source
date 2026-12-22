@@ -536,20 +536,20 @@ final class SeparatedWorkspaceSyncTests: XCTestCase {
             store: InMemoryMobileBrowserSessionStore(),
             separatedWorkspaceDataStores: registry
         )
-        let separatedTab = browser.createTab(
-            url: URL(string: "https://separated.example")!,
-            workspaceID: WorkspaceID(rawValue: workspaceID)
-        )
+        let separatedTab = browser.createTab(url: URL(string: "https://separated.example")!,
+                                             workspaceID: WorkspaceID(rawValue: workspaceID))
+        let next = browser.createTab(workspaceID: browser.activeNormalWorkspaceID)
+        browser.navigate("https://separated.example/next")
+        XCTAssertFalse(try XCTUnwrap(browser.selectedTab).participatesInSharedTabs)
         let normalTab = browser.createTab(url: URL(string: "https://normal.example")!)
         let separatedStore = try XCTUnwrap(browser.websiteDataStores[separatedTab])
         XCTAssertTrue(separatedStore === registry.dataStore(for: workspaceID))
         XCTAssertFalse(separatedStore === WKWebsiteDataStore.default())
         XCTAssertFalse(separatedStore === browser.websiteDataStores[normalTab])
         XCTAssertEqual(separatedStore.identifier, workspaceID)
-
+        XCTAssertTrue(browser.websiteDataStores[next] === separatedStore)
         let record = try XCTUnwrap(browser.tabs.first { $0.id == separatedTab })
-        XCTAssertFalse(record.participatesInSharedTabs,
-                       "A separated tab never enters the main zone's shared tabs.")
+        XCTAssertFalse(record.participatesInSharedTabs, "A separated tab never enters the main zone's shared tabs.")
         browser.moveTab(separatedTab, to: nil)
         XCTAssertEqual(browser.tabs.first { $0.id == separatedTab }?.workspaceID?.rawValue,
                        workspaceID)

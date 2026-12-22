@@ -18,6 +18,12 @@ final class AhoiMobileUITests: MobileBrowserUITestCase {
         XCTAssertTrue(app.buttons["browser.actions.share"].exists)
         XCTAssertTrue(app.buttons["browser.new-private-tab"].waitForExistence(timeout: 2))
         app.buttons["browser.new-private-tab"].tap()
+        let addressField = app.textFields["browser.address.field"]
+        XCTAssertTrue(addressField.waitForExistence(timeout: 3))
+        addressField.typeText("https://fixture.ahoibrowser.test/private")
+        let navigate = app.buttons["browser.search.navigate"]
+        XCTAssertTrue(navigate.waitForExistence(timeout: 2))
+        navigate.tap()
         XCTAssertTrue(app.buttons["browser.address.private"].waitForExistence(timeout: 3))
 
         app.terminate()
@@ -213,6 +219,7 @@ final class AhoiMobileUITests: MobileBrowserUITestCase {
     func testUnsafeSchemeIsExplainedAndRejected() throws {
         let app = launchExactCandidate(arguments: ["-AhoiUITestFixture"])
 
+        XCTAssertTrue(app.webViews.staticTexts["Ahoi fixture page"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["browser.address"].waitForExistence(timeout: 5))
         app.buttons["browser.address"].tap()
         let address = app.textFields.firstMatch
@@ -237,6 +244,11 @@ final class AhoiMobileUITests: MobileBrowserUITestCase {
             "The localized validation message must be exposed to assistive technology."
         )
         XCTAssertTrue(address.exists, "Invalid input must keep the address editor open.")
+        XCTAssertEqual(app.textFields.matching(identifier: "browser.address.field").count, 1)
+        XCTAssertEqual(app.buttons.matching(identifier: "browser.address.cancel").count, 1)
+        attachScreenshot(named: "command-validation", of: app)
+        clearAddress.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["browser.error.message"].waitForNonExistence(timeout: 3))
     }
 
     @MainActor

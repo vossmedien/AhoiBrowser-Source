@@ -218,6 +218,14 @@ void BrowserSidebarHostView::ActivateSavedPage(const tab_tree::TreeNode& node) {
   // A direct user activation commits the materialization. Transactional drop
   // callers retain and run the returned rollback closure only on failure.
   discovery_state_.activation_committed = true;
+  if (OpenPageWithSplit(node)) {
+    ScheduleCloseSidebarDiscoveryAfterActivation();
+  } else if (discovery_view_ && discovery_view_->is_open()) {
+    discovery_state_.activation_committed = false;
+  }
+}
+
+bool BrowserSidebarHostView::OpenPageWithSplit(const tab_tree::TreeNode& node) {
   // A page of a live split record (e.g. a split restored from the archive,
   // which stays unloaded) opens with its closed partners, so the structure
   // controller can rebuild the split; the requested page opens last and
@@ -244,16 +252,15 @@ void BrowserSidebarHostView::ActivateSavedPage(const tab_tree::TreeNode& node) {
           MaterializeSavedPage(partner_copy, /*require_local_model=*/false);
     }
   }
-  if (MaterializeSavedPage(requested, /*require_local_model=*/false).valid) {
-    // Handoff 072: this activation is the operation that rebuilds the split;
-    // the passive path would wait until no pane is active or loading.
-    if (in_live_split && session_bridge_) {
-      std::ignore = session_bridge_->MaterializeSplitForActivation(requested.id);
-    }
-    ScheduleCloseSidebarDiscoveryAfterActivation();
-  } else if (discovery_view_ && discovery_view_->is_open()) {
-    discovery_state_.activation_committed = false;
+  if (!MaterializeSavedPage(requested, /*require_local_model=*/false).valid) {
+    return false;
   }
+  // Handoff 072: this activation is the operation that rebuilds the split;
+  // the passive path would wait until no pane is active or loading.
+  if (in_live_split && session_bridge_) {
+    std::ignore = session_bridge_->MaterializeSplitForActivation(requested.id);
+  }
+  return true;
 }
 
 bool BrowserSidebarHostView::CanSplitSavedPages(

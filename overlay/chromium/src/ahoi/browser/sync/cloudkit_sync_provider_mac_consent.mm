@@ -175,13 +175,7 @@ void CloudKitSyncProviderMac::Core::SetBookmarkSyncEnabled(bool enabled) {
   if (enabled) {
     bookmark_consent_revoked_ = false;
   }
-  ++transport_generation_;
-  DispatchUpload(std::move(upload_callback_), transport_generation_, false, {},
-                 "cancelled");
-  DispatchDownload(std::move(download_callback_), transport_generation_, false,
-                   {}, "cancelled");
-  upload_acknowledgements_.clear();
-  RequestOperationCancellation();
+  RevokePendingCallsLocked();
   if (!enabled) {
     NSMutableArray* blocked = [NSMutableArray array];
     for (auto it = pending_records_.begin(); it != pending_records_.end();) {
@@ -208,6 +202,24 @@ void CloudKitSyncProviderMac::Core::SetBookmarkSyncEnabled(bool enabled) {
     HydrateDeferredBookmarks();
   }
   PersistInbox();
+}
+
+void CloudKitSyncProviderMac::Core::RevokePendingCallsLocked() {
+  lock_.AssertAcquired();
+  ++transport_generation_;
+  DispatchUpload(std::move(upload_callback_), transport_generation_, false, {},
+                 "cancelled");
+  DispatchDownload(std::move(download_callback_), transport_generation_, false,
+                   {}, "cancelled");
+  upload_acknowledgements_.clear();
+  RequestOperationCancellation();
+}
+
+void CloudKitSyncProviderMac::Core::CancelPendingOperations() {
+  base::AutoLock guard(lock_);
+  if (!shutting_down_) {
+    RevokePendingCallsLocked();
+  }
 }
 
 void CloudKitSyncProviderMac::Core::HandleAccountChange(

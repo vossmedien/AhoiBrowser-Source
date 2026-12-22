@@ -486,7 +486,7 @@ bool DeserializeRemoteCommand(const Dict& dict, RemoteCommandRecord* record) {
   const std::optional<int> kind = ReadInt32(dict, "command_kind");
   const std::optional<int> status = ReadInt32(dict, "status");
   if (!kind || *kind < static_cast<int>(RemoteCommandKind::kOpen) ||
-      *kind > static_cast<int>(RemoteCommandKind::kClose) || !status ||
+      *kind > static_cast<int>(RemoteCommandKind::kDownload) || !status ||
       *status < static_cast<int>(RemoteCommandStatus::kQueued) ||
       *status > static_cast<int>(RemoteCommandStatus::kFailed)) {
     return false;

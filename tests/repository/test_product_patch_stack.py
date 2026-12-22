@@ -43,12 +43,12 @@ FOUNDATION_SERIES = (
     LEAN_GUARDS_PATCH,
 )
 M160_PIN = {
-    "version": "160.0.8195.19",
+    "version": "160.0.8195.44",
     "milestone": 160,
-    "tag": "refs/tags/160.0.8195.19",
-    "commit": "5a8465c2f0d8a642643ed08b19b7070c354b5cad",
+    "tag": "refs/tags/160.0.8195.44",
+    "commit": "5889dad322d30e3302e2bdaed2c4ad7cdb46a4a6",
     "branchHead": 8195,
-    "branchHeadPosition": 965,
+    "branchHeadPosition": 1755,
     "branchPoint": "94a14563e62852609a2d09e2b000dd859ae39996",
     "branchPosition": 1758256,
     "channel": "Stable",

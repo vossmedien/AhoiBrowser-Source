@@ -52,6 +52,11 @@ std::string SafeProviderError(std::string error) {
   return "provider_error";
 }
 
+bool IsTransientError(const std::string& error) {
+  return error == "network" || error == "temporarily_unavailable" ||
+         error == "cancelled";
+}
+
 }  // namespace
 
 SyncPump::SyncPump(SyncStore* store, SyncProvider* provider)
@@ -102,6 +107,8 @@ bool SyncPump::SyncNow(CompletionCallback callback, bool user_initiated) {
 void SyncPump::Cancel() {
   provider_->SetIncomingCallback({});
   weak_ptr_factory_.InvalidateWeakPtrs();
+  call_timeout_.Stop();
+  upload_error_.clear();
   syncing_ = false;
   cycle_requested_ = false;
   receive_only_ = false;
@@ -169,6 +176,8 @@ void SyncPump::SetBookmarkSyncEnabled(bool enabled) {
   bookmark_sync_enabled_ = enabled;
   // Invalidate first: a provider may finish old work while applying the gate.
   weak_ptr_factory_.InvalidateWeakPtrs();
+  call_timeout_.Stop();
+  upload_error_.clear();
   syncing_ = false;
   cycle_requested_ = false;
   receive_only_ = false;
@@ -194,6 +203,23 @@ void SyncPump::StartCycle(bool user_initiated) {
     return;
   }
   UploadNextPage();
+}
+
+void SyncPump::StartCallTimeout() {
+  call_timeout_.Start(FROM_HERE, options_.provider_call_timeout, this,
+                      &SyncPump::OnCallTimeout);
+}
+
+void SyncPump::OnCallTimeout() {
+  if (!syncing_) {
+    return;
+  }
+  // Fence the unanswered call before a new one may start; the outbox and the
+  // change token are untouched, so the retry repeats exactly this step.
+  weak_ptr_factory_.InvalidateWeakPtrs();
+  provider_->CancelPendingOperations();
+  BindIncomingCallback();
+  FinishFailure("temporarily_unavailable");
 }
 
 void SyncPump::UploadNextPage() {
@@ -259,6 +285,7 @@ void SyncPump::UploadNextPage() {
       return;
     }
   }
+  StartCallTimeout();
   provider_->Upload(
       std::move(changes),
       base::BindPostTask(
@@ -275,12 +302,34 @@ void SyncPump::OnUploadFinished(std::vector<SyncChange> attempted,
                                 bool success,
                                 std::vector<std::string> acknowledged_ids,
                                 std::string error) {
+  call_timeout_.Stop();
   if (!transport_authorization || !transport_authorization.Run()) {
     FinishFailure("cancelled");
     return;
   }
   if (!success) {
     error = SafeProviderError(std::move(error));
+    // Part of the page may have been saved. Dropping those receipts sent the
+    // same records again on every attempt, behind the one that keeps failing.
+    std::set<std::string> attempted_ids;
+    for (const SyncChange& change : attempted) {
+      if (change.entity_type != EntityType::kBookmark ||
+          (bookmark_sync_enabled_ && authorization && authorization.Run())) {
+        attempted_ids.insert(change.mutation_id);
+      }
+    }
+    std::erase_if(acknowledged_ids, [&](const std::string& id) {
+      return attempted_ids.erase(id) == 0;
+    });
+    if (!acknowledged_ids.empty()) {
+      if (store_->AcknowledgeOutbox(acknowledged_ids) !=
+              SyncStore::Result::kOk ||
+          store_->ClearRetry() != SyncStore::Result::kOk) {
+        FinishFailure("provider_error");
+        return;
+      }
+      merge_rounds_ = 0;
+    }
     if (error == kMergeRequired &&
         merge_rounds_ < options_.maximum_merge_rounds) {
       // CloudKit rejected a save because the server holds a newer version.
@@ -290,6 +339,12 @@ void SyncPump::OnUploadFinished(std::vector<SyncChange> attempted,
       // not wait out the generic backoff.
       ++merge_rounds_;
       cycle_requested_ = true;
+      DownloadNextPage(store_->GetChangeToken());
+      return;
+    }
+    if (error == "provider_error" || error == "server" || error == "quota") {
+      // One refused record must not also stop this Mac from receiving.
+      upload_error_ = std::move(error);
       DownloadNextPage(store_->GetChangeToken());
       return;
     }
@@ -330,6 +385,7 @@ void SyncPump::OnUploadFinished(std::vector<SyncChange> attempted,
     FinishFailure("provider_error");
     return;
   }
+  merge_rounds_ = 0;
   UploadNextPage();
 }
 
@@ -351,6 +407,7 @@ void SyncPump::DownloadNextPage(std::string requested_token) {
       base::BindOnce(&SyncPump::OnDownloadFinished,
                      weak_ptr_factory_.GetWeakPtr(), requested_token,
                      transport_authorization, std::move(authorization)));
+  StartCallTimeout();
   if (receive_only_) {
     provider_->ReadPendingChanges(requested_token,
                                   std::move(transport_authorization),
@@ -366,6 +423,7 @@ void SyncPump::OnDownloadFinished(std::string requested_token,
                                   bool success,
                                   ProviderBatch batch,
                                   std::string error) {
+  call_timeout_.Stop();
   if (!transport_authorization || !transport_authorization.Run()) {
     FinishFailure("cancelled");
     return;
@@ -400,10 +458,14 @@ void SyncPump::OnDownloadFinished(std::string requested_token,
   }
   const bool empty_receive = receive_only_ && batch.changes.empty() &&
                              batch.next_change_token == requested_token;
+  // A failed upload keeps its growing backoff although receiving still works.
+  const bool keep_retry =
+      receive_only_ ||
+      (!upload_error_.empty() && store_->HasCompletedInitialFetch());
   const auto imported = empty_receive
                             ? SyncStore::Result::kOk
                             : store_->ApplyRemoteBatch(
-                                  batch, import_authorization, receive_only_);
+                                  batch, import_authorization, keep_retry);
   if (imported != SyncStore::Result::kOk) {
     FinishFailure(imported == SyncStore::Result::kNotAuthorized
                       ? "cancelled"
@@ -423,6 +485,10 @@ void SyncPump::OnDownloadFinished(std::string requested_token,
   }
   if (receive_only_) {
     FinishReceive(true);
+    return;
+  }
+  if (!upload_error_.empty()) {
+    FinishFailure(std::exchange(upload_error_, {}));
     return;
   }
   if (cycle_requested_) {
@@ -455,6 +521,7 @@ void SyncPump::FinishFailure(std::string error) {
     FinishReceive(false);
     return;
   }
+  upload_error_.clear();
   error = SafeProviderError(std::move(error));
   const bool merge_required = error == kMergeRequired;
   merge_failures_ = merge_required ? merge_failures_ + 1 : 0;
@@ -495,10 +562,13 @@ base::TimeDelta SyncPump::NextRetryDelay(const std::string& error) const {
     return delay;
   }
   base::TimeDelta delay = options_.initial_retry_delay;
+  const base::TimeDelta maximum =
+      IsTransientError(error) ? std::min(options_.maximum_transient_retry_delay,
+                                         options_.maximum_retry_delay)
+                              : options_.maximum_retry_delay;
   const int attempts = std::max(0, store_->GetRetryState().attempt);
-  for (int index = 0; index < attempts && delay < options_.maximum_retry_delay;
-       ++index) {
-    delay = std::min(delay * 2, options_.maximum_retry_delay);
+  for (int index = 0; index < attempts && delay < maximum; ++index) {
+    delay = std::min(delay * 2, maximum);
   }
   return delay;
 }

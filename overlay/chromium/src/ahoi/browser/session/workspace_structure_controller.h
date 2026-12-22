@@ -108,9 +108,11 @@ class WorkspaceStructureController final
                      base::OnceCallback<void(bool)> done);
   void OnAhoiDeviceTabsChanged(const sync::DeviceTabsSnapshot&) override;
   void OnAhoiSyncStatusChanged(const sync::SyncTransportStatus&) override;
+  void OnAhoiWorkspaceStructureChanged() override;
 
  private:
   friend class ::ahoi::SessionBridge;
+  friend class WorkspaceStructureApplyTest;
   void Schedule();
   void Refresh();
   void OnResourceStatusChanged(tabs::TabInterface* tab);
@@ -121,6 +123,8 @@ class WorkspaceStructureController final
   // remainder or left the split gone.
   void TombstoneRemovedSplits();
   void MaterializeSplits(sync::SyncAuthorization authority);
+  void MaterializeSplitEntries(bool dissolve,
+                               const sync::SyncAuthorization& authority);
   void ScanArchiveDeadline();
   void CloseArchived(base::Uuid entry_id, sync::SyncAuthorization authority);
   // Handoff 011 S2: remembers the native splits of an archive's pages right
@@ -157,6 +161,11 @@ class WorkspaceStructureController final
                    std::string payload,
                    sync::SyncAuthorization original,
                    bool success);
+  // Ends an unfinished publication. A split starts over from its current
+  // record, because its field clocks already decide against a newer remote
+  // change. An archive entry stays blocked and never replays by itself.
+  void AbandonPublication(const base::Uuid& id);
+  void RetryPublicationLater();
   void Persist(sync::SyncAuthorization authority,
                base::OnceCallback<void(bool)> done,
                std::optional<tab_tree::TabTreeSnapshot> tree = std::nullopt);
@@ -181,6 +190,8 @@ class WorkspaceStructureController final
   base::OneShotTimer archive_timer_;
   base::OneShotTimer persist_retry_timer_;
   int persist_retry_attempt_ = 0;
+  base::OneShotTimer publish_retry_timer_;
+  int publish_retry_attempt_ = 0;
   bool initialized_ = false;
   bool observing_sync_ = false;
   bool scheduled_ = false;
@@ -188,6 +199,9 @@ class WorkspaceStructureController final
   bool read_pending_ = false;
   bool publish_pending_ = false;
   bool dirty_ = false;
+  // The sync store changed after the last read of the remote structure began.
+  bool remote_changed_ = false;
+  bool refresh_missed_ = false;
   // A persisted remote record is data, not renewed import authority. On a
   // restart remote effects wait for ReadWorkspaceStructure's fresh lease.
   std::map<base::Uuid, sync::SyncAuthorization> remote_authorities_;

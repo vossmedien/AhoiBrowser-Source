@@ -16,7 +16,7 @@ final class MobileBrowserAccessibilityAppearanceUITests: MobileBrowserUITestCase
         let reference = launchExactCandidate(arguments: [])
         openFreshNormalTab(in: reference)
         assertExpandedHarborGeometry(in: reference)
-        let defaultTitleHeight = workspaceTitleHeight(in: reference)
+        let defaultTitleHeight = startTitleHeight(in: reference)
         reference.terminate()
 
         // The maximum accessibility content size is applied to the app under
@@ -36,17 +36,17 @@ final class MobileBrowserAccessibilityAppearanceUITests: MobileBrowserUITestCase
         assertNormalSemantics(in: app)
         assertExpandedHarborGeometry(in: app)
         XCTAssertGreaterThan(
-            workspaceTitleHeight(in: app),
+            startTitleHeight(in: app),
             defaultTitleHeight + 4,
-            "The maximum text size must reach the app: the deck title is no taller than at the default size."
+            "The maximum text size must reach the app: the start title is no taller than at the default size."
         )
         attachScreenshot(named: "Maximum text size - normal portrait", of: app)
 
         device.orientation = .landscapeLeft
         XCTAssertTrue(waitForLandscape(app, timeout: 5))
         assertNormalSemantics(in: app)
-        assertExpandedHarborGeometry(in: app)
         attachScreenshot(named: "Maximum text size - normal landscape", of: app)
+        assertExpandedHarborGeometry(in: app)
 
         device.orientation = .portrait
         XCTAssertTrue(waitForPortrait(app, timeout: 5))
@@ -243,7 +243,7 @@ final class MobileBrowserAccessibilityAppearanceUITests: MobileBrowserUITestCase
         XCTAssertTrue(app.buttons["browser.address"].waitForExistence(timeout: 3))
         XCTAssertEqual(app.buttons.matching(identifier: "browser.address.private").count, 0)
         XCTAssertTrue(
-            app.descendants(matching: .any)["browser.harbor-deck.workspace"]
+            app.descendants(matching: .any)["browser.focus-voyage.workspace"]
                 .waitForExistence(timeout: 3),
             file: file,
             line: line
@@ -270,7 +270,7 @@ final class MobileBrowserAccessibilityAppearanceUITests: MobileBrowserUITestCase
         XCTAssertTrue(app.buttons["browser.address.private"].waitForExistence(timeout: 3))
         XCTAssertEqual(app.buttons.matching(identifier: "browser.address").count, 0)
         XCTAssertTrue(
-            app.descendants(matching: .any)["browser.harbor-deck.workspace"]
+            app.descendants(matching: .any)["browser.focus-voyage.workspace"]
                 .waitForExistence(timeout: 3),
             file: file,
             line: line
@@ -286,7 +286,7 @@ final class MobileBrowserAccessibilityAppearanceUITests: MobileBrowserUITestCase
     ) {
         let addressID = privateBrowsing ? "browser.address.private" : "browser.address"
         let identifiers = [
-            "browser.back",
+            app.visibleNewTabID,
             addressID,
             "browser.tabs",
             "browser.more",
@@ -318,8 +318,8 @@ final class MobileBrowserAccessibilityAppearanceUITests: MobileBrowserUITestCase
             )
         }
 
-        for control in controls.filter({ $0.identifier != "browser.back" }) {
-            XCTAssertTrue(control.isHittable, file: file, line: line)
+        for control in controls {
+            XCTAssertTrue(control.isHittable, "\(control.identifier) \(control.frame)", file: file, line: line)
         }
         for leftIndex in controls.indices {
             for rightIndex in controls.indices where rightIndex > leftIndex {
@@ -332,10 +332,9 @@ final class MobileBrowserAccessibilityAppearanceUITests: MobileBrowserUITestCase
             }
         }
 
-        let workspace = app.descendants(matching: .any)["browser.harbor-deck.workspace"]
+        let workspace = app.descendants(matching: .any)["browser.focus-voyage.workspace"]
         XCTAssertTrue(workspace.exists, file: file, line: line)
-        // The rail row carries the Workspace swipe and its context menu, so it
-        // keeps the 44 pt target height and stays clear of the controls.
+        // Workspace is now in the start page's header, clear of the bottom deck.
         XCTAssertGreaterThanOrEqual(
             workspace.frame.height + geometryTolerance,
             44,
@@ -345,20 +344,20 @@ final class MobileBrowserAccessibilityAppearanceUITests: MobileBrowserUITestCase
         for control in controls {
             XCTAssertTrue(
                 workspace.frame.intersection(control.frame).isNull,
-                "harbor-deck.workspace overlaps \(control.identifier).",
+                "focus-voyage.workspace overlaps \(control.identifier).",
                 file: file,
                 line: line
             )
         }
     }
 
-    /// Height of the deck's Workspace title row: it grows with the content
+    /// Height of the start page title: it grows with the content
     /// size, which is what the maximum text-size journey compares.
     @MainActor
-    private func workspaceTitleHeight(in app: XCUIApplication) -> CGFloat {
-        let workspace = app.descendants(matching: .any)["browser.harbor-deck.workspace"]
-        XCTAssertTrue(workspace.waitForExistence(timeout: 8))
-        return workspace.frame.height
+    private func startTitleHeight(in app: XCUIApplication) -> CGFloat {
+        let title = app.descendants(matching: .any)["browser.focus-voyage.header"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8))
+        return title.frame.height
     }
 
     /// A relaunch restores the persisted normal tab, so the "normal semantics"
@@ -393,7 +392,7 @@ final class MobileBrowserAccessibilityAppearanceUITests: MobileBrowserUITestCase
 
     @MainActor
     private func attachScreenshot(named name: String, of app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)

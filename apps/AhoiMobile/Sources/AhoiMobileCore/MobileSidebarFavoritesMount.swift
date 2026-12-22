@@ -7,8 +7,8 @@ import AhoiCloudKitSpike
 /// namespace projection; separated Workspaces and private browsing yield no
 /// context, so nothing falls back to main data. Every callback captures the
 /// rendered Context and DATA revalidates it against the current projection.
-/// `bookmarks` is the existing saved-page presentation, shown only while the
-/// committed bookmark visibility is on. A failed call is reported through
+/// One projection determines whether to show saved pages and which live
+/// tabs still need their own row. A failed call is reported through
 /// `failure`; the host presents it outside the List content (`favoritesFailureAlert`).
 struct MobileSidebarFavoritesMount<Bookmarks: View>: View {
     @ObservedObject private var model: CompanionAppModel
@@ -19,16 +19,18 @@ struct MobileSidebarFavoritesMount<Bookmarks: View>: View {
     private let accentTint: Color
     private let showsEmptyFavorites: Bool
     private let onOpenTreeNode: (TreeNodeID) -> Void
-    private let bookmarks: () -> Bookmarks
+    private let enabled: Bool
+    private let content: (Bool) -> Bookmarks
 
     init(
         model: CompanionAppModel,
         browser: MobileBrowserController,
         accentTint: Color,
+        enabled: Bool = true,
         showsEmptyFavorites: Bool = true,
         failure: Binding<MobileWorkspaceFavorites.Failure?>,
         onOpenTreeNode: @escaping (TreeNodeID) -> Void,
-        @ViewBuilder bookmarks: @escaping () -> Bookmarks
+        @ViewBuilder content: @escaping (Bool) -> Bookmarks
     ) {
         self.model = model
         self.browser = browser
@@ -36,7 +38,8 @@ struct MobileSidebarFavoritesMount<Bookmarks: View>: View {
         self.accentTint = accentTint
         self.showsEmptyFavorites = showsEmptyFavorites
         self.onOpenTreeNode = onOpenTreeNode
-        self.bookmarks = bookmarks
+        self.enabled = enabled
+        self.content = content
     }
 
     var body: some View {
@@ -44,11 +47,12 @@ struct MobileSidebarFavoritesMount<Bookmarks: View>: View {
         let _ = revision
         let favorites = api
         Group {
-            if let context = Self.currentContent(model: model, browser: browser)?.context {
+            if !enabled {
+                content(false)
+            } else if let context = Self.currentContent(model: model, browser: browser)?.context {
                 switch Self.project(favorites, in: context) {
                 case .success(let projection):
-                    if showsEmptyFavorites ||
-                        (projection.favoritesVisible && !projection.favorites.isEmpty) {
+                    if showsEmptyFavorites || !projection.eligible.isEmpty || !projection.favorites.isEmpty {
                         MobileWorkspaceFavoritesSection(
                             workspaceID: context.workspaceID,
                             mode: context.mode,
@@ -63,7 +67,7 @@ struct MobileSidebarFavoritesMount<Bookmarks: View>: View {
                             onMove: { id, offset in perform { try favorites.move(id, by: offset, in: context) } }
                         )
                     }
-                    if projection.bookmarksVisible { bookmarks() }
+                    content(projection.bookmarksVisible)
                 case .failure:
                     // Damaged stored preferences stay untouched; reads fail closed.
                     Section {
@@ -75,10 +79,10 @@ struct MobileSidebarFavoritesMount<Bookmarks: View>: View {
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("browser.favorites.unavailable")
                     }
-                    bookmarks()
+                    content(true)
                 }
             } else {
-                bookmarks()
+                content(true)
             }
         }
     }

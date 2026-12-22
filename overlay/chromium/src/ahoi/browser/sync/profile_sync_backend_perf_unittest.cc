@@ -294,6 +294,124 @@ TEST_F(ProfileSyncBackendPerfTest,
   EXPECT_TRUE(std::get<RemoteTabRecord>(stored).selected_in_window);
 }
 
+// Close a window, then open the same page in another one: the page keeps its
+// tree node but gets a new presence row.
+TEST_F(ProfileSyncBackendPerfTest, ReopenedPageReplacesItsDetachedPresence) {
+  EnableSharedTabWriteAuthority();
+  const base::Time now = base::Time::Now();
+  const WorkspaceRecord workspace{.id = Id(50),
+                                  .name = "Main",
+                                  .sort_key = "0",
+                                  .created_at = now,
+                                  .modified_at = now,
+                                  .version = {.stamp = TickClock(now)}};
+  ASSERT_EQ(SyncStore::Result::kOk, store().PutLocalRecord(workspace));
+  for (const unsigned page : {51u, 52u}) {
+    ASSERT_EQ(SyncStore::Result::kOk,
+              store().PutLocalRecord(
+                  TreeNodeRecord{.id = Id(page),
+                                 .workspace_id = workspace.id,
+                                 .kind = TreeNodeKind::kPage,
+                                 .title = "Page",
+                                 .url = "https://page.example/",
+                                 .sort_key = "0",
+                                 .created_at = now,
+                                 .modified_at = now,
+                                 .version = {.stamp = TickClock(now)},
+                                 .target_kind = SharedTabTargetKind::kWeb}));
+  }
+  const auto capture = [&](uint64_t generation, const std::string& window,
+                           std::vector<std::pair<unsigned, unsigned>> tabs) {
+    SharedTabCaptureRequest request;
+    request.capture.generation = generation;
+    request.capture.status = LocalTabCaptureStatus::kComplete;
+    request.window_keys[window] = {};
+    for (const auto& [presence, page] : tabs) {
+      const std::string key = window + base::StringPrintf(":%u", presence);
+      request.window_keys[window].insert(key);
+      request.capture.tabs.push_back(
+          {.stable_key = key,
+           .sync_id = Id(presence),
+           .workspace_id = workspace.id,
+           .url = "https://page.example/",
+           .title = "Page",
+           .tree_node_id = Id(page),
+           .target_kind = SharedTabTargetKind::kWeb});
+    }
+    request.authorization = Approved();
+    backend().BeginSharedTabCapture(generation);
+    return backend().ApplySharedTabCapture(std::move(request)).disposition;
+  };
+  const auto is_closed = [&](unsigned presence) {
+    SyncRecord stored;
+    EXPECT_EQ(SyncStore::Result::kOk,
+              store().GetRecord(EntityType::kRemoteTab, Id(presence), &stored));
+    return IsTombstone(stored);
+  };
+  ASSERT_EQ(SharedTabCaptureDisposition::kApplied,
+            capture(1, "first", {{61, 51}, {62, 52}}));
+  EXPECT_EQ(SharedTabCaptureDisposition::kApplied,
+            capture(2, "second", {{63, 51}}));
+  EXPECT_TRUE(is_closed(61));
+  EXPECT_FALSE(is_closed(63));
+  // The other page of the closed window was not opened again.
+  EXPECT_FALSE(is_closed(62));
+  // Publishing goes on, also for later closes.
+  EXPECT_EQ(SharedTabCaptureDisposition::kApplied, capture(3, "second", {}));
+  EXPECT_TRUE(is_closed(63));
+}
+
+TEST_F(ProfileSyncBackendPerfTest, DecodedRecordsFollowEveryWrite) {
+  const base::Time now = base::Time::Now();
+  const auto names = [&] {
+    std::vector<SyncRecord> records;
+    EXPECT_EQ(SyncStore::Result::kOk,
+              store().GetRecords(EntityType::kWorkspace, &records));
+    std::vector<std::string> result;
+    for (const auto& record : records) {
+      result.push_back(std::get<WorkspaceRecord>(record).name);
+    }
+    return result;
+  };
+  WorkspaceRecord workspace{.id = Id(70),
+                            .name = "Before",
+                            .sort_key = "0",
+                            .created_at = now,
+                            .modified_at = now,
+                            .version = {.stamp = TickClock(now)}};
+  EXPECT_TRUE(names().empty());
+  ASSERT_EQ(SyncStore::Result::kOk, store().PutLocalRecord(workspace));
+  EXPECT_EQ(std::vector<std::string>{"Before"}, names());
+
+  // A batch that rolls back after its first row was written leaves no trace.
+  workspace.name = "Rolled back";
+  workspace.version = {.stamp = TickClock(now)};
+  int calls = 0;
+  EXPECT_EQ(SyncStore::Result::kNotAuthorized,
+            store().PutLocalBatch(
+                {workspace}, base::BindRepeating(
+                                 [](int* calls) { return ++*calls == 1; },
+                                 base::Unretained(&calls))));
+  EXPECT_EQ(std::vector<std::string>{"Before"}, names());
+
+  workspace.name = "After";
+  workspace.version = {.stamp = TickClock(now)};
+  ASSERT_EQ(SyncStore::Result::kOk, store().PutLocalRecord(workspace));
+  EXPECT_EQ(std::vector<std::string>{"After"}, names());
+}
+
+TEST_F(ProfileSyncBackendPerfTest, IdlePollWakesNobody) {
+  ASSERT_EQ(SyncStore::Result::kOk,
+            store().ApplyRemoteBatch({.next_change_token = "t"}, Approved()));
+  CountingStoreObserver observer;
+  store().AddObserver(&observer);
+  EXPECT_EQ(SyncStore::Result::kOk,
+            store().ApplyRemoteBatch({.next_change_token = "t"}, Approved()));
+  EXPECT_EQ(SyncStore::Result::kOk, store().ClearRetry());
+  EXPECT_EQ(0, observer.notifications);
+  store().RemoveObserver(&observer);
+}
+
 TEST_F(ProfileSyncBackendPerfTest,
        AddHistoryVisitWritesSingleRecordWithoutFullStateRoundtrip) {
   const base::Time now = base::Time::Now();

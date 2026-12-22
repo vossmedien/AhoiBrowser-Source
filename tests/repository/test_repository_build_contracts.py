@@ -210,6 +210,14 @@ class RepositoryBuildContractTests(unittest.TestCase):
             text = (ROOT / entry).read_text(encoding="utf-8")
             self.assertIn("ahoi_require_chromium_build_host", text, entry)
 
+    def test_release_build_requires_sparkle_values_before_compilation(self):
+        ahoi = (ROOT / "scripts/build-ahoi.sh").read_text(encoding="utf-8")
+        guard = ahoi.index("release builds need AHOI_SPARKLE_FEED_URL")
+        self.assertLess(guard, ahoi.index("ahoi_select_xcode"))
+        self.assertLess(
+            guard, ahoi.index("build-chromium-with-dependency-workarounds.sh")
+        )
+
     def test_fetch_and_build_rerun_hooks_under_the_pinned_toolchain(self):
         fetch = (ROOT / "scripts/fetch-chromium.sh").read_text(encoding="utf-8")
         hooks = (ROOT / "scripts/run-chromium-hooks.sh").read_text(
@@ -279,7 +287,7 @@ class RepositoryBuildContractTests(unittest.TestCase):
         rust_workaround = config["chromiumRustDepfileSpacePaths"]
         self.assertEqual("apply", rust_workaround["mode"])
         self.assertEqual(
-            "5a8465c2f0d8a642643ed08b19b7070c354b5cad",
+            "5889dad322d30e3302e2bdaed2c4ad7cdb46a4a6",
             rust_workaround["upstreamCommit"],
         )
         self.assertEqual(
@@ -311,7 +319,7 @@ class RepositoryBuildContractTests(unittest.TestCase):
         workaround = config["v8InspectorProtocolRelativeDepfilePaths"]
         self.assertEqual("upstream", workaround["mode"])
         self.assertEqual(
-            "f5349d9e6131bae953ae813abecd43949782069b",
+            "0270a46d728e10b4a1c09f079da0fcf6b4bd2ff8",
             workaround["upstreamCommit"],
         )
         self.assertEqual(
@@ -412,27 +420,27 @@ class RepositoryBuildContractTests(unittest.TestCase):
     def test_xcode27_is_development_and_release_reference(self):
         toolchain = load_json("config/toolchain.json")
         compatible = toolchain["xcode"]["compatibleDevelopment"]
-        self.assertEqual("27.2", toolchain["xcode"]["requiredVersion"])
-        self.assertEqual("27B52", toolchain["xcode"]["requiredBuild"])
-        self.assertEqual("27.2", compatible["version"])
-        self.assertEqual("27B52", compatible["build"])
+        self.assertEqual("27.3", toolchain["xcode"]["requiredVersion"])
+        self.assertEqual("27C47", toolchain["xcode"]["requiredBuild"])
+        self.assertEqual("27.3", compatible["version"])
+        self.assertEqual("27C47", compatible["build"])
         self.assertEqual(
-            "/Applications/Xcode.app/Contents/Developer",
+            "/Applications/Xcode-27.3.app/Contents/Developer",
             compatible["developerDirectory"],
         )
         self.assertIn("latest stable Xcode", compatible["scope"])
         macos_sdk = toolchain["sdks"]["macOS"]
-        self.assertEqual("27.2", macos_sdk["testedVersion"])
-        self.assertEqual("26B118", macos_sdk["pinnedReferenceBuild"])
+        self.assertEqual("27.3", macos_sdk["testedVersion"])
+        self.assertEqual("26C57", macos_sdk["pinnedReferenceBuild"])
         self.assertEqual("27.0", macos_sdk["chromiumOfficialVersion"])
         self.assertEqual("26A425", macos_sdk["chromiumOfficialBuild"])
-        self.assertEqual("27.2", macos_sdk["compatibleDevelopmentVersion"])
-        self.assertEqual("26B118", macos_sdk["compatibleDevelopmentBuild"])
+        self.assertEqual("27.3", macos_sdk["compatibleDevelopmentVersion"])
+        self.assertEqual("26C57", macos_sdk["compatibleDevelopmentBuild"])
         ios_sdk = toolchain["sdks"]["iOS"]
-        self.assertEqual("27.2", ios_sdk["testedVersion"])
-        self.assertEqual("24B8118", ios_sdk["pinnedReferenceBuild"])
-        self.assertEqual("27.2", ios_sdk["compatibleDevelopmentVersion"])
-        self.assertEqual("24B8118", ios_sdk["compatibleDevelopmentBuild"])
+        self.assertEqual("27.3", ios_sdk["testedVersion"])
+        self.assertEqual("24C60", ios_sdk["pinnedReferenceBuild"])
+        self.assertEqual("27.3", ios_sdk["compatibleDevelopmentVersion"])
+        self.assertEqual("24C60", ios_sdk["compatibleDevelopmentBuild"])
         self.assertNotIn("testedBuild", ios_sdk)
         builder = (ROOT / "scripts/build-ahoi.sh").read_text(encoding="utf-8")
         self.assertIn("dev)", builder)
@@ -458,8 +466,8 @@ class RepositoryBuildContractTests(unittest.TestCase):
 
         helper_script = ROOT / "scripts/lib/common.sh"
         for mode, expected in (
-            ("pinned-reference", ("27.2", "26B118", "27.2", "24B8118")),
-            ("compatible-development", ("27.2", "26B118", "27.2", "24B8118")),
+            ("pinned-reference", ("27.3", "26C57", "27.3", "24C60")),
+            ("compatible-development", ("27.3", "26C57", "27.3", "24C60")),
         ):
             with self.subTest(toolchain_mode=mode):
                 completed = subprocess.run(

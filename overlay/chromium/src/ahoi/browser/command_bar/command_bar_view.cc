@@ -68,9 +68,6 @@ namespace ahoi {
 
 namespace {
 
-// Five local rows plus the opt-in web group.
-constexpr size_t kMaximumSuggestionCount = 5u + kMaximumWebSuggestions;
-
 bool HasSameSuggestionIdentity(const CommandBarSuggestion& left,
                                const CommandBarSuggestion& right) {
   if (left.kind != right.kind) {
@@ -140,7 +137,6 @@ void CommandBarTextfield::ExecuteCommand(int command_id, int event_flags) {
 BEGIN_METADATA(CommandBarTextfield)
 END_METADATA
 
-
 CommandBarView::CommandBarView(CommandBarDisposition disposition,
                                std::u16string placeholder,
                                SuggestionsCallback suggestions_callback,
@@ -166,10 +162,9 @@ CommandBarView::CommandBarView(CommandBarDisposition disposition,
   input_shell->SetPreferredSize(
       gfx::Size(visual_style::kCommandBarContentWidth,
                 visual_style::kCommandBarInputHeight));
-  input_shell->SetBackground(
-      CreateCommandBarSurface(CommandBarColor::kInputFill,
-                              visual_style::kCommandBarInputCornerRadius,
-                              CommandBarColor::kDivider));
+  input_shell->SetBackground(CreateCommandBarSurface(
+      CommandBarColor::kInputFill, visual_style::kCommandBarInputCornerRadius,
+      CommandBarColor::kDivider));
   auto* input_layout =
       input_shell->SetLayoutManager(std::make_unique<views::BoxLayout>(
           views::BoxLayout::Orientation::kHorizontal,
@@ -197,16 +192,15 @@ CommandBarView::CommandBarView(CommandBarDisposition disposition,
   site_search_label_->SetVisible(false);
   initial_placeholder_ = placeholder;
 
-  textfield_ =
-      input_shell->AddChildView(std::make_unique<CommandBarTextfield>(
-          base::BindRepeating(&CommandBarView::PasteAndGo,
-                              base::Unretained(this))));
+  textfield_ = input_shell->AddChildView(
+      std::make_unique<CommandBarTextfield>(base::BindRepeating(
+          &CommandBarView::PasteAndGo, base::Unretained(this))));
   textfield_->SetController(this);
   textfield_->SetPlaceholderText(placeholder);
   textfield_->SetAccessibleName(placeholder);
   textfield_->SetBorder(nullptr);
-  textfield_->SetFontList(CommandBarFont(
-      visual_style::kCommandBarInputFontSize, gfx::Font::Weight::MEDIUM));
+  textfield_->SetFontList(CommandBarFont(visual_style::kCommandBarInputFontSize,
+                                         gfx::Font::Weight::MEDIUM));
   // Replaced by the resolved input fill in OnThemeChanged().
   textfield_->SetBackgroundColor(visual_style::kRaisedSurface);
   textfield_->SetTextColorId(visual_style::kText);
@@ -224,7 +218,7 @@ CommandBarView::CommandBarView(CommandBarDisposition disposition,
   results_view->GetViewAccessibility().SetRole(ax::mojom::Role::kListBox);
   results_view_ = AddChildView(std::move(results_view));
   layout->SetFlexForView(results_view_, 1);
-  AddChildView(CreateCommandBarKeyHints());
+  key_hints_ = AddChildView(CreateCommandBarKeyHints());
 
   const ui::AXPlatformNodeId textfield_id =
       textfield_->GetViewAccessibility().GetUniqueId();
@@ -405,8 +399,8 @@ bool CommandBarView::HandleKeyEvent(views::Textfield* sender,
       return MoveSelection(key_event.IsShiftDown() ? -1 : 1,
                            /*request_focus=*/false);
     case ui::VKEY_RETURN:
-      accept_override_ = ReturnKeyDisposition(key_event.IsShiftDown(),
-                                              key_event.IsAltDown());
+      accept_override_ =
+          ReturnKeyDisposition(key_event.IsShiftDown(), key_event.IsAltDown());
       return AcceptSelection();
     case ui::VKEY_BACK:
       if (site_search_provider_ && textfield_->GetText().empty()) {
@@ -420,198 +414,6 @@ bool CommandBarView::HandleKeyEvent(views::Textfield* sender,
     default:
       return false;
   }
-}
-
-void CommandBarView::RebuildSuggestions(bool prefer_input_fallback) {
-  // Measured by tools/perf (PERF-03): keystroke to rebuilt result rows.
-  TRACE_EVENT("browser", "Ahoi.CommandBar.RebuildSuggestions");
-  // A shown inline completion is no query: the rows stay those of the typed
-  // text, and no completed address reaches the suggest service.
-  const std::u16string input = TypedText();
-  suggestions_ = suggestions_callback_.Run(input);
-  if (suggestions_.size() > kMaximumSuggestionCount) {
-    suggestions_.resize(kMaximumSuggestionCount);
-  }
-  // Clear the relation before destroying its previous target. Besides keeping
-  // the accessibility tree coherent during replacement, resetting the index
-  // prevents SelectIndex() from applying old selection state to a new row.
-  textfield_->GetViewAccessibility().ClearActiveDescendant();
-  selected_index_.reset();
-  rows_.clear();
-  results_view_->RemoveAllChildViews();
-
-  selection_by_user_ = false;
-  // Rows built under a resting pointer must not take the selection from it.
-  pointer_origin_ = cursor_point_provider_
-                        ? std::make_optional(cursor_point_provider_.Run())
-                    : display::Screen::Get()
-                        ? std::make_optional(
-                              display::Screen::Get()->GetCursorScreenPoint())
-                        : std::nullopt;
-  pointer_armed_ = false;
-  for (size_t index = 0; index < suggestions_.size(); ++index) {
-    // Headers and the hairline between the groups are no options, so the
-    // list's positions run on across both groups.
-    const CommandBarSuggestion& current = suggestions_[index];
-    const CommandBarSuggestion* const previous =
-        index > 0u ? &suggestions_[index - 1u] : nullptr;
-    if (current.group != CommandBarSuggestionGroup::kNone &&
-        (!previous || previous->group != current.group)) {
-      AddGroupHeader(current.group, current);
-    } else if (current.group == CommandBarSuggestionGroup::kNone && previous &&
-               IsWebSuggestion(*previous) != IsWebSuggestion(current)) {
-      AddGroupHeader(CommandBarSuggestionGroup::kNone, current);
-    }
-    auto row = std::make_unique<CommandBarResultRow>(
-        suggestions_[index],
-        base::BindRepeating(
-            [](base::WeakPtr<CommandBarView> command_bar, size_t row_index,
-               const ui::Event&) {
-              if (!command_bar) {
-                return;
-              }
-              command_bar->SelectIndex(row_index, /*request_focus=*/false);
-              // Executing a result may activate another window or create a
-              // native tab, either of which can synchronously destroy this
-              // bubble. Run after Button::NotifyClick() has unwound so Cocoa
-              // never continues dispatching through a deleted result row.
-              base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-                  FROM_HERE,
-                  base::BindOnce(
-                      [](base::WeakPtr<CommandBarView> deferred_bar) {
-                        if (deferred_bar) {
-                          deferred_bar->AcceptSelection();
-                        }
-                      },
-                      command_bar));
-            },
-            weak_ptr_factory_.GetWeakPtr(), index),
-        base::BindRepeating(&CommandBarView::OnResultPointer,
-                            base::Unretained(this), index),
-        base::BindRepeating(&CommandBarView::HandleResultKeyEvent,
-                            base::Unretained(this), index));
-    row->GetViewAccessibility().SetPosInSet(static_cast<int>(index + 1));
-    row->GetViewAccessibility().SetSetSize(
-        static_cast<int>(suggestions_.size()));
-    rows_.push_back(results_view_->AddChildView(std::move(row)));
-  }
-
-  std::optional<size_t> selection;
-  if (!suggestions_.empty()) {
-    // The marked default; without one the first row that is no engine
-    // suggestion or guessed site, which never become the Enter target
-    // implicitly.
-    auto default_row =
-        std::ranges::find_if(suggestions_, &CommandBarSuggestion::is_default);
-    if (default_row == suggestions_.end()) {
-      default_row = std::ranges::find_if_not(suggestions_, &IsWebSuggestion);
-    }
-    if (default_row != suggestions_.end()) {
-      selection = static_cast<size_t>(default_row - suggestions_.begin());
-    }
-    if (prefer_input_fallback) {
-      const auto it = std::ranges::find(
-          suggestions_, CommandBarSuggestionKind::kInputFallback,
-          &CommandBarSuggestion::kind);
-      if (it != suggestions_.end()) {
-        selection = static_cast<size_t>(it - suggestions_.begin());
-      }
-    }
-  }
-  SelectIndex(selection, /*request_focus=*/false);
-  if (!refreshing_) {
-    UpdatePreview();
-  }
-  results_view_->InvalidateLayout();
-  InvalidateLayout();
-  // InvalidateLayout() alone only begins a compositor frame; without damage
-  // it ends as "no update" and the new rows waited for an unrelated paint
-  // such as the caret blink (Crest H3 trace on build 45: ~350-410 ms).
-  SchedulePaint();
-}
-
-void CommandBarView::AddGroupHeader(CommandBarSuggestionGroup group,
-                                    const CommandBarSuggestion& first_row) {
-  if (group != CommandBarSuggestionGroup::kWeb && !rows_.empty()) {
-    results_view_->AddChildView(std::make_unique<CommandBarDivider>(
-        CommandBarColor::kDivider,
-        gfx::Insets::VH(visual_style::kCommandBarDividerVerticalMargin,
-                        visual_style::kCommandBarDividerHorizontalMargin)));
-  }
-  if (group == CommandBarSuggestionGroup::kWeb) {
-    results_view_->AddChildView(CreateCommandBarGroupHeader(
-        l10n_util::GetStringUTF16(IDS_AHOI_COMMAND_BAR_GROUP_WEB),
-        first_row.engine_name.empty()
-            ? std::u16string()
-            : l10n_util::GetStringFUTF16(IDS_AHOI_COMMAND_BAR_GROUP_WEB_SOURCE,
-                                         first_row.engine_name),
-        visual_style::kCommandBarGroupHeaderTopInset));
-  } else if (group == CommandBarSuggestionGroup::kLocal) {
-    results_view_->AddChildView(CreateCommandBarGroupHeader(
-        l10n_util::GetStringUTF16(IDS_AHOI_COMMAND_BAR_GROUP_LOCAL),
-        std::u16string(), visual_style::kCommandBarLocalGroupHeaderTopInset));
-  }
-}
-
-void CommandBarView::UpdatePreview() {
-  if (!preview_callback_) {
-    return;
-  }
-  if (selection_by_user_ && selected_index_.has_value() &&
-      *selected_index_ < suggestions_.size() &&
-      *selected_index_ < rows_.size()) {
-    preview_callback_.Run(&suggestions_[*selected_index_],
-                          rows_[*selected_index_].get());
-  } else {
-    preview_callback_.Run(nullptr, nullptr);
-  }
-}
-
-void CommandBarView::SelectIndex(std::optional<size_t> index,
-                                 bool request_focus,
-                                 bool by_user) {
-  if (index.has_value() && *index >= rows_.size()) {
-    index.reset();
-  }
-  const bool changed =
-      index != selected_index_ || by_user != selection_by_user_;
-  selection_by_user_ = by_user && index.has_value();
-  if (selected_index_ && index != selected_index_ && *selected_index_ < rows_.size()) {
-    rows_[*selected_index_]->SetCommandBarSelected(false);
-  }
-
-  selected_index_ = index;
-  if (!selected_index_.has_value()) {
-    textfield_->GetViewAccessibility().ClearActiveDescendant();
-    if (changed && !refreshing_) {
-      UpdatePreview();
-    }
-    return;
-  }
-
-  CommandBarResultRow* row = rows_[*selected_index_];
-  row->SetCommandBarSelected(true);
-  row->ScrollViewToVisible();
-  textfield_->GetViewAccessibility().SetActiveDescendant(*row);
-  if (request_focus) {
-    row->RequestFocus();
-  }
-  if (changed && !refreshing_) {
-    UpdatePreview();
-  }
-}
-
-bool CommandBarView::MoveSelection(int delta, bool request_focus) {
-  if (rows_.empty()) {
-    return false;
-  }
-  const int row_count = static_cast<int>(rows_.size());
-  int selected = selected_index_.has_value()
-                     ? static_cast<int>(*selected_index_)
-                     : (delta > 0 ? -1 : 0);
-  selected = (selected + delta + row_count) % row_count;
-  SelectIndex(static_cast<size_t>(selected), request_focus, /*by_user=*/true);
-  return true;
 }
 
 bool CommandBarView::AcceptSelection() {
@@ -697,25 +499,6 @@ bool CommandBarView::HandleResultKeyEvent(size_t index,
       return true;
     default:
       return false;
-  }
-}
-
-void CommandBarView::OnResultPointer(size_t index,
-                                     std::optional<gfx::Point> screen_point) {
-  if (screen_point.has_value() && !pointer_armed_) {
-    if (!pointer_origin_.has_value()) {
-      pointer_origin_ = screen_point;
-      return;
-    }
-    const gfx::Vector2d moved = *screen_point - *pointer_origin_;
-    if (std::abs(moved.x()) < kHoverSlop && std::abs(moved.y()) < kHoverSlop) {
-      return;
-    }
-    pointer_armed_ = true;
-  }
-  // Moving within a row must not relayout the keycap or reset VoiceOver.
-  if (index != selected_index_ || !selection_by_user_) {
-    SelectIndex(index, /*request_focus=*/false, /*by_user=*/true);
   }
 }
 

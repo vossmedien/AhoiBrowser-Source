@@ -1,4 +1,4 @@
-"NSCameraUsageDescription" = "AhoiBrowser fragt nur, wenn eine von dir verwendete Website die Kamera anfordert.";
+"NSCameraUsageDescription" = "AhoiBrowser nutzt die Kamera zum Scannen von QR-Codes oder wenn du einer Website den Zugriff erlaubst.";
 "NSFaceIDUsageDescription" = "AhoiBrowser verwendet Face ID nur, wenn du den privaten Browserbereich entsperrst.";
 "NSMicrophoneUsageDescription" = "AhoiBrowser fragt nur, wenn eine von dir verwendete Website das Mikrofon anfordert.";
 "NSMotionUsageDescription" = "AhoiBrowser fragt nur, wenn eine von dir verwendete Website Bewegungssensoren anfordert.";

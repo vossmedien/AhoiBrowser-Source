@@ -15,14 +15,14 @@
     }
   },
   "xcode": {
-    "requiredVersion": "27.2",
-    "requiredBuild": "27B52",
-    "developerDirectory": "/Applications/Xcode.app/Contents/Developer",
+    "requiredVersion": "27.3",
+    "requiredBuild": "27C47",
+    "developerDirectory": "/Applications/Xcode-27.3.app/Contents/Developer",
     "compatibleDevelopment": {
-      "version": "27.2",
-      "build": "27B52",
-      "developerDirectory": "/Applications/Xcode.app/Contents/Developer",
-      "scope": "user decision 2026-10-16: use only the latest stable Xcode; current Xcode 27.2/27B52 applies to development with exact SDK/build checks and distinct per-mode provenance"
+      "version": "27.3",
+      "build": "27C47",
+      "developerDirectory": "/Applications/Xcode-27.3.app/Contents/Developer",
+      "scope": "user decision 2026-10-16: use only the latest stable Xcode; current Xcode 27.3/27C47 applies to development with exact SDK/build checks and distinct per-mode provenance"
     }
   },
   "python": {
@@ -30,19 +30,19 @@
   },
   "sdks": {
     "macOS": {
-      "testedVersion": "27.2",
-      "pinnedReferenceBuild": "26B118",
+      "testedVersion": "27.3",
+      "pinnedReferenceBuild": "26C57",
       "chromiumOfficialVersion": "27.0",
       "chromiumOfficialBuild": "26A425",
-      "compatibleDevelopmentVersion": "27.2",
-      "compatibleDevelopmentBuild": "26B118",
+      "compatibleDevelopmentVersion": "27.3",
+      "compatibleDevelopmentBuild": "26C57",
       "scope": ""
     },
     "iOS": {
-      "testedVersion": "27.2",
-      "pinnedReferenceBuild": "24B8118",
-      "compatibleDevelopmentVersion": "27.2",
-      "compatibleDevelopmentBuild": "24B8118"
+      "testedVersion": "27.3",
+      "pinnedReferenceBuild": "24C60",
+      "compatibleDevelopmentVersion": "27.3",
+      "compatibleDevelopmentBuild": "24C60"
     }
   },
   "buildTools": {

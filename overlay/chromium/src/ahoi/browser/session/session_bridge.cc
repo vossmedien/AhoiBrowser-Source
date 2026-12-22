@@ -21,14 +21,11 @@
 #include "base/check.h"
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
-#include "base/location.h"
 #include "base/logging.h"
 #include "base/strings/strcat.h"
-#include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
-#include "components/prefs/pref_service.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/sessions/session_restore.h"
@@ -39,6 +36,7 @@
 #include "chrome/browser/ui/tabs/tab_enums.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/common/webui_url_constants.h"
+#include "components/prefs/pref_service.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/base/base_window.h"
@@ -367,6 +365,11 @@ void SessionBridge::ScheduleTabTreePersistence() {
     CancelPendingSyncedTabTreeApply();
   }
   if (!tab_tree_ready_ || !persistence_enabled_ || shutting_down_) {
+    return;
+  }
+  // Bounded from the first change: a page that keeps changing its title would
+  // otherwise postpone the save, and with it every capture, without end.
+  if (persistence_timer_.IsRunning()) {
     return;
   }
   persistence_timer_.Start(FROM_HERE, base::Milliseconds(250),

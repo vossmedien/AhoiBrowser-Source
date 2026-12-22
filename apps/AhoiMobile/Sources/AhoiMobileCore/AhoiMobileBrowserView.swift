@@ -5,6 +5,12 @@ import UIKit
 import Combine
 import AhoiCloudKitSpike
 
+struct MobileNewTabRequest {
+    let workspaceID: WorkspaceID?
+    let mode: MobileBrowsingMode
+    let startsPrivateSession: Bool
+}
+
 public struct AhoiMobileBrowserView: View {
     @ObservedObject var companionModel: CompanionAppModel
     @ObservedObject var browser: MobileBrowserController
@@ -17,6 +23,8 @@ public struct AhoiMobileBrowserView: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.mobileBrowserCommandRouter) var commandRouter
+    @StateObject var harborMediaProbe = MobileHarborMediaProbe()
+    @AppStorage(MobileBrowserPreferences.harborHapticsKey) var harborHaptics = true
     @StateObject var presentationRouter = MobilePresentationRouter()
     @State var bookmarkCapture: MobileBookmarkCapture?
     @State var afterBrowserActions: (@MainActor () -> Void)?
@@ -29,9 +37,10 @@ public struct AhoiMobileBrowserView: View {
     /// like `renameTab`, so the cancel key closes it before the overview.
     @State var tabGroupSettingsPresented = false
     @State var addressText = ""
-    @State var addressSelection: TextSelection?
-    /// The iPad address card and its keyboard have gone (see `addressOverlay`).
-    @State var addressOverlayHidden = true
+    @State var addressFocusRequest = 0
+    /// A new-tab command has an editor, but no tab until it has a valid URL.
+    @State var pendingNewTab: MobileNewTabRequest?
+    @State var compactCollapsedFolders: Set<TreeNodeID> = []
     @State var tabSwitcherMode: MobileBrowsingMode = .normal
     /// The in-page find bar is page chrome, not a modal presentation: it keeps
     /// its state while a sheet covers the page (unchanged behaviour).
@@ -45,6 +54,13 @@ public struct AhoiMobileBrowserView: View {
     var searchEngineRawValue = MobileSearchEngine.duckDuckGo.rawValue
     /// See `MobileFirstRun.claim`; offered once, after the session loaded.
     let showsFirstRun: Bool
+    @State private var firstRunReady = false
+
+    private func offerIntroductionIfReady() {
+        guard firstRunReady, scenePhase == .active, !presentationRouter.hasPresentation,
+              !companionModel.defaults.bool(forKey: MobileFirstRun.presentedKey) else { return }
+        presentationRouter.present(.firstRun)
+    }
 
     public init(
         companionModel: CompanionAppModel,
@@ -78,7 +94,12 @@ public struct AhoiMobileBrowserView: View {
                 title: CompanionL10n.string("browser.private.cover.title", fallback: "Private browsing protected"),
                 message: CompanionL10n.string("browser.private.cover.message", fallback: "Return to AhoiBrowser to view this private tab."),
                 lock: privateLock, privateContentVisible: { isPrivateContentVisible },
-                presentationVisible: { isAnyPresentationVisible },
+                // Cover a private draft even before the first private tab exists.
+                // Only an existing session can end and invalidate its sheet.
+                presentationVisible: {
+                    isAnyPresentationVisible && !(presentationRouter.presentation == .address &&
+                        pendingNewTab?.startsPrivateSession == true)
+                },
                 prepareForInactive: { browser.prepareForInactiveScene() },
                 dismissPrivatePresentations: dismissPrivatePresentations).frame(width: 0, height: 0)
                 .id(ObjectIdentifier(privateLock)))
@@ -86,7 +107,8 @@ public struct AhoiMobileBrowserView: View {
             // UIKit's feedback generators stay silent when System Haptics is
             // off in Settings > Sounds & Haptics.
             .sensoryFeedback(trigger: browser.tabFeedback) { _, feedback in
-                switch feedback.kind {
+                guard harborHaptics else { return nil }
+                return switch feedback.kind {
                 case .none: nil
                 case .switched: .selection
                 case .closed: .impact(weight: .medium)
@@ -111,6 +133,7 @@ public struct AhoiMobileBrowserView: View {
     var privacyLayer: some View {
         ZStack {
             adaptiveBrowserLayout
+            compactSidebar.zIndex(8_000)
             addressOverlay
                 .zIndex(9_000)
             if privatePrivacyCoverPresented {
@@ -131,6 +154,9 @@ public struct AhoiMobileBrowserView: View {
 
     var lifecycleLayer: some View {
         privacyLayer.siteGroupLifecycle(browser)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { offerIntroductionIfReady() }
+        }
         .task {
             let launchArguments = ProcessInfo.processInfo.arguments
 #if DEBUG
@@ -153,19 +179,14 @@ public struct AhoiMobileBrowserView: View {
                 browser.linkRouting = await companionModel.loadSharedLinkRouting()?.source
             }
             await browser.load()
-            // Marked only when it is shown at once; otherwise the next launch offers it.
-            if showsFirstRun, !presentationRouter.hasPresentation,
-               MobileFirstRun.markPresented(defaults: companionModel.defaults) {
-                presentationRouter.present(.firstRun)
-            }
+            // SwiftUI can discard a sheet request made while a cold scene
+            // is still inactive. Claim it only when the sheet really appears.
+            firstRunReady = showsFirstRun
+            offerIntroductionIfReady()
             await companionModel.load()
 #if DEBUG
             if launchArguments.contains("-AhoiUITestFixture") {
-                // The fixture replaces the restored local population. Close
-                // that population through the product path first, so its
-                // temporary shared pages are tombstoned instead of returning
-                // as dormant tabs and inflating the requested tab count.
-                companionModel.suppressesDormantSharedMirrorsForUITestFixture = true
+                // Close the restored local population before installing the fixture.
                 await companionModel.closeAllPublishedMobileTabs()
                 for tab in browser.normalTabs {
                     _ = await companionModel.closePublishedMobileTab(tab) {}

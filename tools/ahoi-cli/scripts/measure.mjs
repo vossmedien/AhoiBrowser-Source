@@ -10,11 +10,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import { AcpClient } from '../../ahoi-mcp/src/acp-client.mjs';
-import {
-  assertSocketAvailable,
-  defaultSocketPath,
-  resolveToken,
-} from '../../ahoi-mcp/src/cli.mjs';
+import { resolveEndpoint } from '../../ahoi-mcp/src/cli.mjs';
 
 const FIXTURES = new URL('./fixtures/', import.meta.url);
 const PAGES = ['form.html', 'list-a.html', 'list-b.html'];
@@ -113,16 +109,12 @@ async function compareWithRefs({ call }, tabA, tabB) {
 }
 
 async function main(argv) {
-  const socketPath =
-    option(argv, '--socket') ?? process.env.AHOI_CONTROL_SOCKET ?? defaultSocketPath();
-  const token = await resolveToken({
-    options: { tokenFile: option(argv, '--token-file') },
+  const { socketPath, token } = await resolveEndpoint({
+    options: { socket: option(argv, '--socket'), tokenFile: option(argv, '--token-file') },
     env: process.env,
-    socketPath,
     stderr: process.stderr,
     label: 'measure',
   });
-  assertSocketAvailable(socketPath);
   const client = new AcpClient({ socketPath, token, clientName: 'ahoi measure' });
   const server = await serveFixtures();
   const base = `http://127.0.0.1:${server.address().port}/`;

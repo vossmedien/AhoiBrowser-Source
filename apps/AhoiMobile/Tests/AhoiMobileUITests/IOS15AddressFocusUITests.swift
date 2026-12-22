@@ -7,6 +7,234 @@ import XCTest
 /// focused. No fixture or iPad-only layout is required.
 final class IOS15AddressFocusUITests: MobileBrowserUITestCase {
     @MainActor
+    func testSyncedTemporaryRowBecomesALocalTabOnlyWhenOpened() {
+        let app = launchExactCandidate(arguments: ["-AhoiUITestFixture", "-AhoiUITestStructureSeed", "-AhoiUITestUnopened"])
+        defer { app.terminate() }
+        let tabs = app.buttons["browser.tabs"]
+        XCTAssertTrue(waitUntil(timeout: 8) { tabs.exists && tabs.value as? String == "1" })
+        tabs.tap()
+        let synced = app.descendants(matching: .any)["browser.tabs.synced"].firstMatch
+        XCTAssertTrue(synced.waitForExistence(timeout: 5))
+        let page = app.buttons["browser.tabs.synced.5eed0000-0000-4000-8000-000000000011"]
+        XCTAssertFalse(page.exists)
+        attachScreenshot(named: "synced-closed", of: app)
+        synced.tap()
+        XCTAssertTrue(page.waitForExistence(timeout: 5))
+        attachScreenshot(named: "synced-open", of: app)
+        page.tap()
+        XCTAssertTrue(waitUntil(timeout: 8) { tabs.exists && tabs.value as? String == "2" })
+        attachScreenshot(named: "synced-active", of: app)
+    }
+
+    @MainActor
+    func testCompactPaletteKeepsDraftAndFocusWhenMaximized() throws {
+        let app = launchExactCandidate(arguments: ["-AhoiUITestFixture", "-AhoiUITestColdTabs"])
+        defer { app.terminate() }
+        XCTAssertTrue(app.webViews.staticTexts["Ahoi fixture page"].waitForExistence(timeout: 10))
+        app.buttons["browser.more"].tap()
+        let blocker = app.switches["browser.actions.content-blocker"].firstMatch
+        XCTAssertTrue(waitUntil(timeout: 12) { blocker.exists && blocker.isEnabled })
+        attachScreenshot(named: "page-actions", of: app)
+        let share = app.buttons["browser.actions.share"]
+        let reader = app.buttons["browser.actions.reader"]
+        XCTAssertEqual(share.frame.width, reader.frame.width, accuracy: 2)
+        XCTAssertLessThan(abs(app.windows.firstMatch.frame.midX - (share.frame.minX + reader.frame.maxX) / 2), 8)
+        app.buttons["browser.actions.new-tab"].tap()
+        let field = app.textFields["browser.address.field"]
+        let card = app.descendants(matching: .any)["browser.address.overlay"]
+        let resize = app.buttons["browser.address.resize"]
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        XCTAssertTrue(waitUntil(timeout: 4) { hasKeyboardFocus(field) })
+        field.typeText("fixt")
+        let small = card.frame.height
+        let center = card.frame.midY
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists {
+            XCTAssertGreaterThan(keyboard.frame.minY - card.frame.maxY, 35)
+        } else {
+            XCTAssertEqual(center, app.windows.firstMatch.frame.midY, accuracy: 36)
+        }
+        let tab = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'browser.command.tab.'")).firstMatch
+        XCTAssertTrue(tab.label.contains("fixture.ahoibrowser.test"))
+        attachScreenshot(named: "palette-compact", of: app)
+        resize.tap()
+        XCTAssertTrue(waitUntil(timeout: 4) { card.frame.height > small + 20 })
+        XCTAssertEqual(field.value as? String, "fixt")
+        XCTAssertTrue(hasKeyboardFocus(field))
+        XCTAssertEqual(card.frame.midY, center, accuracy: 8)
+        XCTAssertTrue(app.buttons["browser.address.scan-qr"].exists)
+        attachScreenshot(named: "palette-expanded", of: app)
+        clearAddressEditor(field, in: app)
+        field.typeText("scale 419")
+        XCTAssertTrue(waitUntil(timeout: 4) { tab.exists && tab.label.contains("Ahoi Scale 419") })
+        attachScreenshot(named: "palette-large-library", of: app)
+        clearAddressEditor(field, in: app)
+        field.typeText("fixture.ahoibrowser.test/seite?q=123")
+        resize.tap()
+        XCTAssertTrue(waitUntil(timeout: 3) { abs(card.frame.height - small) < 2 })
+        XCTAssertTrue(hasKeyboardFocus(field))
+        XCTAssertEqual(field.value as? String, "fixture.ahoibrowser.test/seite?q=123")
+        app.buttons["browser.address.cancel"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 3))
+    }
+
+    @MainActor
+    func testCalculatorBangAndDocumentHaveExplicitLocalPreviews() throws {
+        let app = launchExactCandidate(arguments: ["-AhoiUITestFixture"])
+        defer { app.terminate() }
+        XCTAssertTrue(app.webViews.staticTexts["Ahoi fixture page"].waitForExistence(timeout: 10))
+        openAddressEditor(in: app)
+        let field = app.textFields["browser.address.field"]
+        let primary = app.buttons["browser.search.navigate"]
+        for (input, expected, name) in [("!w Ostsee", "Wikipedia", "bang"), ("docs.new", "Google", "document"),
+                                         ("3 m in cm", "300 cm", "conversion"), ("(8+6)*3", "42", "calculator")] {
+            clearAddressEditor(field, in: app)
+            field.typeText(input)
+            XCTAssertTrue(waitUntil(timeout: 4) { primary.exists && primary.label.contains(expected) })
+            attachScreenshot(named: "command-" + name, of: app)
+        }
+        primary.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(app.webViews.staticTexts["Ahoi fixture page"].exists)
+    }
+
+    @MainActor
+    func testCommandLSelectsDraftWithoutChangingPrivateDestination() {
+        let app = launchExactCandidate(arguments: ["-AhoiUITestFixture"])
+        defer { app.terminate() }
+        XCTAssertTrue(app.webViews.staticTexts["Ahoi fixture page"].waitForExistence(timeout: 10))
+        app.buttons["browser.more"].tap()
+        app.buttons["browser.new-private-tab"].tap()
+        let field = app.textFields["browser.address.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        field.typeText("private-draft")
+        XCTAssertFalse(app.buttons["browser.command.filter.library"].exists)
+        app.typeKey("l", modifierFlags: .command)
+        XCTAssertTrue(waitUntil(timeout: 4) {
+            field.exists && field.value as? String == "private-draft" && hasKeyboardFocus(field)
+        })
+        field.typeText("fixt")
+        XCTAssertEqual(field.value as? String, "fixt")
+        XCTAssertFalse(app.buttons["browser.command.filter.library"].exists)
+        XCTAssertFalse(app.buttons["browser.search.navigate"].label.contains("fixture.ahoibrowser.test"))
+        attachScreenshot(named: "command-private-reselected", of: app)
+    }
+
+    @MainActor
+    func testPrivateCommandWindowDoesNotOfferNormalMatches() throws {
+        let app = launchExactCandidate(arguments: ["-AhoiUITestFixture"])
+        defer { app.terminate() }
+        XCTAssertTrue(app.buttons["browser.more"].waitForExistence(timeout: 10))
+        app.buttons["browser.more"].tap()
+        XCTAssertTrue(app.buttons["browser.new-private-tab"].waitForExistence(timeout: 5))
+        app.buttons["browser.new-private-tab"].tap()
+        let field = app.textFields["browser.address.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["browser.address.clear"].exists)
+        field.typeText("fixt")
+        XCTAssertTrue(app.buttons["browser.search.navigate"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["browser.command.filter.library"].exists)
+        XCTAssertFalse(app.buttons["browser.command.search"].exists)
+        XCTAssertFalse(app.buttons["browser.search.navigate"].label.contains("fixture.ahoibrowser.test"))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'browser.command.tab.'")).firstMatch.exists)
+        attachScreenshot(named: "command-private", of: app)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        XCTAssertEqual(field.value as? String, "fixt")
+        XCTAssertFalse(app.buttons["browser.command.filter.library"].exists)
+        attachScreenshot(named: "command-private-resumed", of: app)
+        field.tap()
+        clearAddressEditor(field, in: app)
+        field.typeText("2+2")
+        let result = app.buttons["browser.search.navigate"]
+        XCTAssertTrue(waitUntil(timeout: 4) { result.exists && result.label.contains("4") })
+        field.typeText("\n")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(app.webViews.staticTexts["Ahoi fixture page"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["browser.address.private"].exists)
+    }
+
+    @MainActor
+    func testNewTabPaletteFindsHomeAndPresentsSettings() throws {
+        let app = launchExactCandidate(arguments: ["-AhoiUITestFixture", "-AhoiUITestNormalTabCount", "3"])
+        defer { app.terminate() }
+        XCTAssertTrue(app.webViews.staticTexts["Ahoi fixture page"].waitForExistence(timeout: 10))
+        openAddressEditor(in: app)
+        let field = app.textFields["browser.address.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        clearAddressEditor(field, in: app)
+        field.typeText("fixt")
+        let home = app.buttons["browser.search.navigate"]
+        XCTAssertTrue(waitUntil(timeout: 5) { home.label.contains("fixture.ahoibrowser.test") })
+        XCTAssertTrue(app.buttons["browser.command.search"].exists)
+        attachScreenshot(named: "command-home", of: app)
+        app.buttons["browser.command.filter.tabs"].tap()
+        XCTAssertFalse(home.exists)
+        let tab = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'browser.command.tab.'")).firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 3))
+        attachScreenshot(named: "command-tabs", of: app)
+        clearAddressEditor(field, in: app)
+        app.buttons["browser.command.filter.actions"].tap()
+        field.typeText("Sett")
+        let settings = app.buttons["browser.command.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 4))
+        attachScreenshot(named: "command-actions", of: app)
+        settings.tap()
+        XCTAssertTrue(app.buttons["settings.done"].waitForExistence(timeout: 6))
+        app.buttons["settings.done"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 3))
+    }
+
+    @MainActor
+    func testHardwareNewTabOpensFocusedPalette() throws {
+        let app = launchExactCandidate(arguments: ["-AhoiUITestFixture"])
+        defer { app.terminate() }
+        XCTAssertTrue(app.webViews.staticTexts["Ahoi fixture page"].waitForExistence(timeout: 10))
+        app.typeKey("t", modifierFlags: .command)
+        let field = app.textFields["browser.address.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitUntil(timeout: 4) { hasKeyboardFocus(field) })
+        XCTAssertFalse(app.buttons["browser.address.clear"].exists)
+        attachScreenshot(named: "command-new", of: app)
+        // Keep the entire sequence on a hardware keyboard. typeText switches
+        // back to the software keyboard between Command-T and Tab.
+        for key in "fixt" { app.typeKey(String(key), modifierFlags: []) }
+        XCTAssertEqual(field.value as? String, "fixt")
+        let tab = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'browser.command.tab.'")).firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 3))
+        app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: [])
+        XCTAssertTrue(waitUntil(timeout: 3) { tab.isSelected })
+        attachScreenshot(named: "command-selected", of: app)
+        XCTAssertTrue(hasKeyboardFocus(field))
+        // On iOS the text input system commits LF. The XCTest Return
+        // constant synthesizes CR without a submit on the simulator.
+        app.typeKey("\n", modifierFlags: [])
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        attachScreenshot(named: "command-after-return", of: app)
+        XCTAssertTrue(app.webViews.staticTexts["Ahoi fixture page"].waitForExistence(timeout: 6))
+    }
+
+    @MainActor
+    func testFieldSubmissionUsesHighlightedTab() throws {
+        let app = launchExactCandidate(arguments: ["-AhoiUITestFixture"])
+        defer { app.terminate() }
+        XCTAssertTrue(app.webViews.staticTexts["Ahoi fixture page"].waitForExistence(timeout: 10))
+        app.typeKey("t", modifierFlags: .command)
+        let field = app.textFields["browser.address.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitUntil(timeout: 4) { hasKeyboardFocus(field) })
+        field.typeText("fixt")
+        let tab = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'browser.command.tab.'")).firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 3))
+        app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: [])
+        XCTAssertTrue(waitUntil(timeout: 3) { tab.isSelected })
+        field.typeText("\n")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.webViews.staticTexts["Ahoi fixture page"].waitForExistence(timeout: 6))
+    }
+
+    @MainActor
     func testCommandLOpensFocusedAddressEditorAfterAnEarlierNavigation() throws {
         let app = launchExactCandidate(arguments: [])
         openAddressEditor(in: app)
@@ -49,7 +277,7 @@ final class IOS15AddressFocusUITests: MobileBrowserUITestCase {
         device.orientation = .portrait
         let app = launchExactCandidate(arguments: [])
         guard app.windows.firstMatch.horizontalSizeClass == .regular else {
-            throw XCTSkip("The address overlay is the regular-width iPad path; compact width keeps the sheet.")
+            throw XCTSkip("This journey checks the regular-width iPad layout.")
         }
         let field = app.textFields["browser.address.field"]
         let card = app.descendants(matching: .any)["browser.address.overlay"]
@@ -142,5 +370,18 @@ final class IOS15AddressFocusUITests: MobileBrowserUITestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         } while Date() < deadline
         return condition()
+    }
+}
+
+extension MobileBrowserUITestCase {
+    /// These journeys explicitly exercise the address button after creating
+    /// a blank tab. Close the automatically focused palette first.
+    @MainActor
+    func dismissNewTabPalette(in app: XCUIApplication) {
+        let field = app.textFields["browser.address.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["browser.address.clear"].exists)
+        app.buttons["browser.address.cancel"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
     }
 }

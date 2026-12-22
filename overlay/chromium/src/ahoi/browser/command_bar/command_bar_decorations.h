@@ -9,6 +9,8 @@
 
 #include "base/memory/raw_ptr.h"
 #include "base/scoped_observation.h"
+#include "ui/base/metadata/metadata_header_macros.h"
+#include "ui/views/view.h"
 #include "ui/views/view_observer.h"
 
 namespace views {
@@ -18,11 +20,27 @@ class View;
 
 namespace ahoi {
 
-// The command bar footer (design 8 November 2026): a hairline, then the
-// plain-text hints "↑ ↓ Auswählen  ↵ Öffnen  ⇥ Website-Suche  esc Schließen"
-// in 12 pt secondary text. The keys repeat what the list already announces,
-// so the row is hidden from accessibility.
-std::unique_ptr<views::View> CreateCommandBarKeyHints();
+// The command bar footer (design 21 December 2026): a hairline, then concise
+// keyboard hints. Tab is shown only for the selected website-search row; on
+// every other row Tab continues to step through results without advertising a
+// different action. The row is hidden from accessibility because results
+// already announce the same shortcuts.
+class CommandBarKeyHintsView final : public views::View {
+  METADATA_HEADER(CommandBarKeyHintsView, views::View)
+
+ public:
+  CommandBarKeyHintsView();
+  CommandBarKeyHintsView(const CommandBarKeyHintsView&) = delete;
+  CommandBarKeyHintsView& operator=(const CommandBarKeyHintsView&) = delete;
+  ~CommandBarKeyHintsView() override;
+
+  void SetSiteSearchAvailable(bool available);
+
+ private:
+  raw_ptr<views::View> site_search_hint_ = nullptr;
+};
+
+std::unique_ptr<CommandBarKeyHintsView> CreateCommandBarKeyHints();
 
 // The command bar and its preview card draw their own soft shadow
 // (BubbleBorder, panel elevation, no stroke) instead of the window server's.

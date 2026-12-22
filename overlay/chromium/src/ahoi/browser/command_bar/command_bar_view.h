@@ -38,6 +38,7 @@ class PrefService;
 namespace ahoi {
 
 class CommandBarInputFocusRing;
+class CommandBarKeyHintsView;
 class CommandBarResultRow;
 
 // Content view hosted by a separate BubbleDialogDelegate. Keeping the delegate
@@ -182,6 +183,7 @@ class CommandBarView : public views::View, public views::TextfieldController {
   std::u16string inline_completion_;
   std::u16string initial_placeholder_;
   raw_ptr<views::View> results_view_ = nullptr;
+  raw_ptr<CommandBarKeyHintsView> key_hints_ = nullptr;
   std::unique_ptr<CommandBarInputFocusRing> input_focus_ring_;
   std::vector<raw_ptr<CommandBarResultRow>> rows_;
   std::vector<CommandBarSuggestion> suggestions_;

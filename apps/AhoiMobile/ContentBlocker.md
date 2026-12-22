@@ -1,6 +1,6 @@
 # Ahoi Content Blocker · Entwicklungsstand für #3 und #75
 
-DebugLocal und PerformanceDevelopment verwenden einen Ausschnitt aus dem
+DebugLocal, PerformanceDevelopment und CloudKitDevelopment verwenden einen Ausschnitt aus dem
 [Chromium-Paket 1.74.0](https://github.com/gorhill/uBlock/releases/tag/1.74.0)
 von Raymond Hill und Mitwirkenden. SHA-256 des Quellarchivs
 `b6be71ed3e3e85eaad8f02710b9071d06428e141d942c43d5f65d4526e82dc3e`.
@@ -35,7 +35,9 @@ und deaktivierte Regeln nehmen ganze Domains aus der Auswahl. Allgemeine
 Muster, Pfadregeln, bedingte Blöcke, komplexe Ausnahmen, kosmetische Filter,
 Skripte und Umleitungen werden nicht nachgebildet. Abweichungen vom Mac
 sind möglich. Bei leerem Ergebnis, mehr als 120.000 Regeln oder über 24 MiB
-bricht die Erzeugung ab. Das JSON gehört ausschließlich ins Buildprodukt.
+bricht die Erzeugung ab. Das JSON gehört ausschließlich in die drei genannten
+Entwicklungsbuilds. TestFlightBootstrap und ReleasePostGrant löschen die
+Ressourcen weiterhin vor dem Paketieren.
 
 ## K12 · Entscheidung
 

@@ -48,6 +48,18 @@ public struct CompanionSearchResult: Codable, Equatable, Hashable, Sendable, Ide
 /// `CKRecord.encryptedValues` and therefore cannot be server-side queried.
 public actor LocalSearchIndex {
     private var records: [CompanionSearchResult] = []
+    /// Search normally receives several successive prefixes. Keep normalized
+    /// fields only after a record participates in a search, so loading and
+    /// rebuilding a snapshot do not duplicate the whole library in memory.
+    /// The position is stable for one snapshot and avoids assuming IDs are
+    /// unique across result domains.
+    private var normalizedFieldsByPosition: [Int: [String]] = [:]
+    private var normalizedFieldsLocaleIdentifier: String?
+    // Bound payload and collection overhead separately. A sparse query
+    // can scan the entire library, including long titles from other devices.
+    private var normalizedBytes = 0
+    private static let maximumBytes = 2 * 1024 * 1024
+    private static let maximumRecords = 4096
 
     public init() {}
 
@@ -119,25 +131,68 @@ public actor LocalSearchIndex {
             ))
         }
         records = result
+        normalizedFieldsByPosition.removeAll(keepingCapacity: true)
+        normalizedBytes = 0
+        normalizedFieldsLocaleIdentifier = nil
     }
 
     public func search(_ query: String, limit: Int = 50) -> [CompanionSearchResult] {
-        let normalizedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        guard limit > 0 else { return [] }
+        let locale = Locale.current
+        let normalizedQuery = Self.normalize(
+            query.trimmingCharacters(in: .whitespacesAndNewlines),
+            locale: locale
+        )
         guard !normalizedQuery.isEmpty else {
             return Array(records.prefix(limit))
         }
 
-        return records.filter { record in
-            [record.title, record.detail, record.url, record.deviceName, record.workspaceName]
-                .compactMap { $0 }
-                .contains {
-                    $0.folding(
-                        options: [.caseInsensitive, .diacriticInsensitive],
-                        locale: .current
-                    ).contains(normalizedQuery)
-                }
-        }.prefix(limit).map { $0 }
+        refreshNormalizedFieldCache(for: locale)
+        var matches: [CompanionSearchResult] = []
+        matches.reserveCapacity(min(limit, records.count))
+        for (position, record) in records.enumerated() {
+            if Task.isCancelled { return [] }
+            if normalizedFields(for: record, at: position, locale: locale)
+                .contains(where: { $0.contains(normalizedQuery) }) {
+                matches.append(record)
+                // `filter(...).prefix(limit)` used to return the first
+                // matches in index order. Later matches cannot affect that
+                // result, so stopping here keeps ordering while avoiding
+                // needless work on large histories.
+                if matches.count == limit { break }
+            }
+        }
+        return matches
+    }
+
+    private func refreshNormalizedFieldCache(for locale: Locale) {
+        guard normalizedFieldsLocaleIdentifier != locale.identifier else { return }
+        normalizedFieldsByPosition.removeAll(keepingCapacity: true)
+        normalizedBytes = 0
+        normalizedFieldsLocaleIdentifier = locale.identifier
+    }
+
+    private func normalizedFields(
+        for record: CompanionSearchResult,
+        at position: Int,
+        locale: Locale
+    ) -> [String] {
+        if let fields = normalizedFieldsByPosition[position] { return fields }
+        let fields = [record.title, record.detail]
+            + [record.url, record.deviceName, record.workspaceName].compactMap { $0 }
+        let normalized = fields.map { Self.normalize($0, locale: locale) }
+        if normalizedFieldsByPosition.count < Self.maximumRecords {
+            let bytes = normalized.reduce(0) { $0 + $1.utf8.count }
+            if bytes <= Self.maximumBytes - normalizedBytes {
+                normalizedFieldsByPosition[position] = normalized
+                normalizedBytes += bytes
+            }
+        }
+        return normalized
+    }
+
+    private static func normalize(_ value: String, locale: Locale) -> String {
+        value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: locale)
     }
 
     /// A page without a usable title is listed by its address, as in the

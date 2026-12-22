@@ -185,6 +185,10 @@ void CloudKitSyncProviderMac::Core::RunZoneFetch(uint64_t generation,
   // A record delivered with an error must be read again: the token does not
   // advance past it in this operation.
   auto record_failed = std::make_shared<bool>(false);
+  // An idle poll reports the known token. Rewriting the whole inbox for it,
+  // several times every few seconds, is pure disk load.
+  auto received = std::make_shared<bool>(false);
+  auto throttled = std::make_shared<NSError* __strong>(nil);
   if (!baseline) {
     operation.recordWasChangedBlock =
         ^(CKRecordID* record_id, CKRecord* record, NSError* error) {
@@ -198,6 +202,9 @@ void CloudKitSyncProviderMac::Core::RunZoneFetch(uint64_t generation,
           }
           base::AutoLock guard(core->lock_);
           if (!core->ZoneFetchCurrent(generation)) {
+            // Fenced for a moment, for example by an account re-check: this
+            // record was not taken, so the token must not pass it.
+            *record_failed = true;
             return;
           }
           // This client's own save comes back unchanged: the change tag that
@@ -211,6 +218,7 @@ void CloudKitSyncProviderMac::Core::RunZoneFetch(uint64_t generation,
               [saved->second isEqualToString:record.recordChangeTag]) {
             return;
           }
+          *received = true;
           core->ReceiveFetchedRecord(record);
         };
     operation.recordWithIDWasDeletedBlock =
@@ -221,7 +229,10 @@ void CloudKitSyncProviderMac::Core::RunZoneFetch(uint64_t generation,
           }
           base::AutoLock guard(core->lock_);
           if (core->ZoneFetchCurrent(generation)) {
+            *received = true;
             core->ReceiveFetchedDeletion(record_id, record_type);
+          } else {
+            *record_failed = true;
           }
         };
   }
@@ -235,9 +246,10 @@ void CloudKitSyncProviderMac::Core::RunZoneFetch(uint64_t generation,
           return;
         }
         base::AutoLock guard(core->lock_);
-        if (core->ZoneFetchCurrent(generation)) {
+        if (core->ZoneFetchCurrent(generation) &&
+            (*received || ![token isEqual:core->zone_fetch_token_])) {
           core->zone_fetch_token_ = token;
-          core->PersistInbox();
+          *received = !core->PersistInbox();
         }
       };
   operation.recordZoneFetchCompletionBlock =
@@ -251,19 +263,28 @@ void CloudKitSyncProviderMac::Core::RunZoneFetch(uint64_t generation,
         if (!core->ZoneFetchCurrent(generation)) {
           return;
         }
+        bool changed = *received;
         if ([error.domain isEqualToString:CKErrorDomain] &&
             error.code == CKErrorChangeTokenExpired) {
           core->zone_fetch_token_ = nil;
           core->zone_fetch_refetch_ = true;  // Next pass reads everything.
+          changed = true;
         } else if (!error && token && !*record_failed) {
+          changed |= core->zone_fetch_refetch_ ||
+                     ![token isEqual:core->zone_fetch_token_];
           core->zone_fetch_token_ = token;
           core->zone_fetch_refetch_ = false;
+        } else if (IsCloudKitThrottle(error)) {
+          *throttled = error;
         }
-        core->PersistInbox();
+        if (changed) {
+          core->PersistInbox();
+        }
       };
   operation.fetchRecordZoneChangesCompletionBlock = ^(NSError* error) {
     if (const auto core = weak.lock()) {
-      core->FinishZoneFetch(error, generation, baseline, for_download);
+      core->FinishZoneFetch(*throttled ? *throttled : error, generation,
+                            baseline, for_download);
     }
   };
   [database addOperation:operation];
@@ -284,8 +305,9 @@ void CloudKitSyncProviderMac::Core::FinishZoneFetch(NSError* error,
   }
   // The engine's fetch already succeeded. A failed zone read (offline, zone
   // not created yet) leaves the pass as it was before this read existed; the
-  // engine still reports zone loss through its own events.
-  CompleteDownload(nil, generation);
+  // engine still reports zone loss through its own events. Only a server that
+  // asks for less traffic is heard, or the next poll follows in seconds.
+  CompleteDownload(IsCloudKitThrottle(error) ? error : nil, generation);
 }
 
 std::unique_ptr<CloudKitSyncProviderMac> CloudKitSyncProviderMac::Create(
@@ -353,6 +375,10 @@ void CloudKitSyncProviderMac::Download(std::string change_token,
 
 void CloudKitSyncProviderMac::SetBookmarkSyncEnabled(bool enabled) {
   core_->SetBookmarkSyncEnabled(enabled);
+}
+
+void CloudKitSyncProviderMac::CancelPendingOperations() {
+  core_->CancelPendingOperations();
 }
 
 void CloudKitSyncProviderMac::SetIncomingCallback(IncomingCallback callback) {

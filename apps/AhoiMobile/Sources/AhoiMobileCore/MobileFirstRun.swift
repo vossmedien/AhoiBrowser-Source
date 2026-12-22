@@ -59,6 +59,8 @@ struct MobileFirstRunView: View {
     let accentTint: Color
     let onSetUpSync: @MainActor () -> Void
     let onFinish: @MainActor () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step: Step = .welcome
     @State private var searchEngine: MobileSearchEngine
     @AccessibilityFocusState private var titleFocused: Bool
@@ -87,10 +89,16 @@ struct MobileFirstRunView: View {
                     ))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    Image(systemName: symbol)
-                        .font(.system(size: 44, weight: .regular))
-                        .foregroundStyle(accentTint)
-                        .accessibilityHidden(true)
+                    if step == .welcome {
+                        AhoiVoyageIllustration(accentTint: accentTint, drifts: false,
+                                               reduceMotion: reduceMotion, colorScheme: colorScheme)
+                            .frame(height: 154).accessibilityHidden(true)
+                    } else {
+                        Image(systemName: symbol)
+                            .font(.system(size: 44, weight: .regular))
+                            .foregroundStyle(accentTint)
+                            .accessibilityHidden(true)
+                    }
                     Text(title)
                         .font(.largeTitle.bold())
                         .accessibilityAddTraits(.isHeader)
@@ -98,6 +106,14 @@ struct MobileFirstRunView: View {
                     Text(message)
                         .font(.body)
                         .foregroundStyle(.secondary)
+                    if step == .welcome {
+                        NavigationLink { MobileBrowserGuide() } label: {
+                            Label(CompanionL10n.string("guide.discover", fallback: "Explore Ahoi"), systemImage: "book")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("firstrun.guide")
+                    }
                     if step == .search { searchChoices }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -201,7 +217,7 @@ struct MobileFirstRunView: View {
         case .welcome:
             CompanionL10n.string(
                 "firstrun.welcome.message",
-                fallback: "Tabs, workspaces and private tabs are close at hand in the bar at the bottom. Two short questions, and you are ready."
+                fallback: "Your workspaces, folders and tabs are in the sidebar. Tap the tab count to switch to private tabs."
             )
         case .search:
             CompanionL10n.string(

@@ -122,8 +122,11 @@ class ProfileSyncServiceSharedCaptureTest : public testing::Test {
     EXPECT_EQ(delay(), base::Seconds(30));
     snapshot.remote_tabs = {{.last_active = now, .selected_in_window = true}};
     EXPECT_EQ(delay(), base::Seconds(5));
+    // A pending retry runs when it is due, neither earlier nor at the next
+    // five-minute check.
     transport.retry.next_attempt = now + base::Minutes(1);
-    EXPECT_EQ(delay(), base::Minutes(5));
+    EXPECT_LE(delay(), base::Minutes(1));
+    EXPECT_GT(delay(), base::Seconds(50));
     transport.retry = {};
     peer.active = false;
     EXPECT_EQ(delay(), base::Minutes(5));
@@ -203,6 +206,11 @@ TEST_F(ProfileSyncServiceSharedCaptureTest, ActivationRefreshIsProfileBounded) {
   DrainBackend(&service);
   ASSERT_TRUE(service.initialized());
   EXPECT_TRUE(service.RefreshTabsOnActivation());
+  EXPECT_FALSE(service.RefreshTabsOnActivation());
+  // Waking up refreshes at once and starts the same cooldown.
+  task_environment_.FastForwardBy(base::Seconds(5));
+  service.OnResume();
+  task_environment_.FastForwardBy(base::Seconds(10));
   EXPECT_FALSE(service.RefreshTabsOnActivation());
   task_environment_.FastForwardBy(base::Seconds(15));
   EXPECT_TRUE(service.RefreshTabsOnActivation());

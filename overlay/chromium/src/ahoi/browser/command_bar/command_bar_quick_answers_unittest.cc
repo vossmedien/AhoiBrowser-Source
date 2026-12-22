@@ -30,6 +30,16 @@ TEST(CommandBarQuickAnswersTest, CalculatorRowCarriesTheResult) {
             u"Copy");
 }
 
+TEST(CommandBarQuickAnswersTest, UnitConversionLeadsWithACopyableResult) {
+  const std::optional<CommandBarSuggestion> row =
+      BuildCommandBarQuickAnswer(u"15 km in meilen", {.german_labels = true});
+  ASSERT_TRUE(row.has_value());
+  EXPECT_EQ(row->kind, CommandBarSuggestionKind::kCalculatorResult);
+  EXPECT_EQ(row->title, u"9.32 mi");
+  EXPECT_EQ(row->subtitle, u"15 km = 9.32 mi");
+  EXPECT_EQ(row->secondary_text, u"Kopieren");
+}
+
 TEST(CommandBarQuickAnswersTest, ShortcutRowOpensTheHttpsAddress) {
   const std::optional<CommandBarSuggestion> row =
       BuildCommandBarQuickAnswer(u"Sheet.new", {});

@@ -3,10 +3,12 @@
 
 #include "ahoi/browser/ui/settings/shortcut_settings_model.h"
 
+#include <initializer_list>
 #include <optional>
 #include <string_view>
 #include <vector>
 
+#include "base/check.h"
 #include "base/i18n/icubridge/default_icu_locale.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -73,6 +75,85 @@ base::ListValue KeyTexts(const std::vector<ui::Accelerator>& accelerators) {
   return list;
 }
 
+base::DictValue GuideShortcut(const shortcuts::Overrides& overrides,
+                              std::string_view id) {
+  const ShortcutCommand* const command = shortcuts::FindCommand(id);
+  CHECK(command);
+  base::DictValue shortcut;
+  shortcut.Set("id", command->id);
+  shortcut.Set("title", Title(*command));
+  shortcut.Set("keys",
+               KeyTexts(shortcuts::EffectiveAccelerators(overrides, id)));
+  return shortcut;
+}
+
+base::ListValue GuideShortcuts(const shortcuts::Overrides& overrides,
+                               std::initializer_list<std::string_view> ids) {
+  base::ListValue shortcuts;
+  for (const std::string_view id : ids) {
+    shortcuts.Append(GuideShortcut(overrides, id));
+  }
+  return shortcuts;
+}
+
+base::ListValue GuideChapters(const shortcuts::Overrides& overrides) {
+  base::ListValue chapters;
+  const auto add = [&chapters, &overrides](std::string_view id,
+                                            const char* title_de,
+                                            const char* title_en,
+                                            const char* text_de,
+                                            const char* text_en,
+                                            std::initializer_list<std::string_view>
+                                                shortcuts) {
+    base::DictValue chapter;
+    chapter.Set("id", id);
+    chapter.Set("title", Text(title_de, title_en));
+    chapter.Set("description", Text(text_de, text_en));
+    chapter.Set("shortcuts", GuideShortcuts(overrides, shortcuts));
+    chapters.Append(std::move(chapter));
+  };
+  add("tabs", "Tabs", "Tabs",
+      "Neue Tabs, gespeicherte Seiten und die zuletzt verwendete Seite "
+      "bleiben im aktuellen Arbeitsbereich zusammen.",
+      "New tabs, saved pages and the last used page stay together in the "
+      "current Workspace.",
+      {shortcuts::kCommandBarNewTab, shortcuts::kSaveTab,
+       shortcuts::kSwitchToLastUsedTab});
+  add("folders", "Ordner verschieben", "Move folders",
+      "Ziehe Ordner in der Seitenleiste an ihre neue Position. Die "
+      "Einfügemarkierung zeigt, wohin du sie loslassen kannst.",
+      "Drag folders in the sidebar to their new position. The insertion "
+      "marker shows where you can drop them.",
+      {shortcuts::kNewGroup, shortcuts::kNewGroupWithTab,
+       shortcuts::kNewTabInGroup});
+  add("split", "Geteilte Ansicht", "Split View",
+      "Öffne eine geteilte Ansicht für Seiten nebeneinander. Wechsle den "
+      "aktiven Bereich oder hebe die Teilung wieder auf.",
+      "Open Split View for pages side by side. Move focus between panes or "
+      "remove the split again.",
+      {shortcuts::kOpenSplit, std::string(shortcuts::kSplitPanePrefix) + "1",
+       shortcuts::kSplitRemove});
+  add("devices", "Geräte", "Devices",
+      "Tabs anderer genehmigter Geräte erscheinen in der Seitenleiste. Öffne "
+      "einen Eintrag, um auf diesem Mac weiterzuarbeiten.",
+      "Tabs from other approved devices appear in the sidebar. Open an entry "
+      "to continue on this Mac.",
+      {});
+  add("security", "Sicherheit und privat", "Security and private browsing",
+      "Private Fenster und ihre Daten bleiben lokal. Unter Einstellungen > "
+      "Ahoi > Synchronisierung steuerst du, welche Daten geteilt werden.",
+      "Private windows and their data stay local. Settings > Ahoi > Sync lets "
+      "you control which data is shared.",
+      {});
+  add("commands", "Befehle", "Commands",
+      "Die Command Bar sucht und öffnet Seiten oder führt Befehle aus. Für "
+      "einen neuen Tab öffnest du sie direkt im neuen Kontext.",
+      "The Command Bar searches and opens pages or runs commands. For a new "
+      "tab, open it directly in the new context.",
+      {shortcuts::kCommandBar, shortcuts::kCommandBarNewTab});
+  return chapters;
+}
+
 // A helper line under commands whose key behaves differently from the rest.
 std::string Hint(std::string_view id) {
   if (id == shortcuts::kQuickWindow) {
@@ -126,6 +207,21 @@ base::DictValue Labels() {
   labels.Set("customized", Text("Geändert", "Changed"));
   labels.Set("defaultIs", Text("Standard:", "Default:"));
   labels.Set("noMatch", Text("Kein Befehl gefunden.", "No command found."));
+  labels.Set("guideTitle", Text("Handbuch", "Guide"));
+  labels.Set("guideDescription",
+             Text("Die wichtigsten Abläufe, jederzeit wieder hier.",
+                  "The most important workflows, always available here."));
+  labels.Set("guideSearch",
+             Text("Handbuch und Tastenkürzel durchsuchen",
+                  "Search guide and keyboard shortcuts"));
+  labels.Set("guideNoMatch",
+             Text("Kein Kapitel oder Befehl gefunden.",
+                  "No chapter or command found."));
+  labels.Set("guideShortcuts", Text("Tastenkürzel", "Keyboard shortcuts"));
+  labels.Set(
+      "guideReopen",
+      Text("Wieder öffnen: Einstellungen > Ahoi > Handbuch.",
+           "Reopen: Settings > Ahoi > Guide."));
   return labels;
 }
 
@@ -172,6 +268,7 @@ base::DictValue BuildShortcutState(const shortcuts::Overrides& overrides,
   }
   base::DictValue state;
   state.Set("labels", Labels());
+  state.Set("guide", GuideChapters(overrides));
   state.Set("commands", std::move(commands));
   state.Set("canChange", can_change);
   return state;

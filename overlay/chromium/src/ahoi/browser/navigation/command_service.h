@@ -80,7 +80,7 @@ enum class CommandInputKind {
   kLocalOrSearch = 1,
   kUrl = 2,
   kSearchShortcut = 3,
-  // Explicitly scoped local queries (`>`, `@tabs`, `@history`, `@tree`) must
+  // Explicitly scoped local queries (including `@workspace`) must
   // never fall through to the configured search engine.
   kLocalOnly = 4,
 };

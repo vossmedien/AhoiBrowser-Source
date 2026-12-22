@@ -150,9 +150,10 @@ default it claims to change.
 
 ## M160 source roll (13 December 2026, #111)
 
-Chromium Mac Stable `160.0.8195.19` at
-`5a8465c2f0d8a642643ed08b19b7070c354b5cad` is the staged arm64 release
-(branch 8195, position 965, fraction 0.005 at discovery). The 158 entries
+Chromium Mac Stable `160.0.8195.44` at
+`5889dad322d30e3302e2bdaed2c4ad7cdb46a4a6` is the staged arm64 release
+(branch 8195, position 1755, fraction 0.005 at discovery). It replaced
+`160.0.8195.19` on 19 December. The 158 entries of the initial roll
 include Handoff, the automatic PiP opt-out and the bundled extension.
 
 - M160 dispatches browser commands through actions. The uBO action opens
@@ -3318,22 +3319,6 @@ appear. The blocked image host stays blocked. Repository contract:
   `156.0.8078.80`; the three hunks share no context line with `0001`, `0057`,
   `0060` or `0114`, so they apply to the pristine file and to the composed one.
 
-## `0119-ahoi-translate-toolbar-button.patch`
-
-- **Owner:** Desktop (P7 on-device translation, issue #65, 12 November 2026).
-- **Change:** `ToolbarView::Init()` adds
-  `ahoi::CreateTranslateToolbarButton(browser_)` on the Ahoi surface, right
-  after the location bar; `chrome/browser/ui/views/toolbar/BUILD.gn` (`impl`)
-  depends on `//ahoi/browser/ui/translate:translate_toolbar_button`. Same
-  pattern as the navigation pin button of `0034`.
-- **Safety:** the factory returns null below macOS 26, so older systems get
-  no button. The Swift bridge library is loaded with `dlopen` only on the
-  first click; nothing is sent over the network
-  (`overlay/chromium/src/ahoi/browser/translate/README.md`).
-- **Tests:** `ahoi_translate_unittests`, `ahoi_translate_ui_unittests`; the
-  page journey (English and Japanese page, net log) at the candidate.
-- **Rebase/removal:** small; shares the include block with `0034`.
-
 ## `0120-ahoi-first-run-setup.patch`
 
 - **Owner:** Desktop (P8 first-run setup, issue #66, 12 November 2026).
@@ -4473,3 +4458,36 @@ The token uses `base::NoDestructor<AtomicString>`: 160 removed
   covers A → empty → A and A → empty → C → A.
 - **Rebase/removal** Recheck both the native tab deactivation hook and the
   toolbar refresh. Remove once a workspace change has native tab semantics.
+
+## `0306-ahoi-backport-m160-published-security-fixes.patch`
+
+Chrome 159.0.8154.112/.113 (17 December 2026) published 16 security fixes.
+Eleven were already in `160.0.8195.44`, among them the critical
+CVE-2026-155242. This patch adds the published fixes that reached branch 8195
+later and that apply to the Mac.
+
+- `26a7c780920850e2338c8a88620ae90ad98b7f79` LevelDB: disable reuse_logs: CVE-2026-155250, bug 590196187.
+- `70b9de06d86b66f1041bbae01a4f956bd9ffca0f` [HFM] Don't use tab-wide upgrade state for non-primary or non-GET navs: CVE-2026-155251, bug 590196556.
+- `a5c89757c6f7ed512d381eb2db7266d5590c1e40` [Download Service] Don't use Entry after client calls that can free it: use after free, bug 572438172. The next commit builds on it.
+- `e79c9ed7995e2227c956f10d5f4c26977f0b5924` [BackgroundFetch] Prevent non-GET retry downgrade and stale headers: CVE-2026-155244, bug 576203568.
+
+Upstream code, Copyright The Chromium Authors, BSD-3-Clause. The upstream
+tests are not part of the patch. Not taken: CVE-2026-155255 changes Android
+code only. Drop this patch with the first pin that contains all four commits.
+
+## `0307-ahoi-backport-m160-searchbox-profile-checks.patch`
+
+CVE-2026-155246, bug 583365959: WebUI handlers resolved tab ids without
+checking the profile. ContextualTasks is off in Ahoi, but Chromium enables the
+WebUI omnibox popup by default and that popup uses the same handlers. The
+patch therefore takes the whole branch 8195 series in upstream order:
+
+- `69f373f93e97a92bde13249e8fc808a567419980` [omnibox] Validate Profile and window in WebuiOmniboxHandler
+- `92e203308ea1bcab6f76f18b345c68538a17458c` [omnibox] Gate ContextualSearchboxHandler tab lookups on Profile
+- `b9cbf08b8d7cde438e649a1bf476b5a9443b1e5c` [ContextualTasks] Gate tab context helpers and UserData on Profile
+- `c8a9fa12ea774e7b510b874400421a92b991c299` [ContextualTasks] Gate Composebox and PageHandler tab lookups
+- `794a1b72a9eb81d15bfb8b28135dcaf617536e97` [ContextualTasks] Gate coordinator and extension TabHandle lookups
+- `7303766e873631e0c95d005d299da70842a9245e` [ContextualTasks] Profile-gate DesktopQueryContextualizerDelegate
+
+Same license and exclusions as patch 0306. Drop it with the first pin that
+contains the series.

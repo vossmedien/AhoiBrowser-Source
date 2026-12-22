@@ -4,6 +4,65 @@ import AhoiCloudKitSpike
 
 final class MobileSharedPageSaveTests: XCTestCase {
     @MainActor
+    func testHundredsOfUnopenedSavedPagesStayInTheTreeAcrossSessionRestore() async throws {
+        let repository = LocalFirstRepository(store: InMemoryCompanionStore())
+        let workspace = try await repository.createWorkspace(name: "Voss")
+        let seed = try await repository.createTreeNode(
+            workspaceID: workspace.id, kind: .savedPage, title: "Seite", url: "https://example.test/"
+        )
+        func page(_ index: Int, temporary: Bool = false) throws -> TreeNode {
+            try TreeNode(treeNodeID: TreeNodeID(), workspaceID: workspace.id, kind: .savedPage,
+                         title: "Page \(index)", url: "https://example.test/\(index)", orderKey: seed.orderKey,
+                         wireSortKey: seed.wireSortKey, isTemporary: temporary,
+                         targetKind: .web, version: seed.version)
+        }
+        let saved = try (1...431).map { try page($0) }
+        let temporary = try (432...472).map { try page($0, temporary: true) }
+        let snapshot = CompanionSnapshot(workspaces: [workspace], treeNodes: saved + temporary)
+        let browser = MobileBrowserController()
+        let local = (0..<4).map { MobileTabRecord(title: "Active", url: "https://example.test/active/\($0)") }
+        browser.selectedTabID = local[0].id
+        browser.tabs = local
+        browser.reconcileSharedTabs(snapshot: snapshot)
+        XCTAssertEqual(browser.normalTabs, local)
+        XCTAssertEqual(browser.selectedTabID, local[0].id)
+        XCTAssertTrue(browser.pages.isEmpty)
+        func synced() -> [MobileSharedTabProjection] {
+            MobileSharedTabProjection.unopened(in: snapshot, browser: browser, workspace: workspace.id)
+        }
+        XCTAssertEqual(Set(synced().map(\.id)), Set(temporary.map(\.id)))
+
+        // Old builds persisted dormant references without Presence or local URL.
+        let shells = try (saved + temporary).map { node in
+            MobileTabRecord(workspaceID: workspace.id, treeNodeID: node.id, title: node.title, isSaved: !node.isTemporary,
+                            presenceID: nil, sharedTarget: try XCTUnwrap(browser.validatedSharedTarget(for: node)),
+                            sharedBindingState: .current)
+        }
+        browser.tabs.append(contentsOf: shells)
+        let encoded = try JSONEncoder().encode(browser.persistentSnapshot())
+        browser.tabs = try JSONDecoder().decode(MobileBrowserSessionSnapshot.self, from: encoded).tabs
+        browser.reconcileSharedTabs(snapshot: .empty)
+        XCTAssertEqual(browser.tabs.count, 476, "Missing snapshot data never discards recovery state")
+        browser.reconcileSharedTabs(snapshot: snapshot)
+        XCTAssertEqual(browser.persistentSnapshot().tabs.count, 4)
+        XCTAssertEqual(snapshot.presentedTreeNodes.filter { !$0.isTemporary }.count, 431)
+        let opened = try XCTUnwrap(browser.openSharedPage(saved[1]))
+        XCTAssertEqual(browser.openSharedPage(saved[1]), opened)
+        browser.reconcileSharedTabs(snapshot: snapshot)
+        XCTAssertEqual(browser.normalTabs.count, 5)
+        XCTAssertNotNil(browser.selectedTab?.presenceID)
+        XCTAssertEqual(browser.selectedTabID, opened)
+        XCTAssertEqual(browser.persistentSnapshot().tabs.count, 5)
+        XCTAssertEqual(synced().count, 41)
+        _ = try XCTUnwrap(browser.openSharedPage(temporary[2]))
+        XCTAssertEqual(browser.normalTabs.count, 6)
+        XCTAssertEqual(synced().count, 40)
+        XCTAssertFalse(synced().contains { $0.id == temporary[2].id })
+        _ = browser.createTab(mode: .privateBrowsing)
+        XCTAssertTrue(synced().isEmpty)
+    }
+
+    @MainActor
     func testSaveKeepsInitiatingIdentityAcrossSelectionChangeAndReentrantSave() async throws {
         let repository = LocalFirstRepository(store: InMemoryCompanionStore())
         let workspace = try await repository.createWorkspace(name: "Shared")

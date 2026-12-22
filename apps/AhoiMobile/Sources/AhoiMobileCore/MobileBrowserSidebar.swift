@@ -9,14 +9,15 @@ import AhoiCloudKitSpike
 struct MobileBrowserSidebar: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var model: CompanionAppModel
+    @ObservedObject private var separated: SeparatedWorkspaceSyncCoordinator
     @ObservedObject private var browser: MobileBrowserController
-    @State private var bookmarksPresented = false
     @State private var favoritesFailure: MobileWorkspaceFavorites.Failure?
     @ObservedObject private var siteGroups = MobileSiteGroupStore.shared
     @State private var siteGroupPrompt: MobileSiteGroupPrompt?
     @State private var siteGroupSettingsPresented = false
     /// #117 K7: folders the user closed in this list. Only the presentation
     /// changes; no tab or saved page is touched.
+    @State private var tabsOnly = false
     @State var collapsedFolderIDs: Set<TreeNodeID> = []
     @AppStorage(MobileBrowserPreferences.unreadTabBadgeKey,
                 store: MobileBrowserPreferences.standardDeviceDefaults)
@@ -30,6 +31,8 @@ struct MobileBrowserSidebar: View {
     let onOpenTreeNode: (TreeNodeID) -> Void
     private let onCreateTab: (WorkspaceID?, MobileBrowsingMode) -> Void
     private let onCloseTab: (UUID) -> Void
+    private let onLibrary: () -> Void
+    private let onSettings: () -> Void
 
     init(
         model: CompanionAppModel,
@@ -41,9 +44,12 @@ struct MobileBrowserSidebar: View {
         onOpenPage: @escaping (URL, WorkspaceID?) -> Void,
         onOpenTreeNode: @escaping (TreeNodeID) -> Void,
         onCreateTab: @escaping (WorkspaceID?, MobileBrowsingMode) -> Void,
-        onCloseTab: @escaping (UUID) -> Void
+        onCloseTab: @escaping (UUID) -> Void,
+        onLibrary: @escaping () -> Void,
+        onSettings: @escaping () -> Void
     ) {
         self.model = model
+        self.separated = model.separatedWorkspaces
         self.browser = browser
         self.accentTint = accentTint
         self.onPresentCommand = onPresentCommand
@@ -53,23 +59,42 @@ struct MobileBrowserSidebar: View {
         self.onOpenTreeNode = onOpenTreeNode
         self.onCreateTab = onCreateTab
         self.onCloseTab = onCloseTab
+        self.onLibrary = onLibrary
+        self.onSettings = onSettings
     }
 
     var body: some View {
+        let hasFolders = MobileSidebarNavigation.hasFolders(model, browser: browser)
+        let showsTree = !isPrivateBrowsing && !(hasFolders && tabsOnly)
+        let tabs = visibleLocalTabs
         List {
-            commandSection
-            if isPrivateBrowsing {
-                localTabsSection
-            } else {
-                Section {
-                    CompanionBookmarkLibraryEntry { bookmarksPresented = true }
+            MobileSidebarFavoritesMount(
+                model: model, browser: browser, accentTint: accentTint, enabled: showsTree,
+                failure: $favoritesFailure, onOpenTreeNode: onOpenTreeNode
+            ) { visible in
+                let live = MobileSidebarSavedHierarchy.liveTabs(
+                    in: visible ? contentWorkspaceID : nil, model: model, tabs: tabs
+                )
+                let represented = Set(live.values.map(\.id))
+                let remaining = tabs.filter { !represented.contains($0.id) }
+                if visible {
+                    MobileSidebarSavedHierarchy(
+                        model: model, contentWorkspaceID: contentWorkspaceID,
+                        collapsedFolderIDs: $collapsedFolderIDs, accentTint: accentTint, onOpenTreeNode: onOpenTreeNode,
+                        savedTabs: live, activeTreeNodeID: browser.selectedTab?.treeNodeID,
+                        liveTabRow: { AnyView(localTabRow($0, grouped: false)) }
+                    )
+                }
+                if !remaining.isEmpty || (!isPrivateBrowsing && !siteGroups.closedGroupTabs(in: browser).isEmpty) {
+                    localTabsSection(remaining, temporary: visible && !remaining.contains(where: \.isSaved))
+                }
+            }
+            if !isPrivateBrowsing {
+                if showsTree {
+                    MobileSyncedTemporaryTabs(model: model, browser: browser, workspace: selectedWorkspaceID,
+                                              didOpen: {})
                 }
                 workspaceSection
-                MobileSidebarFavoritesMount(
-                    model: model, browser: browser, accentTint: accentTint,
-                    failure: $favoritesFailure, onOpenTreeNode: onOpenTreeNode
-                ) { savedHierarchySection }
-                localTabsSection
                 remoteTabsSection
             }
         }
@@ -79,194 +104,133 @@ struct MobileBrowserSidebar: View {
         .scrollContentBackground(.hidden)
         .background(isPrivateBrowsing
                     ? MobileBrowserChromeTheme.privateBackground
-                    : accentTint.opacity(0.055))
-        .navigationTitle(isPrivateBrowsing
-                         ? CompanionL10n.string("browser.private", fallback: "Private")
-                         : "AhoiBrowser")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    onCreateTab(contentWorkspaceID, selectedMode)
-                } label: {
-                    Image(systemName: "plus")
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                    : MobileBrowserChromeTheme.mist)
+        .navigationTitle("")
+        .toolbar(.hidden, for: .navigationBar)
+        .id(tabsOnly)
+        .onChange(of: selectedWorkspaceID) { tabsOnly = false }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                sidebarHeader
+                if hasFolders {
+                    MobileSidebarNavigation(tabsOnly: $tabsOnly, count: visibleLocalTabs.count)
                 }
-                .hoverEffect(.highlight)
-                .accessibilityIdentifier("browser.sidebar.new-tab")
-                .accessibilityLabel(CompanionL10n.string(
-                    "browser.new_tab",
-                    fallback: "New tab"
-                ))
             }
         }
-        .tint(accentTint)
-        .sheet(isPresented: $bookmarksPresented) {
-            BookmarkLibraryView(model: model, openURL: OpenURLAction { url in
-                onOpenPage(url, contentWorkspaceID)
-                return .handled
-            })
-        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { sidebarFooter }
+        .tint(isPrivateBrowsing ? MobileBrowserChromeTheme.privateAccent : MobileBrowserChromeTheme.lagoon)
         .environment(\.colorScheme, isPrivateBrowsing ? .dark : colorScheme)
     }
 
-    private var commandSection: some View {
-        Section {
-            Button(action: onPresentCommand) {
-                HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(accentTint)
-                        .accessibilityHidden(true)
-                    Text(CompanionL10n.string(
-                        "browser.focus.search",
-                        fallback: "Search, address or command"
-                    ))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    Spacer(minLength: 4)
-                    Text("⌘L")
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
+    private var sidebarHeader: some View {
+        let spaces = model.snapshot.visibleWorkspaces
+        return HStack(spacing: 8) {
+            if isPrivateBrowsing {
+                Label(CompanionL10n.string("browser.private", fallback: "Private"), systemImage: "hand.raised.fill")
+            } else if spaces.isEmpty {
+                MobileWorkspaceTitle(name: "Ahoi", showsMenu: false)
+            } else {
+                Menu {
+                    ForEach(spaces) { workspace in
+                        Button { onSelectWorkspace(workspace.id) } label: {
+                            Label(workspace.name, systemImage: selectedWorkspaceID == workspace.id
+                                  ? "checkmark" : MobileWorkspaceIconPolicy.systemName(for: workspace.icon))
+                        }
+                    }
+                } label: {
+                    MobileWorkspaceTitle(name: selectedWorkspace?.name ?? "Ahoi", showsMenu: true)
                 }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
+                .accessibilityIdentifier("browser.sidebar.workspace-menu")
             }
-            .buttonStyle(.plain)
-            .hoverEffect(.highlight)
+            Spacer(minLength: 0)
+            Button(action: onPresentCommand) {
+                Image(systemName: "magnifyingglass").font(.title3)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
             .accessibilityIdentifier("browser.sidebar.command")
-            .accessibilityLabel(CompanionL10n.string(
-                "browser.focus.search",
-                fallback: "Search, address or command"
-            ))
+            .accessibilityLabel(CompanionL10n.string("browser.focus.search", fallback: "Search, address or command"))
+            .help("⌘L")
         }
+        .padding(.leading, 18).padding(.trailing, 10).padding(.bottom, 6)
+        .background(isPrivateBrowsing ? MobileBrowserChromeTheme.privateBackground : MobileBrowserChromeTheme.mist)
     }
 
     @ViewBuilder
     private var workspaceSection: some View {
-        Section(CompanionL10n.string("root.workspaces", fallback: "Workspaces")) {
-            if model.snapshot.visibleWorkspaces.isEmpty,
-               model.separatedWorkspaces.entries.isEmpty {
-                sidebarEmptyRow(
-                    CompanionL10n.string(
-                        "browser.sidebar.workspaces.empty",
-                        fallback: "No workspaces yet"
-                    ),
-                    symbol: "square.stack.3d.up.slash"
-                )
-            } else {
-                ForEach(model.snapshot.visibleWorkspaces) { workspace in
-                    let isSelected = selectedWorkspaceID == workspace.id
-                    Button {
-                        onSelectWorkspace(workspace.id)
-                    } label: {
-                        HStack(spacing: 10) {
-                            workspaceIcon(workspace)
-                            Text(workspace.name)
-                                .fontWeight(isSelected ? .semibold : .regular)
-                                .lineLimit(1)
-                            Spacer(minLength: 8)
-                            if isSelected {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(accentTint)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
+        let quickWorkspaces = model.snapshot.visibleWorkspaces
+        if (quickWorkspaces.count > 1 && quickWorkspaces.count <= 3) ||
+            !separated.entries.isEmpty || separated.isStateUnreadable {
+            Section(CompanionL10n.string("root.workspaces", fallback: "Workspaces")) {
+                if quickWorkspaces.count > 1 && quickWorkspaces.count <= 3 {
+                    ForEach(quickWorkspaces) { workspace in
+                        workspaceQuickRow(workspace)
                     }
-                    .buttonStyle(.plain)
-                    .hoverEffect(.highlight)
-                    .listRowBackground(isSelected ? accentTint.opacity(0.13) : Color.clear)
-                    .accessibilityIdentifier(
-                        "browser.sidebar.workspace.\(identifier(workspace.id.rawValue))"
-                    )
-                    .accessibilityValue(Text(isSelected ? selectedAccessibilityValue : ""))
                 }
+                SeparatedWorkspaceRows(
+                    coordinator: separated,
+                    accentTint: accentTint,
+                    onOpen: onSelectWorkspace
+                )
             }
-            SeparatedWorkspaceRows(
-                coordinator: model.separatedWorkspaces,
-                accentTint: accentTint,
-                onOpen: onSelectWorkspace
-            )
         }
     }
 
     @ViewBuilder
-    private var localTabsSection: some View {
-        let projection = siteGroups.project(visibleLocalTabs)
+    private func localTabsSection(_ tabs: [MobileTabRecord], temporary: Bool) -> some View {
+        let projection = siteGroups.project(tabs)
         let closedGroup = siteGroups.closedGroupTabs(in: browser)
         Section(CompanionL10n.string(
-            "browser.sidebar.local_tabs",
-            fallback: "Tabs on This Device"
+            temporary ? "browser.tabs.temporary" : "browser.sidebar.local_tabs",
+            fallback: temporary ? "Temporary" : "Tabs on This Device"
         )) {
-            if visibleLocalTabs.isEmpty {
-                sidebarEmptyRow(
-                    CompanionL10n.string(
-                        "browser.sidebar.local_tabs.empty",
-                        fallback: "No open tabs"
-                    ),
-                    symbol: "rectangle.on.rectangle.slash"
-                )
-            } else {
-                let mixedSpaces = Set(visibleLocalTabs.map(\.workspaceID)).count > 1
-                ForEach(projection.groups) { group in
-                    MobileSiteGroupHeaderRow(
-                        store: siteGroups, prompt: $siteGroupPrompt, settingsPresented: $siteGroupSettingsPresented, group: group,
-                        spaceName: mixedSpaces ? workspaceName(group.spaceID) : nil
-                    ) {
-                        Task { await siteGroups.closeAll(group, in: browser, model: model) }
-                    }
-                    ForEach(visibleTabs(of: group)) { tab in
-                        localTabRow(tab, grouped: true)
-                    }
+            let mixedSpaces = Set(tabs.map(\.workspaceID)).count > 1
+            ForEach(projection.groups) { group in
+                MobileSiteGroupHeaderRow(
+                    store: siteGroups, prompt: $siteGroupPrompt, settingsPresented: $siteGroupSettingsPresented, group: group,
+                    spaceName: mixedSpaces ? workspaceName(group.spaceID) : nil
+                ) {
+                    Task { await siteGroups.closeAll(group, in: browser, model: model) }
                 }
-                if !projection.groups.isEmpty, !projection.ungrouped.isEmpty {
-                    // SG-O1: a line between the groups and the other tabs.
-                    Rectangle()
-                        .fill(Color.secondary.opacity(0.25))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 1)
-                        .accessibilityHidden(true)
-                        .listRowBackground(Color.clear)
+                ForEach(visibleTabs(of: group)) { tab in
+                    localTabRow(tab, grouped: true)
                 }
-                ForEach(projection.ungrouped) { tab in
-                    localTabRow(tab, grouped: false)
+            }
+            if !projection.groups.isEmpty, !projection.ungrouped.isEmpty {
+                // SG-O1: a line between the groups and the other tabs.
+                Rectangle()
+                    .fill(Color.secondary.opacity(0.25))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 1)
+                    .accessibilityHidden(true)
+                    .listRowBackground(Color.clear)
+            }
+            ForEach(projection.ungrouped) { tab in
+                localTabRow(tab, grouped: false)
+            }
+            if !closedGroup.isEmpty, !isPrivateBrowsing {
+                Button {
+                    siteGroups.reopenClosedGroup(in: browser)
+                    Task { await model.reconcilePublishedMobileTabs(browser.normalTabs) }
+                } label: {
+                    Label(CompanionL10n.format(
+                        closedGroup.count == 1 ? "sitegroups.reopen.one" : "sitegroups.reopen",
+                        fallback: "Reopen %d tabs", closedGroup.count
+                    ), systemImage: "arrow.uturn.backward")
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
-                if !closedGroup.isEmpty, !isPrivateBrowsing {
-                    Button {
-                        siteGroups.reopenClosedGroup(in: browser)
-                        Task { await model.reconcilePublishedMobileTabs(browser.normalTabs) }
-                    } label: {
-                        Label(CompanionL10n.format(
-                            closedGroup.count == 1 ? "sitegroups.reopen.one" : "sitegroups.reopen",
-                            fallback: "Reopen %d tabs", closedGroup.count
-                        ), systemImage: "arrow.uturn.backward")
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    .hoverEffect(.highlight)
-                    .accessibilityIdentifier("browser.sitegroup.reopen")
-                }
+                .hoverEffect(.highlight)
+                .accessibilityIdentifier("browser.sitegroup.reopen")
             }
         }
     }
 
     @ViewBuilder
     private var remoteTabsSection: some View {
-        Section(CompanionL10n.string(
-            "root.device_tabs",
-            fallback: "Device tabs"
-        )) {
-            if remoteDeviceGroups.isEmpty {
-                sidebarEmptyRow(
-                    CompanionL10n.string(
-                        "browser.sidebar.device_tabs.empty",
-                        fallback: "No synced device tabs"
-                    ),
-                    symbol: "laptopcomputer.and.iphone"
-                )
-            } else {
+        if !remoteDeviceGroups.isEmpty {
+            Section(CompanionL10n.string(
+                "root.device_tabs",
+                fallback: "Device tabs"
+            )) {
                 ForEach(remoteDeviceGroups) { group in
                     Label(group.name, systemImage: group.symbol)
                         .font(.caption.weight(.semibold))
@@ -283,13 +247,43 @@ struct MobileBrowserSidebar: View {
         }
     }
 
-    private func workspaceIcon(_ workspace: Workspace) -> some View {
-        Image(systemName: MobileWorkspaceIconPolicy.systemName(for: workspace.icon))
-        .font(.body.weight(.semibold))
-        .foregroundStyle(accentTint)
-        .frame(width: 32, height: 32)
-        .background(accentTint.opacity(0.11), in: RoundedRectangle(cornerRadius: 9))
-        .accessibilityHidden(true)
+    private var selectedWorkspace: Workspace? {
+        selectedWorkspaceID.flatMap { id in
+            model.snapshot.visibleWorkspaces.first { $0.id == id }
+        }
+    }
+
+    private func workspaceQuickRow(_ workspace: Workspace) -> some View {
+        let isSelected = selectedWorkspaceID == workspace.id
+        return Button {
+            onSelectWorkspace(workspace.id)
+        } label: {
+            HStack(spacing: 9) {
+                Image(systemName: MobileWorkspaceIconPolicy.systemName(for: workspace.icon))
+                    .foregroundStyle(accentTint)
+                    .frame(width: 24, height: 24)
+                    .accessibilityHidden(true)
+                Text(workspace.name)
+                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(accentTint)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight)
+        .listRowBackground(RoundedRectangle(cornerRadius: 13)
+            .fill(isSelected ? (isPrivateBrowsing ? MobileBrowserChromeTheme.privateAccent.opacity(0.22)
+                : MobileBrowserChromeTheme.selection) : Color.clear))
+        .accessibilityIdentifier("browser.sidebar.workspace.\(identifier(workspace.id.rawValue))")
+        .accessibilityValue(Text(isSelected ? selectedAccessibilityValue : ""))
     }
 
     /// Collapsed groups keep only the active tab visible (SG-U1).
@@ -306,46 +300,64 @@ struct MobileBrowserSidebar: View {
 
     private func localTabRow(_ tab: MobileTabRecord, grouped: Bool) -> some View {
         let isSelected = browser.selectedTabID == tab.id
+        let highlighted = isSelected && !isPrivateBrowsing
         let unread = unreadTabBadgeEnabled ? tab.unreadTitle : nil
-        return Button {
-            onSelectTab(tab.id)
-        } label: {
-            HStack(spacing: 10) {
-                localTabIcon(tab)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(unread?.title ?? tab.displayTitle)
-                        .fontWeight(isSelected ? .semibold : .regular)
-                        .lineLimit(1)
-                    Text(localTabSubtitle(tab))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+        return HStack(spacing: 0) {
+            Button {
+                onSelectTab(tab.id)
+            } label: {
+                HStack(spacing: 10) {
+                    localTabIcon(tab)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(unread?.title ?? tab.displayTitle)
+                            .fontWeight(isSelected ? .semibold : .regular)
+                            .lineLimit(1)
+                        Text(localTabSubtitle(tab))
+                            .font(.caption)
+                            .foregroundStyle(highlighted ? Color.white.opacity(0.85) : .secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    if isSelected {
+                        Image(systemName: "checkmark").font(.caption.bold()).accessibilityHidden(true)
+                    }
+                    if let unread {
+                        MobileUnreadTabBadge(
+                            unread: unread,
+                            tint: tab.mode == .privateBrowsing ? .purple : accentTint
+                        )
+                    }
                 }
-                Spacer(minLength: 4)
-                if let unread {
-                    MobileUnreadTabBadge(
-                        unread: unread,
-                        tint: tab.mode == .privateBrowsing ? .purple : accentTint
-                    )
-                }
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(tab.mode == .privateBrowsing ? .purple : accentTint)
-                        .accessibilityHidden(true)
-                }
+                .padding(.leading, grouped ? 14 : 0)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .padding(.leading, grouped ? 14 : 0)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .hoverEffect(.highlight)
+            .accessibilityIdentifier("browser.sidebar.local-tab.\(identifier(tab.id))")
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            Button {
+                onCloseTab(tab.id)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold)).foregroundStyle(highlighted ? Color.white.opacity(0.85) : .secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .hoverEffect(.highlight)
+            .accessibilityIdentifier("browser.sidebar.close-tab.\(identifier(tab.id))")
+            .accessibilityLabel(CompanionL10n.format(
+                "browser.tab.close_named", fallback: "Close %@", tab.displayTitle
+            ))
         }
-        .buttonStyle(.plain)
-        .hoverEffect(.highlight)
-        .listRowBackground(isSelected ? accentTint.opacity(0.13) : Color.clear)
+        .foregroundStyle(highlighted ? Color.white : .primary)
+        .listRowBackground(RoundedRectangle(cornerRadius: 13)
+            .fill(isSelected ? (isPrivateBrowsing ? MobileBrowserChromeTheme.privateAccent.opacity(0.22)
+                : MobileBrowserChromeTheme.activeTab) : Color.clear))
         .contextMenu {
             MobileSiteGroupTabMenu(store: siteGroups, prompt: $siteGroupPrompt, tab: tab, isGrouped: grouped)
         }
-        .accessibilityIdentifier("browser.sidebar.local-tab.\(identifier(tab.id))")
-        .accessibilityValue(Text(isSelected ? selectedAccessibilityValue : ""))
     }
 
     @ViewBuilder
@@ -368,11 +380,16 @@ struct MobileBrowserSidebar: View {
     }
 
     private func remoteTabRow(_ tab: RemoteTab) -> some View {
-        Button {
+        let isActiveElsewhere = activeRemoteTabIDs.contains(tab.id)
+        return Button {
             guard let url = URL(string: tab.url) else { return }
             onOpenPage(url, tab.workspaceID)
         } label: {
             HStack(spacing: 10) {
+                Capsule()
+                    .fill(isActiveElsewhere ? accentTint : .clear)
+                    .frame(width: 3, height: 28)
+                    .accessibilityHidden(true)
                 MobileRemoteSiteIcon(
                     pageURL: tab.url,
                     deviceSymbol: deviceSymbol(tab.deviceKind),
@@ -392,6 +409,15 @@ struct MobileBrowserSidebar: View {
                     .lineLimit(1)
                 }
                 Spacer(minLength: 4)
+                if isActiveElsewhere {
+                    Label(CompanionL10n.string("browser.tabs.active_remote", fallback: "Active"),
+                          systemImage: "dot.radiowaves.left.and.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(accentTint)
+                        .padding(.horizontal, 7).padding(.vertical, 4)
+                        .background(accentTint.opacity(0.10), in: Capsule())
+                        .accessibilityHidden(true)
+                }
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
@@ -411,13 +437,45 @@ struct MobileBrowserSidebar: View {
             "browser.sidebar.open_hint",
             fallback: "Opens in a new tab"
         ))
+        .accessibilityValue(Text(isActiveElsewhere
+            ? CompanionL10n.string("browser.tabs.active_remote", fallback: "Active on this device") : ""))
     }
 
-    func sidebarEmptyRow(_ title: String, symbol: String) -> some View {
-        Label(title, systemImage: symbol)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+    private var sidebarFooter: some View {
+        HStack(spacing: 0) {
+            Button {
+                onCreateTab(browser.activeNormalWorkspaceID, selectedMode)
+            } label: {
+                Label(
+                    CompanionL10n.string("browser.new_tab", fallback: "New Tab"),
+                    systemImage: "plus"
+                )
+                .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .accessibilityIdentifier("browser.sidebar.new-tab")
+            .accessibilityLabel(CompanionL10n.string("browser.new_tab", fallback: "New Tab"))
+            if !isPrivateBrowsing {
+                Divider().frame(height: 24)
+                Button(action: onLibrary) {
+                    Image(systemName: "books.vertical")
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityIdentifier("browser.sidebar.library")
+                .accessibilityLabel(CompanionL10n.string("library.title", fallback: "Library"))
+                Button(action: onSettings) {
+                    Image(systemName: "gearshape")
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityIdentifier("browser.sidebar.settings")
+                .accessibilityLabel(CompanionL10n.string("settings.title", fallback: "Settings"))
+            }
+        }
+        .buttonStyle(.plain)
+        .background(.thinMaterial, in: Capsule())
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(isPrivateBrowsing ? MobileBrowserChromeTheme.privateBackground : MobileBrowserChromeTheme.mist,
+                    ignoresSafeAreaEdges: .bottom)
     }
 
     private var selectedWorkspaceID: WorkspaceID? {
@@ -469,7 +527,7 @@ struct MobileBrowserSidebar: View {
     }
 
     private var remoteDeviceGroups: [SidebarRemoteDeviceGroup] {
-        Dictionary(grouping: model.snapshot.visibleRemoteTabs, by: \.deviceID)
+        Dictionary(grouping: model.tabsFromOtherDevices, by: \.deviceID)
             .map { deviceID, tabs in
                 let name = tabs.first?.deviceName
                     ?? CompanionL10n.string("device.unknown", fallback: "Device")
@@ -486,6 +544,15 @@ struct MobileBrowserSidebar: View {
                 if comparison != .orderedSame { return comparison == .orderedAscending }
                 return $0.id < $1.id
             }
+    }
+
+    /// Remote presence has no "selected" bit. The newest activity timestamp
+    /// per device is the only safe, synchronised active-tab signal; rendering
+    /// it here is purely decorative and never opens or focuses that tab.
+    private var activeRemoteTabIDs: Set<TabID> {
+        Set(Dictionary(grouping: model.tabsFromOtherDevices, by: \.deviceID).values.compactMap {
+            $0.max { left, right in left.lastActiveAt < right.lastActiveAt }?.id
+        })
     }
 
     private func deviceSymbol(_ kind: DeviceKind) -> String {

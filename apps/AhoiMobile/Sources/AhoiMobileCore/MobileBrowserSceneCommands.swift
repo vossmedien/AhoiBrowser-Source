@@ -173,12 +173,11 @@ final class MobileBrowserKeyboardCommandController: UIViewController {
         super.pressesBegan(unhandledPresses, with: event)
     }
 
-    /// SwiftUI scene commands provide the menu and discoverability surface.
-    /// These narrow responder commands cover the empty Focus Voyage where
-    /// iPadOS does not project scene shortcuts into the responder chain yet.
+    /// Covers the empty Focus Voyage when iPadOS does not project scene shortcuts.
     override var keyCommands: [UIKeyCommand]? {
         guard let actions = router?.actions else { return [] }
         var commands = [
+            fallbackKeyCommand(input: "t", modifiers: .command, action: #selector(newTab(_:)), title: CompanionL10n.string("browser.new_tab", fallback: "New tab")),
             fallbackKeyCommand(
                 input: "l",
                 modifiers: .command,
@@ -353,6 +352,7 @@ final class MobileBrowserKeyboardCommandController: UIViewController {
         )
 #endif
         switch (input, modifiers) {
+        case ("t", .command): router?.actions?.newTab()
         case ("l", .command):
             router?.actions?.presentAddress()
         case ("s", [.command, .control]):
@@ -376,6 +376,8 @@ final class MobileBrowserKeyboardCommandController: UIViewController {
 #endif
         router?.actions?.presentAddress()
     }
+
+    @objc private func newTab(_ command: UIKeyCommand) { router?.actions?.newTab() }
 
     @objc private func closeSelectedTab(_ command: UIKeyCommand) {
 #if DEBUG

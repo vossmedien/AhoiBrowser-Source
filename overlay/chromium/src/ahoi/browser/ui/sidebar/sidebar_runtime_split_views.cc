@@ -206,14 +206,37 @@ class OpenTabSplitRowView final : public views::View {
       resize_areas_[index]->SetBoundsRect(
           GetSidebarSplitDividerHitBounds(dividers[index]));
       resize_areas_[index]->SetVisible(!resize_callback_.is_null());
-      ReorderChildView(resize_areas_[index], children().size() - 1u);
     }
+    // Areas are appended after the panes and the chrome, so they already stay
+    // on top. Reordering here would invalidate the layout from within itself
+    // and never settle with two or more dividers.
   }
 
   void OnPaintBackground(gfx::Canvas* canvas) override {
     views::View::OnPaintBackground(canvas);
     const ui::ColorProvider* const colors = GetColorProvider();
     if (!colors || width() <= 0 || height() <= 0) {
+      return;
+    }
+    // Only the split on screen carries a surface. Raised and selected surface
+    // are nearly the same tone, so a filled resting split looked active.
+    if (!HasActivePane()) {
+      cc::PaintFlags outline;
+      outline.setAntiAlias(true);
+      outline.setColor(colors->GetColor(visual_style::kDivider));
+      outline.setStrokeWidth(1.0f);
+      outline.setStyle(cc::PaintFlags::kStroke_Style);
+      gfx::RectF outline_bounds(GetLocalBounds());
+      outline_bounds.Inset(
+          gfx::InsetsF::VH(appearance::GetSidebarDensityMetricsForView(this)
+                                   .row_vertical_inset +
+                               0.5f,
+                           visual_style::kSidebarTabRowHorizontalInset + 0.5f));
+      if (!outline_bounds.IsEmpty()) {
+        canvas->DrawRoundRect(outline_bounds,
+                              visual_style::kSidebarTabCornerRadius - 0.5f,
+                              outline);
+      }
       return;
     }
     gfx::RectF background(GetLocalBounds());
@@ -301,6 +324,12 @@ class OpenTabSplitRowView final : public views::View {
   }
 
  private:
+  bool HasActivePane() const {
+    return std::ranges::any_of(pane_views_, [](const views::View* pane) {
+      return IsOpenTabRowActive(pane);
+    });
+  }
+
   bool ResizeSplit(size_t divider_index, double ratio, bool done_resizing) {
     if (!resize_callback_ ||
         !resize_callback_.Run(divider_index, ratio, done_resizing)) {

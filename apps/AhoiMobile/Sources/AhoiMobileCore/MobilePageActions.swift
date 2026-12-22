@@ -132,38 +132,3 @@ extension MobileBrowserController {
         )
     }
 }
-
-struct MobileReaderView: View {
-    let article: MobileReaderArticle
-    let onReturn: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text(verbatim: article.origin).font(.caption).foregroundStyle(.secondary)
-                    Text(verbatim: article.title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                    ForEach(article.paragraphs.indices, id: \.self) { index in
-                        Text(verbatim: article.paragraphs[index]).font(.system(.body, design: .serif))
-                    }
-                }
-                .lineSpacing(6)
-                .frame(maxWidth: 680, alignment: .leading)
-                .padding(24)
-                .frame(maxWidth: .infinity)
-            }
-            .navigationTitle(CompanionL10n.string("browser.reader", fallback: "Reader"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(
-                        CompanionL10n.string("browser.reader.return", fallback: "Back to Page"),
-                        action: onReturn
-                    )
-                        .accessibilityIdentifier("browser.reader.return")
-                }
-            }
-        }
-        .accessibilityIdentifier("browser.reader.content")
-    }
-}

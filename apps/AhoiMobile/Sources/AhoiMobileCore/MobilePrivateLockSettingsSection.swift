@@ -8,8 +8,9 @@ struct MobilePrivateLockSettingsSection: View {
     private var globalPrivacyControlEnabled = false
     var body: some View {
         Section {
-            Toggle(CompanionL10n.string("settings.private.lock", fallback: "Lock private browsing"),
-                   isOn: Binding(get: { lock.isEnabled }, set: { lock.setEnabled($0) }))
+            Toggle(isOn: Binding(get: { lock.isEnabled }, set: { lock.setEnabled($0) })) {
+                Label(CompanionL10n.string("settings.private.lock", fallback: "Lock private browsing"), systemImage: "lock")
+            }
                 .disabled(lock.isAuthenticating)
                 .accessibilityIdentifier("settings.private.lock")
             if lock.authenticationFailed {
@@ -18,12 +19,10 @@ struct MobilePrivateLockSettingsSection: View {
                     .accessibilityIdentifier("settings.private.lock.error")
             }
             if #available(iOS 27.0, *) {
-                Toggle(
-                    CompanionL10n.string(
-                        "settings.privacy.gpc", fallback: "Send Global Privacy Control (GPC)"
-                    ),
-                    isOn: $globalPrivacyControlEnabled
-                )
+                Toggle(isOn: $globalPrivacyControlEnabled) {
+                    Label(CompanionL10n.string("settings.privacy.gpc", fallback: "Send Global Privacy Control (GPC)"),
+                          systemImage: "hand.raised")
+                }
                 .accessibilityIdentifier("settings.privacy.gpc")
             }
         } header: {

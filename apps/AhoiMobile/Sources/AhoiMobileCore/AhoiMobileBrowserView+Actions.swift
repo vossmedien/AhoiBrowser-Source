@@ -47,8 +47,8 @@ extension AhoiMobileBrowserView {
             },
             executionAllowed: { UIApplication.shared.applicationState == .active &&
                 !(privateLock.isLocked && isPrivateContentVisible) },
-            newTab: { createSidebarTab(nil, .normal) },
-            newPrivateTab: { createSidebarTab(nil, .privateBrowsing) },
+            newTab: openNewTabCommand,
+            newPrivateTab: openNewPrivateTabCommand,
             reopenClosedTab: { browser.undoClose(); reconcileSidebarTabs() },
             closeSelectedTab: {
                 if let id = browser.selectedTabID { closeTab(id) }
@@ -165,12 +165,50 @@ extension AhoiMobileBrowserView {
         reconcileSidebarTabs()
     }
 
-    func createSidebarTab(
-        _ workspaceID: WorkspaceID?,
-        _ mode: MobileBrowsingMode
-    ) {
-        _ = browser.createTab(workspaceID: workspaceID, mode: mode)
+    func prepareNewTab(workspaceID: WorkspaceID?, mode: MobileBrowsingMode) {
+        pendingNewTab = .init(workspaceID: mode == .normal ? workspaceID : nil, mode: mode,
+                              startsPrivateSession: mode == .privateBrowsing && privateLock.sessionGeneration() == nil)
+    }
+
+    func beginNewTab(workspaceID: WorkspaceID?, mode: MobileBrowsingMode) {
+        prepareNewTab(workspaceID: workspaceID, mode: mode)
+        showAddressEditor()
+    }
+
+    /// Command-T opens its editor first. A tab exists only after a valid
+    /// navigation; cancelling, switching tabs or choosing an action is inert.
+    func openNewTabCommand() {
+        guard canBeginNewTab else { return }
+        beginNewTab(workspaceID: browser.activeNormalWorkspaceID, mode: .normal)
+    }
+
+    func openNewPrivateTabCommand() {
+        guard canBeginNewTab else { return }
+        beginNewTab(workspaceID: nil, mode: .privateBrowsing)
+    }
+
+    private var canBeginNewTab: Bool {
+        !privatePrivacyCoverPresented && !isAnyPresentationVisible && presentationRouter.queued == nil &&
+            afterBrowserActions == nil && browser.lastError == nil &&
+            permissions.pendingRequest == nil && httpAuthentication.pendingRequest == nil
+    }
+
+    func commitAddressNavigation(_ input: String) -> Bool {
+        let searchTemplate = MobileSearchEngine.resolved(from: searchEngineRawValue).searchTemplate
+        guard let url = try? MobileBrowserInputRouter.resolve(input, searchTemplate: searchTemplate) else {
+            browser.lastError = CompanionL10n.string(
+                "browser.error.invalid_address", fallback: "Enter a valid address or search term."
+            )
+            return false
+        }
+        guard let pendingNewTab else {
+            browser.navigate(input, searchTemplate: searchTemplate)
+            return browser.lastError == nil
+        }
+        self.pendingNewTab = nil
+        _ = browser.createTab(url: url, workspaceID: pendingNewTab.workspaceID, mode: pendingNewTab.mode)
         reconcileSidebarTabs()
+        return true
     }
 
     func reconcileSidebarTabs() {
@@ -195,10 +233,6 @@ extension AhoiMobileBrowserView {
 
     func toggleSidebar() {
         columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
-    }
-
-    func selectAllAddressText() {
-        addressSelection = TextSelection(range: addressText.startIndex..<addressText.endIndex)
     }
 
     func saveSelectedPage(to workspace: Workspace) {

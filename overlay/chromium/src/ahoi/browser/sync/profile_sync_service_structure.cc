@@ -47,7 +47,12 @@ void ProfileSyncService::PublishWorkspaceStructureIntent(
               return;
             }
             owner->OnBackendState(std::move(state));
-            std::move(reply).Run(owner && original.Run());
+            // The store holds the intent, whatever changed locally meanwhile.
+            std::move(reply).Run(true);
+            if (owner) {
+              // Send it now; the next poll can be minutes away.
+              owner->SyncNow();
+            }
           },
           weak_ptr_factory_.GetWeakPtr(), std::move(original),
           std::move(callback)));

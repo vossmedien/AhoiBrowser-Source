@@ -88,7 +88,6 @@ public final class MobileBrowserController: ObservableObject {
     let saveCoordinator: MobileBrowserSessionSaveCoordinator
     private let storagePreparation: (@Sendable () async throws -> Void)?
     var pages: [UUID: WebPage] = [:]
-    var pageTranslations: [UUID: MobilePageTranslation] = [:]
     var dialogPresenters: [UUID: MobileWebDialogPresenter] = [:]
     var linkInteractionCoordinators: [UUID: MobileLinkInteractionCoordinator] = [:]
     var websiteDataStores: [UUID: WKWebsiteDataStore] = [:]
@@ -383,7 +382,6 @@ public final class MobileBrowserController: ObservableObject {
         httpAuthenticationCoordinator.cancelPending(forTabID: id)
         pages.removeValue(forKey: id)
         tabPreviews.remove(id)
-        dropPageTranslation(for: id)
         dialogPresenters.removeValue(forKey: id)?.cancelPending()
         linkInteractionCoordinators.removeValue(forKey: id)?.invalidate()
         if pendingLink?.sourceTabID == id { pendingLink = nil }
@@ -532,7 +530,6 @@ public final class MobileBrowserController: ObservableObject {
             httpAuthenticationCoordinator.cancelPending(forTabID: id)
         }
         for id in privateIDs { pages.removeValue(forKey: id) }
-        for id in privateIDs { dropPageTranslation(for: id) }
         for id in privateIDs { dialogPresenters.removeValue(forKey: id)?.cancelPending() }
         for id in privateIDs { linkInteractionCoordinators.removeValue(forKey: id)?.invalidate() }
         if let pendingLink, privateIDs.contains(pendingLink.sourceTabID) {

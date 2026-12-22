@@ -9,6 +9,8 @@ public struct CompanionRootView: View {
     private let onOpenTreeNode: ((TreeNodeID) -> Void)?
     private let libraryBrowser: MobileBrowserController?
     private let accentTint: Color
+    private let onHistory: (() -> Void)?
+    private let onDownloads: (() -> Void)?
     private let onDone: (() -> Void)?
     // Read at the sheet root, outside NavigationSplitView, so it dismisses the
     // library sheet itself rather than popping a pushed detail column.
@@ -18,6 +20,7 @@ public struct CompanionRootView: View {
     @State private var draftTitle = ""
     @State private var draftURL = ""
     @State private var creationKind: CreationKind?
+    @State private var creationWorkspaceID: WorkspaceID?
     @State private var workspacePendingDeletion: WorkspaceID?
     @State private var workspacePendingRename: Workspace?
     @State private var workspacePendingMerge: WorkspaceMergeRequest?
@@ -36,6 +39,8 @@ public struct CompanionRootView: View {
         onOpenTreeNode: ((TreeNodeID) -> Void)? = nil,
         libraryBrowser: MobileBrowserController? = nil,
         accentTint: Color = .accentColor,
+        onHistory: (() -> Void)? = nil,
+        onDownloads: (() -> Void)? = nil,
         onDone: (() -> Void)? = nil
     ) {
         self.model = model
@@ -44,6 +49,8 @@ public struct CompanionRootView: View {
         self.onOpenTreeNode = onOpenTreeNode
         self.libraryBrowser = libraryBrowser
         self.accentTint = accentTint
+        self.onHistory = onHistory
+        self.onDownloads = onDownloads
         self.onDone = onDone
     }
 
@@ -54,14 +61,16 @@ public struct CompanionRootView: View {
             if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             List(selection: $selectedWorkspaceID) {
                 if let libraryBrowser {
+                    MobileLibraryShortcuts(onSaved: { bookmarksPresented = true },
+                                           onHistory: onHistory, onDownloads: onDownloads)
                     MobileSidebarFavoritesMount(
                         model: model,
                         browser: libraryBrowser,
                         accentTint: accentTint,
-                        showsEmptyFavorites: false,
+                        showsEmptyFavorites: true,
                         failure: $favoritesFailure,
                         onOpenTreeNode: { onOpenTreeNode?($0) }
-                    ) { EmptyView() }
+                    ) { _ in EmptyView() }
                     MobileLibrarySiteGroupsSection(
                         model: model,
                         browser: libraryBrowser,
@@ -112,7 +121,7 @@ public struct CompanionRootView: View {
                     }
                 }
 
-                if !model.snapshot.visibleRemoteTabs.isEmpty {
+                if !model.tabsFromOtherDevices.isEmpty {
                     Section {
                         ForEach(filteredRemoteTabs) { tab in
                             remoteTabRow(tab)
@@ -153,7 +162,7 @@ public struct CompanionRootView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(accentTint.opacity(0.055))
+            .background(MobileBrowserChromeTheme.mist)
             .accessibilityIdentifier("browser.library.root")
             .navigationTitle(CompanionL10n.string(
                 "library.title",
@@ -166,13 +175,13 @@ public struct CompanionRootView: View {
                         Button(L("workspace.title", "Workspace")) { beginCreation(.workspace) }
                             .accessibilityIdentifier("browser.library.create.workspace")
                         Button(L("folder.title", "Folder")) { beginCreation(.folder) }
-                            .disabled(selectedWorkspaceID == nil)
+                            .disabled(model.snapshot.visibleWorkspaces.isEmpty)
                             .accessibilityIdentifier("browser.library.create.folder")
                         Button(L("saved_page.title", "Saved page")) { beginCreation(.savedPage) }
-                            .disabled(selectedWorkspaceID == nil)
+                            .disabled(model.snapshot.visibleWorkspaces.isEmpty)
                             .accessibilityIdentifier("browser.library.create.saved-page")
-                        Button(CompanionL10n.string("library.saved", fallback: "Saved")) {
-                            bookmarksPresented = true
+                        if libraryBrowser == nil {
+                            Button(L("library.saved", "Saved")) { bookmarksPresented = true }
                         }
                         Divider()
                         Toggle(L("settings.sync.enabled", "Sync with iCloud"), isOn: $syncEnabled)
@@ -203,31 +212,19 @@ public struct CompanionRootView: View {
                     Button {
                         sendLinkPresented = true
                     } label: {
-                        Label(
-                            CompanionL10n.string(
-                                "send_link.title",
-                                fallback: "Send link"
-                            ),
-                            systemImage: "paperplane"
-                        )
+                        Label(L("send_link.title", "Send link"), systemImage: "paperplane")
                     }
                     .disabled(!model.isRemoteControlAvailable || remoteDevices.isEmpty)
 
                     Button {
                         settingsPresented = true
                     } label: {
-                        Label(
-                            CompanionL10n.string(
-                                "settings.title",
-                                fallback: "Settings"
-                            ),
-                            systemImage: "gearshape"
-                        )
+                        Label(L("settings.title", "Settings"), systemImage: "gearshape")
                     }
                 }
             }
             .overlay {
-                if model.snapshot.visibleWorkspaces.isEmpty && model.snapshot.visibleRemoteTabs.isEmpty {
+                if libraryBrowser == nil && model.snapshot.visibleWorkspaces.isEmpty && model.tabsFromOtherDevices.isEmpty {
                     Text(L("root.empty", "No synced data yet"))
                         .foregroundStyle(.secondary)
                         .padding()
@@ -328,6 +325,11 @@ public struct CompanionRootView: View {
         .sheet(isPresented: creationPresented) {
             NavigationStack {
                 Form {
+                    if creationKind == .folder || creationKind == .savedPage {
+                        Picker(L("workspace.title", "Workspace"), selection: $creationWorkspaceID) {
+                            ForEach(model.snapshot.visibleWorkspaces) { Text($0.name).tag(Optional($0.id)) }
+                        }.accessibilityIdentifier("browser.library.create.target")
+                    }
                     TextField(L("field.name", "Name"), text: $draftTitle)
                         .accessibilityIdentifier("browser.library.create.name")
                     if creationKind == .savedPage {
@@ -346,7 +348,8 @@ public struct CompanionRootView: View {
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button(L("action.create", "Create")) { commitCreation() }
-                            .disabled(draftTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .disabled(draftTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                                      (creationKind != .workspace && !model.snapshot.visibleWorkspaces.contains { $0.id == creationWorkspaceID }))
                             .accessibilityIdentifier("browser.library.create.confirm")
                     }
                 }
@@ -416,7 +419,7 @@ public struct CompanionRootView: View {
             .accessibilityIdentifier("browser.library.workspace.rename.save")
         }
         .sheet(isPresented: $settingsPresented) {
-            CompanionSettingsView(model: model, syncEnabled: $syncEnabled)
+            CompanionSettingsView(model: model, syncEnabled: $syncEnabled, contentBlocker: libraryBrowser?.contentBlocker)
         }
         .sheet(isPresented: $sendLinkPresented) {
             CompanionSendLinkView(model: model)
@@ -526,13 +529,13 @@ public struct CompanionRootView: View {
     }
 
     private var filteredRemoteTabs: [RemoteTab] {
-        model.snapshot.visibleRemoteTabs.filter { tab in
+        model.tabsFromOtherDevices.filter { tab in
             selectedRemoteDeviceID.map { $0 == tab.deviceID } ?? true
         }
     }
 
     private var remoteDevices: [Device] {
-        let remoteDeviceIDs = Set(model.snapshot.visibleRemoteTabs.map(\.deviceID))
+        let remoteDeviceIDs = Set(model.tabsFromOtherDevices.map(\.deviceID))
         return model.snapshot.devices.filter {
             remoteDeviceIDs.contains($0.id) && !$0.isDeleted && !$0.isRevoked
         }.sorted {
@@ -569,6 +572,9 @@ public struct CompanionRootView: View {
     private func beginCreation(_ kind: CreationKind) {
         draftTitle = ""
         draftURL = ""
+        let spaces = model.snapshot.visibleWorkspaces
+        let target = selectedWorkspaceID ?? libraryBrowser?.selectedTab?.workspaceID
+        creationWorkspaceID = spaces.first { $0.id == target }?.id ?? spaces.first?.id
         // Called from the Manage menu: presenting while that menu is still
         // closing leaves its popover dismiss region behind, which then
         // swallows taps such as Done after the Workspace is created.
@@ -585,9 +591,7 @@ public struct CompanionRootView: View {
     }
 
     private func commitCreation() {
-        let kind = creationKind
-        let title = draftTitle
-        let url = draftURL
+        let (kind, title, url, target) = (creationKind, draftTitle, draftURL, creationWorkspaceID)
         resetCreation()
         Task {
             switch kind {
@@ -598,27 +602,16 @@ public struct CompanionRootView: View {
                     selectedWorkspaceID = workspace.id
                 }
             case .folder:
-                guard let selectedWorkspaceID else { return }
-                _ = await model.createFolder(
-                    workspaceID: selectedWorkspaceID,
-                    title: title
-                )
+                guard let target else { return }
+                await model.createFolder(workspaceID: target, title: title)
             case .savedPage:
-                guard let selectedWorkspaceID else { return }
-                _ = await model.createSavedPage(
-                    workspaceID: selectedWorkspaceID,
-                    title: title,
-                    url: url
-                )
+                guard let target else { return }
+                await model.createSavedPage(workspaceID: target, title: title, url: url)
             case nil:
                 break
             }
         }
     }
 
-    private enum CreationKind {
-        case workspace
-        case folder
-        case savedPage
-    }
+    private enum CreationKind { case workspace, folder, savedPage }
 }

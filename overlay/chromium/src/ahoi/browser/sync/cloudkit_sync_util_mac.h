@@ -22,6 +22,8 @@ NSString* ToNSString(std::string_view value);
 std::string ToString(NSString* value);
 NSString* DataClass(EntityType type);
 std::optional<EntityType> EntityTypeForDataClass(NSString* value);
+// The server asked for fewer requests; polling on at full pace prolongs it.
+bool IsCloudKitThrottle(NSError* error);
 std::string SafeCloudKitError(NSError* error);
 int64_t UnixMilliseconds(const HlcStamp& stamp);
 int64_t UnixMicroseconds(const HlcStamp& stamp);

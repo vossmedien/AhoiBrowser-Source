@@ -145,18 +145,15 @@ extension CompanionAppModel {
     func reconcileBrowserSharedProjection(_ browser: MobileBrowserController, resumePending: Bool = true) {
         let pending = Set(mobileSharedIntentTasks.keys).union(
             browser.normalTabs.filter { !$0.pendingSharedMutations.isEmpty }.map(\.id))
-        var reserved = Set<TreeNodeID>()
+        let nodes = Dictionary(grouping: snapshot.treeNodesForPresentation, by: \.id)
         for tab in browser.normalTabs where tab.hasDistinctSharedIdentities {
             let id: TreeNodeID
             if let bound = tab.treeNodeID { id = bound }
             else if let presence = tab.presenceID {
                 id = SharedTabContract.localPageID(device: repository.localDeviceID, presence: presence)
             } else { continue }
-            reserved.insert(id)
-            // Restore the exact pre-existing binding before passive projection
-            // can create a competing dormant mirror for the same logical page.
-            let matches = snapshot.treeNodesForPresentation.filter { $0.id == id }
-            if matches.count == 1, let node = matches.first {
+            // Recover only the exact existing binding before publishing.
+            if let matches = nodes[id], matches.count == 1, let node = matches.first {
                 if !tab.pendingSharedMutations.isEmpty {
                     _ = browser.resolvePendingSharedBinding(tab.id, node: node)
                 } else if tab.treeNodeID == nil {
@@ -164,18 +161,7 @@ extension CompanionAppModel {
                 }
             }
         }
-#if DEBUG
-        // A fixture launch defines the complete tab population; pages that an
-        // earlier journey left in the same Simulator's store must not return
-        // as dormant mirrors and inflate the requested tab count. Bindings,
-        // metadata and tombstones of the fixture's own tabs still reconcile.
-        let appendsDormantMirrors = !suppressesDormantSharedMirrorsForUITestFixture
-#else
-        let appendsDormantMirrors = true
-#endif
-        browser.reconcileSharedTabs(snapshot: snapshot, preservingRuntimeIDs: pending,
-                                    reservingPageIDs: reserved,
-                                    appendingDormantMirrors: appendsDormantMirrors)
+        browser.reconcileSharedTabs(snapshot: snapshot, preservingRuntimeIDs: pending)
         if resumePending {
             for tab in browser.normalTabs where !tab.pendingSharedMutations.isEmpty {
                 guard let mutation = tab.pendingSharedMutations.first else { continue }

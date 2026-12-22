@@ -21,7 +21,6 @@ extension MobileBrowserController {
             forgetOpenerIfPageMovedOn(id)
             permissionCoordinator.cancelPending(forTabID: id)
             pages.removeValue(forKey: id)
-            dropPageTranslation(for: id)
             dialogPresenters.removeValue(forKey: id)?.cancelPending()
             linkInteractionCoordinators.removeValue(forKey: id)?.invalidate()
             if pendingLink?.sourceTabID == id { pendingLink = nil }

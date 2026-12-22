@@ -5,17 +5,30 @@
   "startupPolicy": "overlay/chromium/src/ahoi/app/startup_policy.cc",
   "requiredDisabledFeatures": [
     "AimEnabled",
+    "AimServerEligibilityEnabled",
+    "AimServerRequestOnStartupEnabled",
+    "AimServerRequestOnIdentityChangeEnabled",
     "ContextualTasks",
+    "ContextualTasksSidePanel",
+    "ContextualTasksContext",
     "OptimizationHints",
+    "OptimizationHintsFetchingSRP",
     "OptimizationGuideModelExecution",
     "OptimizationGuideManifestBroker",
+    "ModelQualityLogging",
     "AimEligibilityComponentExtension",
     "NtpComponentExtension",
     "PassageEmbedder",
     "AIEmbeddingsAPI",
     "AIPromptAPI",
+    "AIProofreadingAPI",
+    "AIRewriterAPI",
+    "AISummarizationAPI",
     "AIWriterAPI",
+    "Dictation",
+    "DictationPressAndHold",
     "Glic",
+    "GlicRollout",
     "GlicActor",
     "ApiGlicPrivate",
     "GoogleSearchAiModeWorkspace",
@@ -122,7 +135,8 @@
       },
       "chrome/browser/component_updater/registration.cc": {
         "required": [
-          "if (base::FeatureList::IsEnabled(features::kGlicActor)) {\n    RegisterActorSafetyListsComponent(cus, base::OnceClosure());"
+          "if (base::FeatureList::IsEnabled(features::kGlicActor)) {\n    RegisterActorSafetyListsComponent(cus, base::OnceClosure());",
+          "if (base::FeatureList::IsEnabled(dictation::kDictation)) {\n    RegisterDictationConnectorComponent(cus);"
         ],
         "forbidden": []
       }

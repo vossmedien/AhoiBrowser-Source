@@ -7,6 +7,7 @@ import AhoiCloudKitSpike
 public struct CompanionSettingsView: View {
     @ObservedObject private var model: CompanionAppModel
     @Binding private var syncEnabled: Bool
+    @AppStorage(MobileBrowserPreferences.harborHapticsKey) private var haptics = true
     private let contentBlocker: MobileContentBlocker?
     @Environment(\.dismiss) private var dismiss
 
@@ -25,17 +26,26 @@ public struct CompanionSettingsView: View {
     public var body: some View {
         NavigationStack {
             Form {
-                CompanionBrowserSettingsSection(model: model)
-                if let contentBlocker {
-                    MobileContentBlockerSettingsSection(blocker: contentBlocker)
-                }
+                CompanionBrowserSettingsSection(model: model, contentBlocker: contentBlocker)
                 MobilePrivateLockSettingsSection(lock: model.privateSessionLock)
-                workspacesSection
-                CompanionExtensionSetupSection(model: model)
+                Section {
+                    NavigationLink { MobileBrowserGuide() } label: {
+                        Label(MobileBrowserGuide.title, systemImage: "book")
+                    }
+                    .accessibilityIdentifier("settings.guide")
+                    Toggle(isOn: $haptics) {
+                        Label(CompanionL10n.string("guide.haptics", fallback: "Tab Haptics"), systemImage: "hand.tap")
+                    }
+                    .accessibilityIdentifier("settings.harbor.haptics")
+                }
                 historySection
+                workspacesSection
                 devicesSection
             }
+            .scrollContentBackground(.hidden).background(MobileBrowserChromeTheme.mist)
+            .listSectionSpacing(.custom(20))
             .accessibilityIdentifier("settings.form")
+            .navigationBarTitleDisplayMode(.inline)
             .navigationTitle(CompanionL10n.string("settings.title", fallback: "Settings"))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -50,6 +60,8 @@ public struct CompanionSettingsView: View {
                 await model.loadSyncVisibleUITestConflictIfRequested()
             }
         }
+        .tint(MobileBrowserChromeTheme.lagoon)
+        .presentationDetents([.large])
     }
 
     private var workspacesSection: some View {
@@ -75,9 +87,7 @@ public struct CompanionSettingsView: View {
 
     private var historySection: some View {
         Section {
-            Picker(
-                CompanionL10n.string("settings.retention.title", fallback: "Keep history"),
-                selection: Binding(
+            Picker(selection: Binding(
                     get: { model.historyRetentionDays },
                     set: { days in
                         Task { await model.setHistoryRetentionDays(days) }
@@ -88,9 +98,12 @@ public struct CompanionSettingsView: View {
                 Text(CompanionL10n.string("settings.retention.90", fallback: "90 days")).tag(90)
                 Text(CompanionL10n.string("settings.retention.365", fallback: "365 days")).tag(365)
                 Text(CompanionL10n.string("settings.retention.forever", fallback: "Forever")).tag(-1)
+            } label: {
+                Label(CompanionL10n.string("settings.retention.title", fallback: "Keep history"), systemImage: "clock")
             }
+            .accessibilityIdentifier("settings.history.retention")
         } header: {
-            Text(CompanionL10n.string("settings.retention.section", fallback: "History"))
+            Text(CompanionL10n.string("browser.history.title", fallback: "History"))
         } footer: {
             Text(CompanionL10n.string(
                 "settings.retention.footer",
@@ -107,26 +120,30 @@ public struct CompanionSettingsView: View {
                 LabeledContent {
                     Text(model.syncStateText(syncEnabled: syncEnabled))
                 } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(CompanionL10n.string("settings.sync.title", fallback: "Sync"))
-                        Text(CompanionL10n.string(
-                            "settings.sync.row.subtitle", fallback: "Sync with Mac and iPad"
-                        ))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(CompanionL10n.string("settings.sync.title", fallback: "Sync"))
+                            Text(CompanionL10n.string(
+                                "settings.sync.row.subtitle", fallback: "Sync with Mac and iPad"
+                            ))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        }
+                    } icon: { Image(systemName: "icloud") }
                 }
             }
             .accessibilityIdentifier("settings.sync.link")
             NavigationLink {
                 CompanionSettingsAdvancedView(model: model)
             } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(CompanionL10n.string("settings.advanced.title", fallback: "Advanced"))
-                    Text(advancedSubtitle)
-                        .font(.caption)
-                        .foregroundStyle(repairPending ? Color.orange : Color.secondary)
-                }
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(CompanionL10n.string("settings.advanced.title", fallback: "Advanced"))
+                        Text(advancedSubtitle)
+                            .font(.caption)
+                            .foregroundStyle(repairPending ? Color.orange : Color.secondary)
+                    }
+                } icon: { Image(systemName: "slider.horizontal.3") }
             }
             .accessibilityIdentifier("settings.advanced")
         }

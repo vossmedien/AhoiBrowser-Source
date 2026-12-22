@@ -580,5 +580,12 @@
     "note": "Mac Early Stable announcement; no security-fix list was published.",
     "retrieved": "2026-12-13",
     "source": "https://chromereleases.googleblog.com/2026/12/early-stable-update-for-desktop_01645175185.html"
+  },
+  "160.0.8195.44": {
+    "cves": {},
+    "fixCount": 0,
+    "note": "Mac Early Stable announcement; no security-fix list was published. Published 159.0.8154.113 fixes are tracked in docs/control/SECURITY-REVIEW.md.",
+    "retrieved": "2026-12-22",
+    "source": "https://chromereleases.googleblog.com/2026/12/early-stable-update-for-desktop_0238121502.html"
   }
 }

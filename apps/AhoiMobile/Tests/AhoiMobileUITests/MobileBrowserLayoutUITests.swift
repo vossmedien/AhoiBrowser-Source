@@ -64,11 +64,8 @@ final class MobileBrowserLayoutUITests: MobileBrowserUITestCase {
 
     @MainActor
     func testVisibleNormalTabCreationReachesOneFiveTwentyMilestones() throws {
-        // A cold launch can legitimately restore a larger population, including
-        // dormant mirrors of pages published by an earlier journey. The
-        // milestone count therefore starts from the deterministic fixture
-        // population; every tab below is still created and closed through the
-        // visible UI.
+        // Start from one local tab regardless of prior sessions. Create and
+        // close every subsequent tab through the visible UI.
         let app = launchExactCandidate(arguments: [
             "-AhoiUITestFixture", "-AhoiUITestNormalTabCount", "1",
         ])
@@ -83,6 +80,7 @@ final class MobileBrowserLayoutUITests: MobileBrowserUITestCase {
             let newTab = app.buttons["browser.actions.new-tab"]
             XCTAssertTrue(newTab.waitForExistence(timeout: stateTimeout))
             newTab.tap()
+            navigatePendingTab(in: app, suffix: "normal-\(count)")
             if count == 5 || count == 20 {
                 XCTAssertTrue(waitForTabCount(count, in: tabs, timeout: stateTimeout))
             }
@@ -110,6 +108,7 @@ final class MobileBrowserLayoutUITests: MobileBrowserUITestCase {
             let newPrivateTab = app.buttons["browser.new-private-tab"]
             XCTAssertTrue(newPrivateTab.waitForExistence(timeout: stateTimeout))
             newPrivateTab.tap()
+            navigatePendingTab(in: app, suffix: "private-\(count)")
             XCTAssertTrue(app.buttons["browser.address.private"].waitForExistence(timeout: stateTimeout))
             if count == 1 || count == 5 || count == 20 {
                 XCTAssertTrue(waitForTabCount(count, in: tabs, timeout: stateTimeout))
@@ -138,7 +137,7 @@ final class MobileBrowserLayoutUITests: MobileBrowserUITestCase {
                 .waitForExistence(timeout: stateTimeout)
         )
         XCTAssertTrue(app.buttons["browser.address"].exists)
-        XCTAssertTrue(app.buttons["browser.back"].exists)
+        XCTAssertTrue(app.buttons[app.visibleNewTabID].isHittable)
         XCTAssertTrue(app.buttons["browser.tabs"].exists)
         XCTAssertTrue(app.buttons["browser.more"].exists)
     }
@@ -242,9 +241,9 @@ final class MobileBrowserLayoutUITests: MobileBrowserUITestCase {
             "-AhoiUITestFixture",
             "-AhoiUITestReduceMotionEvidence",
         ])
-        let workspace = app.descendants(matching: .any)["browser.harbor-deck.workspace"]
+        let reload = app.buttons["browser.reload-stop"]
         let webView = app.webViews.firstMatch
-        XCTAssertTrue(workspace.waitForExistence(timeout: 8))
+        XCTAssertTrue(reload.waitForExistence(timeout: 8))
         XCTAssertTrue(
             webView.staticTexts["Ahoi fixture page"].waitForExistence(timeout: stateTimeout),
             "The Reduce Motion journey must use the deterministic local fixture."
@@ -267,7 +266,7 @@ final class MobileBrowserLayoutUITests: MobileBrowserUITestCase {
         assertReachableHitTarget(app.buttons["browser.more"])
 
         webView.swipeDown()
-        XCTAssertTrue(workspace.waitForExistence(timeout: stateTimeout))
+        XCTAssertTrue(reload.waitForExistence(timeout: stateTimeout))
     }
 
     @MainActor
@@ -480,6 +479,17 @@ final class MobileBrowserLayoutUITests: MobileBrowserUITestCase {
     }
 
     @MainActor
+    private func navigatePendingTab(in app: XCUIApplication, suffix: String) {
+        let field = app.textFields["browser.address.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: stateTimeout))
+        field.typeText("https://fixture.ahoibrowser.test/start?visible-tab=\(suffix)")
+        let go = app.buttons["browser.search.navigate"]
+        XCTAssertTrue(waitForHittable(go, timeout: stateTimeout))
+        go.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: stateTimeout))
+    }
+
+    @MainActor
     private func tapSwitchControl(_ element: XCUIElement) {
         // Settings exposes the whole switch row as one accessibility element.
         // Tapping its center can hit the label without toggling the control, so
@@ -487,78 +497,6 @@ final class MobileBrowserLayoutUITests: MobileBrowserUITestCase {
         element.coordinate(
             withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)
         ).tap()
-    }
-
-    @MainActor
-    func dragPageUpKeepingFixtureActionsVisible(_ webView: XCUIElement) {
-        // A full XCUI swipe scales with the destination and can move the
-        // dialog/file controls outside WebKit's physical-device accessibility
-        // projection. This bounded drag still exceeds the 28-point chrome
-        // threshold while retaining the controls as visible tap targets.
-        let start = webView.coordinate(
-            withNormalizedOffset: CGVector(dx: 0.5, dy: 0.68)
-        )
-        let end = webView.coordinate(
-            withNormalizedOffset: CGVector(dx: 0.5, dy: 0.54)
-        )
-        start.press(forDuration: 0.05, thenDragTo: end)
-    }
-
-    @MainActor
-    func drag(
-        _ element: XCUIElement,
-        fromY: CGFloat,
-        toY: CGFloat
-    ) {
-        // The jitter journey passes the fixture's non-interactive nested
-        // scroller, so its center remains a stable scroll target throughout.
-        let start = element.coordinate(
-            withNormalizedOffset: CGVector(dx: 0.5, dy: fromY)
-        )
-        let end = element.coordinate(
-            withNormalizedOffset: CGVector(dx: 0.5, dy: toY)
-        )
-        start.press(forDuration: 0.08, thenDragTo: end)
-    }
-
-    /// Drags a fixed number of points instead of a fraction of the element
-    /// height. `MobileChromeVisibilityPolicy.expandTravel` is a 14 pt constant,
-    /// so a deliberately sub-threshold correction expressed as a fraction of a
-    /// taller element silently crosses it: 0.012 of the iPhone's web view is
-    /// about 8 pt, the same fraction of the iPad's is about 14.5 pt.
-    @MainActor
-    func drag(
-        _ element: XCUIElement,
-        fromY: CGFloat,
-        byPoints dy: CGFloat
-    ) {
-        let start = element.coordinate(
-            withNormalizedOffset: CGVector(dx: 0.5, dy: fromY)
-        )
-        let end = start.withOffset(CGVector(dx: 0, dy: dy))
-        start.press(forDuration: 0.08, thenDragTo: end)
-    }
-
-    @MainActor
-    func assertReachableHitTarget(
-        _ element: XCUIElement,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) {
-        XCTAssertTrue(element.waitForExistence(timeout: stateTimeout), file: file, line: line)
-        let hittable = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "hittable == true"),
-            object: element
-        )
-        XCTAssertEqual(
-            XCTWaiter.wait(for: [hittable], timeout: stateTimeout),
-            .completed,
-            "Collapsed Harbor Deck controls must remain tappable.",
-            file: file,
-            line: line
-        )
-        XCTAssertGreaterThanOrEqual(element.frame.width, 44, file: file, line: line)
-        XCTAssertGreaterThanOrEqual(element.frame.height, 44, file: file, line: line)
     }
 
     @MainActor

@@ -1,0 +1,511 @@
+diff --git a/chrome/browser/ssl/https_upgrades_interceptor.cc b/chrome/browser/ssl/https_upgrades_interceptor.cc
+index 0f8880830cad17a065456f4badc00a61ce9ef344..9558235fecb32afe51400efd2c1c27d3dee5094d 100644
+--- a/chrome/browser/ssl/https_upgrades_interceptor.cc
++++ b/chrome/browser/ssl/https_upgrades_interceptor.cc
+@@ -38,6 +38,7 @@
+ #include "mojo/public/cpp/bindings/remote.h"
+ #include "mojo/public/cpp/system/data_pipe.h"
+ #include "net/base/url_util.h"
++#include "net/http/http_request_headers.h"
+ #include "net/http/http_status_code.h"
+ #include "net/http/http_util.h"
+ #include "net/url_request/redirect_info.h"
+@@ -176,6 +177,15 @@ bool IsHttpsFirstModeExemptedError(int error) {
+          error == net::ERR_ADDRESS_UNREACHABLE;
+ }
+ 
++// HttpsOnlyModeTabHelper tracks a single navigation per tab and
++// HttpsUpgradesNavigationThrottle only runs for primary main frame navigations;
++// only those may read or write the tab helper's state.
++bool IsPrimaryMainFrameNavigation(content::WebContents* web_contents,
++                                  content::FrameTreeNodeId frame_tree_node_id) {
++  return web_contents->GetPrimaryMainFrame()->GetFrameTreeNodeId() ==
++         frame_tree_node_id;
++}
++
+ }  // namespace
+ 
+ using RequestHandler = HttpsUpgradesInterceptor::RequestHandler;
+@@ -474,6 +484,8 @@ void HttpsUpgradesInterceptor::MaybeCreateLoaderOnHstsQueryCompleted(
+     std::move(callback).Run({});
+     return;
+   }
++  const bool is_primary_main_frame =
++      IsPrimaryMainFrameNavigation(web_contents, frame_tree_node_id_);
+   Profile* profile =
+       Profile::FromBrowserContext(web_contents->GetBrowserContext());
+   HttpsOnlyModeTabHelper* tab_helper =
+@@ -490,7 +502,8 @@ void HttpsUpgradesInterceptor::MaybeCreateLoaderOnHstsQueryCompleted(
+   }
+ 
+   // Only serve upgrade redirects for main frame, GET requests.
+-  if (!is_outermost_main_frame || method != "GET") {
++  if (!is_outermost_main_frame ||
++      method != net::HttpRequestHeaders::kGetMethod) {
+     RecordNavigationRequestSecurityLevel(
+         NavigationRequestSecurityLevel::kInsecure);
+     std::move(callback).Run({});
+@@ -612,7 +625,8 @@ void HttpsUpgradesInterceptor::MaybeCreateLoaderOnHstsQueryCompleted(
+   // "extra" interstitial entry to be added to the history list and lose other
+   // entries.
+   auto* entry = web_contents->GetController().GetPendingEntry();
+-  if (entry && entry->GetTransitionType() & ui::PAGE_TRANSITION_FORWARD_BACK &&
++  if (is_primary_main_frame && entry &&
++      entry->GetTransitionType() & ui::PAGE_TRANSITION_FORWARD_BACK &&
+       tab_helper->has_failed_upgrade(url)) {
+     RecordNavigationRequestSecurityLevel(
+         NavigationRequestSecurityLevel::kInsecure);
+@@ -654,6 +668,15 @@ void HttpsUpgradesInterceptor::MaybeCreateLoaderOnHstsQueryCompleted(
+         NavigationRequestSecurityLevel::kHttpsEnforcedOnHostname);
+   }
+ 
++  if (!is_primary_main_frame) {
++    // Still upgrade non-primary outermost main frames (e.g. prerenders) so
++    // they can't bypass upgrades, but don't touch tab-wide upgrade state.
++    RecordNavigationRequestSecurityLevel(
++        NavigationRequestSecurityLevel::kUpgraded);
++    std::move(callback).Run(CreateRedirectHandler(UpgradeUrlToHttps(url)));
++    return;
++  }
++
+   // If the request URL is in the set of URLs that HttpsUpgradesInterceptor has
+   // already processed, skip upgrading and trigger fallback to HTTP to avoid a
+   // redirect loop.
+@@ -767,6 +790,13 @@ bool HttpsUpgradesInterceptor::MaybeCreateLoaderForResponse(
+     return false;
+   }
+ 
++  // Only GET navigations are upgraded and redirects never turn a GET into
++  // another method, so a non-GET request cannot be a failed upgrade. Never
++  // replay a request body to the fallback URL.
++  if (request.method != net::HttpRequestHeaders::kGetMethod) {
++    return false;
++  }
++
+   auto* web_contents =
+       content::WebContents::FromFrameTreeNodeId(frame_tree_node_id_);
+   if (!web_contents) {
+@@ -776,7 +806,8 @@ bool HttpsUpgradesInterceptor::MaybeCreateLoaderForResponse(
+   }
+ 
+   auto* tab_helper = HttpsOnlyModeTabHelper::FromWebContents(web_contents);
+-  if (!tab_helper || !tab_helper->is_navigation_upgraded()) {
++  if (!IsPrimaryMainFrameNavigation(web_contents, frame_tree_node_id_) ||
++      !tab_helper || !tab_helper->is_navigation_upgraded()) {
+     return false;
+   }
+ 
+diff --git a/components/background_fetch/background_fetch_delegate_base.cc b/components/background_fetch/background_fetch_delegate_base.cc
+index 1d31d11c5f752565ddfea9de9114e66314d1434d..ad9102293bcfb27f92c4ad59d5e75aaccc2a03aa 100644
+--- a/components/background_fetch/background_fetch_delegate_base.cc
++++ b/components/background_fetch/background_fetch_delegate_base.cc
+@@ -6,6 +6,7 @@
+ 
+ #include <algorithm>
+ #include <utility>
++#include <vector>
+ 
+ #include "base/check_op.h"
+ #include "base/feature_list.h"
+@@ -248,13 +249,22 @@ void BackgroundFetchDelegateBase::Abort(const std::string& job_id) {
+     return;
+   }
+ 
++  // Cancelling a download can synchronously call back into this class and
++  // free `job_details`, or whatever owns `job_id`. Copy what is needed first.
++  const std::string unique_id = job_id;
+   job_details->job_state = JobDetails::State::kCancelled;
+ 
++  std::vector<std::string> download_guids;
+   for (const auto& download_guid_pair : job_details->current_fetch_guids) {
+-    GetDownloadService()->CancelDownload(download_guid_pair.first);
+-    download_job_id_map_.erase(download_guid_pair.first);
++    download_guids.push_back(download_guid_pair.first);
+   }
+-  DoUpdateUi(job_id);
++  for (const std::string& download_guid : download_guids) {
++    download_job_id_map_.erase(download_guid);
++  }
++  for (const std::string& download_guid : download_guids) {
++    GetDownloadService()->CancelDownload(download_guid);
++  }
++  DoUpdateUi(unique_id);
+ }
+ 
+ void BackgroundFetchDelegateBase::MarkJobComplete(const std::string& job_id) {
+diff --git a/components/download/internal/background_service/controller_impl.cc b/components/download/internal/background_service/controller_impl.cc
+index 8b0476d62e2c70fcbb2c377492d7f633ec2dff77..8d2fe5dd778320a1f3b458a13bfcd172d6f81162 100644
+--- a/components/download/internal/background_service/controller_impl.cc
++++ b/components/download/internal/background_service/controller_impl.cc
+@@ -8,11 +8,14 @@
+ 
+ #include <algorithm>
+ #include <optional>
++#include <string>
+ #include <utility>
++#include <vector>
+ 
+ #include "base/functional/bind.h"
+ #include "base/functional/callback_helpers.h"
+ #include "base/logging.h"
++#include "base/strings/string_util.h"
+ #include "base/strings/stringprintf.h"
+ #include "base/task/single_thread_task_runner.h"
+ #include "base/time/time.h"
+@@ -103,6 +106,13 @@ bool IsSupportedUrl(const GURL& url) {
+   return url.is_valid() && url.SchemeIsHTTPOrHTTPS();
+ }
+ 
++// Only GET requests without upload data can safely be resumed or retried by
++// DownloadItemImpl::Resume(), which always issues a GET request.
++bool CanResumeOrRetryEntry(const Entry& entry) {
++  return !entry.has_upload_data &&
++         base::EqualsCaseInsensitiveASCII(entry.request_params.method, "GET");
++}
++
+ Model::EntryList GetRunnableEntries(const Model::EntryList& list) {
+   Model::EntryList candidates;
+   for (Entry* entry : list) {
+@@ -334,6 +344,11 @@ void ControllerImpl::ChangeDownloadCriteria(const std::string& guid,
+   }
+ 
+   UpdateDriverState(entry);
++  // UpdateDriverState() can call into the client, which may remove the entry.
++  entry = model_->Get(guid);
++  if (!entry) {
++    return;
++  }
+ 
+   // Update the scheduling parameters.
+   entry->scheduling_params = params;
+@@ -508,7 +523,7 @@ void ControllerImpl::OnDownloadFailed(const DriverEntry& download,
+   }
+ 
+   if (!download.done && failure_type == FailureType::RECOVERABLE &&
+-      !entry->has_upload_data) {
++      CanResumeOrRetryEntry(*entry)) {
+     // Because the network offline signal comes later than actual download
+     // failure, retry the download after a delay to avoid the retry to fail
+     // immediately again.
+@@ -901,8 +916,8 @@ void ControllerImpl::ResolveInitialRequestStates() {
+           case DriverEntry::State::INTERRUPTED:
+             // The DriverEntry isn't done, so we need to set the Entry to the
+             // 'active' state.
+-            new_state =
+-                entry->has_upload_data ? Entry::State::COMPLETE : active;
++            new_state = !CanResumeOrRetryEntry(*entry) ? Entry::State::COMPLETE
++                                                       : active;
+             break;
+           case DriverEntry::State::COMPLETE:  // Intentional fallthrough.
+           // TODO(dtrainor, xingliu) Revisit this CANCELLED state to make sure
+@@ -944,14 +959,13 @@ void ControllerImpl::ResolveInitialRequestStates() {
+           // We are changing states to COMPLETE.  Handle this like a normal
+           // completed download.
+ 
+-          // Treat CANCELLED and INTERRUPTED as failures.  We have to assume the
+-          // DriverEntry might not have persisted in time.
++          // Treat any non-COMPLETE driver state as a failure.  We have to
++          // assume the DriverEntry might not have persisted in time.
+           CompletionType completion_type =
+-              (!driver_entry.has_value() ||
+-               driver_entry->state == DriverEntry::State::CANCELLED ||
+-               driver_entry->state == DriverEntry::State::INTERRUPTED)
+-                  ? CompletionType::UNKNOWN
+-                  : CompletionType::SUCCEED;
++              (driver_entry.has_value() &&
++               driver_entry->state == DriverEntry::State::COMPLETE)
++                  ? CompletionType::SUCCEED
++                  : CompletionType::UNKNOWN;
+           // TODO(shaktisahu) : May be set a completion type for upload.
+           HandleCompleteDownload(completion_type, entry->guid);
+         } else {
+@@ -969,8 +983,15 @@ void ControllerImpl::ResolveInitialRequestStates() {
+ void ControllerImpl::UpdateDriverStates() {
+   DCHECK(startup_status_.Complete());
+ 
+-  for (auto* entry : model_->PeekEntries())
+-    UpdateDriverState(entry);
++  // UpdateDriverState() can call into clients, which can remove entries from
++  // the model, so iterate over a copy of the GUIDs rather than the entries.
++  std::vector<std::string> guids;
++  for (const Entry* entry : model_->PeekEntries()) {
++    guids.push_back(entry->guid);
++  }
++  for (const std::string& guid : guids) {
++    UpdateDriverStateWithGuid(guid);
++  }
+ }
+ 
+ void ControllerImpl::UpdateDriverStateWithGuid(const std::string& guid) {
+@@ -982,6 +1003,10 @@ void ControllerImpl::UpdateDriverStateWithGuid(const std::string& guid) {
+ void ControllerImpl::UpdateDriverState(Entry* entry) {
+   DCHECK_EQ(controller_state_, State::READY);
+ 
++  // Some of the calls below can synchronously run client code that removes
++  // `entry` from the model, so keep a copy of its GUID to look it up again.
++  const std::string guid = entry->guid;
++
+   if ((entry->state != Entry::State::ACTIVE &&
+        entry->state != Entry::State::PAUSED) ||
+       pending_uploads_.find(entry->guid) != pending_uploads_.end()) {
+@@ -1050,42 +1075,57 @@ void ControllerImpl::UpdateDriverState(Entry* entry) {
+     }
+ 
+     download::Client* client = clients_->GetClient(entry->client);
++    const bool can_resume_or_retry = CanResumeOrRetryEntry(*entry);
+     bool requires_custom_params =
+-        (entry->has_upload_data ||
+-         (client && client->RequiresCustomRequestParameters())) &&
++        (client && client->RequiresCustomRequestParameters()) &&
+         !guids_with_custom_request_params_.contains(entry->guid);
+ 
+-    if (driver_entry.has_value() && !requires_custom_params) {
++    if (active && !driver_entry->paused) {
++      // Download is already running and unblocked; avoid disrupting or
++      // replaying in-flight non-GET/upload requests.
++    } else if (driver_entry.has_value() && can_resume_or_retry &&
++               !requires_custom_params) {
+       driver_->ResumeWithFactory(entry->guid,
+                                  entry->request_params.url_loader_factory,
+                                  entry->request_params.initiator,
+                                  entry->request_params.isolation_info);
+     } else {
+-      if (driver_entry.has_value() && entry->has_upload_data) {
+-        // HTTP POST requests cannot be resumed, they must be restarted.
+-        driver_->Remove(entry->guid, /*remove_file=*/false);
++      if (driver_entry.has_value() && !can_resume_or_retry) {
++        // Non-GET or upload requests cannot be resumed, they must be restarted.
++        driver_->Remove(guid, /*remove_file=*/false);
++        entry = model_->Get(guid);
++        if (!entry) {
++          return;
++        }
+       }
+       stats::LogEntryEvent(stats::DownloadEvent::START);
+       PrepareToStartDownload(entry);
++      // The client is asked for upload data synchronously, and may remove the
++      // entry in response, e.g. when Background Fetch aborts the job.
++      if (!model_->Get(guid)) {
++        return;
++      }
+     }
+   }
+ 
+-  log_sink_->OnServiceDownloadChanged(entry->guid);
++  log_sink_->OnServiceDownloadChanged(guid);
+ }
+ 
+ void ControllerImpl::PrepareToStartDownload(Entry* entry) {
+-  pending_uploads_.insert(entry->guid);
++  // GetUploadData() below can remove `entry`, so don't use it after that.
++  const std::string guid = entry->guid;
++  pending_uploads_.insert(guid);
+ 
+   auto* client = clients_->GetClient(entry->client);
+   DCHECK(client);
+ 
+   auto callback = base::BindOnce(&ControllerImpl::OnDownloadReadyToStart,
+-                                 weak_ptr_factory_.GetWeakPtr(), entry->guid);
++                                 weak_ptr_factory_.GetWeakPtr(), guid);
+ 
+   // To ensure no re-entrancy, we post the response again after receiving from
+   // the client
+-  client->GetUploadData(entry->guid, base::BindOnce(&RunOnDownloadReadyToStart,
+-                                                    std::move(callback)));
++  client->GetUploadData(
++      guid, base::BindOnce(&RunOnDownloadReadyToStart, std::move(callback)));
+ 
+   // Reset the timeout timer in case client doesn't respond.
+   cancel_uploads_callback_.Reset(base::BindOnce(
+@@ -1133,6 +1173,14 @@ void ControllerImpl::OnDownloadReadyToStart(const std::string& guid,
+ 
+   auto driver_entry = driver_->Find(guid);
+   if (driver_entry.has_value()) {
++    if (!CanResumeOrRetryEntry(*entry)) {
++      if (driver_entry->state == DriverEntry::State::IN_PROGRESS &&
++          !driver_entry->paused) {
++        return;
++      }
++      HandleCompleteDownload(CompletionType::FAIL, guid);
++      return;
++    }
+     DVLOG(1) << "Download already exists. Resuming.";
+     driver_->ResumeWithFactory(
+         entry->guid, entry->request_params.url_loader_factory,
+@@ -1244,6 +1292,15 @@ void ControllerImpl::HandleCompleteDownload(CompletionType type,
+            << ", completion type: " << static_cast<int>(type)
+            << ", file size:" << file_size;
+ 
++  if (driver_entry.has_value()) {
++    if (!driver_entry->url_chain.empty()) {
++      entry->url_chain = driver_entry->url_chain;
++    }
++    if (driver_entry->response_headers) {
++      entry->response_headers = driver_entry->response_headers;
++    }
++  }
++
+   if (type == CompletionType::SUCCEED) {
+     DCHECK(driver_entry.has_value());
+     entry->target_file_path = driver_entry->current_file_path;
+@@ -1346,10 +1403,20 @@ void ControllerImpl::ScheduleKillDownloadTaskIfNecessary() {
+ }
+ 
+ void ControllerImpl::KillTimedOutDownloads() {
++  // HandleCompleteDownload() can start other downloads, which can call into
++  // clients and remove entries, so collect the GUIDs first.
++  std::vector<std::string> guids_to_kill;
++  const base::Time now = base::Time::Now();
+   for (const Entry* entry : model_->PeekEntries()) {
+     if (entry->state != Entry::State::COMPLETE &&
+-        entry->scheduling_params.cancel_time <= base::Time::Now()) {
+-      HandleCompleteDownload(CompletionType::TIMEOUT, entry->guid);
++        entry->scheduling_params.cancel_time <= now) {
++      guids_to_kill.push_back(entry->guid);
++    }
++  }
++  for (const std::string& guid : guids_to_kill) {
++    if (const Entry* entry = model_->Get(guid);
++        entry && entry->state != Entry::State::COMPLETE) {
++      HandleCompleteDownload(CompletionType::TIMEOUT, guid);
+     }
+   }
+ 
+diff --git a/components/download/internal/common/download_item_impl.cc b/components/download/internal/common/download_item_impl.cc
+index 9c382cd16d98dae658bd02242c8227feed04935b..c52251048f48e6200bd13fd38fa622afddc8976f 100644
+--- a/components/download/internal/common/download_item_impl.cc
++++ b/components/download/internal/common/download_item_impl.cc
+@@ -506,6 +506,9 @@ DownloadItemImpl::DownloadItemImpl(DownloadItemImplDelegate* delegate,
+ #endif  // BUILDFLAG(IS_ANDROID)
+ {
+   request_info_.fetched_via_service_worker = info.fetched_via_service_worker;
++  request_info_.is_non_get_method =
++      !info.method.empty() &&
++      !base::EqualsCaseInsensitiveASCII(info.method, "GET");
+   delegate_->Attach();
+   Init(true /* actively downloading */, TYPE_ACTIVE_DOWNLOAD);
+   allow_metered_ |= delegate_->IsActiveNetworkMetered();
+@@ -719,7 +722,8 @@ void DownloadItemImpl::Resume(bool user_resume) {
+     case INTERRUPTED_INTERNAL:
+       UpdateResumptionInfo(paused_ || user_resume);
+       paused_ = false;
+-      if (auto_resume_count_ >= kMaxAutoResumeAttempts) {
++      if (auto_resume_count_ >= kMaxAutoResumeAttempts ||
++          request_info_.is_non_get_method) {
+         UpdateObservers();
+         return;
+       }
+@@ -1431,6 +1435,10 @@ void DownloadItemImpl::SimulateErrorForTesting(DownloadInterruptReason reason) {
+ ResumeMode DownloadItemImpl::GetResumeMode() const {
+   DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+ 
++  if (request_info_.is_non_get_method) {
++    return ResumeMode::INVALID;
++  }
++
+   // We can't continue without a handle on the intermediate file.
+   // We also can't continue if we don't have some verifier to make sure
+   // we're getting the same file.
+@@ -1490,6 +1498,10 @@ void DownloadItemImpl::UpdateValidatorsOnResumption(
+   etag_ = new_create_info.etag;
+   last_modified_time_ = new_create_info.last_modified;
+   response_headers_ = new_create_info.response_headers;
++  if (!new_create_info.method.empty()) {
++    request_info_.is_non_get_method |=
++        !base::EqualsCaseInsensitiveASCII(new_create_info.method, "GET");
++  }
+   content_disposition_ = new_create_info.content_disposition;
+   // It is possible that the previous download attempt failed right before the
+   // response is received. Need to reset the MIME type.
+diff --git a/components/download/public/common/download_item_impl.h b/components/download/public/common/download_item_impl.h
+index 7d227ae226927edb2aecc1a20ee77e60ff65e90e..ad4ff5cd17cba079681c5e089e5aecc6cdd0333e 100644
+--- a/components/download/public/common/download_item_impl.h
++++ b/components/download/public/common/download_item_impl.h
+@@ -140,6 +140,10 @@ class COMPONENTS_DOWNLOAD_EXPORT DownloadItemImpl
+     // one-shot full bodies), so resumption forces a restart and re-dispatches
+     // the fetch event from offset 0.
+     bool fetched_via_service_worker = false;
++
++    // True if the original HTTP request used a non-GET method (e.g., POST).
++    // Such downloads must not be resumed because resumption issues a GET.
++    bool is_non_get_method = false;
+   };
+ 
+   // Information about the current state of the download destination.
+diff --git a/content/browser/background_fetch/background_fetch_job_controller.cc b/content/browser/background_fetch/background_fetch_job_controller.cc
+index 23d4e1568ffbcc17df8c414f98e6dabae40aec24..a284302ff377e90b51d88d245477a3d1287448a8 100644
+--- a/content/browser/background_fetch/background_fetch_job_controller.cc
++++ b/content/browser/background_fetch/background_fetch_job_controller.cc
+@@ -255,6 +255,16 @@ void BackgroundFetchJobController::DidCompleteRequest(
+   CHECK(request, base::NotFatalUntil::M158);
+ 
+   request->SetResult(std::move(result));
++  if (!request->GetURLChain().empty()) {
++    BackgroundFetchCrossOriginFilter filter(
++        registration_id_.storage_key().origin(), *request);
++    request->set_can_populate_body(filter.CanPopulateBody());
++  } else {
++    request->set_can_populate_body(false);
++  }
++  if (!request->can_populate_body()) {
++    has_failed_cors_request_ = true;
++  }
+ 
+   if (request->can_populate_body())
+     complete_requests_downloaded_bytes_cache_ += request->GetResponseSize();
+diff --git a/content/browser/background_fetch/background_fetch_request_info.cc b/content/browser/background_fetch/background_fetch_request_info.cc
+index ed7fb38e7e75e6d886d603ca53dd5d2ca32ad58f..1ff2aa78ecb531b6ca255fcb481e5bc9a760fe5a 100644
+--- a/content/browser/background_fetch/background_fetch_request_info.cc
++++ b/content/browser/background_fetch/background_fetch_request_info.cc
+@@ -105,8 +105,9 @@ void BackgroundFetchRequestInfo::SetResult(
+   result_ = std::move(result);
+   // The BackgroundFetchResponse was extracted when the download started.
+   // This is sent over again when the download was complete in case the
+-  // browser was restarted.
+-  if (response_headers_.empty() && result_->response) {
++  // browser was restarted or the download was retried with a new response.
++  if (result_->response &&
++      (response_headers_.empty() || result_->response->headers)) {
+     PopulateWithResponse(std::move(result_->response));
+   } else {
+     result_->response.reset();
+@@ -143,6 +144,7 @@ void BackgroundFetchRequestInfo::PopulateWithResponse(
+   response_code_ = response->headers->response_code();
+   response_text_ = response->headers->GetStatusText();
+ 
++  response_headers_.clear();
+   size_t iter = 0;
+   std::string name, value;
+   while (response->headers->EnumerateHeaderLines(&iter, &name, &value))
+diff --git a/third_party/leveldatabase/env_chromium.cc b/third_party/leveldatabase/env_chromium.cc
+index a3eea3b5d64b66d82eaf37a5453d0e850116c450..083b11b80eadafbd5580fc7de40d840a4d8339d9 100644
+--- a/third_party/leveldatabase/env_chromium.cc
++++ b/third_party/leveldatabase/env_chromium.cc
+@@ -15,6 +15,7 @@
+ #include "base/check_op.h"
+ #include "base/compiler_specific.h"
+ #include "base/containers/span.h"
++#include "base/feature_list.h"
+ #include "base/files/file_error_or.h"
+ #include "base/files/file_util.h"
+ #include "base/format_macros.h"
+@@ -59,6 +60,9 @@ using leveldb::Status;
+ namespace leveldb_env {
+ namespace {
+ 
++// `reuse_logs` leads to higher corruption rates. See crbug.com/1456246
++BASE_FEATURE(kLevelDbDisableReuseLogs, base::FEATURE_ENABLED_BY_DEFAULT);
++
+ template <typename ValueType>
+ using FileErrorOr = base::FileErrorOr<ValueType>;
+ 
+@@ -494,6 +498,9 @@ Options::Options() {
+   // is that databases opens take longer as the open is blocked on compaction.
+   reuse_logs = !base::SysInfo::IsLowEndDeviceOrPartialLowEndModeEnabled();
+ #endif
++  if (base::FeatureList::IsEnabled(kLevelDbDisableReuseLogs)) {
++    reuse_logs = false;
++  }
+   // By default use a single shared block cache to conserve memory. The owner of
+   // this object can create their own, or set to NULL to have leveldb create a
+   // new db-specific block cache.

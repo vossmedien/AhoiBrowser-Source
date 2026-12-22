@@ -25,7 +25,11 @@
 #include "ahoi/browser/ui/toast/ahoi_toast.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
+#include "base/functional/callback_helpers.h"
 #include "base/memory/weak_ptr.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/utf_string_conversions.h"
+#include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
 #include "base/uuid.h"
 #include "chrome/app/chrome_command_ids.h"
@@ -38,11 +42,16 @@
 #include "content/public/browser/web_contents.h"
 #include "ui/base/clipboard/clipboard_buffer.h"
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
+#include "ui/base/models/dialog_model.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
 #include "ui/events/event.h"
 #include "ui/events/keycodes/keyboard_codes.h"
+#include "ui/views/bubble/bubble_border.h"
+#include "ui/views/bubble/bubble_dialog_delegate_view.h"
+#include "ui/views/bubble/bubble_dialog_model_host.h"
 #include "ui/views/view_utils.h"
+#include "ui/views/widget/widget.h"
 #include "url/gurl.h"
 
 namespace ahoi::sidebar {
@@ -70,6 +79,46 @@ void CollectSavedPages(tab_tree::TabTreeStore* store,
       pages->push_back(std::move(child));
     }
   }
+}
+
+std::vector<base::Uuid> FindDuplicateSavedPageIds(
+    tab_tree::TabTreeStore* store,
+    const base::Uuid& workspace_id) {
+  std::vector<tab_tree::TreeNode> pages;
+  CollectSavedPages(store, workspace_id, std::nullopt, &pages);
+  std::vector<GURL> urls;
+  urls.reserve(pages.size());
+  for (const tab_tree::TreeNode& page : pages) {
+    urls.push_back(page.url);
+  }
+  std::vector<base::Uuid> duplicates;
+  for (const size_t index : FindDuplicatePageIndices(urls)) {
+    duplicates.push_back(pages[index].id);
+  }
+  return duplicates;
+}
+
+std::u16string DuplicateReviewPreview(
+    const std::vector<tab_tree::TreeNode>& pages,
+    const std::vector<base::Uuid>& duplicate_ids) {
+  constexpr size_t kPreviewLimit = 5;
+  std::u16string preview;
+  size_t listed = 0;
+  for (const tab_tree::TreeNode& page : pages) {
+    if (!std::ranges::contains(duplicate_ids, page.id)) {
+      continue;
+    }
+    if (listed++ == kPreviewLimit) {
+      break;
+    }
+    preview += u"\n• ";
+    preview += page.title.empty() ? base::UTF8ToUTF16(page.url.host())
+                                  : page.title;
+  }
+  if (duplicate_ids.size() > kPreviewLimit) {
+    preview += u"\n…";
+  }
+  return preview;
 }
 
 ui::KeyEvent CommandEvent() {
@@ -137,22 +186,100 @@ bool SidebarTabListAccess::RunListCommand(BrowserSidebarHostView* host,
   if (id == shortcuts::kCloseDuplicatePins) {
     std::vector<tab_tree::TreeNode> pages;
     CollectSavedPages(store, *workspace_id, std::nullopt, &pages);
-    std::vector<GURL> urls;
-    for (const tab_tree::TreeNode& page : pages) {
-      urls.push_back(page.url);
-    }
-    std::vector<base::Uuid> duplicates;
-    for (size_t index : FindDuplicatePageIndices(urls)) {
-      duplicates.push_back(pages[index].id);
-    }
+    const std::vector<base::Uuid> duplicates =
+        FindDuplicateSavedPageIds(store, *workspace_id);
     if (duplicates.empty()) {
       return false;
     }
-    // One ⌘Z brings every removed row back.
-    const Result result =
-        host->controller_->DeleteNodes(duplicates, base::Time::Now());
-    if (result != Result::kOk) {
-      static_cast<SidebarTreeViewDelegate*>(host)->OnMutationFailed(result);
+    if (!host->GetWidget() || host->structure_dialog_widget_) {
+      return false;
+    }
+    const base::WeakPtr<BrowserSidebarHostView> weak =
+        host->weak_ptr_factory_.GetWeakPtr();
+    const std::u16string count = base::NumberToString16(duplicates.size());
+    const std::u16string preview = DuplicateReviewPreview(pages, duplicates);
+    auto dialog =
+        ui::DialogModel::Builder()
+            .SetTitle(host->StructureText(
+                u"Doppelte gespeicherte Seiten entfernen?",
+                u"Remove duplicate saved pages?"))
+            .AddParagraph(ui::DialogModelLabel(host->StructureText(
+                count + u" Seiten sind doppelt gespeichert. Prüfe die "
+                        u"Liste; erst mit „Entfernen“ werden sie gelöscht."
+                        + preview,
+                count + u" saved pages are duplicates. Review the list; "
+                        u"they are removed only after choosing “Remove”." +
+                    preview)))
+            .AddOkButton(
+                base::BindOnce(
+                    [](base::WeakPtr<BrowserSidebarHostView> host,
+                       base::Uuid workspace_id,
+                       std::vector<base::Uuid> expected_duplicates) {
+                      base::SingleThreadTaskRunner::GetCurrentDefault()
+                          ->PostTask(
+                              FROM_HERE,
+                              base::BindOnce(
+                                  [](base::WeakPtr<BrowserSidebarHostView> host,
+                                     base::Uuid workspace_id,
+                                     std::vector<base::Uuid>
+                                         expected_duplicates) {
+                                    if (!host || !host->controller_ ||
+                                        !host->session_bridge_ ||
+                                        host->controller_->view_model()
+                                                .workspace_id() != workspace_id) {
+                                      return;
+                                    }
+                                    auto* store =
+                                        host->session_bridge_->tab_tree_store();
+                                    if (!store ||
+                                        FindDuplicateSavedPageIds(
+                                            store, workspace_id) !=
+                                            expected_duplicates) {
+                                      host->ShowStructureNotice(
+                                          host->StructureText(
+                                              u"Doppelte Seiten erneut prüfen",
+                                              u"Review duplicate pages again"),
+                                          host->StructureText(
+                                              u"Die gespeicherten Seiten haben "
+                                              u"sich geändert. Es wurde nichts "
+                                              u"entfernt.",
+                                              u"The saved pages changed. Nothing "
+                                              u"was removed."));
+                                      return;
+                                    }
+                                    const Result result =
+                                        host->controller_->DeleteNodes(
+                                            expected_duplicates,
+                                            base::Time::Now());
+                                    if (result != Result::kOk) {
+                                      static_cast<SidebarTreeViewDelegate*>(
+                                          host.get())
+                                          ->OnMutationFailed(result);
+                                    }
+                                  },
+                                  host, workspace_id,
+                                  std::move(expected_duplicates)));
+                    },
+                    weak, *workspace_id, duplicates),
+                ui::DialogModel::Button::Params().SetLabel(
+                    host->StructureText(u"Entfernen", u"Remove")))
+            .AddCancelButton(
+                base::DoNothing(), ui::DialogModel::Button::Params().SetLabel(
+                                      host->StructureText(u"Abbrechen",
+                                                          u"Cancel")))
+            .Build();
+    auto delegate = std::make_unique<views::BubbleDialogModelHost>(
+        std::move(dialog), host->workspace_button_,
+        views::BubbleBorder::TOP_LEFT);
+    delegate->SetDefaultButton(
+        static_cast<int>(ui::mojom::DialogButton::kCancel));
+    host->structure_dialog_widget_ = views::BubbleDialogDelegate::CreateBubble(
+        delegate.get(),
+        base::IgnoreArgs<views::Widget::ClosedReason>(base::BindOnce(
+            &BrowserSidebarHostView::OnStructureDialogClosed, weak)));
+    if (host->structure_dialog_widget_) {
+      delegate.release();
+      host->structure_dialog_widget_->Show();
     }
     return true;
   }

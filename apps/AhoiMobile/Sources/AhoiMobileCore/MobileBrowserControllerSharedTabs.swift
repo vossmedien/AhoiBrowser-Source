@@ -106,15 +106,25 @@ extension MobileBrowserController {
     /// Passive projection only. Missing rows are not deletions, and even a real
     /// tombstone preserves local runtime work until a safe close flow exists.
     /// No URL, WebKit instance, selection, activation time or ordering is changed.
-    public func reconcileSharedTabs(snapshot: CompanionSnapshot, preservingRuntimeIDs: Set<UUID> = [],
-                                    reservingPageIDs: Set<TreeNodeID> = [],
-                                    appendingDormantMirrors: Bool = true) {
+    public func reconcileSharedTabs(snapshot: CompanionSnapshot, preservingRuntimeIDs: Set<UUID> = []) {
         let nodes = Dictionary(grouping: snapshot.treeNodesForPresentation, by: \.id)
+        // Validate identity collisions once per snapshot. Older sessions
+        // can contain hundreds of never-opened saved-page references.
+        var identities: [UUID: Int] = [:]
+        for tab in tabs {
+            identities[tab.id, default: 0] += 1
+            if let id = tab.presenceID { identities[id.rawValue, default: 0] += 1 }
+            if let id = tab.treeNodeID { identities[id.rawValue, default: 0] += 1 }
+        }
         var updated = tabs
+        var redundant = Set<UUID>()
         for index in updated.indices where updated[index].mode == .normal {
             if preservingRuntimeIDs.contains(updated[index].id) { continue }
             guard let nodeID = updated[index].treeNodeID else { continue }
-            guard sharingIdentifiersAreUnique(for: updated[index], in: tabs),
+            let tab = updated[index]
+            guard tab.hasDistinctSharedIdentities, identities[tab.id] == 1,
+                  identities[nodeID.rawValue] == 1,
+                  tab.presenceID.map({ identities[$0.rawValue] == 1 }) ?? true,
                   let matches = nodes[nodeID], matches.count == 1,
                   let node = matches.first,
                   let target = validatedSharedTarget(for: node) else {
@@ -125,21 +135,18 @@ extension MobileBrowserController {
             }
             if node.isDeleted {
                 updated[index].sharedBindingState = .deleted
+            } else if tab.presenceID == nil, tab.url == nil, tab.participatesInSharedTabs,
+                      tab.sharedTarget != nil, tab.pendingSharedMutations.isEmpty,
+                      tab.customTitle == nil, tab.id != selectedTabID, pages[tab.id] == nil,
+                      !isSeparatedWorkspace(tab.workspaceID), !isSeparatedWorkspace(node.workspaceID) {
+                // Saved and synced temporary pages live in the tree. Drop only the
+                // redundant local shell, never close a page or emit a tombstone.
+                redundant.insert(tab.id)
             } else {
                 updateSharedMetadata(&updated[index], from: node, target: target)
             }
         }
-        // Append only; existing local order/scroll anchors remain stable. A
-        // dormant mirror reserves no local Presence until deliberate activation.
-        let boundIDs = Set(updated.compactMap(\.treeNodeID))
-        for node in snapshot.presentedTreeNodes where appendingDormantMirrors
-            && !boundIDs.contains(node.id) && !reservingPageIDs.contains(node.id) {
-            guard nodes[node.id]?.count == 1,
-                  let target = validatedSharedTarget(for: node) else { continue }
-            let record = dormantSharedTab(node, target: target, records: updated)
-            guard sharingIdentifiersAreUnique(for: record, in: updated) else { continue }
-            updated.append(record)
-        }
+        if !redundant.isEmpty { updated.removeAll { redundant.contains($0.id) } }
         if var closed = recentlyClosedTab, closed.mode == .normal, let nodeID = closed.treeNodeID {
             if let matches = nodes[nodeID], matches.count == 1, let node = matches.first,
                let target = validatedSharedTarget(for: node) {
@@ -290,7 +297,7 @@ extension MobileBrowserController {
         }
     }
 
-    private func validatedSharedTarget(for node: TreeNode) -> SharedTabTarget? {
+    func validatedSharedTarget(for node: TreeNode) -> SharedTabTarget? {
         guard node.kind == .savedPage, MobileTabRecord.isNonzeroUUID(node.id.rawValue),
               MobileTabRecord.isNonzeroUUID(node.workspaceID.rawValue),
               node.parentID != node.id,

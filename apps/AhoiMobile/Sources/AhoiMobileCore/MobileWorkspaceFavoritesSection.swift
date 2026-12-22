@@ -26,7 +26,7 @@ struct MobileWorkspaceFavoritesSection: View {
         if mode == .normal {
             let favorites = visibleFavorites
             Section {
-                if isVisible {
+                if isVisible && !favorites.isEmpty {
                     if dynamicTypeSize.isAccessibilitySize {
                         ForEach(Array(favorites.enumerated()), id: \.element.id) { item in
                             favoriteButton(item.element, expanded: true,
@@ -57,6 +57,7 @@ struct MobileWorkspaceFavoritesSection: View {
                     Text(favoritesTitle)
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 4)
+                    if isVisible && favorites.isEmpty { addMenu(expanded: false) }
                     Menu {
                         Toggle(isOn: $isVisible) {
                             Label(CompanionL10n.string("browser.favorites.show", fallback: "Show favorites"),
@@ -81,6 +82,7 @@ struct MobileWorkspaceFavoritesSection: View {
                 }
                 .textCase(nil)
             }
+            .listRowBackground(Color.clear)
             .tint(accentTint)
         }
     }
@@ -154,7 +156,7 @@ struct MobileWorkspaceFavoritesSection: View {
                     .contentShape(Rectangle())
             } else {
                 Image(systemName: "plus")
-                    .frame(width: 52, height: 52)
+                    .frame(width: 44, height: 44)
                     .background(accentTint.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
                     .contentShape(RoundedRectangle(cornerRadius: 12))
             }

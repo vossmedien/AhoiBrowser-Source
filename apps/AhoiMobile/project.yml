@@ -33,7 +33,7 @@ targets:
     # extension reaches the framework bundle only in debug configurations, so a
     # release bundle never carries it. See scripts/copy-extension-spike.sh.
     postBuildScripts:
-      - name: Ahoi Content Blocker (local and performance only)
+      - name: Ahoi Content Blocker (development)
         script: |
           "$SRCROOT/scripts/prepare-content-blocker.sh"
         basedOnDependencyAnalysis: false
@@ -97,7 +97,7 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UIApplicationSupportsIndirectInputEvents: true
-        NSCameraUsageDescription: AhoiBrowser asks only when a website you are using requests the camera.
+        NSCameraUsageDescription: AhoiBrowser uses the camera to scan QR codes or when a website requests access and you agree.
         NSFaceIDUsageDescription: AhoiBrowser uses Face ID only when you choose to unlock private browsing.
         NSMicrophoneUsageDescription: AhoiBrowser asks only when a website you are using requests the microphone.
         NSMotionUsageDescription: AhoiBrowser asks only when a website you are using requests motion sensors.

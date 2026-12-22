@@ -3,13 +3,22 @@
 // --list-tools JSON); all diagnostics go to stderr.
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { AcpClient } from './acp-client.mjs';
 import { AcpError, mcpErrorFromAcp } from './errors.mjs';
 import { McpStdioServer } from './mcp-server.mjs';
+import { BRIDGE_TOOLS, callBridgeTool } from './bridge-tools.mjs';
+import {
+  chooseProfile,
+  listProfiles,
+  profileTokenFile,
+  tokenDirectory,
+  tokenFits,
+  userDataDir,
+} from './profiles.mjs';
 import { bridgeTools, defaultSchemaPath, loadControlContract } from './schema.mjs';
+import { defaultValueDirectory, redactText, redactValue } from './secrets.mjs';
 
 export const EXIT_OK = 0;
 export const EXIT_INTERNAL = 1;
@@ -19,9 +28,10 @@ export const EXIT_SETUP = 2;
 export const EXIT_TOKEN = 3;
 
 const DEFAULT_TIMEOUT_MS = 30000;
-const DEFAULT_PROFILE = 'Default';
 const KEYCHAIN_SERVICE = 'app.ahoibrowser.control';
 const KEYCHAIN_TIMEOUT_MS = 5000;
+// --store-token waits for the user to answer the macOS keychain dialog.
+const KEYCHAIN_CONSENT_TIMEOUT_MS = 120000;
 const TOKEN_FILE_MAX_BYTES = 4096;
 const PACKAGE = JSON.parse(
   fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
@@ -30,6 +40,7 @@ const execFileAsync = promisify(execFile);
 
 const VALUE_FLAGS = new Map([
   ['--socket', 'socket'],
+  ['--profile', 'profile'],
   ['--token-file', 'tokenFile'],
   ['--token', 'token'],
   ['--keychain-account', 'keychainAccount'],
@@ -39,20 +50,25 @@ const VALUE_FLAGS = new Map([
   ['--timeout', 'timeout'],
 ]);
 
-const DEFAULT_SOCKET_HINT =
-  `~/Library/Application Support/AhoiBrowser/${DEFAULT_PROFILE}/control.sock`;
-
 const USAGE = `ahoi-mcp ${PACKAGE.version} - MCP stdio bridge for AhoiBrowser (ACP/1)
 
 Usage: ahoi-mcp [options]
        ahoi-mcp --qa [--list-tools | --save-images]  Disposable headless Ahoi, no ACP profile
 
-  --socket <path>   ACP/1 UNIX socket (default: AHOI_CONTROL_SOCKET, else
-                    ${DEFAULT_SOCKET_HINT})
-  --token-file <path>  File with the control token, mode 0600.
+  --profile <name>  Profile directory or display name, e.g. "Profile 2".
+                    Default: the only open profile with control enabled. With
+                    several, choose one here or with the tool bridge.profile.
+  --socket <path>   Fixed ACP/1 UNIX socket instead of a profile
+                    (or AHOI_CONTROL_SOCKET)
+  --token-file <path>  File with the control token, mode 0600. Default:
+                    ~/.config/ahoi/tokens/<profile directory>.token, then
+                    ~/.config/ahoi/control.token, then the keychain
+  --store-token     Copy the profile's token from the keychain to its token
+                    file and exit. macOS asks for permission.
+  --show-secrets    Do not hide known credentials in tool results
   --keychain-account <name>  Keychain account of the token
-                    (default: AHOI_CONTROL_KEYCHAIN_ACCOUNT, else the profile
-                    name, e.g. "${DEFAULT_PROFILE}"). The token is read with
+                    (default: AHOI_CONTROL_KEYCHAIN_ACCOUNT, else the token ID
+                    of the profile). The token is read with
                     "security find-generic-password -s ${KEYCHAIN_SERVICE}".
   --schema <path>   Tool contract. Default: <repo>/schemas/control-tools.json
   --client <name>   Client name reported in session.hello (max 80 characters)
@@ -78,6 +94,7 @@ export class TokenError extends Error {}
 function parseArgs(argv) {
   const options = {
     socket: undefined,
+    profile: undefined,
     tokenFile: undefined,
     token: undefined,
     keychainAccount: undefined,
@@ -86,6 +103,8 @@ function parseArgs(argv) {
     client: undefined,
     timeout: undefined,
     listTools: false,
+    storeToken: false,
+    showSecrets: false,
     help: false,
     version: false,
   };
@@ -109,6 +128,12 @@ function parseArgs(argv) {
       case '--list-tools':
         options.listTools = true;
         break;
+      case '--store-token':
+        options.storeToken = true;
+        break;
+      case '--show-secrets':
+        options.showSecrets = true;
+        break;
       case '--version':
         options.version = true;
         break;
@@ -131,18 +156,6 @@ function parseTimeout(value) {
     throw new UsageError('--timeout must be a positive number of milliseconds');
   }
   return Math.trunc(timeoutMs);
-}
-
-/** `<Profil>/control.sock` below the macOS application support directory. */
-export function defaultSocketPath(home = os.homedir()) {
-  return path.join(
-    home,
-    'Library',
-    'Application Support',
-    'AhoiBrowser',
-    DEFAULT_PROFILE,
-    'control.sock',
-  );
 }
 
 export function assertSocketAvailable(socketPath) {
@@ -206,12 +219,16 @@ function readTokenFile(filePath) {
  * value out of any command string, and stdout stays captured in-process: the
  * token never reaches the bridge's own stdout.
  */
-async function lookupKeychainToken({ binary, account }) {
+async function lookupKeychainToken({
+  binary,
+  account,
+  timeout = KEYCHAIN_TIMEOUT_MS,
+}) {
   try {
     const { stdout } = await execFileAsync(
       binary,
       ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', account, '-w'],
-      { encoding: 'utf8', timeout: KEYCHAIN_TIMEOUT_MS, maxBuffer: 64 * 1024 },
+      { encoding: 'utf8', timeout, maxBuffer: 64 * 1024 },
     );
     const token = stdout.trim();
     if (token.length === 0) return { reason: 'keychain entry is empty' };
@@ -268,6 +285,87 @@ export async function resolveToken({
   );
 }
 
+/**
+ * Token of a profile found by listProfiles. Every candidate is compared with
+ * the hash in the profile first, so a token never reaches a foreign profile.
+ */
+export async function resolveProfileToken({ options, env, profile, stderr, label }) {
+  if (options.tokenFile || options.token) {
+    const token = await resolveToken({
+      options, env, socketPath: profile.socketPath, stderr, label,
+    });
+    if (tokenFits(profile, token)) return token;
+    throw new TokenError(
+      `the given token does not belong to profile "${profile.directory}"`,
+    );
+  }
+  const tokenDir = tokenDirectory(env);
+  const own = profileTokenFile(profile.directory, tokenDir);
+  for (const filePath of [own, path.join(tokenDir, 'control.token')]) {
+    if (!fs.existsSync(filePath)) continue;
+    const token = readTokenFile(filePath);
+    if (tokenFits(profile, token)) return token;
+  }
+  const accounts = options.keychainAccount ?? env.AHOI_CONTROL_KEYCHAIN_ACCOUNT;
+  for (const account of accounts ? [accounts] : profile.tokens.map(({ id }) => id)) {
+    const { token } = await lookupKeychainToken({
+      binary: options.keychainBinary ?? 'security',
+      account,
+      timeout: options.storeToken ? KEYCHAIN_CONSENT_TIMEOUT_MS : undefined,
+    });
+    if (token && tokenFits(profile, token)) return token;
+  }
+  throw new TokenError(
+    `no control token for profile "${profile.directory}". Run once: ` +
+      `ahoi-mcp --store-token --profile "${profile.directory}" ` +
+      `(macOS asks for permission), or save the token in ${own} with mode 0600.`,
+  );
+}
+
+/** Profile choice of one bridge process; re-read before every connection. */
+function createSession({ options, env, stderr, fixed, label }) {
+  const session = {
+    fixed,
+    profile: options.profile,
+    token: undefined,
+    profiles: () => listProfiles(userDataDir(env)),
+    async endpoint() {
+      const profile = chooseProfile(await session.profiles(), session.profile);
+      const token = await resolveProfileToken({
+        options, env, profile, stderr, label,
+      });
+      // Keep the choice, so a second profile opened later changes nothing.
+      session.profile = profile.directory;
+      session.token = token;
+      return { socketPath: profile.socketPath, token };
+    },
+  };
+  return session;
+}
+
+/** Shared by ahoi-cli: a fixed socket, else the profile. */
+export async function resolveEndpoint({ options, env, stderr, label }) {
+  const socketPath = options.socket ?? env.AHOI_CONTROL_SOCKET;
+  if (!socketPath) {
+    return createSession({ options, env, stderr, fixed: false, label }).endpoint();
+  }
+  const token = await resolveToken({ options, env, socketPath, stderr, label });
+  assertSocketAvailable(socketPath);
+  return { socketPath, token };
+}
+
+async function storeToken({ options, env, stderr }) {
+  const session = createSession({ options, env, stderr, fixed: false });
+  const profile = chooseProfile(await session.profiles(), options.profile);
+  const token = await resolveProfileToken({ options, env, profile, stderr });
+  const filePath = profileTokenFile(profile.directory, tokenDirectory(env));
+  fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
+  const temporary = `${filePath}.${process.pid}.tmp`;
+  fs.writeFileSync(temporary, token, { flag: 'wx', mode: 0o600 });
+  fs.renameSync(temporary, filePath);
+  stderr.write(`ahoi-mcp: token file written: ${filePath}\n`);
+}
+
 export async function main(
   argv = process.argv.slice(2),
   { env = process.env, stdout = process.stdout, stderr = process.stderr } = {},
@@ -290,7 +388,10 @@ export async function main(
 
   let tools;
   try {
-    tools = bridgeTools(loadControlContract(options.schema ?? defaultSchemaPath()));
+    tools = [
+      ...bridgeTools(loadControlContract(options.schema ?? defaultSchemaPath())),
+      ...BRIDGE_TOOLS,
+    ];
   } catch (error) {
     stderr.write(`ahoi-mcp: ${error.message}\n`);
     return EXIT_SETUP;
@@ -300,33 +401,44 @@ export async function main(
     return EXIT_OK;
   }
 
-  // An explicit --socket wins over the ambient environment. The token comes
-  // from the keychain (or a 0600 file), never from argv/env by default.
-  const socketPath =
-    options.socket ?? env.AHOI_CONTROL_SOCKET ?? defaultSocketPath();
-  let token;
-  try {
-    token = await resolveToken({ options, env, socketPath, stderr });
-  } catch (error) {
-    if (!(error instanceof TokenError)) throw error;
-    stderr.write(`ahoi-mcp: ${error.message}\n`);
-    return EXIT_TOKEN;
+  if (options.storeToken) {
+    try {
+      await storeToken({ options, env, stderr });
+      return EXIT_OK;
+    } catch (error) {
+      stderr.write(`ahoi-mcp: ${error.message}\n`);
+      return error instanceof TokenError ? EXIT_TOKEN : EXIT_SETUP;
+    }
   }
-  try {
-    assertSocketAvailable(socketPath);
-  } catch (error) {
-    stderr.write(`ahoi-mcp: ${error.message}\n`);
-    return EXIT_SETUP;
+
+  // A fixed socket is checked right away. A profile is looked up on the first
+  // call instead: clients show a tool error, but hide why a server exited.
+  const fixed = Boolean(options.socket ?? env.AHOI_CONTROL_SOCKET);
+  const session = createSession({ options, env, stderr, fixed });
+  let endpoint;
+  if (fixed) {
+    try {
+      endpoint = await resolveEndpoint({ options, env, stderr });
+      session.token = endpoint.token;
+    } catch (error) {
+      stderr.write(`ahoi-mcp: ${error.message}\n`);
+      if (error instanceof TokenError) return EXIT_TOKEN;
+      if (error instanceof SetupError) return EXIT_SETUP;
+      throw error;
+    }
   }
 
   const log = (message) => stderr.write(`ahoi-mcp: ${message}\n`);
   const client = new AcpClient({
-    socketPath,
-    token,
+    ...endpoint,
+    resolveEndpoint: fixed ? null : session.endpoint,
     clientName: () => options.client ?? server.clientLabel(),
     timeoutMs: options.timeoutMs,
     log,
   });
+  const hide = (value) =>
+    options.showSecrets ? value : redactValue(value, [session.token]);
+  const valueDir = defaultValueDirectory(env);
   const server = new McpStdioServer({
     tools,
     serverInfo: { name: 'ahoi-mcp', version: PACKAGE.version },
@@ -335,8 +447,16 @@ export async function main(
     log,
     callTool: async (name, args) => {
       try {
-        return await client.call(name, args);
+        return hide(
+          name.startsWith('bridge.')
+            ? await callBridgeTool(name, args, { session, client, valueDir })
+            : await client.call(name, args),
+        );
       } catch (error) {
+        if (!options.showSecrets) {
+          error.message = redactText(String(error.message), [session.token]);
+          if (error.data !== undefined) error.data = hide(error.data);
+        }
         throw error instanceof AcpError ? mcpErrorFromAcp(error) : error;
       }
     },
@@ -345,7 +465,7 @@ export async function main(
   // ACP event notifications become MCP notifications so a client that called
   // events.subscribe actually receives them.
   client.onNotification = (message) => {
-    server.notify('notifications/ahoi/event', message.params ?? {});
+    server.notify('notifications/ahoi/event', hide(message.params ?? {}));
   };
   // The browser ended the old connection's subscriptions with it, and a client
   // that relies on events has to know.

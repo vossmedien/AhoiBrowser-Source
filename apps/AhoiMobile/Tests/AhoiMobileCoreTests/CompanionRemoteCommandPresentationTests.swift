@@ -4,6 +4,61 @@ import XCTest
 import AhoiCloudKitSpike
 
 final class CompanionRemoteCommandPresentationTests: XCTestCase {
+    func testLinkShelfAcceptsOnlyCredentialFreeWebURLs() throws {
+        let accepted = try XCTUnwrap(
+            MobileLinkShelfPolicy.acceptedURL(" https://example.test/path ")
+        )
+        XCTAssertEqual(accepted.absoluteString, "https://example.test/path")
+        XCTAssertNil(MobileLinkShelfPolicy.acceptedURL("file:///tmp/private"))
+        XCTAssertNil(MobileLinkShelfPolicy.acceptedURL("https://user:pass@example.test"))
+        XCTAssertNil(MobileLinkShelfPolicy.acceptedURL("https:///missing-host"))
+    }
+
+    func testDownloadNeedsTheSelectedMacToAdvertiseSupport() throws {
+        let target = DeviceID()
+        var capability = try DeviceCapabilityRecord(
+            deviceID: target, features: [SharedTabContract.feature],
+            version: SyncVersion(modifiedAt: HybridLogicalClock(physicalMilliseconds: 1_700_000_000_000, nodeID: target),
+                                 modifiedBy: target).normalized(for: DeviceCapabilityRecord.syncFields))
+        XCTAssertFalse(MobileLinkShelfPolicy.supportsDownload(target, capabilities: [capability]))
+        capability.features.insert("remote-download-v1", at: 0)
+        XCTAssertFalse(MobileLinkShelfPolicy.supportsDownload(DeviceID(), capabilities: [capability]))
+        XCTAssertTrue(MobileLinkShelfPolicy.supportsDownload(target, capabilities: [capability]))
+    }
+
+    func testDownloadCommandKeepsTheSamePortableURLBoundary() {
+        XCTAssertNoThrow(try RemoteCommandSemantics.validate(
+            .download(.init(url: "https://example.test/file.zip"))
+        ))
+        XCTAssertThrowsError(try RemoteCommandSemantics.validate(
+            .download(.init(url: "https://user:pass@example.test/file.zip"))
+        ))
+        XCTAssertThrowsError(try RemoteCommandSemantics.validate(
+            .download(.init(url: "file:///tmp/private"))
+        ))
+    }
+
+    func testLinkShelfSeparatesDeliveryFromDownloadConfirmation() throws {
+        let link = try XCTUnwrap(MobileLinkShelfItem(
+            id: UUID(),
+            urlString: "https://example.test/link",
+            macName: "Mac",
+            kind: .link,
+            state: .delivered
+        ))
+        let download = try XCTUnwrap(MobileLinkShelfItem(
+            id: UUID(),
+            urlString: "https://example.test/archive.zip",
+            macName: "Mac",
+            kind: .download,
+            state: .awaitingMacConfirmation
+        ))
+        XCTAssertEqual(link.kind, .link)
+        XCTAssertEqual(link.state, .delivered)
+        XCTAssertEqual(download.kind, .download)
+        XCTAssertEqual(download.state, .awaitingMacConfirmation)
+    }
+
     private final class TestTime: @unchecked Sendable {
         private let lock = NSLock()
         private var value: UInt64

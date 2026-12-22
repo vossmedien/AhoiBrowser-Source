@@ -89,12 +89,6 @@ public final class CompanionAppModel: ObservableObject {
     let remoteCommandSleeper: CompanionRemoteCommandSleeper
 #if DEBUG
     var syncVisibleUITestRuntime: CompanionSyncVisibleUITestRuntime?
-    /// A UI-test fixture launch replaces the whole tab population (see
-    /// `loadUITestFixture`). Passive projection would append a dormant mirror
-    /// for every shared page an earlier journey left in the same Simulator's
-    /// store and inflate the requested tab count, so the fixture run opts out
-    /// of that append step only.
-    public var suppressesDormantSharedMirrorsForUITestFixture = false
 #endif
 
     public init(
@@ -410,7 +404,7 @@ public final class CompanionAppModel: ObservableObject {
     /// rows that earlier journeys published for this device stay open in the
     /// store although their tabs are gone, so the fixture closes them through
     /// the product path. This tombstones the presence only; shared page nodes
-    /// stay, which is why the fixture also opts out of dormant mirrors.
+    /// stay in the shared tree until explicitly opened.
     public func closeAllPublishedMobileTabs() async {
         let deviceID = repository.localDeviceID
         let open = await repository.snapshot.remoteTabs.filter {

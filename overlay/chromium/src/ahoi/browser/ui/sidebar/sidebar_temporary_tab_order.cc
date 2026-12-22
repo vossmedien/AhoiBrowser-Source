@@ -295,6 +295,32 @@ std::vector<TemporaryRowOrderEntry> BuildCanonicalTemporaryRowAnchors(
   return OrderTemporaryRowsByCanonicalTree(anchors, canonical_node_ids);
 }
 
+std::vector<std::vector<size_t>> FindRemoteTemporarySplitRows(
+    const std::vector<base::Uuid>& remote_ids,
+    const std::vector<std::vector<base::Uuid>>& split_member_ids) {
+  std::vector<std::vector<size_t>> splits;
+  std::unordered_set<size_t> claimed;
+  for (const std::vector<base::Uuid>& members : split_member_ids) {
+    std::vector<size_t> panes;
+    for (const base::Uuid& member : members) {
+      const auto row = std::ranges::find(remote_ids, member);
+      const size_t index = static_cast<size_t>(row - remote_ids.begin());
+      if (row == remote_ids.end() || claimed.contains(index) ||
+          std::ranges::find(panes, index) != panes.end()) {
+        panes.clear();
+        break;
+      }
+      panes.push_back(index);
+    }
+    if (panes.size() < 2u) {
+      continue;
+    }
+    claimed.insert(panes.begin(), panes.end());
+    splits.push_back(std::move(panes));
+  }
+  return splits;
+}
+
 std::vector<MergedTemporaryRowRef> MergeTemporarySidebarRows(
     const std::vector<TemporaryRowOrderEntry>& previous_order,
     const std::vector<LiveTemporaryRowUnit>& live_units,

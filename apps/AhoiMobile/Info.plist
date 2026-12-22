@@ -72,7 +72,7 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>AhoiBrowser asks only when a website you are using requests the camera.</string>
+	<string>AhoiBrowser uses the camera to scan QR codes or when a website requests access and you agree.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>AhoiBrowser uses Face ID only when you choose to unlock private browsing.</string>
 	<key>NSLocalNetworkUsageDescription</key>

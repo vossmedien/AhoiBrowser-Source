@@ -48,6 +48,8 @@ std::string SyncProvider::GetKeySetupIssue() {
   return {};
 }
 
+void SyncProvider::CancelPendingOperations() {}
+
 bool SyncProvider::IsAccountTransitionPending() {
   return false;
 }

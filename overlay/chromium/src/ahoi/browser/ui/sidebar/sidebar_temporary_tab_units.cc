@@ -129,7 +129,7 @@ std::vector<LiveTemporaryRowUnit> CollectLiveTemporaryRowUnitsFromContainer(
     return units;
   }
   for (views::View* child : container->children()) {
-    if (GetRemoteTabForView(child).has_value()) {
+    if (IsRemoteTemporaryRow(child)) {
       continue;
     }
     LiveTemporaryRowUnit unit;

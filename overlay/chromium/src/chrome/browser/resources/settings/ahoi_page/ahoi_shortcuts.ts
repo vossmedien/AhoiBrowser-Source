@@ -15,7 +15,12 @@ import {sendWithPromise} from 'chrome://resources/js/cr.js';
 import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 
 import {getCss as getAhoiPageCss} from './ahoi_page.css.js';
-import type {ShortcutCommandItem, ShortcutStatusResponse} from './ahoi_page_types.js';
+import type {
+  GuideChapter,
+  GuideShortcutItem,
+  ShortcutCommandItem,
+  ShortcutStatusResponse,
+} from './ahoi_page_types.js';
 import {getCss} from './ahoi_shortcuts.css.js';
 import {getHtml} from './ahoi_shortcuts.html.js';
 
@@ -105,6 +110,20 @@ export class SettingsAhoiShortcutsElement extends
             command.keys.some(key => key.toLocaleLowerCase().includes(query)));
   }
 
+  protected filteredGuideChapters_(): GuideChapter[] {
+    const query = this.shortcutQuery_.trim().toLocaleLowerCase();
+    const chapters = this.shortcuts_?.guide || [];
+    if (!query) {
+      return chapters;
+    }
+    return chapters.filter(
+        chapter =>
+            [chapter.title, chapter.description,
+             ...chapter.shortcuts.flatMap(
+                 shortcut => [shortcut.title, ...shortcut.keys])]
+                .some(text => text.toLocaleLowerCase().includes(query)));
+  }
+
   protected isShortcutLocked_(): boolean {
     return !this.shortcuts_?.canChange || this.shortcutPending_;
   }
@@ -120,6 +139,11 @@ export class SettingsAhoiShortcutsElement extends
   protected shortcutKeysText_(command: ShortcutCommandItem): string {
     return command.keys.length ? command.keys.join('  ') :
                                  (this.shortcuts_?.labels.none || '');
+  }
+
+  protected guideShortcutKeysText_(shortcut: GuideShortcutItem): string {
+    return shortcut.keys.length ? shortcut.keys.join('  ') :
+                                  (this.shortcuts_?.labels.none || '');
   }
 
   private shortcutIdOf_(event: Event): string {

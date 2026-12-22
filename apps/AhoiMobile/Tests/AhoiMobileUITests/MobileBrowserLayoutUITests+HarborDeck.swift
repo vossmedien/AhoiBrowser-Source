@@ -5,12 +5,84 @@ import XCTest
 // MobileBrowserLayoutUITests.swift, source line budget).
 extension MobileBrowserLayoutUITests {
     @MainActor
+    func dragPageUpKeepingFixtureActionsVisible(_ webView: XCUIElement) {
+        // A full XCUI swipe scales with the destination and can move the
+        // dialog/file controls outside WebKit's physical-device accessibility
+        // projection. This bounded drag still exceeds the 28-point chrome
+        // threshold while retaining the controls as visible tap targets.
+        let start = webView.coordinate(
+            withNormalizedOffset: CGVector(dx: 0.5, dy: 0.68)
+        )
+        let end = webView.coordinate(
+            withNormalizedOffset: CGVector(dx: 0.5, dy: 0.54)
+        )
+        start.press(forDuration: 0.05, thenDragTo: end)
+    }
+
+    @MainActor
+    func drag(
+        _ element: XCUIElement,
+        fromY: CGFloat,
+        toY: CGFloat
+    ) {
+        // The jitter journey passes the fixture's non-interactive nested
+        // scroller, so its center remains a stable scroll target throughout.
+        let start = element.coordinate(
+            withNormalizedOffset: CGVector(dx: 0.5, dy: fromY)
+        )
+        let end = element.coordinate(
+            withNormalizedOffset: CGVector(dx: 0.5, dy: toY)
+        )
+        start.press(forDuration: 0.08, thenDragTo: end)
+    }
+
+    /// Drags a fixed number of points instead of a fraction of the element
+    /// height. `MobileChromeVisibilityPolicy.expandTravel` is a 14 pt constant,
+    /// so a deliberately sub-threshold correction expressed as a fraction of a
+    /// taller element silently crosses it: 0.012 of the iPhone's web view is
+    /// about 8 pt, the same fraction of the iPad's is about 14.5 pt.
+    @MainActor
+    func drag(
+        _ element: XCUIElement,
+        fromY: CGFloat,
+        byPoints dy: CGFloat
+    ) {
+        let start = element.coordinate(
+            withNormalizedOffset: CGVector(dx: 0.5, dy: fromY)
+        )
+        let end = start.withOffset(CGVector(dx: 0, dy: dy))
+        start.press(forDuration: 0.08, thenDragTo: end)
+    }
+
+    @MainActor
+    func assertReachableHitTarget(
+        _ element: XCUIElement,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertTrue(element.waitForExistence(timeout: stateTimeout), file: file, line: line)
+        let hittable = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hittable == true"),
+            object: element
+        )
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [hittable], timeout: stateTimeout),
+            .completed,
+            "Collapsed Harbor Deck controls must remain tappable.",
+            file: file,
+            line: line
+        )
+        XCTAssertGreaterThanOrEqual(element.frame.width, 44, file: file, line: line)
+        XCTAssertGreaterThanOrEqual(element.frame.height, 44, file: file, line: line)
+    }
+
+    @MainActor
     func testHarborDeckCollapsesOnPageScrollAndRestoresOnReverseScroll() throws {
         let app = launchExactCandidate(arguments: ["-AhoiUITestFixture"])
 
-        let workspace = app.descendants(matching: .any)["browser.harbor-deck.workspace"]
+        let reload = app.buttons["browser.reload-stop"]
         let webView = app.webViews.firstMatch
-        XCTAssertTrue(workspace.waitForExistence(timeout: 8))
+        XCTAssertTrue(reload.waitForExistence(timeout: 8))
         XCTAssertTrue(webView.waitForExistence(timeout: stateTimeout))
         XCTAssertTrue(
             webView.staticTexts["Ahoi fixture page"].waitForExistence(timeout: stateTimeout),
@@ -41,7 +113,7 @@ extension MobileBrowserLayoutUITests {
         assertScrolledChrome(in: app, settled: true)
 
         webView.swipeDown()
-        XCTAssertTrue(workspace.waitForExistence(timeout: stateTimeout))
+        XCTAssertTrue(reload.waitForExistence(timeout: stateTimeout))
     }
 
     @MainActor
@@ -55,9 +127,9 @@ extension MobileBrowserLayoutUITests {
             "-AhoiPerformanceReduceMotionOverride", "false",
         ])
 
-        let workspace = app.descendants(matching: .any)["browser.harbor-deck.workspace"]
+        let reload = app.buttons["browser.reload-stop"]
         let page = app.webViews.firstMatch.staticTexts["Ahoi fixture page"]
-        XCTAssertTrue(workspace.waitForExistence(timeout: 8))
+        XCTAssertTrue(reload.waitForExistence(timeout: 8))
         // Gate on the committed fixture load first. The page renders promptly,
         // but WebKit's remote accessibility tree can stay unreachable
         // (kAXErrorServerNotFound) for a few seconds after launch while the
@@ -78,7 +150,7 @@ extension MobileBrowserLayoutUITests {
         var deckAlwaysPresent = true
         var samples: [CGFloat] = [previousY]
         _ = waitUntil(timeout: 20) {
-            deckAlwaysPresent = deckAlwaysPresent && workspace.exists
+            deckAlwaysPresent = deckAlwaysPresent && reload.exists
             let y = page.frame.minY
             samples.append(y)
             if y < previousY - 100 { travelledDown = true }
@@ -93,7 +165,7 @@ extension MobileBrowserLayoutUITests {
         XCTAssertTrue(travelledDown, "The scripted workload must scroll the page down.")
         XCTAssertTrue(travelledUp, "The scripted workload must scroll the page back up.")
         XCTAssertTrue(
-            deckAlwaysPresent && workspace.exists,
+            deckAlwaysPresent && reload.exists,
             "Scripted scrollTo travel must not masquerade as a finger gesture."
         )
         // With the full deck over a loaded page `isHittable` is a false
@@ -105,9 +177,9 @@ extension MobileBrowserLayoutUITests {
     func testHarborDeckTracksNestedScrollerAndRestoresOnReverseScroll() throws {
         let app = launchExactCandidate(arguments: ["-AhoiUITestFixture"])
 
-        let workspace = app.descendants(matching: .any)["browser.harbor-deck.workspace"]
+        let reload = app.buttons["browser.reload-stop"]
         let webView = app.webViews.firstMatch
-        XCTAssertTrue(workspace.waitForExistence(timeout: 8))
+        XCTAssertTrue(reload.waitForExistence(timeout: 8))
         XCTAssertTrue(webView.waitForExistence(timeout: stateTimeout))
 
         let activate = webView.buttons["Activate nested scroll fixture"]
@@ -126,7 +198,7 @@ extension MobileBrowserLayoutUITests {
         XCTAssertTrue(nestedScroller.waitForExistence(timeout: stateTimeout))
         XCTAssertTrue(startMarker.waitForExistence(timeout: stateTimeout))
         XCTAssertTrue(
-            workspace.exists,
+            reload.exists,
             "The deck must still be expanded, or the collapse below proves nothing."
         )
         let initialMarkerY = startMarker.frame.minY
@@ -140,7 +212,7 @@ extension MobileBrowserLayoutUITests {
 
         nestedScroller.swipeDown()
         XCTAssertTrue(
-            workspace.waitForExistence(timeout: stateTimeout),
+            reload.waitForExistence(timeout: stateTimeout),
             "Reverse travel inside the nested scroller must restore the full Harbor Deck."
         )
     }
@@ -149,9 +221,9 @@ extension MobileBrowserLayoutUITests {
     func testHarborDeckIgnoresJitterAndExpandsOnIntentionalReverseTravel() throws {
         let app = launchExactCandidate(arguments: ["-AhoiUITestFixture"])
 
-        let workspace = app.descendants(matching: .any)["browser.harbor-deck.workspace"]
+        let reload = app.buttons["browser.reload-stop"]
         let webView = app.webViews.firstMatch
-        XCTAssertTrue(workspace.waitForExistence(timeout: 8))
+        XCTAssertTrue(reload.waitForExistence(timeout: 8))
         XCTAssertTrue(webView.waitForExistence(timeout: stateTimeout))
         XCTAssertTrue(webView.staticTexts["Ahoi fixture page"].waitForExistence(timeout: stateTimeout))
 
@@ -189,7 +261,7 @@ extension MobileBrowserLayoutUITests {
 
         drag(scrollSurface, fromY: 0.48, toY: 0.62)
         XCTAssertTrue(
-            workspace.waitForExistence(timeout: stateTimeout),
+            reload.waitForExistence(timeout: stateTimeout),
             "A deliberate reverse gesture must restore the complete deck."
         )
         XCTAssertEqual(app.buttons.matching(identifier: "browser.address").count, 1)
@@ -199,9 +271,9 @@ extension MobileBrowserLayoutUITests {
     func testInteractiveWebPresentationsExpandCollapsedHarborDeck() throws {
         let app = launchExactCandidate(arguments: ["-AhoiUITestFixture"])
 
-        let workspace = app.descendants(matching: .any)["browser.harbor-deck.workspace"]
+        let reload = app.buttons["browser.reload-stop"]
         let webView = app.webViews.firstMatch
-        XCTAssertTrue(workspace.waitForExistence(timeout: 8))
+        XCTAssertTrue(reload.waitForExistence(timeout: 8))
         XCTAssertTrue(
             webView.staticTexts["Ahoi fixture page"].waitForExistence(timeout: stateTimeout)
         )
@@ -218,7 +290,7 @@ extension MobileBrowserLayoutUITests {
         XCTAssertTrue(waitForHittable(accept, timeout: stateTimeout))
         accept.tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: stateTimeout))
-        XCTAssertTrue(workspace.waitForExistence(timeout: stateTimeout),
+        XCTAssertTrue(reload.waitForExistence(timeout: stateTimeout),
                       "A JavaScript dialog must leave the full Harbor Deck open.")
 
         dragPageUpKeepingFixtureActionsVisible(webView)
@@ -230,7 +302,7 @@ extension MobileBrowserLayoutUITests {
         let fileInputCancel = app.buttons["browser.file_input.cancel"].firstMatch
         XCTAssertTrue(waitForHittable(fileInputCancel, timeout: stateTimeout))
         fileInputCancel.tap()
-        XCTAssertTrue(workspace.waitForExistence(timeout: stateTimeout),
+        XCTAssertTrue(reload.waitForExistence(timeout: stateTimeout),
                       "A file-input request must leave the full Harbor Deck open.")
         // With the full deck over a loaded page `isHittable` is a false
         // signal for the address (79828c0); prove input instead.
@@ -242,10 +314,10 @@ extension MobileBrowserLayoutUITests {
         in app: XCUIApplication, settled: Bool = false,
         file: StaticString = #filePath, line: UInt = #line
     ) {
-        let workspace = app.descendants(matching: .any)["browser.harbor-deck.workspace"]
+        let reload = app.buttons["browser.reload-stop"]
         if app.buttons["browser.ipad.toolbar.sidebar"].exists {
-            XCTAssertTrue(workspace.exists, file: file, line: line)
-            XCTAssertLessThan(workspace.frame.midY, app.frame.midY, file: file, line: line)
+            XCTAssertTrue(reload.exists, file: file, line: line)
+            XCTAssertLessThan(reload.frame.midY, app.frame.midY, file: file, line: line)
             for id in ["browser.back", "browser.forward", "browser.address", "browser.reload-stop",
                        "browser.tabs", "browser.more"] {
                 let match = app.buttons.matching(identifier: id)
@@ -254,7 +326,7 @@ extension MobileBrowserLayoutUITests {
             }
         } else {
             if !settled {
-                XCTAssertTrue(workspace.waitForNonExistence(timeout: stateTimeout), file: file, line: line)
+                XCTAssertTrue(reload.waitForNonExistence(timeout: stateTimeout), file: file, line: line)
             }
             assertCompactHarborDeckSemantics(app, file: file, line: line)
         }

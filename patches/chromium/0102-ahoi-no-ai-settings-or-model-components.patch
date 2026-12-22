@@ -26,6 +26,14 @@ diff --git a/chrome/browser/component_updater/registration.cc b/chrome/browser/c
 index 2e1d3741b7f3e5331c03ddb0cdeaa12e281fd034..1ebb69dd49ac8dba1382386dec93831bfe51d176 100644
 --- a/chrome/browser/component_updater/registration.cc
 +++ b/chrome/browser/component_updater/registration.cc
+@@ -18,6 +18,7 @@
+ #include "chrome/browser/component_updater/commerce_heuristics_component_installer.h"
+ #include "chrome/browser/component_updater/crl_set_component_installer.h"
+ #include "chrome/browser/component_updater/crowd_deny_component_installer.h"
++#include "chrome/browser/dictation/features.h"
+ #include "chrome/browser/component_updater/hyphenation_component_installer.h"
+ #include "chrome/browser/component_updater/indigo_component_installer.h"
+ #include "chrome/browser/component_updater/mei_preload_component_installer.h"
 @@ -160,7 +160,10 @@ void RegisterComponentsForUpdate() {
    RegisterOptimizationHintsComponent(cus);
    RegisterTrustTokenKeyCommitmentsComponentIfTrustTokensEnabled(cus);
@@ -38,6 +46,19 @@ index 2e1d3741b7f3e5331c03ddb0cdeaa12e281fd034..1ebb69dd49ac8dba1382386dec93831b
    RegisterSSLErrorAssistantComponent(cus);
  
    RegisterIndigoComponent(cus);
+@@ -194,7 +197,11 @@ void RegisterComponentsForUpdate() {
+ 
+ #if !BUILDFLAG(IS_ANDROID)
+   RegisterAutofillCustomFormControlScriptsComponent(cus);
+-  RegisterDictationConnectorComponent(cus);
++  // Dictation is disabled by Ahoi's early product policy. Keep the connector
++  // out of the component updater even if a stored pref or experiment changes.
++  if (base::FeatureList::IsEnabled(dictation::kDictation)) {
++    RegisterDictationConnectorComponent(cus);
++  }
+   RegisterIwaKeyDistributionComponent(cus);
+   RegisterZxcvbnDataComponent(cus);
+ #endif  // !BUILDFLAG(IS_ANDROID)
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 index dd6f7a7ccc8162f466bf307edf4c6f329e4cfc84..2a04d831bcca9762c79fed1533b0f3bf35c42629 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
@@ -132,11 +153,12 @@ index 6b14122a55ef10d2b4b1ae21a7f0bc3334717eb5..f446cf948eb667ef644aad32c2bb890c
 @@ -770,8 +770,9 @@ base::DictValue BuildLoadTimeData(Profile* profile,
    dict.Merge(MostVisitedHandler::GetWebUIDataSourceDict());
    dict.Merge(SearchboxHandler::GetWebUIDataSourceDict(
-       profile, {.enable_voice_search = true,
+-      profile, {.enable_voice_search = true,
++      profile, {.enable_voice_search = false,
 -                .enable_lens_search = profile->GetPrefs()->GetBoolean(
 -                    prefs::kLensDesktopNTPSearchEnabled),
-+                // AhoiBrowser ships without Lens: a pref or policy must not
-+                // add the Lens camera to the new tab page search box.
++                // AhoiBrowser ships without cloud voice search or Lens: a
++                // pref or policy must not add the Lens camera to this box.
 +                .enable_lens_search = false,
                  .session_allows_drag_and_drop = session_allows_drag_and_drop}));
  

@@ -378,6 +378,8 @@ extension MobileBrowserController {
                 continuation.resume()
             }
         }
+        MobileSitePreferences.shared.removeAll()
+        await MobilePageInspector.shared.clearAllLocalData(on: selectedPage)
         httpAuthenticationCoordinator.forgetSignIns()
         tabPreviews.removeAll()
     }

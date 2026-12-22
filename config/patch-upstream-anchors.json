@@ -446,7 +446,7 @@
       ]
     },
     "chrome/browser/component_updater/registration.cc": {
-      "after": "c318f34879ef96637420e0bac73e93f9530dc3bcdda9ad10a8a3ee800c84e75e",
+      "after": "f97d364e2fb5cd93887aff6d8c00d780e7ae7c238e47cda8373a5d03ad443cb8",
       "before": "76154ca6958458f60bf091172fd38b76dfb05d39dfc64afba67bf63fceb6ee9d",
       "overlay": false,
       "patches": [
@@ -469,12 +469,100 @@
         "0001e-ahoi-cookie-and-network-policy.patch"
       ]
     },
+    "chrome/browser/contextual_tasks/BUILD.gn": {
+      "after": "01ac22bbef06f9c6061b001b4daa204314210868bacac788f9e34897c2e993b6",
+      "before": "a080548e76d85452a03da00de5d60fad8b007e0e38f3b89ba58993db42497fba",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/contextual_tasks/active_task_context_provider_impl.cc": {
+      "after": "7afd4c0cbf4740b77f77b5934b58a40d9c7b995b5caf931dad6aeda7619251a4",
+      "before": "321526eae86759dafd9be2884a9a9dc2f8e04f9f4676a71837f54cf29a57f340",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/contextual_tasks/contextual_tasks_composebox_handler.cc": {
+      "after": "5a030614ff6e28b9098d86ef649ebf4f8a3fc0a97ea4e83ee21321a6b20e0294",
+      "before": "2b3a5c00dd469cb1107764169ccdbcfb85ae81c6e8dd03d666aa902e71d848d0",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
     "chrome/browser/contextual_tasks/contextual_tasks_context_service_factory.cc": {
       "after": "d1bdd5249ed7adce2d3576b9425575d41042e243ba073e9afb14360e8bd4e0e3",
       "before": "6f77741ffdc6f4416216177444d42561690c1256162ca2f938f77535761a62eb",
       "overlay": false,
       "patches": [
         "0001d-ahoi-profiles-prefs-and-signin.patch"
+      ]
+    },
+    "chrome/browser/contextual_tasks/contextual_tasks_extension_handler.cc": {
+      "after": "cbec8dd96059ef436952defda88b02a784fb7eb5a28c66122914a7b0ea22d02a",
+      "before": "db4f397956776998ac0eda40d1c7114b1ea90b3f1f9738a6f7df082ad9139798",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/contextual_tasks/contextual_tasks_page_handler.cc": {
+      "after": "b886671db6e8b976e67edcc854cae45eb821fced8346cb8fa05c2898c5c414ec",
+      "before": "2326a485a83c0c73014cca66e68a4e5c9639e90b2419a1e2f33a079ff32b176b",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/contextual_tasks/contextual_tasks_side_panel_coordinator.cc": {
+      "after": "be6a0e0078e9114776aff82ad774de7c430f4b47d721a1ac0a8b48c36d1d2dff",
+      "before": "ecbbb85ac0fc0d02422a0c24cf503737c595f3b6393455ea1eb3ee134a5490d4",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/contextual_tasks/contextual_tasks_ui.cc": {
+      "after": "cb2884be8dc8a93456b41d3461c505e50e8b9114a41e03e8551957ab716f19e5",
+      "before": "3f51e0d8d550c86f869e6d1aee2d326316626af9d34de92b5fa7a0fefb1c868f",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/contextual_tasks/contextual_tasks_utils.cc": {
+      "after": "ee91d9a1d86bc2c176ec873c087781318ad8fcfed4c4e75d0bb8b59107906b0f",
+      "before": "e87e3be1e7127eca2e52e7cb8cbe765f16673d4e709ea7093cd2d6e82973b216",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/contextual_tasks/contextual_tasks_utils.h": {
+      "after": "771b7a2d0b6080ca8a60d04b86744fa0582172b7c9a23eabb90bdc7df6e756c8",
+      "before": "a89237ffc9b02bfc30a5e78410a8ef26aff30edf81e6df9aed9cc06920db4e92",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/contextual_tasks/contextual_tasks_web_contents_user_data.cc": {
+      "after": "2cbf6d623b0956ead5a395e93548d02517d6de126e279d6f34980701518fe175",
+      "before": "5b71273d7116a0cb8f6d836417d74754bf49940f10c37a128018036360c65d56",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/contextual_tasks/contextual_tasks_web_contents_user_data.h": {
+      "after": "f6c6a45cb14fc508055a96ee8eb4995017b94cbb44b7bfdf4392824295d724b8",
+      "before": "cb591933b6b1f3677bb7ff9aa7f82c2583ec72fb2c820ab1f151e851dca02769",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
       ]
     },
     "chrome/browser/extensions/BUILD.gn": {
@@ -1185,6 +1273,14 @@
         "0001d-ahoi-profiles-prefs-and-signin.patch"
       ]
     },
+    "chrome/browser/ssl/https_upgrades_interceptor.cc": {
+      "after": "a33cd0eb5b93664562b3c139de16a6f7c2d1c7c8b6dfb5da1619a82c07933f62",
+      "before": "228aec2adb33acf05e20336ea195d4fae4b9b2ebc140eb525068753ff6d6bc30",
+      "overlay": false,
+      "patches": [
+        "0306-ahoi-backport-m160-published-security-fixes.patch"
+      ]
+    },
     "chrome/browser/tab/protocol/split_collection_state.proto": {
       "after": "dc9351fefeaef7cd4cb05cc77f6c09faf01e702711e9aa1390efe7a3582481dd",
       "before": "b34e4d83f16a8d245c291a5bc391a46516e280ae47d6d32ed7ce8194ea60217c",
@@ -1480,6 +1576,30 @@
         "0082-ahoi-color-mixer.patch"
       ]
     },
+    "chrome/browser/ui/contextual_search/BUILD.gn": {
+      "after": "3953f1d766434338fac3b288ee80a9ef0153835bde8666a6edc79c7ae4b4f2be",
+      "before": "099cbeb705e4c1a84df1ba6e02fb9228cfec69f2cd1c97f27f7ec8a75d57c4d4",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/ui/contextual_search/desktop_query_contextualizer_delegate.cc": {
+      "after": "739579882f1a778a87a6096c21e28234de17a317a2fe339d39b8577ba03e388f",
+      "before": "9e1580e9d0e3316ef91e9d0ddb1fa2b8327b1e435c24d70355ac706acece7650",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/ui/contextual_search/desktop_query_contextualizer_delegate.h": {
+      "after": "c781403fdd604cb1b9876b7916ac37a1eb5625d132b59fcb156280a79869bde8",
+      "before": "dc8c051671401aa7a6d44312bd509e40bbd70e68e3b8f61c42e065281f16cdad",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
     "chrome/browser/ui/extensions/BUILD.gn": {
       "after": "9c5e1c8f2f851d6eefb66518e2e09b0349ec18430ec28398ccaaab88a3b3a785",
       "before": "e4122a916d47a4b5da68f682aa98dace2a90206e06a09de50291822475207b88",
@@ -1555,6 +1675,22 @@
         "0102-ahoi-no-ai-settings-or-model-components.patch"
       ]
     },
+    "chrome/browser/ui/lens/lens_query_flow_router.cc": {
+      "after": "57d0c181faa35f1acd6a8e8a7a218f95f00bbf4d9f367758ac687338d9704dec",
+      "before": "82e4c92b9bf911a188e4d69cfaa77e0f81bcd09a55727ee663045c5535581248",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/ui/lens/lens_query_flow_router.h": {
+      "after": "c7905349fba7593ede31f51361486490a93b12dbf5845266adeefafcb0cf1ead",
+      "before": "73a83eadd23d2ca5dec7efe9da82ad1a4f9316631c1f45a7add99e8078d6c755",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
     "chrome/browser/ui/login/BUILD.gn": {
       "after": "918a0f267aba4bc038b79e35e7817e12964daabf0b3b1da3a6edf24b353419c3",
       "before": "d8a25aaaaae97471cd0b9b6f43c281c5661973d708632ab88c3d18fb03c88727",
@@ -1621,6 +1757,22 @@
       "patches": [
         "0049-ahoi-workspace-website-session-routing.patch",
         "0054-ahoi-empty-workspace-address-context.patch"
+      ]
+    },
+    "chrome/browser/ui/omnibox/BUILD.gn": {
+      "after": "cde50670ba1540414d4fe60260a319ffb275bbfb3a86c9b548a52396d779aba4",
+      "before": "10458182f0adc4cd0481612ff5e51387fd6f0fbb3a751b795a3de355db24b142",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/ui/omnibox/omnibox_edit_model.h": {
+      "after": "3ac11994a2a481e03b1ad12fa1972f9f1d74fa7326318c2735c2a933f11c0078",
+      "before": "c85016484ca455a12b778d74564b1c05be08850a96da3682da00acb286e1b53e",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
       ]
     },
     "chrome/browser/ui/prefs/pref_watcher.cc": {
@@ -2582,12 +2734,11 @@
       ]
     },
     "chrome/browser/ui/views/toolbar/BUILD.gn": {
-      "after": "a2aa4129c6e94bdeefcf12efab073cff084919f6961585b6cbcd81535d4f9835",
+      "after": "900510d7733d5528df97003f44abe7b7f9ec2c4bed041ab34e9e5a52f9cd8dc4",
       "before": "d2fe4d8978aeca2b54ca7e8eb76b8dea8d173c85cf49cd9abe923b0fdac0917a",
       "overlay": false,
       "patches": [
         "0034-ahoi-navigation-pin-home-and-hover.patch",
-        "0119-ahoi-translate-toolbar-button.patch",
         "0280-ahoi-back-to-opener-and-last-used-tab.patch"
       ]
     },
@@ -2632,12 +2783,11 @@
       ]
     },
     "chrome/browser/ui/views/toolbar/toolbar_view.cc": {
-      "after": "1f3d4aa4068de862402ed5a77bab7bc8a88affac81ee4c850c87a753e9b33626",
+      "after": "5160d7da8bfb87eb6a19e9e7eb53b5e434e561792cd039703c927b15ab733ca2",
       "before": "889bb2b481cd846fc6f8bb2ffe31b7656bf13d0fe368fa40c011cace47547160",
       "overlay": false,
       "patches": [
         "0034-ahoi-navigation-pin-home-and-hover.patch",
-        "0119-ahoi-translate-toolbar-button.patch",
         "0274-ahoi-empty-window-without-domain-badge.patch"
       ]
     },
@@ -2663,6 +2813,38 @@
       "overlay": false,
       "patches": [
         "0001n-ahoi-history-and-settings-webui.patch"
+      ]
+    },
+    "chrome/browser/ui/webui/cr_components/searchbox/contextual_searchbox_handler.cc": {
+      "after": "f519cdf161424f4b994647a02f8ac81f6ca036653c55fe2087d97b6773bb6a15",
+      "before": "9a79dc313f7635e5e6b8235e4647dac6ccc7543a00e2047101a0044a21e70e7a",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/ui/webui/cr_components/searchbox/contextual_searchbox_handler.h": {
+      "after": "f99be2c199831270ad571941da195f1842312a233ad309fd2cdcabb7c7f2a45d",
+      "before": "183f2883eb0cbcddec917f1a2a5c0cabb919cc9fccc27d83a5dc4ff72276f43a",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/ui/webui/cr_components/searchbox/contextual_searchbox_tab_favicon_helper.cc": {
+      "after": "eaa958d89d4cc187d61476d464441f1020ebd02c1d826ff1060b1b2794260563",
+      "before": "32715d21be6848deef0193c69cdbcc7ecc3c370b910d2b6c466d8bbe983d56b9",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/ui/webui/cr_components/searchbox/contextual_searchbox_tab_favicon_helper.h": {
+      "after": "04f95767e876bae2b244e776c6187cf0c272ce23b05d99efb2e8ef694276b696",
+      "before": "57708586e07b9bc6c1ebe2f72f104eedbab6b191dbb257fc1b8af631f608d452",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
       ]
     },
     "chrome/browser/ui/webui/history/BUILD.gn": {
@@ -2698,11 +2880,35 @@
       ]
     },
     "chrome/browser/ui/webui/new_tab_page/core/ntp_load_time_data.cc": {
-      "after": "57aa59f59539ecda074ff4eb7cc30e6e62e61414a4ea541e6e626e772d673192",
+      "after": "facdd70d1200427ad6b5926a210156d57cd5640305d4f5629913541992ee63b6",
       "before": "cf5a02c3c03f3972dd0247f51002b11199dc7a64eb27f0306f296ae7b43e1cd0",
       "overlay": false,
       "patches": [
         "0102-ahoi-no-ai-settings-or-model-components.patch"
+      ]
+    },
+    "chrome/browser/ui/webui/searchbox/BUILD.gn": {
+      "after": "205db8a5c1099cfb3c3f9173a7638d0fba4a059bb52e9252971b3c78aba18c37",
+      "before": "82bf4ad5fa0c50be94feaccb9dc44d4ddd811e7c9d3f07d687432feb29c68537",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/ui/webui/searchbox/webui_omnibox_handler.cc": {
+      "after": "f419431e1960319ac55e5a435207731225a81fcf130fc8d423224526ca88309d",
+      "before": "718af142e31d14b59a324c61ef8a778d012384ce589ecfc0ecb2468fe20d8090",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
+      ]
+    },
+    "chrome/browser/ui/webui/searchbox/webui_omnibox_handler.h": {
+      "after": "deefd813734407e630fff50bbf90698583c87a8b7b62ffb1786d9c045447ecfe",
+      "before": "1fc05b0b6a2b33b0566e2129062f0f4df66dd2b74db7c270e991ffba03dffc14",
+      "overlay": false,
+      "patches": [
+        "0307-ahoi-backport-m160-searchbox-profile-checks.patch"
       ]
     },
     "chrome/browser/ui/webui/settings/BUILD.gn": {
@@ -3079,6 +3285,14 @@
         "0073-ahoi-ui-product-name-strings.patch"
       ]
     },
+    "components/background_fetch/background_fetch_delegate_base.cc": {
+      "after": "0d46a8b7f8eb3efa38392240844fc4534a70d4dfe71451d30f9eeb51c1693fa9",
+      "before": "700405bf497d03afe63bf537fe985e44da806c878a9cbc9de5507a51da76fd54",
+      "overlay": false,
+      "patches": [
+        "0306-ahoi-backport-m160-published-security-fixes.patch"
+      ]
+    },
     "components/blocked_content/popup_blocker.cc": {
       "after": "1db79cc76c9771c16637aef3c767c63df16e8a9ccc8bbf70c5883b4c1825f929",
       "before": "4d500ae2375fa1c7296cc9e0c474b23935c9daef905c13447aea91feef5054ef",
@@ -3158,6 +3372,30 @@
       "overlay": false,
       "patches": [
         "0001e-ahoi-cookie-and-network-policy.patch"
+      ]
+    },
+    "components/download/internal/background_service/controller_impl.cc": {
+      "after": "e92f9dd797f4ac6043f8f4bb2669c8b13bcf12d089ad66b58ca421799cc6c614",
+      "before": "b65203492357807ef36c3772e0c2aabe020104e9a376a8751a25399d5c78d33c",
+      "overlay": false,
+      "patches": [
+        "0306-ahoi-backport-m160-published-security-fixes.patch"
+      ]
+    },
+    "components/download/internal/common/download_item_impl.cc": {
+      "after": "16c4fd6da7003a33ff3ec345e9d3c55735d6462bacabf139807b02fee249d45b",
+      "before": "cf10abbb06be668416e00a6f1bc409083cecba4be23d0aa776903eecccb2060b",
+      "overlay": false,
+      "patches": [
+        "0306-ahoi-backport-m160-published-security-fixes.patch"
+      ]
+    },
+    "components/download/public/common/download_item_impl.h": {
+      "after": "944c703efeaff1f4b02dc2588dd8ae292389f287d672b4f996c736deb544c348",
+      "before": "fbfbb5e43e4bae7b5ef542f9c8d4ee9870fbc7fe6a5065ad08d0f7a409fbfa7b",
+      "overlay": false,
+      "patches": [
+        "0306-ahoi-backport-m160-published-security-fixes.patch"
       ]
     },
     "components/embedder_support/user_agent_utils.cc": {
@@ -3684,6 +3922,22 @@
       "overlay": false,
       "patches": [
         "0093-ahoi-native-document-factory-refresh.patch"
+      ]
+    },
+    "content/browser/background_fetch/background_fetch_job_controller.cc": {
+      "after": "61c1f0c71394b804c64642ef61581c83cd6944b567ec306322d30b8f9ebb0f94",
+      "before": "bb9a9541c3078a2b503015df196ee9f3ae72a3d505ff29083d4a25b0f01dae70",
+      "overlay": false,
+      "patches": [
+        "0306-ahoi-backport-m160-published-security-fixes.patch"
+      ]
+    },
+    "content/browser/background_fetch/background_fetch_request_info.cc": {
+      "after": "91949364f12c1feaa3d1e87734c408cfaa22def38c8f5336e52ce7e22e8938ae",
+      "before": "5a67557e179dce73136aceaffb85b527b30ee24edccb78e4dd083198ea6bd988",
+      "overlay": false,
+      "patches": [
+        "0306-ahoi-backport-m160-published-security-fixes.patch"
       ]
     },
     "content/browser/loader/browser_initiated_resource_request.cc": {
@@ -4478,6 +4732,14 @@
       "overlay": false,
       "patches": [
         "0067-ahoi-renderer-preferences-global-privacy-control.patch"
+      ]
+    },
+    "third_party/leveldatabase/env_chromium.cc": {
+      "after": "89ecde4f08bc4ed67ad980a04d2cf19f046f8d1ead683c7d0bab8121c4f7bd45",
+      "before": "010e0cf854678a7048594d9627c7d7c375d6cdb45d6aee2749b333907a6ab6eb",
+      "overlay": false,
+      "patches": [
+        "0306-ahoi-backport-m160-published-security-fixes.patch"
       ]
     },
     "tools/metrics/histograms/histograms_xml_files.gni": {

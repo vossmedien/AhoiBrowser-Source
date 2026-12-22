@@ -28,6 +28,7 @@ enum class QueryScope {
   kTabs,
   kHistory,
   kTree,
+  kWorkspace,
 };
 
 struct ScopedQuery {
@@ -41,7 +42,10 @@ ScopedQuery ParseScopedQuery(std::u16string normalized) {
   if (parsed.text.starts_with(u">")) {
     parsed.scope = QueryScope::kBrowserCommands;
     parsed.explicit_local = true;
-    parsed.text.erase(0, 1);
+    constexpr std::u16string_view kCommands = u">commands";
+    const bool commands_alias =
+        parsed.text == kCommands || parsed.text.starts_with(u">commands ");
+    parsed.text.erase(0, commands_alias ? kCommands.size() : 1u);
     base::TrimWhitespace(parsed.text, base::TrimPositions::TRIM_ALL,
                          &parsed.text);
     return parsed;
@@ -55,6 +59,7 @@ ScopedQuery ParseScopedQuery(std::u16string normalized) {
       {u"@tabs", QueryScope::kTabs},
       {u"@history", QueryScope::kHistory},
       {u"@tree", QueryScope::kTree},
+      {u"@workspace", QueryScope::kWorkspace},
   };
   for (const Prefix& prefix : kPrefixes) {
     if (parsed.text != prefix.text &&
@@ -82,6 +87,8 @@ bool TypeMatchesScope(CommandItemType type, QueryScope scope) {
              type == CommandItemType::kDeviceTab;
     case QueryScope::kHistory:
       return type == CommandItemType::kHistory;
+    case QueryScope::kWorkspace:
+      return type == CommandItemType::kWorkspace;
     case QueryScope::kTree:
       return type == CommandItemType::kSavedPage ||
              type == CommandItemType::kFolder ||

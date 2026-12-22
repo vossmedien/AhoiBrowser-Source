@@ -35,6 +35,7 @@
 #include "base/memory/weak_ptr.h"
 #include "base/observer_list.h"
 #include "base/observer_list_types.h"
+#include "base/power_monitor/power_observer.h"
 #include "base/task/cancelable_task_tracker.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/threading/sequence_bound.h"
@@ -75,7 +76,8 @@ class NativeBookmarkSyncAdapter;
 class ProfileSyncService final
     : public KeyedService,
       public history::HistoryServiceObserver,
-      public ::extensions::ExtensionRegistryObserver {
+      public ::extensions::ExtensionRegistryObserver,
+      public base::PowerSuspendObserver {
  public:
   enum class BookmarkSyncIssue {
     kNone,
@@ -100,6 +102,9 @@ class ProfileSyncService final
     virtual void OnAhoiSyncStatusChanged(const SyncTransportStatus& status) {}
     virtual void OnAhoiSharedTabSyncStateChanged(
         const SharedTabSyncState& state) {}
+    // Split groups or archive entries changed in the local sync store. They
+    // regularly arrive without any device tab change.
+    virtual void OnAhoiWorkspaceStructureChanged() {}
   };
 
   // `sync_namespace` is the only CloudKit zone and key this Profile may use
@@ -161,6 +166,9 @@ class ProfileSyncService final
   void SyncNow();
   void SyncNowFromUser();
   bool RefreshTabsOnActivation();
+  // base::PowerSuspendObserver: timers stand still while the Mac sleeps, so
+  // the next scheduled pass can be minutes away although hours have passed.
+  void OnResume() override;
   void ReadWorkspaceStructure(
       base::OnceCallback<void(std::optional<WorkspaceStructureProjection>)>
           callback);
@@ -280,6 +288,7 @@ class ProfileSyncService final
   void ApplyDomainState(const SyncStateSnapshot& snapshot);
   void ClaimRemoteCommands();
   void OnRemoteCommandsClaimed(std::vector<RemoteCommandRecord> commands);
+  void OnRemoteDownloadConfirmed(RemoteCommandRecord command, bool started);
   void CompleteRemoteCommand(const RemoteCommandRecord& command,
                              bool executed,
                              std::string result_code);
@@ -423,6 +432,7 @@ class ProfileSyncService final
   bool browser_settings_read_pending_ = false;
   bool browser_settings_read_again_ = false;
   DeviceTabsSnapshot snapshot_;
+  uint64_t structure_revision_ = 0;
   SyncTransportStatus transport_status_;
   std::vector<PermittedSettingRecord> permitted_settings_;
   std::vector<ExtensionInventoryRecord> extension_inventory_;

@@ -4,24 +4,25 @@ import WebKit
 // The two tile rows on top of the page menu: the open page (board V06) and the
 // app itself.
 extension MobileBrowserActionsSheet {
-    private func tileGrid<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+    private func tileGrid<Content: View>(count: Int = 3, @ViewBuilder content: () -> Content) -> some View {
         LazyVGrid(
-            columns: [GridItem(
-                .adaptive(
-                    minimum: dynamicTypeSize.isAccessibilitySize ? 140 : 78,
-                    maximum: dynamicTypeSize.isAccessibilitySize ? 220 : 160
-                ),
-                spacing: 10
-            )],
+            columns: tileColumns(count: count),
             spacing: 10,
             content: content
         )
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
+    }
+
+    // Forward is conditional. Four buttons fill two balanced rows.
+    private func tileColumns(count: Int) -> [GridItem] {
+        let columns = dynamicTypeSize.isAccessibilitySize ? 1 : (count == 4 ? 2 : 3)
+        return Array(repeating: GridItem(.flexible(minimum: 0), spacing: 10), count: columns)
     }
 
     /// Share, Save, Reader and Forward for the open page (board V06).
     func pageTiles(page: WebPage, pageURL: URL) -> some View {
-        tileGrid {
+        let canGoForward = !page.backForwardList.forwardList.isEmpty
+        return tileGrid(count: canGoForward ? 4 : 3) {
             ShareLink(
                 item: MobilePageLink.withoutTrackingParameters(pageURL),
                 preview: SharePreview(page.title.isEmpty ? "AhoiBrowser" : page.title)
@@ -31,7 +32,7 @@ extension MobileBrowserActionsSheet {
                     systemImage: "square.and.arrow.up"
                 )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(MobileChromeButtonStyle())
             .hoverEffect(.highlight)
             .accessibilityIdentifier("browser.actions.share")
 
@@ -56,15 +57,14 @@ extension MobileBrowserActionsSheet {
             )
             .accessibilityIdentifier("browser.actions.reader")
 
-            actionTile(
-                title: CompanionL10n.string("browser.forward", fallback: "Forward"),
-                systemImage: "chevron.forward",
-                isEnabled: !page.backForwardList.forwardList.isEmpty
-            ) {
-                browser.goForward()
-                isPresented = false
+            if canGoForward {
+                actionTile(title: CompanionL10n.string("browser.forward", fallback: "Forward"),
+                           systemImage: "chevron.forward") {
+                    browser.goForward()
+                    isPresented = false
+                }
+                .accessibilityIdentifier("browser.actions.forward")
             }
-            .accessibilityIdentifier("browser.actions.forward")
         }
     }
 
@@ -74,23 +74,22 @@ extension MobileBrowserActionsSheet {
                 title: CompanionL10n.string("browser.new_tab", fallback: "New tab"),
                 systemImage: "plus"
             ) {
-                _ = browser.createTab()
-                isPresented = false
+                onCreateTab(.normal)
             }
             .accessibilityIdentifier("browser.actions.new-tab")
 
             actionTile(
-                title: CompanionL10n.string("browser.new_private_tab", fallback: "Private tab"),
+                title: CompanionL10n.string("browser.tabs.private", fallback: "Private"),
                 systemImage: "hand.raised.fill"
             ) {
-                _ = browser.createTab(mode: .privateBrowsing)
-                isPresented = false
+                onCreateTab(.privateBrowsing)
             }
+            .accessibilityLabel(CompanionL10n.string("browser.new_private_tab", fallback: "New private tab"))
             .accessibilityIdentifier("browser.new-private-tab")
 
             actionTile(
-                title: CompanionL10n.string("root.workspaces", fallback: "Workspaces"),
-                systemImage: "square.grid.2x2"
+                title: CompanionL10n.string("library.title", fallback: "Library"),
+                systemImage: "book"
             ) {
                 onPresentLibrary()
             }
@@ -108,25 +107,32 @@ extension MobileBrowserActionsSheet {
             actionTileLabel(title: title, systemImage: systemImage)
                 .opacity(isEnabled ? 1 : 0.4)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MobileChromeButtonStyle())
         .disabled(!isEnabled)
         .hoverEffect(.highlight)
     }
 
     private func actionTileLabel(title: String, systemImage: String) -> some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 7) {
             Image(systemName: systemImage)
                 .font(.title3.weight(.semibold))
+                .foregroundStyle(MobileBrowserChromeTheme.lagoon)
                 .frame(height: 24)
             Text(title)
                 .font(.caption.weight(.semibold))
                 .multilineTextAlignment(.center)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
         }
-        .frame(maxWidth: .infinity, minHeight: 78)
-        .padding(.horizontal, 6)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .frame(
+            maxWidth: .infinity,
+            minHeight: dynamicTypeSize.isAccessibilitySize ? 92 : 74
+        )
+        .padding(.horizontal, 8)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(MobileBrowserChromeTheme.lagoon.opacity(0.10), lineWidth: 1)
+        }
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }

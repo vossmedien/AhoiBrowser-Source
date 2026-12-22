@@ -4,6 +4,12 @@ import WebKit
 import AhoiCloudKitSpike
 
 extension MobileBrowserController {
+    /// A separated workspace does not appear in the main snapshot. Its ID still
+    /// owns the next normal tab and determines which WebKit store is used.
+    var activeNormalWorkspaceID: WorkspaceID? {
+        selectedTab?.mode == .normal ? selectedTab?.workspaceID : nil
+    }
+
     public func moveSelectedTab(to workspaceID: WorkspaceID?) {
         guard let selectedTabID else { return }
         moveTab(selectedTabID, to: workspaceID)

@@ -676,8 +676,12 @@ void SidebarTreeView::OnPaintBackground(gfx::Canvas* canvas) {
     }
     gfx::RectF background(group_bounds);
     background.Inset(gfx::InsetsF::VH(2.0f, 4.0f));
-    canvas->DrawRoundRect(background, visual_style::kSidebarTabCornerRadius,
-                          group_fill);
+    // Only the split on screen carries a surface. Raised and selected surface
+    // are nearly the same tone, so a filled resting split looked active.
+    if (IsSplitRowSelected(visual_row)) {
+      canvas->DrawRoundRect(background, visual_style::kSidebarTabCornerRadius,
+                            group_fill);
+    }
     gfx::RectF outline_bounds = background;
     outline_bounds.Inset(separator.getStrokeWidth() / 2.0f);
     canvas->DrawRoundRect(outline_bounds,

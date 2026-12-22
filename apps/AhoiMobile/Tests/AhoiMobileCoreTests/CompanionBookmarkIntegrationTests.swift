@@ -347,6 +347,31 @@ final class CompanionBookmarkIntegrationTests: XCTestCase {
         XCTAssertEqual(LocalSearchIndex.displayTitle(" ", address: ""), " ")
     }
 
+    func testLibrarySearchKeepsLocaleFieldBoundariesAndStableLimitedOrder() async throws {
+        let repository = LocalFirstRepository(store: InMemoryCompanionStore())
+        let first = try await repository.recordLocalHistoryVisit(
+            title: "Café guide", url: "https://first.example.test/"
+        )
+        let second = try await repository.recordLocalHistoryVisit(
+            title: "CAFÉ map", url: "https://second.example.test/"
+        )
+        let splitFields = try await repository.recordLocalHistoryVisit(
+            title: "Blue", url: "https://harbor.example.test/"
+        )
+        let index = LocalSearchIndex()
+        await index.rebuild(snapshot: try await repository.currentSnapshot())
+
+        // The snapshot presents newer history first. A limited result keeps
+        // that order even after fields have been normalized and cached.
+        let limited = await index.search("cafe", limit: 1)
+        let allCafe = await index.search("cafe")
+        XCTAssertEqual(limited.map(\.id), [second.id.rawValue])
+        XCTAssertEqual(allCafe.map(\.id), [second.id.rawValue, first.id.rawValue])
+        // A query must match one field. It cannot bridge a title and URL.
+        let joinedFields = await index.search("blueharbor")
+        XCTAssertFalse(joinedFields.contains { $0.id == splitFields.id.rawValue })
+    }
+
     private func makeBookmark(
         id: BookmarkID = BookmarkID(),
         kind: BookmarkKind = .url,

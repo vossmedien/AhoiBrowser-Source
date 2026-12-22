@@ -19,9 +19,11 @@ struct CompanionSettingsSyncView: View {
                         model.syncSafetyState.zoneRecoveryPending {
                 Section { repairLink }
             }
+            CompanionBrowserSyncSection(model: model)
             coverageSection
             devicesSection
         }
+        .scrollContentBackground(.hidden).background(MobileBrowserChromeTheme.mist)
         .accessibilityIdentifier("settings.sync.form")
         .navigationTitle(CompanionL10n.string("settings.sync.title", fallback: "Sync"))
         .navigationBarTitleDisplayMode(.inline)

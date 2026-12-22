@@ -61,7 +61,8 @@ bool ProfileSyncBackend::PublishLocalCapability() {
   DeviceCapabilityRecord record{.id = CapabilityIdForDevice(device_id_),
                                 .device_id = device_id_};
   if (shared_native_support_.projection && shared_native_support_.capture) {
-    record.features = {kFeature};
+    // Keep the list sorted. Older receivers reject unknown command kinds.
+    record.features = {"remote-download-v1", kFeature};
   }
   SyncRecord previous;
   const auto found =
@@ -298,12 +299,22 @@ SharedTabCaptureResult ProfileSyncBackend::ApplySharedTabCapture(
   auto committed_windows = live_tab_windows_;
   std::vector<SyncRecord> changes;
   for (const auto& [key, window] : live_tab_windows_) {
-    if (!request.window_keys.contains(window)) {
-      continue;  // Detached window: preserve, never interpret as a user close.
-    }
     const auto old = committed_live.find(key);
     if (old == committed_live.end() || next.contains(key)) {
       continue;
+    }
+    if (identities.contains(old->second.id)) {
+      committed_live.erase(old);  // The same tab, now under another key.
+      committed_windows.erase(key);
+      continue;
+    }
+    if (!request.window_keys.contains(window)) {
+      if (!old->second.tree_node_id ||
+          !pages.contains(*old->second.tree_node_id)) {
+        continue;  // Detached window: preserve, never read it as a user close.
+      }
+      // The page was opened again in another window. Its new row replaces the
+      // detached one; keeping both made every later capture invalid.
     }
     auto closed = old->second;
     closed.tombstone = true;

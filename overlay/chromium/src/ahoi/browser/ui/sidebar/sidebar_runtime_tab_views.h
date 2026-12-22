@@ -178,7 +178,7 @@ void UpdateOpenTabRowsActiveState(views::View* root,
                                   bool reduced_motion = false);
 class SidebarSelectionSlide;
 SidebarSelectionSlide* OpenTabsSelectionSlide(views::View* view);
-bool IsOpenTabRowActiveForTesting(const views::View* view);
+bool IsOpenTabRowActive(const views::View* view);
 
 // Marks a row created by CreateOpenTabRowView() as one pane of a composite
 // split row. Returns false when `view` is not a runtime tab row.

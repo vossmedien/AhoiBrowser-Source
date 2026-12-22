@@ -100,7 +100,7 @@ void SidebarTreeView::UpdateInsertionMarker() {
   insertion_marker_->SetBounds(left, y, std::max(right - left, 0),
                                kMarkerHeight);
   insertion_marker_->SetVisible(true);
-  ReorderChildView(insertion_marker_, children().size() - 1);
+  KeepOverlaysOnTop();
 }
 
 }  // namespace ahoi::sidebar

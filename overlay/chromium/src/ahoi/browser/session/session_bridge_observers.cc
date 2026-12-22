@@ -257,6 +257,42 @@ void SessionBridge::OnTabUIChanged(tabs::TabInterface* tab) {
   const std::u16string current_title =
       session_internal::GetRuntimeTabTitle(tab, current_url);
   const bool navigated = runtime.last_observed_url != current_url;
+  if (navigated) {
+    runtime.last_title_write = {};  // The title of the new page shows at once.
+  }
+  if (!navigated && runtime.last_observed_title != current_title) {
+    // A counting or scrolling title would save the tree and cancel each sync
+    // capture and remote change in progress for as long as the page is open.
+    constexpr base::TimeDelta kTitleWriteInterval = base::Seconds(2);
+    const base::TimeDelta since =
+        base::TimeTicks::Now() - runtime.last_title_write;
+    if (runtime.title_write_pending) {
+      return;
+    }
+    if (!runtime.last_title_write.is_null() && since < kTitleWriteInterval) {
+      runtime.title_write_pending = true;
+      base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+          FROM_HERE,
+          base::BindOnce(
+              [](base::WeakPtr<SessionBridge> bridge,
+                 base::WeakPtr<tabs::TabInterface> weak_tab) {
+                if (!bridge || !weak_tab) {
+                  return;
+                }
+                SessionBridge* const owner = bridge.get();
+                DCHECK_CALLED_ON_VALID_SEQUENCE(owner->sequence_checker_);
+                const auto found = owner->runtime_tabs_.find(weak_tab.get());
+                if (found != owner->runtime_tabs_.end()) {
+                  found->second.title_write_pending = false;
+                  owner->OnTabUIChanged(weak_tab.get());
+                }
+              },
+              weak_ptr_factory_.GetWeakPtr(), tab->GetWeakPtr()),
+          kTitleWriteInterval - since);
+      return;
+    }
+    runtime.last_title_write = base::TimeTicks::Now();
+  }
   const std::u16string previous_automatic_title = runtime.last_observed_title;
   runtime.last_observed_url = current_url;
   runtime.last_observed_title = current_title;

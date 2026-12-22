@@ -46,6 +46,17 @@ case "${profile}" in
 esac
 targets=("chrome" "$@")
 
+# Stamping refuses a release without these values. Check them here,
+# because it only runs after the complete compilation.
+case "${profile}" in
+  release|full-release)
+    if [ -z "${AHOI_SPARKLE_FEED_URL:-}" ] || [ -z "${AHOI_SPARKLE_PUBLIC_ED_KEY:-}" ]; then
+      ahoi_die \
+        "release builds need AHOI_SPARKLE_FEED_URL and AHOI_SPARKLE_PUBLIC_ED_KEY (reviewed values: config/release-policy.json)"
+    fi
+    ;;
+esac
+
 ahoi_select_xcode "${toolchain_mode}"
 if [ "${toolchain_mode}" = "compatible-development" ]; then
   "${SCRIPT_DIR}/check-host.sh" --compatible-dev-xcode
@@ -70,6 +81,16 @@ ahoi_require_command gn
 ahoi_require_command autoninja
 
 out_dir="$(ahoi_chromium_output_dir "${out_name}")"
+
+# Ninja never removes files that left bundle_data, and only a stamp tracks the
+# framework symlinks. Assemble release bundles afresh so none ships leftovers.
+case "${profile}" in
+  release|full-release)
+    rm -rf -- "${out_dir:?}/AhoiBrowser.app" \
+      "${out_dir:?}/AhoiBrowser Framework.framework"
+    rm -f -- "${out_dir:?}/obj/chrome/run_chrome_framework_package.stamp"
+    ;;
+esac
 
 ahoi_note "generating Ahoi ${profile} build"
 "${SCRIPT_DIR}/build-chromium-with-dependency-workarounds.sh" \

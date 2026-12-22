@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "ahoi/browser/command_bar/command_bar_calculator.h"
+#include "ahoi/browser/command_bar/command_bar_unit_conversion.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -58,6 +59,16 @@ std::optional<CommandBarSuggestion> BuildCommandBarQuickAnswer(
     }
   }
   if (options.calculator_enabled) {
+    if (const std::optional<CommandBarUnitConversion> conversion =
+            EvaluateUnitConversionInput(input)) {
+      return CommandBarSuggestion{
+          .kind = CommandBarSuggestionKind::kCalculatorResult,
+          .title = conversion->result,
+          .subtitle = conversion->equation,
+          .secondary_text = options.german_labels ? u"Kopieren" : u"Copy",
+          .is_default = true,
+      };
+    }
     if (std::optional<std::u16string> result =
             EvaluateCalculatorInput(input)) {
       return CommandBarSuggestion{

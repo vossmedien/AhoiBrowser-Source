@@ -10,8 +10,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 PATCH_ROOT = ROOT / "patches/chromium"
 SERIES_PATH = PATCH_ROOT / "series"
 BRANDING_PATH = ROOT / "overlay/chromium/src/ahoi/branding/BRANDING"
-M160_VERSION = "160.0.8195.19"
-M160_COMMIT = "5a8465c2f0d8a642643ed08b19b7070c354b5cad"
+M160_VERSION = "160.0.8195.44"
+M160_COMMIT = "5889dad322d30e3302e2bdaed2c4ad7cdb46a4a6"
 PLIST_PATH = "chrome/app/app-Info.plist"
 
 

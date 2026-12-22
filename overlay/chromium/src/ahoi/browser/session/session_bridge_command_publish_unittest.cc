@@ -16,9 +16,12 @@
 #include "base/run_loop.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/test/run_until.h"
 #include "base/time/time.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/web_contents.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "url/gurl.h"
 
@@ -181,6 +184,37 @@ TEST_F(SessionBridgeCommandPublishTest,
   EXPECT_EQ(0, observer.Count(CommandItemType::kWorkspace));
 
   command_service->RemoveObserver(&observer);
+}
+
+// A page with a counting title saved the tree for every step, which cancelled
+// each sync capture in progress for as long as the page was open.
+TEST_F(SessionBridgeCommandPublishTest, TickingTitleIsWrittenAtMostEveryTwoSec) {
+  AddTab(browser(), GURL("https://ticking.example/"));
+  base::RunLoop().RunUntilIdle();
+  tabs::TabInterface* const tab =
+      browser()->GetTabStripModel()->GetActiveTab();
+  const auto node_id = bridge_->FindSharedTreeNodeIdForTab(tab);
+  ASSERT_TRUE(node_id.has_value());
+  const auto set_title = [&](const std::u16string& title) {
+    content::WebContents* const contents = tab->GetContents();
+    contents->UpdateTitleForEntry(
+        contents->GetController().GetLastCommittedEntry(), title);
+    TriggerTabUiChanged(tab);
+  };
+  const auto stored_title = [&] {
+    tab_tree::TreeNode node;
+    EXPECT_EQ(tab_tree::TabTreeStore::Result::kOk,
+              bridge_->tab_tree_store()->GetNode(*node_id, &node));
+    return node.title;
+  };
+  set_title(u"Count 1");
+  EXPECT_EQ(u"Count 1", stored_title());
+  set_title(u"Count 2");
+  set_title(u"Count 3");
+  EXPECT_EQ(u"Count 1", stored_title());
+  // The last title always arrives.
+  EXPECT_TRUE(
+      base::test::RunUntil([&] { return stored_title() == u"Count 3"; }));
 }
 
 }  // namespace ahoi

@@ -41,11 +41,12 @@ final class IOS15FavoritesSidebarUITests: MobileBrowserUITestCase {
         let newTab = app.buttons["browser.sidebar.new-tab"]
         XCTAssertTrue(waitForHittable(newTab, timeout: stateTimeout))
         newTab.tap()
+        dismissNewTabPalette(in: app)
         openPage(pageB, in: app)
         saveSelectedPage(to: first, in: app)
 
         // Saved is not membership: two saved pages, zero favorites.
-        let savedRows = app.buttons.matching(identifierPrefix: "browser.sidebar.saved-page.")
+        let savedRows = app.descendants(matching: .any).matching(identifierPrefix: "browser.sidebar.saved-page.")
         XCTAssertTrue(waitUntil { savedRows.count == 2 }, "Both pages must be saved in \(first).")
         let options = app.buttons["browser.favorites.options"]
         XCTAssertTrue(options.waitForExistence(timeout: stateTimeout))

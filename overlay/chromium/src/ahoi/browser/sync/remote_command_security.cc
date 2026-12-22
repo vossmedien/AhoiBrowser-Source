@@ -48,6 +48,10 @@ std::string CommandJson(const RemoteCommandRecord& command) {
       return base::StrCat(
           {"{\"kind\":\"open\",\"openRequest\":", request, "}}"});
     }
+    case RemoteCommandKind::kDownload:
+      return base::StrCat(
+          {"{\"kind\":\"download\",\"downloadRequest\":{\"url\":",
+           JsonString(command.url), "}}"});
     case RemoteCommandKind::kFocus:
       return base::StrCat(
           {"{\"kind\":\"focus\",\"tabReference\":{\"context\":"

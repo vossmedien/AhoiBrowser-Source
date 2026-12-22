@@ -5,14 +5,9 @@
 // token is never printed.
 import fs from 'node:fs';
 import { AcpClient } from '../../ahoi-mcp/src/acp-client.mjs';
-import {
-  assertSocketAvailable,
-  defaultSocketPath,
-  resolveToken,
-  SetupError,
-  TokenError,
-} from '../../ahoi-mcp/src/cli.mjs';
+import { resolveEndpoint, SetupError, TokenError } from '../../ahoi-mcp/src/cli.mjs';
 import { AcpError } from '../../ahoi-mcp/src/errors.mjs';
+import { ProfileError } from '../../ahoi-mcp/src/profiles.mjs';
 import { runEvents } from './events.mjs';
 import {
   cleanText,
@@ -55,10 +50,13 @@ Commands:
   skill install|update|status [--target claude|codex|all] [--dir <path>]
 
 Options:
-  --socket <path>            ACP/1 socket (default: AHOI_CONTROL_SOCKET, else
-                             the Default profile's control.sock)
+  --profile <name>           Profile directory or display name (default: the
+                             only open profile with control enabled)
+  --socket <path>            Fixed ACP/1 socket instead of a profile
+                             (or AHOI_CONTROL_SOCKET)
   --token-file <path>        Control token file, mode 0600
-  --keychain-account <name>  Keychain account of the token (default: profile)
+  --keychain-account <name>  Keychain account of the token (default: the
+                             token ID of the profile)
   --client <name>            Name the sidebar shows (default: AHOI_CLIENT_NAME
                              or "ahoi")
   --timeout <ms>             Per-call timeout (default 30000)
@@ -72,7 +70,7 @@ setup error, 3 no usable control token.`;
 class UsageError extends Error {}
 
 const VALUE_OPTIONS = new Set([
-  '--socket', '--token-file', '--keychain-account', '--client', '--timeout',
+  '--profile', '--socket', '--token-file', '--keychain-account', '--client', '--timeout',
   '--max-chars', '--role', '--text', '--frame', '--ref', '--modifiers',
   '--tab', '--count', '--target', '--dir',
 ]);
@@ -318,23 +316,26 @@ export async function main(
     return EXIT_SETUP;
   }
 
-  const socketPath = options.socket ?? env.AHOI_CONTROL_SOCKET ?? defaultSocketPath();
+  let socketPath;
   let token;
   try {
-    token = await resolveToken({
-      options: { tokenFile: options['token-file'], keychainAccount: options['keychain-account'] },
+    ({ socketPath, token } = await resolveEndpoint({
+      options: {
+        profile: options.profile,
+        socket: options.socket,
+        tokenFile: options['token-file'],
+        keychainAccount: options['keychain-account'],
+      },
       env,
-      socketPath,
       stderr,
       label: 'ahoi',
-    });
-    assertSocketAvailable(socketPath);
+    }));
   } catch (error) {
     if (error instanceof TokenError) {
       stderr.write(`ahoi: ${error.message}\n`);
       return EXIT_TOKEN;
     }
-    if (error instanceof SetupError) {
+    if (error instanceof SetupError || error instanceof ProfileError) {
       stderr.write(`ahoi: ${error.message}\n`);
       return EXIT_SETUP;
     }

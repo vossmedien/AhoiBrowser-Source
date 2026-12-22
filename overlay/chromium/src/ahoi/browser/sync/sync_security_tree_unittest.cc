@@ -7,6 +7,7 @@
 #include <string>
 
 #include "ahoi/browser/sync/history_sync_filter.h"
+#include "ahoi/browser/sync/profile_sync_ui_bridge.h"
 #include "ahoi/browser/sync/remote_command_security.h"
 #include "ahoi/browser/sync/sync_merge.h"
 #include "ahoi/browser/sync/sync_serialization.h"
@@ -125,6 +126,44 @@ TEST(RemoteCommandSecurityTest, MatchesSwiftGoldenAndVerifiesEd25519) {
                 command, command.target_device_id, policy,
                 command.issued_at + base::Seconds(1)),
             RemoteCommandValidationFailure::kInvalidPayload);
+}
+
+TEST(RemoteCommandSecurityTest, DownloadsRequirePublicWebHostnames) {
+  EXPECT_TRUE(IsRemoteDownloadDestinationAllowed(GURL("https://example.com/")));
+  for (const char* url : {"file:///test", "https://localhost/",
+                          "https://127.0.0.1/", "https://[::1]/",
+                          "https://printer.local/", "https://user@example.com/"}) {
+    EXPECT_FALSE(IsRemoteDownloadDestinationAllowed(GURL(url)));
+  }
+}
+
+TEST(RemoteCommandSecurityTest, DownloadHasNoAmbientTabOrWorkspaceContext) {
+  constexpr int64_t kIssued = 11644474600000000LL;
+  RemoteCommandRecord command{
+      .id = Id("c0000000-0000-4000-8000-000000000003"),
+      .source_device_id = Id("a0000000-0000-4000-8000-000000000001"),
+      .target_device_id = Id("b0000000-0000-4000-8000-000000000002"),
+      .nonce_base64 = base::Base64Encode(std::string(16, '\0')),
+      .issued_at = At(kIssued),
+      .expires_at = At(kIssued) + base::Minutes(5),
+      .kind = RemoteCommandKind::kDownload,
+      .url = "https://example.test/file.zip",
+      .signature_base64 = base::Base64Encode(std::string(64, '\0')),
+      .version = Version("a0000000-0000-4000-8000-000000000001", kIssued)};
+  std::string canonical;
+  ASSERT_TRUE(CanonicalRemoteCommandPayload(command, &canonical));
+  EXPECT_EQ(canonical,
+            "{\"command\":{\"kind\":\"download\",\"downloadRequest\":{\"url\":"
+            "\"https://example.test/file.zip\"}},\"commandID\":"
+            "\"C0000000-0000-4000-8000-000000000003\","
+            "\"issuedAtMilliseconds\":1000000,\"nonce\":"
+            "\"AAAAAAAAAAAAAAAAAAAAAA==\",\"sourceDeviceID\":{\"rawValue\":"
+            "\"A0000000-0000-4000-8000-000000000001\"},\"targetDeviceID\":"
+            "{\"rawValue\":\"B0000000-0000-4000-8000-000000000002\"}}");
+  EXPECT_TRUE(ValidateRecord(command, nullptr));
+
+  command.workspace_id = Id("d0000000-0000-4000-8000-000000000004");
+  EXPECT_FALSE(ValidateRecord(command, nullptr));
 }
 
 TEST(HistorySyncFilterTest, AllowsOnlyOrdinaryBrowsedNetworkVisits) {

@@ -121,9 +121,6 @@ extension MobileBrowserController {
                         case .committed:
                             self.reconcileContentBlocker(page: page, tabID: tabID)
                             self.pageFailures.removeValue(forKey: tabID)
-                            // Not when it starts: a navigation that ends as a
-                            // download leaves the translated document on screen.
-                            self.resetPageTranslation(for: tabID)
                             self.commitSharedNavigation(tabID: tabID, generation: callbackGeneration,
                                                         url: page.url, title: page.title)
                         case .finished:
@@ -140,6 +137,15 @@ extension MobileBrowserController {
                                 await MobileWebExtensionPopupAnchor.probe(page: page)
                             }
 #endif
+                            if let tab = self.tabs.first(where: { $0.id == tabID }),
+                               tab.mode == .normal, !self.isSeparatedWorkspace(tab.workspaceID) {
+                                await self.applySavedSiteDisplaySettings(on: page, tabID: tabID)
+                                guard self.isCurrentNavigationCallback(page: page, tabID: tabID,
+                                                                        generation: callbackGeneration) else { return }
+                                await MobilePageInspector.shared.handleFinishedNavigation(on: page, isPrivate: false)
+                                guard self.isCurrentNavigationCallback(page: page, tabID: tabID,
+                                                                        generation: callbackGeneration) else { return }
+                            }
                             await self.sampleWebsiteTint(from: page, tabID: tabID)
                             guard self.isCurrentNavigationCallback(
                                 page: page,
@@ -314,6 +320,10 @@ extension MobileBrowserController {
                   self.tabs.contains(where: { $0.id == tabID }) else {
                 return .deny
             }
+            if MobileSitePreferences.shared.blocks(
+                permission: permission, origin: origin,
+                isPrivate: mode == .privateBrowsing || self.isSeparatedWorkspace(self.selectedTab?.workspaceID)
+            ) { return .deny }
             return await self.permissionCoordinator.request(
                 permission: permission,
                 origin: origin,

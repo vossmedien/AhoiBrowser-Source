@@ -243,6 +243,7 @@ class ProfileSyncBackend : public SyncStoreObserver {
       key_setup_waiters_;
 #endif
   std::string key_setup_issue_;
+  base::TimeTicks last_key_setup_retry_;
   std::string local_store_issue_;
   base::RepeatingCallback<void(std::optional<SyncStateSnapshot>,
                                SyncAuthorization)>

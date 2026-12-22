@@ -165,6 +165,7 @@ bool SyncStore::UpsertRecord(const SyncRecord& record,
                              const std::string& payload) {
   const EntityType type = GetEntityType(record);
   const SyncVersion& version = GetVersion(record);
+  ForgetDecodedRecords(type);
   sql::Statement statement(db_.GetUniqueStatement(
       "INSERT OR REPLACE INTO sync_records(entity_type,entity_id,payload,"
       "tombstone,model_version,version_physical,version_logical,version_device)"
@@ -370,6 +371,15 @@ SyncStore::Result SyncStore::ApplyRemoteBatch(
     return Result::kNotAuthorized;
   }
 
+  const bool completes_initial_fetch =
+      !receive_only && !batch.has_more && !HasCompletedInitialFetch();
+  if (batch.changes.empty() && !batch.has_more && !completes_initial_fetch &&
+      IsRetryClear() && batch.next_change_token == GetChangeToken()) {
+    // An idle poll. Writing the unchanged token and waking every observer
+    // would only revoke a projection that is just being applied.
+    return Result::kOk;
+  }
+
   // Provider pages are transport batches, not complete tree snapshots. Parent
   // and child records may arrive on different pages, and an offline move can
   // race a delete. Persist individually valid records atomically here; the
@@ -494,7 +504,7 @@ SyncStore::Result SyncStore::ApplyRemoteBatch(
   if (!transaction.Commit()) {
     return Result::kDatabaseError;
   }
-  if (changed || !batch.changes.empty() || !batch.next_change_token.empty()) {
+  if (changed || completes_initial_fetch) {
     NotifyChanged();
   }
   return Result::kOk;
@@ -513,48 +523,6 @@ SyncStore::Result SyncStore::GetRecord(EntityType type,
     *record = std::move(stored.record);
   }
   return result;
-}
-
-SyncStore::Result SyncStore::GetRecords(
-    EntityType type,
-    std::vector<SyncRecord>* records) const {
-  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (!IsReady()) {
-    return Result::kNotInitialized;
-  }
-  if (!records) {
-    return Result::kInvalidArgument;
-  }
-  std::vector<StoredRecord> stored;
-  if (!ReadStoredRecords(type, &stored)) {
-    return Result::kDatabaseError;
-  }
-  records->clear();
-  records->reserve(stored.size());
-  for (StoredRecord& item : stored) {
-    records->push_back(std::move(item.record));
-  }
-  return Result::kOk;
-}
-
-SyncStore::Result SyncStore::GetRemoteTabs(
-    std::vector<RemoteTabRecord>* records) const {
-  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (!records) {
-    return Result::kInvalidArgument;
-  }
-  std::vector<SyncRecord> all;
-  const Result result = GetRecords(EntityType::kRemoteTab, &all);
-  if (result != Result::kOk) {
-    return result;
-  }
-  records->clear();
-  for (SyncRecord& item : all) {
-    if (RemoteTabRecord* tab = std::get_if<RemoteTabRecord>(&item)) {
-      records->push_back(std::move(*tab));
-    }
-  }
-  return Result::kOk;
 }
 
 SyncStore::Result SyncStore::ReadOutbox(
@@ -703,6 +671,12 @@ RetryState SyncStore::GetRetryState() const {
   return state;
 }
 
+bool SyncStore::IsRetryClear() const {
+  const RetryState retry = GetRetryState();
+  return retry.attempt == 0 && retry.last_attempt.is_null() &&
+         retry.next_attempt.is_null() && retry.last_error.empty();
+}
+
 SyncStore::Result SyncStore::MarkRetry(base::Time next_attempt,
                                        std::string error) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
@@ -732,6 +706,9 @@ SyncStore::Result SyncStore::ClearRetry() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (!IsReady()) {
     return Result::kNotInitialized;
+  }
+  if (IsRetryClear()) {
+    return Result::kOk;
   }
   sql::Transaction transaction(&db_);
   if (!transaction.Begin() ||

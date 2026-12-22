@@ -189,6 +189,7 @@ class SidebarTreeView final : public views::View,
   bool drag_target_accepting_for_testing() const {
     return drag_target_accepting_;
   }
+  bool IsSplitSelectedForTesting(const base::Uuid& member) const;
   bool insertion_marker_visible_for_testing() const {
     return insertion_marker_ && insertion_marker_->GetVisible();
   }
@@ -414,6 +415,7 @@ class SidebarTreeView final : public views::View,
                         size_t divider_index,
                         double ratio,
                         bool done_resizing);
+  bool IsSplitRowSelected(const VisualRow& visual_row) const;
   SidebarTreeRowView* AcquireRow();
   void RecycleRow(const base::Uuid& node_id);
   void UpdateActiveDescendant();
@@ -451,6 +453,8 @@ class SidebarTreeView final : public views::View,
   int DropGhostHeight() const;
   int DropGhostOffsetForRow(const gfx::Rect& unshifted_bounds) const;
   void UpdateDropGhostPresentation();
+  // Gives divider areas, drop ghost and insertion marker fixed top slots.
+  void KeepOverlaysOnTop();
   // Indentation of the current drop target row; requires a target node.
   int DropTargetLevelX() const;
   void UpdateInsertionMarker();

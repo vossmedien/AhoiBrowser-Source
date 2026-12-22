@@ -536,20 +536,20 @@ TEST_F(SidebarTabDensityTest,
           split_tabs::SplitTabVisualData(
               split_tabs::SplitTabLayout::kSideBySide)));
 
-  ASSERT_TRUE(IsOpenTabRowActiveForTesting(row_a));
+  ASSERT_TRUE(IsOpenTabRowActive(row_a));
   ASSERT_TRUE(row_a->GetBackground());
-  ASSERT_FALSE(IsOpenTabRowActiveForTesting(row_b));
-  ASSERT_FALSE(IsOpenTabRowActiveForTesting(row_c));
+  ASSERT_FALSE(IsOpenTabRowActive(row_b));
+  ASSERT_FALSE(IsOpenTabRowActive(row_c));
 
   // Switch active tab into a split pane without removing/rebuilding any view.
   UpdateOpenTabRowsActiveState(container, &tab_b);
   EXPECT_EQ(2u, container->children().size());
   EXPECT_EQ(row_a, container->children()[0]);
   EXPECT_EQ(split_row, container->children()[1]);
-  EXPECT_FALSE(IsOpenTabRowActiveForTesting(row_a));
+  EXPECT_FALSE(IsOpenTabRowActive(row_a));
   EXPECT_EQ(nullptr, row_a->GetBackground());
-  EXPECT_TRUE(IsOpenTabRowActiveForTesting(row_b));
-  EXPECT_FALSE(IsOpenTabRowActiveForTesting(row_c));
+  EXPECT_TRUE(IsOpenTabRowActive(row_b));
+  EXPECT_FALSE(IsOpenTabRowActive(row_c));
 
   ui::AXNodeData ax_a;
   ui::AXNodeData ax_b;
@@ -560,9 +560,38 @@ TEST_F(SidebarTabDensityTest,
 
   // Switching back restores the Workspace active pill background in place.
   UpdateOpenTabRowsActiveState(container, &tab_a);
-  EXPECT_TRUE(IsOpenTabRowActiveForTesting(row_a));
+  EXPECT_TRUE(IsOpenTabRowActive(row_a));
   EXPECT_NE(nullptr, row_a->GetBackground());
-  EXPECT_FALSE(IsOpenTabRowActiveForTesting(row_b));
+  EXPECT_FALSE(IsOpenTabRowActive(row_b));
+}
+
+TEST_F(SidebarTabDensityTest, RemoteSplitIsOneRemoteRowWithPanesSideBySide) {
+  std::vector<std::unique_ptr<views::View>> panes;
+  for (const char* title : {"Left", "Right"}) {
+    RemoteTabRowModel model;
+    model.tab.id = base::Uuid::GenerateRandomV4();
+    model.tab.url = "https://example.com/";
+    model.tab.title = title;
+    panes.push_back(CreateRemoteTabRowView(std::move(model), {}));
+  }
+  views::View* const left = panes[0].get();
+  views::View* const right = panes[1].get();
+  EXPECT_TRUE(IsRemoteTemporaryRow(left));
+  auto widget = CreateTestWidget(views::Widget::InitParams::CLIENT_OWNS_WIDGET);
+  widget->SetBounds(gfx::Rect(0, 0, 240, 120));
+  views::View* const container =
+      widget->SetContentsView(std::make_unique<views::View>());
+  views::View* const split = container->AddChildView(CreateOpenTabSplitRowView(
+      std::move(panes), split_tabs::SplitTabVisualData(
+                            split_tabs::SplitTabLayout::kSideBySide)));
+  split->SetBounds(0, 0, 240, 32);
+  views::test::RunScheduledLayout(split);
+
+  EXPECT_TRUE(IsRemoteTemporaryRow(split));
+  EXPECT_FALSE(IsRemoteTemporaryRow(container));
+  EXPECT_EQ(left->y(), right->y());
+  EXPECT_LE(left->bounds().right(), right->x());
+  EXPECT_GT(right->width(), 0);
 }
 
 }  // namespace

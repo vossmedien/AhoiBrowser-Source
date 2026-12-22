@@ -105,7 +105,7 @@ final class MobileBrowserTabWorkspaceRealE2EUITests: MobileBrowserRealE2ETestCas
         sourceRow.press(forDuration: 1.1)
 
         let move = localizedButton(
-            labels: ["Move to Workspace", "In Workspace verschieben"],
+            labels: ["Move to Workspace", "In Arbeitsbereich verschieben"],
             in: app
         )
         XCTAssertTrue(move.waitForExistence(timeout: 4))

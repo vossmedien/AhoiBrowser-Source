@@ -6,9 +6,11 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
+#include "ahoi/browser/navigation/keyboard_shortcuts.h"
 #include "ahoi/browser/ui/startup/first_run_flow.h"
 #include "ahoi/browser/ui/startup/first_run_presets.h"
 #include "base/functional/bind.h"
@@ -18,6 +20,7 @@
 #include "base/memory/weak_ptr.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -40,6 +43,33 @@ DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kFirstRunSourceComboboxId);
 
 std::u16string Text(const char16_t* de, const char16_t* en) {
   return base::i18n::GetDefaultIcuLocale().language_subtag() == "de" ? de : en;
+}
+
+std::u16string DefaultShortcutText(std::string_view id) {
+  const shortcuts::ShortcutCommand* const command = shortcuts::FindCommand(id);
+  if (!command || command->defaults.empty()) {
+    return {};
+  }
+  return base::UTF8ToUTF16(shortcuts::ShortcutKeyText(command->defaults[0]));
+}
+
+std::u16string GettingStartedDescription() {
+  const std::u16string address_bar =
+      DefaultShortcutText(shortcuts::kCommandBar);
+  const std::u16string new_tab =
+      DefaultShortcutText(shortcuts::kCommandBarNewTab);
+  return base::StrCat(
+      {Text(u"Zum Start: Arbeitsbereiche halten Themen zusammen, die "
+            u"geteilte Ansicht zeigt Seiten nebeneinander. Mit ",
+            u"To start: Workspaces keep related tabs together, and Split "
+            u"View shows pages side by side. Use "),
+       address_bar,
+       Text(u" suchst oder öffnest du hier; ", u" to search or open here; "),
+       new_tab,
+       Text(u" öffnet einen neuen Tab. Die vollständige, durchsuchbare Liste "
+            u"findest du jederzeit in Einstellungen > Ahoi > Tastenkürzel.",
+            u" opens a new tab. The complete searchable list is always in "
+            u"Settings > Ahoi > Keyboard shortcuts.")});
 }
 
 // One setup run in one window. It travels from step to step inside the
@@ -285,6 +315,7 @@ bool ShowStep(std::unique_ptr<FirstRunSession> session) {
               u"Which browser have you been using? Ahoi then suggests "
               u"matching defaults and the import of your data. You can skip "
               u"every step.")))
+          .AddParagraph(ui::DialogModelLabel(GettingStartedDescription()))
           .AddCombobox(
               kFirstRunSourceComboboxId,
               Text(u"Bisheriger Browser", u"Previous browser"),

@@ -8,8 +8,6 @@
 #include <set>
 #include <vector>
 
-#include "ahoi/browser/resource_policy/resource_policy_service.h"
-#include "ahoi/browser/resource_policy/resource_policy_service_factory.h"
 #include "ahoi/browser/session/session_bridge.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "components/split_tabs/split_tab_visual_data.h"
@@ -151,8 +149,6 @@ bool MaterializeNativeSplit(SessionBridge& bridge,
   const auto active = model->GetActiveTab()
                           ? model->GetActiveTab()->GetWeakPtr()
                           : base::WeakPtr<tabs::TabInterface>();
-  // Passive topology/layout changes only touch resting panes. Keeping a valid
-  // record pending is preferable to disrupting a form, media or visible split.
   const auto existing =
       native_id && model->ContainsSplit(*native_id)
           ? CaptureNativeSplit(bridge, *model, *native_id, desired.id, &desired)
@@ -161,23 +157,31 @@ bool MaterializeNativeSplit(SessionBridge& bridge,
     *applied_id = *native_id;
     return true;
   }
-  auto* resources =
-      resource_policy::ResourcePolicyServiceFactory::GetForProfile(
-          model->profile());
-  if (!resources)
-    return false;
-  // A passive change must not disturb an active, loading or protected pane.
-  // The user who just opened a member asked for exactly this split.
-  if (!user_initiated) {
-    for (const auto& member : members) {
-      if (!resources->CanArchiveTab(member.get()))
-        return false;
+  // Joining panes neither closes, reloads nor discards a page, so forms, media
+  // and pages that were never loaded need no protection here. Requiring pages
+  // that could be archived kept splits of restored tabs apart forever. Only a
+  // page on screen must not suddenly share its space; it joins once the user
+  // leaves it. New ratios of the same panes always apply. The user who just
+  // opened a member asked for exactly this split.
+  const bool same_members =
+      existing && existing->topology.member_ids == desired.topology.member_ids;
+  if (!user_initiated && !same_members) {
+    // TabInterface::IsVisible() follows the page's own visibility, which also
+    // holds for background pages that were never shown.
+    const tabs::TabInterface* const shown = model->GetActiveTab();
+    const auto on_screen = [shown](const tabs::TabInterface* tab) {
+      return shown && (tab == shown ||
+                       (shown->GetSplit() && tab->GetSplit() == shown->GetSplit()));
+    };
+    if (std::ranges::any_of(members, [&](const auto& member) {
+          return on_screen(member.get());
+        })) {
+      return false;
     }
-    if (native_id && model->ContainsSplit(*native_id)) {
-      for (auto* member : model->GetSplitData(*native_id)->ListTabs()) {
-        if (!resources->CanArchiveTab(member))
-          return false;
-      }
+    if (native_id && model->ContainsSplit(*native_id) &&
+        std::ranges::any_of(model->GetSplitData(*native_id)->ListTabs(),
+                            on_screen)) {
+      return false;
     }
   }
   const auto visuals = SplitVisuals(desired);

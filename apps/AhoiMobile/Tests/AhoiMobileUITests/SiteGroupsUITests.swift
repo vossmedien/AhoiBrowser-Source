@@ -508,7 +508,6 @@ final class SiteGroupsUITests: MobileBrowserUITestCase {
         setFeature(false, in: app)
         closeSiteGroupSettings(in: app)
     }
-
     @MainActor
     private func newTab(in app: XCUIApplication) {
         if UIDevice.current.userInterfaceIdiom == .pad {
@@ -518,6 +517,7 @@ final class SiteGroupsUITests: MobileBrowserUITestCase {
         } else {
             app.typeKey("t", modifierFlags: .command)
         }
+        dismissNewTabPalette(in: app)
         XCTAssertTrue(waitUntil { (app.buttons["browser.address"].value as? String ?? "").isEmpty
             || !(app.buttons["browser.address"].value as? String ?? "").contains("example") })
     }

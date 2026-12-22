@@ -4,95 +4,30 @@ import UIKit
 import AhoiCloudKitSpike
 
 struct MobileAddressCommandSheet: View {
-    /// `.sheet` is the iPhone (compact width) form sheet; `.overlay` is the
-    /// content of the iPad card in `MobileAddressOverlayHost`.
-    enum Chrome {
-        case sheet, overlay
-    }
-
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    private let companionModel: CompanionAppModel
-    @ObservedObject private var browser: MobileBrowserController
-    @Binding private var isPresented: Bool
-    @Binding private var addressText: String
-    @Binding private var addressSelection: TextSelection?
-    private let searchEngine: MobileSearchEngine
-    private let onOpenTreeNode: (TreeNodeID) -> Void
-    private let chrome: Chrome
-    /// Grows with each tap outside the overlay card; every change cancels.
-    private let cancelRequests: Int
-    /// One presentation of the sheet; a close still waiting for the keyboard
-    /// never acts on a later one.
+    let companionModel: CompanionAppModel
+    let browser: MobileBrowserController
+    @Binding var isPresented: Bool
+    let initialText: String
+    let focusRequest: Int
+    @Binding var expanded: Bool
+    let searchEngine: MobileSearchEngine
+    let cancelRequests: Int
+    let actions: MobileAddressCommandActions
     @State private var sheetID = UUID()
 
-    init(
-        companionModel: CompanionAppModel,
-        browser: MobileBrowserController,
-        isPresented: Binding<Bool>,
-        addressText: Binding<String>,
-        addressSelection: Binding<TextSelection?>,
-        searchEngine: MobileSearchEngine,
-        chrome: Chrome = .sheet,
-        cancelRequests: Int = 0,
-        onOpenTreeNode: @escaping (TreeNodeID) -> Void
-    ) {
-        self.companionModel = companionModel
-        _browser = ObservedObject(wrappedValue: browser)
-        _isPresented = isPresented
-        _addressText = addressText
-        _addressSelection = addressSelection
-        self.searchEngine = searchEngine
-        self.chrome = chrome
-        self.cancelRequests = cancelRequests
-        self.onOpenTreeNode = onOpenTreeNode
-    }
-
     var body: some View {
-        presentedEditor
-            .accessibilityAction(.escape, cancel)
-            .onChange(of: cancelRequests) { _, _ in cancel() }
-            .onAppear { MobileKeyboardDismissal.shared.sheetAppeared(sheetID) }
-            .onDisappear { MobileKeyboardDismissal.shared.sheetDisappeared(sheetID) }
-    }
-
-    @ViewBuilder
-    private var presentedEditor: some View {
-        switch chrome {
-        case .sheet:
-            // The escape container hosts its content in a separate
-            // UIHostingController and replaces that root view on every update.
-            // The editor below therefore owns the field's @FocusState: a
-            // FocusState bound across the hosting boundary pushed `false` back
-            // into the field on the first edit, which dropped the keyboard and
-            // lost the next keystroke ("ht" became "h").
-            MobileHardwareEscapeContainer(onEscape: cancel) {
-                editor
-            }
-            .presentationDetents([.medium, .large])
-            .modifier(MobileAddressPresentationSizing(isRegularWidth: horizontalSizeClass == .regular))
-        case .overlay:
-            // The focused field consumes Escape before `onKeyPress` or a
-            // `.cancelAction` shortcut in the same hosting view sees it
-            // (hafen-ipad-3); the container's key command keeps it, as in
-            // the sheet.
-            MobileHardwareEscapeContainer(onEscape: cancel) {
-                editor
-            }
+        // Keep one hosting root through both sizes so UIKit retains the first responder.
+        MobileHardwareEscapeContainer(onEscape: cancel) {
+            MobileAddressCommandEditor(
+                companionModel: companionModel, browser: browser,
+                sheetID: sheetID, expanded: $expanded, isPresented: $isPresented,
+                initialText: initialText, focusRequest: focusRequest, searchEngine: searchEngine, actions: actions
+            )
         }
-    }
-
-    private var editor: some View {
-        MobileAddressCommandEditor(
-            companionModel: companionModel,
-            browser: browser,
-            sheetID: sheetID,
-            chrome: chrome,
-            isPresented: $isPresented,
-            addressText: $addressText,
-            addressSelection: $addressSelection,
-            searchEngine: searchEngine,
-            onOpenTreeNode: onOpenTreeNode
-        )
+        .accessibilityAction(.escape, cancel)
+        .onChange(of: cancelRequests) { _, _ in cancel() }
+        .onAppear { MobileKeyboardDismissal.shared.sheetAppeared(sheetID) }
+        .onDisappear { MobileKeyboardDismissal.shared.sheetDisappeared(sheetID) }
     }
 
     private func cancel() {
@@ -103,381 +38,192 @@ struct MobileAddressCommandSheet: View {
     }
 }
 
-/// Software keyboard visibility, and ending editing until it has hidden.
-@MainActor
-final class MobileKeyboardDismissal {
-    static let shared = MobileKeyboardDismissal()
-    private(set) var isKeyboardVisible = false
-    private var observers: [NSObjectProtocol] = []
-    /// Appearances per sheet: a size-class change rebuilds the sheet's
-    /// content, and the new branch can appear before the old one disappears.
-    private var appearances: [UUID: Int] = [:]
-    private var closingSheet: UUID?
-
-    func sheetAppeared(_ sheet: UUID) {
-        presentingSheet = nil
-        appearances[sheet, default: 0] += 1
-        if let closing = closingSheet, appearances[closing] == nil { closingSheet = nil }
-        startObserving()
-    }
-
-    func sheetDisappeared(_ sheet: UUID) {
-        let remaining = (appearances[sheet] ?? 0) - 1
-        appearances[sheet] = remaining > 0 ? remaining : nil
-        if remaining <= 0, closingSheet == sheet { closingSheet = nil }
-    }
-
-    /// While true the keyboard anchor does not take the responder chain.
-    /// Whenever it takes it, UIKit reloads the input views and the keyboard
-    /// placement moves; a sheet that is closing, or closed but not yet
-    /// released, follows that move in a spring
-    /// (`UISheetPresentationController _handleKeyboardNotification:aboutToHide:`)
-    /// on views that leave the window before it ends. That spring never
-    /// reported its end, and the app never reported idle again (#51 K1).
-    var holdsAnchor: Bool { anchorHolder != nil || presentingSheet != nil }
-    /// The sheet whose close holds the anchor back; a later sheet's close
-    /// never releases it early.
-    private var anchorHolder: UUID?
-    /// The pending presentation; a timer of an earlier one never ends a later.
-    private var presentingSheet: UUID?
-
-    /// Called before the address sheet presents. UIKit keeps the input views
-    /// of the responder that owns the chain at presentation and restores them
-    /// when the sheet closes; restoring the anchor's moved the keyboard
-    /// placement during the dismissal, with the same unending spring. With
-    /// nobody owning the chain at presentation there is nothing to restore.
-    /// The sheet's text field takes the chain once the sheet is up; a sheet
-    /// that never comes up (replaced, or queued too long behind another)
-    /// gives the chain back after five seconds.
-    func prepareSheetPresentation() {
-        let presentation = UUID()
-        presentingSheet = presentation
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(5))
-            guard presentingSheet == presentation else { return }
-            presentingSheet = nil
-            postResponderChainReleased()
-        }
-    }
-
-    /// Every way out of the address editor ends editing first, then runs
-    /// `action` and closes the sheet when it returns true (otherwise
-    /// `refocus`). Nobody owns the responder chain while the sheet closes, so
-    /// the dismissal reloads no input views, and the anchor takes the chain
-    /// back once the sheet's presentation controller is gone. One close runs
-    /// at a time, and nothing runs once that sheet has gone.
-    func finish(
-        sheet: UUID,
-        action: @escaping () -> Bool,
-        close: @escaping () -> Void,
-        refocus: @escaping () -> Void
-    ) {
-        guard closingSheet == nil, appearances[sheet] != nil else { return }
-        closingSheet = sheet
-        anchorHolder = sheet
-        let window = keyWindows.first
-        Task { @MainActor in
-            await endEditing()
-            guard closingSheet == sheet, appearances[sheet] != nil else {
-                if closingSheet == sheet { closingSheet = nil }
-                releaseAnchor(heldBy: sheet)
-                return
-            }
-            closingSheet = nil
-            guard action() else {
-                if anchorHolder == sheet { anchorHolder = nil }
-                refocus()
-                return
-            }
-            weak let presentation = presentedSheetController(in: window)?.presentationController
-            // The iPad overlay has no presentation controller; its content
-            // leaves the hierarchy when the app's own transition has ended.
-            let isOverlay = presentation == nil
-            close()
-            let start = ContinuousClock.now
-            let deadline = start.advanced(by: .seconds(3))
-            while presentation != nil || (isOverlay && appearances[sheet] != nil), ContinuousClock.now < deadline {
-                try? await Task.sleep(for: .milliseconds(50))
-            }
-#if DEBUG
-            if ProcessInfo.processInfo.arguments.contains(MobileAnimationProbe.launchArgument) {
-                let line = "address editor closed: sheet released \(presentation == nil) "
-                    + "after \(ContinuousClock.now - start)"
-                MobileAnimationProbe.logger.log("\(line, privacy: .public)")
-            }
-#endif
-            releaseAnchor(heldBy: sheet)
-        }
-    }
-
-    private func releaseAnchor(heldBy sheet: UUID) {
-        guard anchorHolder == sheet else { return }
-        anchorHolder = nil
-        postResponderChainReleased()
-    }
-
-    private func postResponderChainReleased() {
-        for window in keyWindows {
-            NotificationCenter.default.post(name: .mobileBrowserResponderChainReleased, object: window)
-        }
-    }
-
-    private func presentedSheetController(in window: UIWindow?) -> UIViewController? {
-        var controller = window?.rootViewController
-        while let presented = controller?.presentedViewController { controller = presented }
-        return controller === window?.rootViewController ? nil : controller
-    }
-
-    func startObserving() {
-        guard observers.isEmpty else { return }
-        let center = NotificationCenter.default
-        observers = [
-            center.addObserver(forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { MobileKeyboardDismissal.shared.isKeyboardVisible = true }
-            },
-            center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { MobileKeyboardDismissal.shared.isKeyboardVisible = false }
-            },
-        ]
-    }
-
-    /// Resigns the first responder and returns once the software keyboard
-    /// has hidden and the presented sheet has finished moving with it, at
-    /// the latest after one second each.
-    func endEditing() async {
-        let start = ContinuousClock.now
-        let keyboardWasVisible = isKeyboardVisible
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        let sheetAnimatingAtResign = presentedSheetIsAnimating()
-        await waitWhile(isKeyboardVisible)
-        let keyboardDone = ContinuousClock.now
-        try? await Task.sleep(for: .milliseconds(60))
-        await waitWhile(presentedSheetIsAnimating())
-#if DEBUG
-        if ProcessInfo.processInfo.arguments.contains(MobileAnimationProbe.launchArgument) {
-            let line = "address editor close: keyboard visible \(keyboardWasVisible) → \(isKeyboardVisible) "
-                + "after \(keyboardDone - start); sheet animating at resign \(sheetAnimatingAtResign), "
-                + "settled after \(ContinuousClock.now - keyboardDone), presented sheets \(presentedSheetCount())"
-            MobileAnimationProbe.logger.log("\(line, privacy: .public)")
-        }
-#endif
-    }
-
-#if DEBUG
-    private func presentedSheetCount() -> Int {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-            .compactMap { $0.rootViewController?.presentedViewController }
-            .count
-    }
-#endif
-
-    private var keyWindows: [UIWindow] {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-            .filter(\.isKeyWindow)
-    }
-
-    /// Returns once the software keyboard has hidden, at the latest after
-    /// one second.
-    func waitForKeyboardToHide() async {
-        await waitWhile(isKeyboardVisible)
-    }
-
-    private func waitWhile(_ condition: @autoclosure () -> Bool) async {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(1))
-        while condition(), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(30))
-        }
-    }
-
-    /// The sheet's frame follows the keyboard in its own spring animation
-    /// (`_handleKeyboardNotification:aboutToHide:`), which still runs when
-    /// `keyboardDidHide` arrives. Checks the presented view and its wrappers
-    /// up to the container, not the sheet's content (a spinner never stops).
-    private func presentedSheetIsAnimating() -> Bool {
-        let windows = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-        return windows.contains { window in
-            var controller = window.rootViewController?.presentedViewController
-            while let current = controller {
-                let presentation = current.presentationController
-                var view = presentation?.presentedView
-                while let candidate = view, candidate !== presentation?.containerView {
-                    if candidate.layer.animationKeys()?.isEmpty == false { return true }
-                    view = candidate.superview
-                }
-                controller = current.presentedViewController
-            }
-            return false
-        }
-    }
-}
-
-private struct MobileAddressCommandEditor: View {
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    private let companionModel: CompanionAppModel
-    @ObservedObject private var browser: MobileBrowserController
+struct MobileAddressCommandEditor: View {
+    let companionModel: CompanionAppModel
+    @ObservedObject var browser: MobileBrowserController
     @Binding private var isPresented: Bool
-    @Binding private var addressText: String
-    @Binding private var addressSelection: TextSelection?
+    // Edits stay inside this presentation. Never invalidate the browser or
+    // recreate the UIKit hosting controller in response to a keystroke.
+    @State var addressText: String
+    @State private var addressSelection: TextSelection?
+    @Binding private var expanded: Bool
+    @State private var recentTabs: [MobileCommandTabMatch] = []
+    @State private var preferences: [String: Bool] = [:]
+    @State private var scope = MobileCommandScope.all
+    @State private var selectedItem: String?
+    @State private var hits: [CompanionSearchResult] = []
+    @State private var completedQuery: String?
+    @State private var homepages = MobileCommandHomepage([])
+    @State var currencyCache = MobileCommandCurrencyCache()
+    @State var currencyRates: MobileCommandCurrencySnapshot?
     @FocusState private var addressFieldFocused: Bool
     private let sheetID: UUID
-    private let chrome: MobileAddressCommandSheet.Chrome
+    private let focusRequest: Int
     private let searchEngine: MobileSearchEngine
-    private let onOpenTreeNode: (TreeNodeID) -> Void
+    let actions: MobileAddressCommandActions
 
     init(
         companionModel: CompanionAppModel,
         browser: MobileBrowserController,
         sheetID: UUID,
-        chrome: MobileAddressCommandSheet.Chrome,
+        expanded: Binding<Bool>,
         isPresented: Binding<Bool>,
-        addressText: Binding<String>,
-        addressSelection: Binding<TextSelection?>,
+        initialText: String,
+        focusRequest: Int,
         searchEngine: MobileSearchEngine,
-        onOpenTreeNode: @escaping (TreeNodeID) -> Void
+        actions: MobileAddressCommandActions
     ) {
         self.companionModel = companionModel
         _browser = ObservedObject(wrappedValue: browser)
         self.sheetID = sheetID
-        self.chrome = chrome
+        self.focusRequest = focusRequest
+        _expanded = expanded
         _isPresented = isPresented
-        _addressText = addressText
-        _addressSelection = addressSelection
+        _addressText = State(initialValue: initialText)
         self.searchEngine = searchEngine
-        self.onOpenTreeNode = onOpenTreeNode
+        self.actions = actions
     }
 
-    private var title: String {
-        CompanionL10n.string("browser.command.title", fallback: "Go to")
-    }
-
-    private var cancelTitle: String {
-        CompanionL10n.string("action.cancel", fallback: "Cancel")
-    }
-
-    @ViewBuilder
     var body: some View {
-        switch chrome {
-        case .sheet:
-            NavigationStack {
-                content
-                    .padding()
-                    .navigationTitle(title)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(cancelTitle) { dismissAddressEditor() }
-                        }
-                    }
-                    .frame(
-                        minWidth: horizontalSizeClass == .regular ? 620 : nil,
-                        minHeight: horizontalSizeClass == .regular ? 560 : nil
-                    )
-            }
-        case .overlay:
-            VStack(spacing: 14) {
-                HStack {
-                    Text(title)
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    Button(cancelTitle) { dismissAddressEditor() }
-                        .buttonStyle(.borderless)
-                        .keyboardShortcut(.cancelAction)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .accessibilityIdentifier("browser.address.cancel")
+        VStack(spacing: 6) {
+            HStack(spacing: 2) {
+                addressField
+                Button { expanded.toggle() } label: {
+                    Image(systemName: expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
-                content
+                .accessibilityLabel(expanded
+                    ? CompanionL10n.string("browser.command.collapse", fallback: "Minimize")
+                    : CompanionL10n.string("browser.command.expand", fallback: "Maximize"))
+                .accessibilityIdentifier("browser.address.resize")
+                Button { dismissAddressEditor() } label: {
+                    Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(CompanionL10n.string("action.cancel", fallback: "Cancel"))
+                .accessibilityIdentifier("browser.address.cancel")
+                .keyboardShortcut(.cancelAction)
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 16)
-            // A handover to another presentation closes the card without
-            // `finish()`; the field ends editing at once, so the successor
-            // never presents while the keyboard is still leaving (#51 K1).
-            .onChange(of: isPresented) { _, presented in
-                if !presented { addressFieldFocused = false }
+            .buttonStyle(.plain)
+            .foregroundStyle(MobileBrowserChromeTheme.lagoon)
+            results
+        }
+        .padding(12)
+        .tint(MobileBrowserChromeTheme.lagoon)
+        .onChange(of: isPresented) { _, presented in
+            if !presented { addressFieldFocused = false }
+        }
+        .onChange(of: browser.tabs, initial: true) { _, tabs in
+            recentTabs = tabs.sorted { $0.lastActiveAt > $1.lastActiveAt }.compactMap(MobileCommandTabMatch.init)
+        }
+        .onChange(of: addressText) { _, _ in selectedItem = nil }
+        .onAppear {
+            currencyRates = currencyCache.snapshot
+            for name in ["calculator_enabled", "bangs_enabled", "new_document_shortcuts_enabled", "search_first"] {
+                preferences[name] = setting(name, default: name != "search_first")
+            }
+        }
+        .onChange(of: allowsLibrary, initial: true) { _, allowed in
+            hits = []
+            completedQuery = nil
+            homepages = MobileCommandHomepage([])
+            guard allowed else { return }
+            // Bound synchronous prefix matching during a keystroke. Never include remote tabs.
+            let snapshot = companionModel.snapshot
+            var candidates = browser.normalTabs.filter { !browser.isSeparatedWorkspace($0.workspaceID) }
+                .sorted { $0.lastActiveAt > $1.lastActiveAt }.prefix(64).compactMap(\.url)
+            candidates += snapshot.visibleHistory.prefix(150).map(\.url)
+            candidates += snapshot.presentedTreeNodes.prefix(80).compactMap(\.url)
+            candidates += snapshot.visibleBookmarks.prefix(60).map(\.url)
+            homepages = MobileCommandHomepage(candidates)
+        }
+        .task(id: searchesLibrary ? addressText : nil) {
+            guard searchesLibrary else { return }
+            let query = addressText
+            do {
+                try await Task.sleep(for: .milliseconds(150))
+                let results = try await companionModel.repository.search(query)
+                guard !Task.isCancelled, query == addressText, searchesLibrary else { return }
+                hits = results
+                completedQuery = query
+            } catch {
+                guard !Task.isCancelled else { return }
+                browser.lastError = CompanionL10n.string("browser.command.failed", fallback: "Library search failed.")
             }
         }
     }
 
-    private var content: some View {
-            VStack(spacing: 14) {
-                HStack(spacing: 8) {
-                    TextField(
-                        CompanionL10n.string(
-                            "browser.search_or_address",
-                            fallback: "Search or address"
-                        ),
-                        text: $addressText,
-                        selection: $addressSelection
-                    )
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.webSearch)
-                    .submitLabel(.go)
-                    .onSubmit(commitAddress)
-                    .modifier(MobileAddressFieldStyle(isOverlay: chrome == .overlay))
-                    .font(.title3)
-                    .accessibilityIdentifier("browser.address.field")
-                    .focused($addressFieldFocused)
-                    .task {
-                        await focusAddressFieldAfterPresentation()
-                    }
+    private var searchesLibrary: Bool { allowsLibrary && (scope == .all || scope == .library) }
 
-                    if !addressText.isEmpty {
-                        Button {
-                            addressText = ""
-                            addressSelection = TextSelection(
-                                insertionPoint: addressText.startIndex
-                            )
-                            addressFieldFocused = true
-                            browser.dismissError()
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("browser.address.clear")
-                        .accessibilityLabel(CompanionL10n.string(
-                            "browser.clear_address",
-                            fallback: "Clear address"
-                        ))
-                    }
-                }
-
-                if let error = browser.lastError {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout)
-                        .foregroundStyle(.red)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("browser.error.message")
-                }
-
-                MobileAddressCommandResults(
-                    companionModel: companionModel,
-                    browser: browser,
-                    onFinish: finish,
-                    addressText: addressText,
-                    searchEngine: searchEngine,
-                    isOverlay: chrome == .overlay,
-                    onCommit: commitAddress,
-                    onActivateSearchResult: activateSearchResult
-                )
+    private var addressField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: isPrivateCommand ? "lock.fill" : "magnifyingglass")
+                .foregroundStyle(MobileBrowserChromeTheme.lagoon)
+                .accessibilityHidden(true)
+            TextField(
+                CompanionL10n.string("browser.search_or_address", fallback: "Search or address"),
+                text: $addressText,
+                selection: $addressSelection
+            )
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .keyboardType(.webSearch)
+            .submitLabel(.go)
+            .onSubmit(commitAddress)
+            .onKeyPress(keys: [.return, KeyEquivalent("\n")], phases: .down) { press in
+                guard press.modifiers.isEmpty, selectedItem != nil else { return .ignored }
+                commitAddress()
+                return .handled
             }
-            .task(id: addressText) {
-                let query = addressText
-                try? await Task.sleep(for: .milliseconds(120))
-                guard !Task.isCancelled else { return }
-                await companionModel.refreshSearch(query: query)
+            .onKeyPress(.tab) { moveSelection(1, skippingInput: true) }
+            .onKeyPress(.downArrow) { moveSelection(1) }
+            .onKeyPress(.upArrow) { moveSelection(-1) }
+            .textFieldStyle(.plain)
+            .font(.title3.weight(.medium))
+            .foregroundStyle(.primary)
+            .accessibilityIdentifier("browser.address.field")
+            .focused($addressFieldFocused)
+            .task(id: focusRequest) { await focusAddressFieldAfterPresentation() }
+
+            if !addressText.isEmpty {
+                Button {
+                    addressText = ""
+                    addressSelection = TextSelection(insertionPoint: addressText.startIndex)
+                    addressFieldFocused = true
+                    browser.dismissError()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("browser.address.clear")
+                .accessibilityLabel(CompanionL10n.string(
+                    "browser.clear_address", fallback: "Clear address"
+                ))
             }
+        }
+        .modifier(MobileAddressFieldStyle(focused: addressFieldFocused))
     }
 
+    private var results: some View {
+        // A single layout root owns the field inset and toolbar even when
+        // validation adds an error above the results.
+        VStack(spacing: 8) {
+            if let error = browser.lastError {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("browser.error.message")
+            }
+
+            MobileAddressCommandResults(
+                scope: $scope, selection: $selectedItem, items: commands, query: addressText,
+                allowsLibrary: allowsLibrary, expanded: expanded, onInput: insertExternalInput
+            )
+            .scrollDismissesKeyboard(.interactively)
+        }
+    }
     private func focusAddressFieldAfterPresentation() async {
         await Task.yield()
         guard !Task.isCancelled, isPresented else { return }
@@ -491,11 +237,8 @@ private struct MobileAddressCommandEditor: View {
         finish { true }
     }
 
-    /// Ends editing before `action` changes what the sheet shows, then closes
-    /// it when `action` returns true, so the list never changes while the
-    /// keyboard hides (#51 K1). When `action` fails the editor stays open
-    /// with the keyboard back.
-    private func finish(_ action: @escaping () -> Bool) {
+    /// Ends editing before a closing action; a failed action restores focus.
+    func finish(_ action: @escaping () -> Bool) {
         let presented = $isPresented
         let focus = $addressFieldFocused
         focus.wrappedValue = false
@@ -511,226 +254,237 @@ private struct MobileAddressCommandEditor: View {
         addressSelection = TextSelection(range: addressText.startIndex..<addressText.endIndex)
     }
 
-    private func commitAddress() {
-        let text = addressText
-        finish { navigate(to: text) }
+    var allowsLibrary: Bool {
+        !isPrivateCommand && !browser.isSeparatedWorkspace(browser.selectedTab?.workspaceID)
     }
 
-    private func navigate(to text: String) -> Bool {
-        browser.navigate(text, searchTemplate: searchEngine.searchTemplate)
-        return browser.lastError == nil
+    var isPrivateCommand: Bool { actions.isPrivateDestination() }
+
+    private func enabled(_ name: String, default fallback: Bool = true) -> Bool {
+        preferences[name] ?? setting(name, default: fallback)
+    }
+
+    private func setting(_ name: String, default fallback: Bool) -> Bool {
+        let key = "ahoi.command_bar." + name
+        guard let record = companionModel.snapshot.productRecords.permittedSettings.first(where: {
+            $0.settingID == key && CompanionBrowserSettingCatalog.isPortable($0)
+        }), companionModel.isBrowserSettingsSyncEnabled ||
+            record.version.fieldVersions["value_json"]?.nodeID == companionModel.repository.localDeviceID
+        else { return fallback }
+        return (try? JSONDecoder().decode(Bool.self, from: Data(record.valueJSON.utf8))) ?? fallback
+    }
+
+    private func primaryCommand(for term: String) -> MobileCommandItem? {
+        let german = Bundle.main.preferredLocalizations.first?.hasPrefix("de") == true
+        let key = "browser.search.navigate"
+        if enabled("calculator_enabled"), let value = MobileCommandCalculator.answer(term, german: german) {
+            return .init(key, .all, value, "equal.circle",
+                         CompanionL10n.string("browser.command.copy", fallback: "Copy result")) {
+                finish {
+                    UIPasteboard.general.setItems([["public.utf8-plain-text": value]], options: [.localOnly: true])
+                    return true
+                }
+            }
+        }
+        let resolution = MobileCommandInput.resolve(
+            term, german: german, bangs: enabled("bangs_enabled"),
+            documents: enabled("new_document_shortcuts_enabled"), currency: currencyRates
+        )
+        switch resolution {
+        case .directive(let directive):
+            guard !isPrivateCommand else { return nil }
+            return directiveCommand(directive)
+        case .shortcut(let title, let provider, let url):
+            guard !isPrivateCommand else { return nil }
+            return .init(key, .all, title, "arrow.up.right.circle", provider) {
+                finish { navigate(to: url.absoluteString) }
+            }
+        case .conversion(let result):
+            let detail = result.isCurrency ? CompanionL10n.format(
+                "browser.command.currency.rate_date", fallback: "ECB reference rate · %@", currencyRates?.date ?? ""
+            ) : CompanionL10n.string("browser.command.conversion", fallback: "Conversion")
+            return .init(key, .all, result.display, "arrow.left.arrow.right.circle", detail) {
+                finish {
+                    UIPasteboard.general.setItems([["public.utf8-plain-text": result.display]], options: [.localOnly: true])
+                    return true
+                }
+            }
+        case .none: break
+        }
+        guard allowsLibrary, !enabled("search_first", default: false),
+              let home = homepages.match(addressText) else { return nil }
+        return .init(key, .all, home.host ?? home.absoluteString, "globe",
+                     CompanionL10n.string("browser.command.home", fallback: "Home page")) {
+            finish { navigate(to: home.absoluteString) }
+        }
+    }
+
+    private func searchRow(_ term: String, primary: Bool) -> MobileCommandItem {
+        let title = CompanionL10n.format("browser.command.search", fallback: "Search for ‘%@’", term)
+        return .init(primary ? "browser.search.navigate" : "browser.command.search",
+                     .all, title, "magnifyingglass", searchEngine.localizedName) {
+            finish {
+                guard let url = try? MobileBrowserInputRouter.searchURL(term, searchTemplate: searchEngine.searchTemplate) else {
+                    browser.lastError = CompanionL10n.string("browser.error.invalid_address", fallback: "Enter a valid address or search term.")
+                    return false
+                }
+                return navigate(to: url.absoluteString)
+            }
+        }
+    }
+
+    private var commands: [MobileCommandItem] {
+        let term = addressText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let selected = browser.selectedTab
+        var rows: [MobileCommandItem] = []
+        if scope == .all && !term.isEmpty {
+            if let primary = primaryCommand(for: term) {
+                rows.append(primary)
+                if !isPrivateCommand, currencyRates != nil, MobileCommandConversion.requestsCurrencyRates(term) {
+                    rows.append(currencyRefreshRow())
+                }
+                if !isPrivateCommand, !term.lowercased().hasSuffix(".new") { rows.append(searchRow(term, primary: false)) }
+            } else {
+                if !isPrivateCommand, MobileCommandConversion.requestsCurrencyRates(term), currencyRates == nil {
+                    rows.append(currencyRefreshRow())
+                }
+                let prefer = enabled("search_first", default: false) && MobileBrowserInputRouter.prefersSearch(term)
+                if isPrivateCommand {
+                    rows.append(.init("browser.search.navigate", .all, term, "lock", searchEngine.localizedName) {
+                        finish { navigate(to: term) }
+                    })
+                } else {
+                    if prefer { rows.append(searchRow(term, primary: true)) }
+                    let direct = CompanionL10n.format("browser.search.navigate", fallback: "Open or search for ‘%@’", term)
+                    rows.append(.init(prefer ? "browser.command.direct" : "browser.search.navigate", .all,
+                                      prefer ? term : direct, "arrow.up.right.circle", prefer ? "" : searchEngine.localizedName) {
+                        finish { navigate(to: term) }
+                    })
+                }
+            }
+        }
+        if scope == .all || scope == .tabs {
+            let privateMode = isPrivateCommand
+            let shared = allowsLibrary
+            let folded = MobileCommandTabMatch.fold(term)
+            var count = 0
+            for tab in recentTabs {
+                guard tab.mode == (privateMode ? .privateBrowsing : .normal),
+                      tab.id != selected?.id || !term.isEmpty, tab.matches(folded) else { continue }
+                if !privateMode {
+                    guard shared ? !browser.isSeparatedWorkspace(tab.workspaceID)
+                        : tab.workspaceID == selected?.workspaceID else { continue }
+                }
+                let id = tab.id
+                rows.append(.init("browser.command.tab." + id.uuidString, .tabs, tab.title,
+                                  "rectangle.on.rectangle", tab.url) {
+                    finish {
+                        guard browser.tabs.contains(where: { $0.id == id && $0.mode == tab.mode }) else { return false }
+                        browser.select(id)
+                        return true
+                    }
+                })
+                count += 1
+                if scope == .all && count == 6 { break }
+            }
+        }
+        if allowsLibrary && (scope == .all || scope == .library) && completedQuery == addressText {
+            // The all view favors switching over reopening. Library keeps
+            // distinct destinations such as saved pages and remote tabs.
+            var seen = Set(rows.filter { $0.scope == .tabs }.map(\.detail))
+            let results = hits.filter { result in
+                guard !result.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+                switch result.kind {
+                case .folder, .workspace: return true
+                default:
+                    guard let url = result.url, !url.isEmpty else { return false }
+                    return scope == .library || seen.insert(url).inserted
+                }
+            }
+            for result in results.prefix(scope == .all ? 8 : results.count) {
+                let key = "browser.command." + result.kind.rawValue + "." + result.id.uuidString
+                let detail = result.url ?? result.detail
+                rows.append(.init(key, .library, result.title, result.systemImage,
+                                  result.url == nil && detail == result.title ? "" : detail) { activateSearchResult(result) })
+            }
+        }
+        if scope == .all || scope == .actions {
+            func add(_ id: String, _ key: String, _ label: String, _ symbol: String, _ action: @escaping () -> Void) {
+                let title = CompanionL10n.string(key, fallback: label)
+                guard term.isEmpty || title.localizedStandardContains(term) || label.localizedStandardContains(term)
+                else { return }
+                rows.append(.init("browser.command." + id, .actions, title, symbol) {
+                    finish { action(); return true }
+                })
+            }
+            func addNewTab(_ id: String, _ key: String, _ label: String, _ symbol: String, _ mode: MobileBrowsingMode) {
+                let title = CompanionL10n.string(key, fallback: label)
+                guard term.isEmpty || title.localizedStandardContains(term) || label.localizedStandardContains(term) else { return }
+                rows.append(.init("browser.command." + id, .actions, title, symbol) {
+                    actions.prepareNewTab(mode)
+                    scope = .all
+                    addressText = ""
+                    addressSelection = TextSelection(insertionPoint: addressText.startIndex)
+                    selectedItem = nil
+                    addressFieldFocused = true
+                })
+            }
+            addNewTab("new", "browser.new_tab", "New tab", "plus", .normal)
+            addNewTab("private", "browser.new_private_tab", "New private tab", "hand.raised", .privateBrowsing)
+            if allowsLibrary {
+                add("library", "library.title", "Library", "book") { actions.present(.library) }
+                add("history", "browser.history.title", "History", "clock") { actions.present(.history) }
+            }
+            add("downloads", "browser.downloads", "Downloads", "arrow.down.circle") { actions.present(.downloads) }
+            add("settings", "settings.title", "Settings", "gearshape") { actions.present(.settings) }
+        }
+        return rows
+    }
+
+    private func moveSelection(_ delta: Int, skippingInput: Bool = false) -> KeyPress.Result {
+        let choices = commands.filter { !skippingInput || $0.scope != .all }
+        guard !choices.isEmpty else { return .ignored }
+        let current = choices.firstIndex { $0.id == selectedItem }
+        let start = delta > 0 && choices[0].scope != .all ? -1 : 0
+        selectedItem = choices[((current ?? start) + delta + choices.count) % choices.count].id
+        return .handled
+    }
+
+    private func commitAddress() {
+        let items = commands
+        if let selectedItem {
+            items.first { $0.id == selectedItem }?.action()
+        } else if items.first?.id == "browser.command.currency.refresh" {
+            // Fetches require the visible, explicit button; Return never starts a request.
+            return
+        } else if scope != .all || !addressText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            items.first?.action()
+        }
+    }
+
+    private func insertExternalInput(_ input: String) {
+        addressText = input
+        addressSelection = TextSelection(insertionPoint: addressText.endIndex)
+        selectedItem = nil
+        browser.dismissError()
+        addressFieldFocused = true
     }
 
     private func activateSearchResult(_ result: CompanionSearchResult) {
-        finish { openResult(result) }
+        finish { allowsLibrary && openResult(result) }
     }
 
-    /// Opens a search result; false keeps the editor open.
-    private func openResult(_ result: CompanionSearchResult) -> Bool {
-        if result.kind == .bookmark {
-            guard let bookmark = companionModel.snapshot.visibleBookmarks.first(where: {
-                $0.id.rawValue == result.id && $0.kind == .url
-            }), let url = URL(string: bookmark.url),
-                (try? MobileBrowserInputRouter.validateWebURL(url)) != nil else {
-                browser.lastError = CompanionL10n.string(
-                    "bookmark.unsupported.message",
-                    fallback: "The address remains saved as bookmark metadata, but iPhone and iPad open only web addresses here."
-                )
-                return false
-            }
-            _ = browser.createTab(url: url)
-            return true
-        }
-        if result.kind == .savedPage {
-            onOpenTreeNode(TreeNodeID(rawValue: result.id))
-            return true
-        }
-        if let value = result.url {
-            addressText = value
-            return navigate(to: value)
-        }
-        let workspace: Workspace?
-        switch result.kind {
-        case .workspace:
-            workspace = companionModel.snapshot.visibleWorkspaces.first {
-                $0.id.rawValue == result.id
-            }
-        case .folder:
-            let node = companionModel.snapshot.presentedTreeNodes.first {
-                $0.id.rawValue == result.id
-            }
-            workspace = node.flatMap { node in
-                companionModel.snapshot.visibleWorkspaces.first {
-                    $0.id == node.workspaceID
-                }
-            }
-        case .savedPage, .bookmark, .remoteTab, .history:
-            workspace = nil
-        }
-        guard let workspace else { return false }
-        if let tab = browser.normalTabs
-            .filter({ $0.workspaceID == workspace.id })
-            .max(by: { $0.lastActiveAt < $1.lastActiveAt }) {
-            browser.select(tab.id)
-        } else {
-            _ = browser.createTab(workspaceID: workspace.id)
-        }
-        return true
-    }
 }
 
-/// Search results deliberately observe the companion model below the address
-/// field. Publishing an async result therefore updates only this subtree and
-/// cannot re-apply a stale `TextSelection` to the actively edited field.
-private struct MobileAddressCommandResults: View {
-    @ObservedObject var companionModel: CompanionAppModel
-    @ObservedObject var browser: MobileBrowserController
-    /// Ends editing, runs the action and closes when it returns true.
-    let onFinish: (@escaping () -> Bool) -> Void
-    let addressText: String
-    let searchEngine: MobileSearchEngine
-    /// On the iPad card the list shows the card's surface and 52 pt rows.
-    let isOverlay: Bool
-    let onCommit: () -> Void
-    let onActivateSearchResult: (CompanionSearchResult) -> Void
-
-    var body: some View {
-        let trimmedInput = addressText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let openTabs = browser.searchOpenTabs(addressText)
-
-        if !trimmedInput.isEmpty || !openTabs.isEmpty || !companionModel.searchResults.isEmpty {
-            List {
-                if !trimmedInput.isEmpty {
-                    Section {
-                        Button(action: onCommit) {
-                            Label {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(CompanionL10n.format(
-                                        "browser.search.navigate",
-                                        fallback: "Open or search for ‘%@’",
-                                        trimmedInput
-                                    ))
-                                    .lineLimit(2)
-                                    Text(searchEngine.localizedName)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            } icon: {
-                                Image(systemName: "arrow.right.circle.fill")
-                                    .foregroundStyle(.tint)
-                            }
-                            .addressResultRowHitArea()
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("browser.search.navigate")
-                    }
-                    // The card's surface shows through its rows (dark mode).
-                    .listRowBackground(isOverlay ? Color.clear : nil)
-                }
-                if !openTabs.isEmpty {
-                    Section(CompanionL10n.string("browser.search.open_tabs", fallback: "Open Tabs")) {
-                        ForEach(openTabs.prefix(6)) { tab in
-                            Button {
-                                onFinish { browser.select(tab.id); return true }
-                            } label: {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(tab.displayTitle).lineLimit(1)
-                                    Text(tab.url ?? "")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                                .addressResultRowHitArea()
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .listRowBackground(isOverlay ? Color.clear : nil)
-                }
-                if !companionModel.searchResults.isEmpty {
-                    Section(CompanionL10n.string("browser.search.library", fallback: "Ahoi Library")) {
-                        ForEach(companionModel.searchResults.prefix(8)) { result in
-                            Button {
-                                onActivateSearchResult(result)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(result.title).lineLimit(1)
-                                    if result.showsDetail {
-                                        Text(result.detail)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                    }
-                                }
-                                .addressResultRowHitArea()
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .listRowBackground(isOverlay ? Color.clear : nil)
-                }
-                Section(CompanionL10n.string(
-                    "browser.search.actions",
-                    fallback: "Actions"
-                )) {
-                    Button {
-                        onFinish { _ = browser.createTab(); return true }
-                    } label: {
-                        Label(
-                            CompanionL10n.string(
-                                "browser.new_tab",
-                                fallback: "New tab"
-                            ),
-                            systemImage: "plus"
-                        )
-                    }
-                    Button {
-                        onFinish { _ = browser.createTab(mode: .privateBrowsing); return true }
-                    } label: {
-                        Label(
-                            CompanionL10n.string(
-                                "browser.new_private_tab",
-                                fallback: "New private tab"
-                            ),
-                            systemImage: "hand.raised"
-                        )
-                    }
-                }
-                .listRowBackground(isOverlay ? Color.clear : nil)
-            }
-            .listStyle(.plain)
-            .modifier(MobileAddressOverlayListStyle(isOverlay: isOverlay))
-        } else {
-            ContentUnavailableView(
-                CompanionL10n.string("browser.command.empty", fallback: "Ready to sail"),
-                systemImage: "magnifyingglass",
-                description: Text(CompanionL10n.string(
-                    "browser.command.empty.description",
-                    fallback: "Enter a website, search, workspace, tab or history item."
-                ))
-            )
-        }
-    }
-}
-
-private extension View {
-    /// A plain-style button in a list reacts only inside its label. Without
-    /// the full-width shape a tap right of a short result title does nothing,
-    /// which leaves most of a wide iPad row dead.
-    func addressResultRowHitArea() -> some View {
-        frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-    }
-}
-
-private struct MobileAddressPresentationSizing: ViewModifier {
-    let isRegularWidth: Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if isRegularWidth {
-            content.presentationSizing(.page)
-        } else {
-            content
+private extension CompanionSearchResult {
+    var systemImage: String {
+        switch kind {
+        case .bookmark: "bookmark"
+        case .savedPage: "bookmark.fill"
+        case .workspace: "square.stack.3d.up"
+        case .folder: "folder"
+        case .remoteTab: "laptopcomputer"
+        case .history: "clock"
         }
     }
 }

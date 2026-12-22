@@ -1,24 +1,29 @@
 import SwiftUI
 
-/// Content blocker in the settings (board V08): its state and every exception
-/// of the normal tabs. Hidden in builds that carry no rule list.
+/// Keep preparation and unavailable builds distinct from active protection.
 struct MobileContentBlockerSettingsSection: View {
     @ObservedObject var blocker: MobileContentBlocker
 
     var body: some View {
         if blocker.status == .active {
-            Section {
-                NavigationLink {
-                    MobileContentBlockerExceptionsView(blocker: blocker)
-                } label: {
-                    LabeledContent(
-                        CompanionL10n.string("settings.content_blocker.title", fallback: "Content Blocker"),
-                        value: summary
-                    )
-                }
-                .accessibilityIdentifier("settings.content-blocker")
+            NavigationLink {
+                MobileContentBlockerExceptionsView(blocker: blocker)
+            } label: {
+                LabeledContent { Text(summary) } label: { title }
             }
+            .accessibilityIdentifier("settings.content-blocker")
+        } else {
+            LabeledContent {
+                Text(blocker.status == .preparing
+                     ? CompanionL10n.string("blocker.preparing", fallback: "Preparing…")
+                     : CompanionL10n.string("blocker.unavailable", fallback: "Unavailable"))
+            } label: { title }
+            .accessibilityIdentifier("settings.content-blocker.status")
         }
+    }
+
+    private var title: some View {
+        Label(CompanionL10n.string("settings.content_blocker.title", fallback: "Content Blocker"), systemImage: "shield")
     }
 
     private var summary: String {
@@ -67,6 +72,7 @@ private struct MobileContentBlockerExceptionsView: View {
                 ))
             }
         }
+        .scrollContentBackground(.hidden).background(MobileBrowserChromeTheme.mist)
         .accessibilityIdentifier("settings.content-blocker.exceptions")
         .navigationTitle(CompanionL10n.string("settings.content_blocker.title", fallback: "Content Blocker"))
         .navigationBarTitleDisplayMode(.inline)

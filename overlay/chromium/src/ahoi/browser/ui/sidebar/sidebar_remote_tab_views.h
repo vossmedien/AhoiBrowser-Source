@@ -76,6 +76,8 @@ std::unique_ptr<views::View> CreateRemoteTabRowView(
     RemoteTabRowModel model,
     RemoteTabRowActions actions);
 std::optional<sync::RemoteTabRecord> GetRemoteTabForView(views::View* view);
+// True for one remote row and for the shared row of a split of remote rows.
+bool IsRemoteTemporaryRow(views::View* view);
 void SetRemoteTabSearchSelected(views::View* view, bool selected);
 void SetRemoteTabMultiSelected(views::View* view, bool active, bool selected);
 

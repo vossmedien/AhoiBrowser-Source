@@ -39,7 +39,5 @@ ahoi_tab_organization_unittests
 ahoi_tab_switcher_unittests
 ahoi_tab_tree_unittests
 ahoi_toast_unittests
-ahoi_translate_ui_unittests
-ahoi_translate_unittests
 ahoi_updater_unittests
 ahoi_zen_profile_discovery_unittests

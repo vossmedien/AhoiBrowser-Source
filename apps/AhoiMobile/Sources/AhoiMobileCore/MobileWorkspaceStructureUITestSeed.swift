@@ -70,6 +70,14 @@ extension CompanionAppModel {
     /// selecting them, like tabs the user opened and then left. Runs after the
     /// UI-test fixture, which closes the restored tab population.
     func seedWorkspaceStructureForUITestIfRequested(browser: MobileBrowserController) async {
+        // Simulate restored tabs without creating hundreds of live WebKit views.
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-AhoiUITestFixture") && args.contains("-AhoiUITestColdTabs") {
+            browser.tabs.append(contentsOf: (0..<420).map { offset in
+                MobileTabRecord(title: "Ahoi Scale \(offset)", url: "https://scale.example.test/\(offset)",
+                                participatesInSharedTabs: false)
+            })
+        }
         await seedFolderCollapseForUITestIfRequested(browser: browser)
         guard MobileWorkspaceStructureUITestSeed.isRequested() else { return }
         do {
@@ -79,6 +87,7 @@ extension CompanionAppModel {
             presentOperationFailure(error)
             return
         }
+        if args.contains("-AhoiUITestUnopened") { return }
         let pageIDs = [MobileWorkspaceStructureUITestSeed.archivePageID]
             + MobileWorkspaceStructureUITestSeed.splitPageIDs
         for node in snapshot.visibleTreeNodes where pageIDs.contains(node.id) {

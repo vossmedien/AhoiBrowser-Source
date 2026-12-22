@@ -61,6 +61,9 @@ class SyncProvider {
   virtual SyncAuthorization GetTransportAuthorization();
   virtual SyncAuthorization GetPermittedSettingSyncAuthorization(
       const base::Uuid& record_id);
+  // Answers every open call as cancelled and fences its late completion. The
+  // caller gave up waiting; nothing local is acknowledged or removed.
+  virtual void CancelPendingOperations();
   virtual bool IsAccountTransitionPending();
   virtual std::string GetKeySetupIssue();
   virtual bool IsZoneRecoveryPending();

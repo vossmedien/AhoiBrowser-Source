@@ -43,6 +43,9 @@ export class AcpClient {
   constructor({
     socketPath,
     token,
+    // Optional: async () => ({ socketPath, token }), asked before every new
+    // connection. Lets the bridge start before the browser or a profile is open.
+    resolveEndpoint = null,
     clientName = 'ahoi-mcp',
     timeoutMs = 30000,
     log = () => {},
@@ -55,6 +58,7 @@ export class AcpClient {
   }) {
     this.socketPath = socketPath;
     this.token = token;
+    this.resolveEndpoint = resolveEndpoint;
     // String or callback, so the MCP client name known after `initialize`
     // reaches session.hello even though the connection opens later.
     this.clientName = clientName;
@@ -115,6 +119,11 @@ export class AcpClient {
   }
 
   async #open() {
+    if (this.resolveEndpoint) {
+      const endpoint = await this.resolveEndpoint();
+      this.socketPath = endpoint.socketPath;
+      this.token = endpoint.token;
+    }
     const socket = net.createConnection({ path: this.socketPath });
     socket.setEncoding('utf8');
     await new Promise((resolve, reject) => {

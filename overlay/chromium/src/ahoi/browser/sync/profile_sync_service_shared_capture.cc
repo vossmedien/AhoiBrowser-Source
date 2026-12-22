@@ -44,6 +44,10 @@ void ProfileSyncService::ScheduleAutomaticSync(bool failed) {
         std::ranges::any_of(snapshot_.remote_tabs, recent);
     delay = active ? base::Seconds(5) : base::Seconds(30);
   }
+  if (!failed && status.retry.next_attempt > now) {
+    // Try again when the pump may, not at the next multiple of five minutes.
+    delay = std::clamp(status.retry.next_attempt - now, base::Seconds(5), delay);
+  }
   if (!sync_timer_.IsRunning() || sync_timer_.GetCurrentDelay() != delay) {
     sync_timer_.Start(FROM_HERE, delay, this, &ProfileSyncService::SyncNow);
   }
@@ -62,6 +66,11 @@ bool ProfileSyncService::RefreshTabsOnActivation() {
   last_activation_refresh_ = now;
   SyncNow();
   return true;
+}
+
+void ProfileSyncService::OnResume() {
+  last_activation_refresh_ = {};
+  std::ignore = RefreshTabsOnActivation();
 }
 
 void ProfileSyncService::CancelSharedTabCapture() {

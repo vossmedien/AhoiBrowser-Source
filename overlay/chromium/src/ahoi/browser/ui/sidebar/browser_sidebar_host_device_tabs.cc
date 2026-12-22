@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -16,6 +17,7 @@
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_device_tab_commands.h"
 #include "ahoi/browser/ui/sidebar/sidebar_remote_tab_views.h"
+#include "ahoi/browser/ui/sidebar/sidebar_runtime_tab_views.h"
 #include "ahoi/browser/ui/sidebar/sidebar_saved_row_presence.h"
 #include "ahoi/browser/ui/sidebar/sidebar_temporary_tab_order.h"
 #include "ahoi/browser/ui/sidebar/sidebar_temporary_tab_units.h"
@@ -31,6 +33,7 @@
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "components/split_tabs/split_tab_visual_data.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/base/l10n/time_format.h"
@@ -172,7 +175,7 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
   remote_tabs_container_->RemoveAllChildViews();
   std::vector<views::View*> previous_rows;
   for (views::View* child : open_tabs_container_->children()) {
-    if (GetRemoteTabForView(child).has_value()) {
+    if (IsRemoteTemporaryRow(child)) {
       previous_rows.push_back(child);
     }
   }
@@ -294,10 +297,15 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
               !host->OpenRemoteTab(remote_tab)) {
             return;
           }
-          if (auto* open_tab = host->session_bridge_->FindTabByTreeNodeId(
-                  *remote_tab.tree_node_id)) {
-            std::ignore = host->session_bridge_->SaveTabAtWorkspaceRoot(
-                open_tab->GetBrowserWindowInterface(), open_tab);
+          // Opening one pane opens its whole split, so the split is saved as
+          // one unit too instead of leaving it half saved, half temporary.
+          for (const base::Uuid& id : host->session_bridge_->GetArchivePageGroup(
+                   *remote_tab.tree_node_id)) {
+            if (auto* open_tab =
+                    host->session_bridge_->FindTabByTreeNodeId(id)) {
+              std::ignore = host->session_bridge_->SaveTabAtWorkspaceRoot(
+                  open_tab->GetBrowserWindowInterface(), open_tab);
+            }
           }
         },
         weak_host);
@@ -470,12 +478,51 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
   const std::vector<MergedTemporaryRowRef> merged =
       MergeTemporarySidebarRows(canonical_previous_order, live_units,
                                 remote_ids);
-  for (size_t pos = 0; pos < merged.size(); ++pos) {
-    const MergedTemporaryRowRef& ref = merged[pos];
-    if (ref.kind == MergedTemporaryRowRef::Kind::kRemote) {
-      open_tabs_container_->AddChildViewAt(std::move(remote_rows[ref.index]),
-                                           pos);
+  // A split that is open on another device is one row here as well, at the
+  // position of its topmost pane. Search keeps listing the matching pages.
+  std::vector<std::vector<size_t>> remote_splits;
+  std::vector<split_tabs::SplitTabVisualData> remote_split_visuals;
+  if (!search_active) {
+    std::vector<std::vector<base::Uuid>> members;
+    for (const auto& split : runtime_refresh_.stored_splits) {
+      members.push_back(split.topology.member_ids);
     }
+    remote_splits = FindRemoteTemporarySplitRows(remote_ids, members);
+    for (const std::vector<size_t>& panes : remote_splits) {
+      const auto split = std::ranges::find_if(
+          runtime_refresh_.stored_splits, [&](const auto& candidate) {
+            return std::ranges::equal(
+                candidate.topology.member_ids, panes, {}, {},
+                [&](size_t pane) { return remote_ids[pane]; });
+          });
+      CHECK(split != runtime_refresh_.stored_splits.end());
+      remote_split_visuals.push_back(session::SplitVisuals(*split));
+    }
+  }
+  size_t view_position = 0;
+  for (const MergedTemporaryRowRef& ref : merged) {
+    if (ref.kind == MergedTemporaryRowRef::Kind::kRemote) {
+      const auto split =
+          std::ranges::find_if(remote_splits, [&](const auto& panes) {
+            return std::ranges::contains(panes, ref.index);
+          });
+      std::unique_ptr<views::View> row;
+      if (split == remote_splits.end()) {
+        row = std::move(remote_rows[ref.index]);
+      } else if (remote_rows[ref.index]) {
+        std::vector<std::unique_ptr<views::View>> panes;
+        for (const size_t pane : *split) {
+          panes.push_back(std::move(remote_rows[pane]));
+        }
+        row = CreateOpenTabSplitRowView(
+            std::move(panes),
+            remote_split_visuals[split - remote_splits.begin()]);
+      } else {
+        continue;  // Already part of the shared row above.
+      }
+      open_tabs_container_->AddChildViewAt(std::move(row), view_position);
+    }
+    ++view_position;
   }
   if (!search_active && active_workspace.has_value()) {
     const bool retain_missing_store_node = [&]() {
@@ -574,11 +621,9 @@ bool BrowserSidebarHostView::OpenRemoteTab(sync::RemoteTabRecord tab) {
       page.tombstone) {
     return false;  // Wait for its actual Page, never copy a URL into a new ID.
   }
-  // Materialize at the monotonic TabStripModel slot matching the row's visual
+  // Materializes at the monotonic TabStripModel slot matching the row's visual
   // position so clicking a remote temporary tab opens it in place.
-  return MaterializeSavedPage(page, false, false,
-                              ComputeTemporaryPageInsertIndex(page))
-      .valid;
+  return OpenPageWithSplit(page);
 }
 
 void BrowserSidebarHostView::OnAhoiDeviceTabsChanged(

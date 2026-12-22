@@ -44,3 +44,25 @@ struct MobileSharedTabProjection: Equatable, Identifiable {
         }
     }
 }
+
+extension MobileSharedTabProjection {
+    /// Like the saved hierarchy, the synced section references the tree
+    /// directly. A row is never a runtime tab until explicit activation.
+    @MainActor
+    static func unopened(in snapshot: CompanionSnapshot, browser: MobileBrowserController,
+                         workspace: WorkspaceID?) -> [Self] {
+        guard browser.selectedTab?.mode != .privateBrowsing,
+              !browser.isSeparatedWorkspace(browser.selectedTab?.workspaceID) else { return [] }
+        let visible = Set(snapshot.visibleWorkspaces.map(\.id))
+        let open = Set(browser.normalTabs.compactMap(\.treeNodeID))
+        var seen = Set<TreeNodeID>()
+        return snapshot.presentedTreeNodes.compactMap { node in
+            guard node.isTemporary, !open.contains(node.id), visible.contains(node.workspaceID),
+                  workspace == nil || node.workspaceID == workspace,
+                  !browser.isSeparatedWorkspace(node.workspaceID),
+                  browser.validatedSharedTarget(for: node) != nil,
+                  seen.insert(node.id).inserted else { return nil }
+            return Self(node)
+        }
+    }
+}

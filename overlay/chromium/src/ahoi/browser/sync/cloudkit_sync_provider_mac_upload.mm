@@ -230,6 +230,14 @@ void CloudKitSyncProviderMac::Core::Upload(std::vector<SyncChange> changes,
       LogUploadOutcome(stage, nil);
       DispatchUpload(std::move(upload_callback_), generation, false, {}, error);
     };
+    // A record that cannot go up now is left out and stays queued. The rest
+    // of the page still goes; its receipts travel with the reported failure.
+    auto skip = [&](const std::string& error) {
+      upload_failure_stage_ = "domain_merge_required";
+      if (upload_error_.empty() || upload_error_ == "merge_required")
+        upload_error_ = error;
+      ++upload_unresolved_count_;
+    };
     NSMutableArray* pending = [NSMutableArray array];
     std::map<std::string, __strong CKRecord*> records;
     for (const auto& [key, group] : groups) {
@@ -255,8 +263,8 @@ void CloudKitSyncProviderMac::Core::Upload(std::vector<SyncChange> changes,
         server_change = Decode(server->second);
         if (!server_change ||
             !ValidateChangeEnvelope(*server_change, &server_record)) {
-          fail("domain_merge_required", "provider_error");
-          return;
+          skip("provider_error");
+          continue;
         }
         if (std::ranges::all_of(group, [&](const auto& original) {
               return DomainCovers(server_record, original.record);
@@ -290,16 +298,14 @@ void CloudKitSyncProviderMac::Core::Upload(std::vector<SyncChange> changes,
             break;
           }
         }
-        fail("domain_merge_required",
-             staged ? "merge_required" : "provider_error");
-        return;
+        skip(staged ? "merge_required" : "provider_error");
+        continue;
       }
       if (server_change && !DomainCovers(selected->record, server_record)) {
         const bool staged =
             StageUploadMergeInput(key, *server_change, server->second);
-        fail("domain_merge_required",
-             staged ? "merge_required" : "provider_error");
-        return;
+        skip(staged ? "merge_required" : "provider_error");
+        continue;
       }
       auto sealed = cryptor_->Seal(selected->change.payload);
       if (!sealed) {
@@ -325,11 +331,13 @@ void CloudKitSyncProviderMac::Core::Upload(std::vector<SyncChange> changes,
                                   CKSyncEnginePendingRecordZoneChangeTypeSaveRecord]];
     }
     if (!pending.count) {
-      LogUploadOutcome("cached_covered", nil);
+      LogUploadOutcome(
+          upload_error_.empty() ? "cached_covered" : upload_failure_stage_,
+          nil);
       DispatchUpload(
-          std::move(upload_callback_), generation, true,
+          std::move(upload_callback_), generation, upload_error_.empty(),
           {upload_acknowledgements_.begin(), upload_acknowledgements_.end()},
-          "");
+          upload_error_);
       return;
     }
     pending_records_ = std::move(records);

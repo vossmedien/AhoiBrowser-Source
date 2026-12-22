@@ -263,7 +263,7 @@ void SidebarTreeView::SynchronizeRows(const gfx::Rect& visible_bounds) {
                               native_drag_in_progress);
   UpdateInsertionMarker();
   UpdateDropGhostPresentation();
-  ReorderChildView(insertion_marker_, children().size() - 1u);
+  KeepOverlaysOnTop();
   UpdateActiveDescendant();
 }
 

@@ -14,6 +14,7 @@ void WorkspaceStructureController::ReadRemote() {
     return;
   }
   read_pending_ = true;
+  remote_changed_ = false;
   sync_->ReadWorkspaceStructure(base::BindOnce(
       &WorkspaceStructureController::OnRemote, weak_factory_.GetWeakPtr()));
 }
@@ -34,6 +35,17 @@ void WorkspaceStructureController::OnRemote(
       projection->authorization, LocalAuthority());
   if (clock_.last() < projection->observed_clock) {
     clock_.Observe(projection->observed_clock);
+  }
+  // A split created and dissolved here before it was ever published exists
+  // nowhere else. Its tombstone has no receiver and would never settle.
+  if (std::erase_if(state_.entries, [&](const auto& item) {
+        const auto* split =
+            std::get_if<sync::SplitGroupRecord>(&item.second.record);
+        return split && split->tombstone && item.second.baseline.empty() &&
+               item.second.pending.empty() &&
+               !projection->canonical_payloads.contains(item.first);
+      })) {
+    dirty_ = true;
   }
   const auto before = state_;
   auto consume = [&](const sync::SyncRecord& incoming) {
@@ -74,7 +86,7 @@ void WorkspaceStructureController::OnRemote(
       entry.baseline = payload->second;
       if (!entry.pending.empty() && entry.pending != payload->second &&
           entry.pending_expected != payload->second) {
-        blocked_publications_.insert(id);
+        AbandonPublication(id);
       }
       if (entry.pending == payload->second) {
         entry.pending.clear();
@@ -183,7 +195,8 @@ void WorkspaceStructureController::PublishNext(
                     return;
                   if (!persisted || !original.Run()) {
                     owner->publish_pending_ = false;
-                    owner->blocked_publications_.insert(id);
+                    owner->AbandonPublication(id);
+                    owner->RetryPublicationLater();
                     return;
                   }
                   auto found = owner->state_.entries.find(id);
@@ -220,10 +233,14 @@ void WorkspaceStructureController::OnPublished(base::Uuid id,
                                                bool success) {
   publish_pending_ = false;
   auto found = state_.entries.find(id);
-  if (!success || !original.Run()) {
-    blocked_publications_.insert(id);
+  if (!success) {
+    AbandonPublication(id);
+    RetryPublicationLater();
     return;
   }
+  // The store has accepted exactly this payload. A local change meanwhile has
+  // cleared `pending` and is published next; it does not undo the receipt.
+  publish_retry_attempt_ = 0;
   if (found != state_.entries.end() && found->second.pending == payload) {
     auto& entry = found->second;
     sync::SyncRecord committed;
@@ -238,5 +255,31 @@ void WorkspaceStructureController::OnPublished(base::Uuid id,
     dirty_ = true;
   }
   Schedule();
+}
+
+void WorkspaceStructureController::AbandonPublication(const base::Uuid& id) {
+  const auto found = state_.entries.find(id);
+  if (found == state_.entries.end() ||
+      !std::holds_alternative<sync::SplitGroupRecord>(found->second.record)) {
+    blocked_publications_.insert(id);
+    return;
+  }
+  if (!found->second.pending.empty()) {
+    found->second.pending.clear();
+    found->second.pending_expected.clear();
+    dirty_ = true;
+  }
+}
+
+void WorkspaceStructureController::RetryPublicationLater() {
+  // The usual cause is a tab change during the disk write, which only revoked
+  // this attempt. Without a retry the split stayed local until a later edit.
+  if (const auto delay = StructurePersistRetryDelay(publish_retry_attempt_)) {
+    ++publish_retry_attempt_;
+    publish_retry_timer_.Start(
+        FROM_HERE, *delay,
+        base::BindOnce(&WorkspaceStructureController::Schedule,
+                       weak_factory_.GetWeakPtr()));
+  }
 }
 }  // namespace ahoi::session

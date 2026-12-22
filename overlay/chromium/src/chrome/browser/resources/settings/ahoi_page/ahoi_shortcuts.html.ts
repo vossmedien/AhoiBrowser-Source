@@ -12,9 +12,55 @@ export function getHtml(this: SettingsAhoiShortcutsElement) {
   // clang-format off
   return html`
     <settings-section ?hidden="${!this.shortcuts_}"
+        page-title="${this.shortcuts_?.labels.guideTitle || ''}">
+      <details id="ahoiGuideDetails" class="ahoi-disclosure first"
+          ?open="${this.inSearchMode}">
+        <summary>
+          <cr-icon class="ahoi-row-icon" icon="settings20:lightbulb-tips"></cr-icon>
+          <span class="flex">
+            <span id="ahoiGuideTitle">${this.shortcuts_?.labels.guideTitle || ''}</span>
+            <span class="secondary disclosure-description">
+              ${this.shortcuts_?.labels.guideDescription || ''}
+            </span>
+          </span>
+          <cr-icon class="disclosure-chevron" icon="cr:keyboard-arrow-down"></cr-icon>
+        </summary>
+        <section id="ahoiGuide" class="shortcut-card"
+            aria-labelledby="ahoiGuideTitle">
+          <input id="ahoiGuideSearch" class="shortcut-search" type="search"
+              placeholder="${this.shortcuts_?.labels.guideSearch || ''}"
+              aria-label="${this.shortcuts_?.labels.guideSearch || ''}"
+              .value="${this.shortcutQuery_}"
+              spellcheck="false" autocomplete="off"
+              @input="${this.onShortcutSearchInput_}">
+          <p class="secondary guide-reopen">
+            ${this.shortcuts_?.labels.guideReopen || ''}
+          </p>
+          <div class="guide-list" role="list">
+            ${!(this.filteredGuideChapters_().length) ? html`
+              <div class="secondary">${this.shortcuts_?.labels.guideNoMatch || ''}</div>` : ''}
+            ${this.filteredGuideChapters_().map(chapter => html`
+              <article class="guide-chapter" role="listitem">
+                <div class="shortcut-title">${chapter.title}</div>
+                <p class="secondary guide-description">${chapter.description}</p>
+                ${chapter.shortcuts.length ? html`
+                  <div class="guide-shortcuts" role="group"
+                      aria-label="${this.shortcuts_?.labels.guideShortcuts || ''}">
+                    ${chapter.shortcuts.map(shortcut => html`
+                      <span class="guide-shortcut">
+                        <span>${shortcut.title}</span>
+                        <span class="guide-key">${this.guideShortcutKeysText_(shortcut)}</span>
+                      </span>`)}
+                  </div>` : ''}
+              </article>`)}
+          </div>
+        </section>
+      </details>
+    </settings-section>
+    <settings-section ?hidden="${!this.shortcuts_}"
         page-title="${this.shortcuts_?.labels.title || ''}">
       <details id="ahoiShortcutsDetails" class="ahoi-disclosure first"
-          ?open="${this.inSearchMode}">
+          ?open="${this.inSearchMode || !!this.shortcutQuery_}">
         <summary>
           <cr-icon class="ahoi-row-icon" icon="settings20:keyboard-lock"></cr-icon>
           <span class="flex">
@@ -28,12 +74,6 @@ export function getHtml(this: SettingsAhoiShortcutsElement) {
       <section id="ahoiShortcuts" class="shortcut-card"
           aria-labelledby="ahoiShortcutsTitle"
           aria-busy="${this.shortcutPending_}">
-        <input id="ahoiShortcutSearch" class="shortcut-search" type="search"
-            placeholder="${this.shortcuts_?.labels.search || ''}"
-            aria-label="${this.shortcuts_?.labels.search || ''}"
-            .value="${this.shortcutQuery_}"
-            spellcheck="false" autocomplete="off"
-            @input="${this.onShortcutSearchInput_}">
         <div id="ahoiShortcutList" class="shortcut-list" role="list">
           ${!(this.filteredShortcuts_().length) ? html`
             <div class="secondary">${this.shortcuts_?.labels.noMatch || ''}</div>` : ''}

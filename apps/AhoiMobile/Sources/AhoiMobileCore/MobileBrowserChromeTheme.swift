@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 private struct MobileBrowserReduceMotionOverrideKey: EnvironmentKey {
     static let defaultValue: Bool? = nil
@@ -19,11 +20,27 @@ enum MobileBrowserChromeTheme {
         let blue: Double
     }
 
+    // Shared by the vertical tab list, iPad sidebar, library and page controls.
+    static let lagoon = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.41, green: 0.86, blue: 0.81, alpha: 1)
+            : UIColor(red: 0.04, green: 0.38, blue: 0.37, alpha: 1)
+    })
+    static let mist = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.058, green: 0.10, blue: 0.115, alpha: 1)
+            : UIColor(red: 0.925, green: 0.964, blue: 0.96, alpha: 1)
+    })
+    static let selection = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.10, green: 0.25, blue: 0.25, alpha: 1)
+            : UIColor(red: 0.79, green: 0.90, blue: 0.89, alpha: 1)
+    })
+
     static let motionDuration = AhoiMotion.Token.standard.duration
     static let collapseMotionDuration = AhoiMotion.Token.standard.duration * 0.75
     static let reducedMotionCrossfadeDuration = AhoiMotion.Token.standard.duration
     static let pressMotionDuration = AhoiMotion.Token.quick.duration
-    static let compactHarborDeckHeight: CGFloat = 60
     static let privateBackground = Color(red: 0.055, green: 0.060, blue: 0.085)
     static let privateAccent = Color(red: 0.53, green: 0.48, blue: 0.88)
     static let functionalAccent = Color(red: 0.10, green: 0.43, blue: 0.84)

@@ -64,6 +64,7 @@ source_set("first_run") {
   deps = [
     ":first_run_flow",
     ":first_run_presets",
+    "//ahoi/browser/navigation:keyboard_shortcuts",
     "//base",
     "//base:i18n",
     "//chrome/browser/profiles:profile",

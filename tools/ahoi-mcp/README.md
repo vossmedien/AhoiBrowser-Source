@@ -14,21 +14,19 @@ ACP-Tools erscheinen nach einer Schema-Änderung ohne Code-Anpassung.
 
 - Node.js ≥ 20 (getestet mit 22.x), macOS.
 - AhoiBrowser mit **eingeschalteter Steuerung** (Einstellungen → Steuerung).
-  Solange sie aus ist, existiert kein Socket; die Bridge startet dann nicht.
+  Solange sie aus ist, existiert kein Socket; Werkzeugaufrufe nennen dann den Grund.
 - Das Steuerungs-Token in der **Keychain** (der Browser legt es beim Aktivieren
-  unter `app.ahoibrowser.control` / Profilkennung ab) oder in einer Datei mit
+  unter `app.ahoibrowser.control` / Token-ID ab) oder in einer Datei mit
   Modus `0600`.
 
 ## Start
 
 ```sh
-# Token aus der Keychain des Profils (Standardweg), Socket im Standardprofil
+# das offene Profil mit eingeschalteter Steuerung
 node tools/ahoi-mcp/bin/ahoi-mcp.mjs
 
-# anderes Profil oder anderer Keychain-Account
-node tools/ahoi-mcp/bin/ahoi-mcp.mjs \
-  --socket "$HOME/Library/Application Support/AhoiBrowser/Default/control.sock" \
-  --keychain-account Default
+# ein bestimmtes Profil
+node tools/ahoi-mcp/bin/ahoi-mcp.mjs --profile "Profile 2"
 
 # Token aus einer Datei (Modus 0600), z. B. für CI
 node tools/ahoi-mcp/bin/ahoi-mcp.mjs --token-file ~/.ahoi-control.token
@@ -42,9 +40,12 @@ ist normal; auf stdout darf nie etwas anderes als JSON stehen.
 
 | Option | Bedeutung |
 |---|---|
-| `--socket <pfad>` | ACP/1-Socket. Vorrang vor `AHOI_CONTROL_SOCKET`. |
+| `--profile <name>` | Ordner- oder Anzeigename des Profils. |
+| `--store-token` | Kopiert das Token des Profils aus der Keychain in seine Token-Datei und beendet sich. |
+| `--show-secrets` | Bekannte Geheimnisse in Antworten nicht verdecken. |
+| `--socket <pfad>` | Fester ACP/1-Socket statt der Profilwahl. Vorrang vor `AHOI_CONTROL_SOCKET`. |
 | `--token-file <pfad>` | Datei mit dem Token; Modus `0600` wird erzwungen. |
-| `--keychain-account <name>` | Keychain-Account; sonst `AHOI_CONTROL_KEYCHAIN_ACCOUNT`, sonst die Profilkennung (Verzeichnisname über `control.sock`, z. B. `Default`). |
+| `--keychain-account <name>` | Keychain-Account; sonst `AHOI_CONTROL_KEYCHAIN_ACCOUNT`, sonst die Token-ID des Profils; bei festem Socket die Profilkennung. |
 | `--schema <pfad>` | Tool-Vertrag, Standard `<repo>/schemas/control-tools.json`. |
 | `--client <name>` | Client-Name für `session.hello` (max. 80 Zeichen); sonst `ahoi-mcp/<MCP-Clientname>`. |
 | `--timeout <ms>` | Timeout je Aufruf, Standard `30000`. Werkzeuge mit eigenem längerem Budget warten mindestens dieses Budget (`page.wait_for` 65 s, `tab.navigate` 35 s, `history.delete` 70 s, `extension.install` 310 s). |
@@ -53,8 +54,32 @@ ist normal; auf stdout darf nie etwas anderes als JSON stehen.
 | `--token <token>` | **Nur Testpfad:** Token aus argv, mit Warnung auf stderr. |
 | `--keychain-binary <pfad>` | **Nur Testpfad:** Ersatz für `security`. |
 
-Socket-Pfad ohne Angabe:
-`~/Library/Application Support/AhoiBrowser/Default/control.sock`.
+## Profil und Token je Profil
+
+Ohne Angabe nimmt die Bridge das **einzige offene Profil mit eingeschalteter
+Steuerung**. Sind es mehrere, rät sie nicht: Der Aufruf nennt die Profile, und die Wahl
+erfolgt mit `--profile <name>` oder im laufenden Betrieb mit dem Werkzeug
+`bridge.profile`. Browser und Profil dürfen nach der Bridge starten; fehlt etwas, steht
+der Grund in der Antwort des ersten Aufrufs.
+
+Das Token muss zum Profil gehören. Die Bridge vergleicht es vor dem Senden mit dem Hash
+im Profil und sucht in dieser Reihenfolge: `~/.config/ahoi/tokens/<Profilordner>.token`,
+`~/.config/ahoi/control.token`, Keychain unter der Token-ID. Einmal je Profil einrichten
+(macOS fragt nach der Erlaubnis):
+
+```bash
+ahoi-mcp --store-token --profile "Profile 2"
+```
+
+## Geheimnisse
+
+Bekannte Geheimnisse (z. B. Stripe-, GitHub-, Slack-, Google- und KI-Schlüssel, private
+Schlüssel, das Steuerungs-Token) ersetzt die Bridge in allen Textantworten durch
+`[hidden: …]`; `--show-secrets` schaltet das ab. `bridge.save_value` schreibt einen Wert
+aus der Seite in eine neue Datei unter `~/.config/ahoi/values/` (Ordner `0700`, Datei
+`0600`) und antwortet nur mit Pfad und Länge. Das schützt vor versehentlicher Ausgabe,
+nicht vor Absicht: Screenshots und umkodierte Werte erkennt die Bridge nicht. `ahoi` auf
+der Kommandozeile verdeckt nur das Steuerungs-Token.
 
 ## MCP-Client-Konfiguration
 
@@ -69,21 +94,14 @@ Account.
     "ahoi": {
       "command": "node",
       "args": [
-        "/Users/ich/Projekte/AhoiBrowser/tools/ahoi-mcp/bin/ahoi-mcp.mjs",
-        "--keychain-account",
-        "Default"
-      ],
-      "env": {
-        "AHOI_CONTROL_SOCKET": "/Users/ich/Library/Application Support/AhoiBrowser/Default/control.sock"
-      }
+        "/Users/ich/Projekte/AhoiBrowser/tools/ahoi-mcp/bin/ahoi-mcp.mjs"
+      ]
     }
   }
 }
 ```
 
-Statt `--keychain-account Default` darf der Account auch als
-`AHOI_CONTROL_KEYCHAIN_ACCOUNT` in `env` stehen; ohne beides gilt die
-Profilkennung aus dem Socket-Pfad. `--token` und `AHOI_CONTROL_TOKEN` sind
+`--token` und `AHOI_CONTROL_TOKEN` sind
 Testpfade: beide sind für jeden Prozess desselben Benutzers lesbar und erzeugen
 eine Warnung.
 
@@ -91,14 +109,10 @@ eine Warnung.
 
 Das Token wird beim Aktivieren der Steuerung im Browser erzeugt und einmalig
 angezeigt (32 Byte, base64url). Der Browser legt es als generisches Passwort in
-der Keychain ab (`service` `app.ahoibrowser.control`, `account` = Profilkennung);
+der Keychain ab (`service` `app.ahoibrowser.control`, `account` = Token-ID);
 die Bridge liest es mit `security find-generic-password -s
 app.ahoibrowser.control -a <account> -w` über `execFile` — ohne Shell, ohne
-Ausgabe auf stdout. Fehlt der Eintrag, hilft:
-
-```sh
-security add-generic-password -s app.ahoibrowser.control -a Default -w
-```
+Ausgabe auf stdout.
 
 Alternativ `--token-file` mit Modus `0600`. Die Bridge liest das Token **nicht**
 standardmäßig aus argv oder Umgebung: beides ist für jeden Prozess desselben

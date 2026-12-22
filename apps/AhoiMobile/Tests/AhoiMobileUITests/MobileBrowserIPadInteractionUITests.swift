@@ -53,6 +53,7 @@ final class MobileBrowserIPadInteractionUITests: MobileBrowserRealE2ETestCase {
 
         for index in 1..<tabURLs.count {
             app.typeKey("t", modifierFlags: .command)
+            dismissNewTabPalette(in: app)
             XCTAssertTrue(waitForTabCount(index + 1, in: app, timeout: 4))
             navigate(to: tabURLs[index], in: app)
         }

@@ -14,6 +14,14 @@ spec.loader.exec_module(rules)
 
 
 class ContentRulesTests(unittest.TestCase):
+    def test_cloudkit_development_build_includes_rules_but_distribution_does_not(self):
+        preparation = Path(__file__).with_name("prepare-content-blocker.sh").read_text()
+        self.assertIn(
+            "CloudKitDevelopment:CloudKitDevelopment", preparation
+        )
+        self.assertNotIn("TestFlightBootstrap:TestFlightBootstrap", preparation)
+        self.assertNotIn("ReleasePostGrant:ReleasePostGrant", preparation)
+
     def test_only_unconditional_hosts_and_no_exempt_domains(self):
         lines = ["||ads.example^", "||ads.example^", "||keep.example^",
                  "@@||img.keep.example^$image", "||x.whitelist.example^",

@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// The iPad (regular width) address editor: a floating card over the page
+/// The shared address editor: a floating card over the page
 /// ("Hafen-Karte", docs/design/2026-11-17-ipad-adresseditor). It replaces the
 /// UIKit form sheet, whose keyboard-following spring on `UIDropShadowView`
 /// sometimes never reported its end, so XCTest waited 60 s before every later
@@ -17,12 +17,10 @@ struct MobileAddressOverlayHost<Content: View>: View {
     /// Runs once the closing transition has ended (the sheet slot's
     /// `onDismiss` equivalent: a queued successor presents from here).
     let onDismissed: () -> Void
-    /// `false` once the card starts entering, `true` once it has gone and
-    /// the keyboard with it; the compact sheet waits for it.
-    let onHidden: (Bool) -> Void
-    /// The card's content; the counter grows on each tap outside the card.
-    @ViewBuilder let content: (_ outsideTaps: Int) -> Content
+    @ViewBuilder let content: (_ outsideTaps: Int, _ expanded: Binding<Bool>) -> Content
 
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var expanded = false
     @State private var shown = false
     @State private var phase: Phase = .hidden
     @State private var outsideTaps = 0
@@ -72,10 +70,11 @@ struct MobileAddressOverlayHost<Content: View>: View {
             let windowWidth = geometry.size.width + geometry.safeAreaInsets.leading + geometry.safeAreaInsets.trailing
             let size = MobileAddressOverlayGeometry.cardSize(
                 container: geometry.size,
-                isSplitView: isSplitView(windowWidth: windowWidth)
+                isSplitView: isSplitView(windowWidth: windowWidth),
+                expanded: expanded, phone: UIDevice.current.userInterfaceIdiom == .phone
             )
             let shape = RoundedRectangle(cornerRadius: MobileAddressOverlayGeometry.cornerRadius, style: .continuous)
-            content(outsideTaps)
+            content(outsideTaps, $expanded)
                 .frame(width: size.width, height: size.height)
                 .background(shape.fill(Color(uiColor: .secondarySystemGroupedBackground)))
                 .clipShape(shape)
@@ -85,13 +84,13 @@ struct MobileAddressOverlayHost<Content: View>: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityAddTraits(.isModal)
                 .accessibilityIdentifier("browser.address.overlay")
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, MobileAddressOverlayGeometry.keyboardGap)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: expanded)
         }
     }
 
     private var cardTransition: AnyTransition {
-        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97, anchor: .bottom))
+        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97, anchor: .center))
     }
 
     private func enter() {
@@ -99,7 +98,7 @@ struct MobileAddressOverlayHost<Content: View>: View {
         phase = .entering
         transition &+= 1
         let current = transition
-        onHidden(false)
+        expanded = type.isAccessibilitySize
         withAnimation(animation(entering: true)) {
             shown = true
         } completion: {
@@ -124,7 +123,6 @@ struct MobileAddressOverlayHost<Content: View>: View {
                 await MobileKeyboardDismissal.shared.waitForKeyboardToHide()
                 guard current == transition else { return }
                 phase = .hidden
-                onHidden(true)
                 onDismissed()
             }
         }
@@ -150,61 +148,40 @@ struct MobileAddressOverlayHost<Content: View>: View {
 }
 
 enum MobileAddressOverlayGeometry {
-    static let cornerRadius: CGFloat = 26
-    static let keyboardGap: CGFloat = 28
+    static let cornerRadius: CGFloat = 22
+    static let keyboardGap: CGFloat = 8
     static let cardWidth: CGFloat = 620
     static let splitViewCardWidth: CGFloat = 520
-    static let maximumHeight: CGFloat = 560
-    static let minimumHeight: CGFloat = 220
     static let sideMargin: CGFloat = 24
-    static let topMargin: CGFloat = 24
 
     /// `container` is the area above the keyboard (SwiftUI keeps the
-    /// keyboard safe area), so the card stays anchored above it.
-    static func cardSize(container: CGSize, isSplitView: Bool) -> CGSize {
-        let preferredWidth = isSplitView ? splitViewCardWidth : cardWidth
-        let width = min(preferredWidth, max(container.width - 2 * sideMargin, 0))
-        let available = container.height - keyboardGap - topMargin
-        // A low window keeps the header and field on screen rather than
-        // the minimum height.
-        let height = min(maximumHeight, max(available, minimumHeight), max(container.height - keyboardGap, 0))
-        return CGSize(width: width, height: height)
+    /// keyboard safe area). Both sizes share the same center.
+    static func cardSize(container: CGSize, isSplitView: Bool, expanded: Bool, phone: Bool) -> CGSize {
+        let inset: CGFloat = phone ? (expanded || container.width < 390 ? 10 : 18) : sideMargin
+        let preferredWidth: CGFloat = phone ? container.width : (expanded ? cardWidth + 80 :
+            (isSplitView ? splitViewCardWidth : cardWidth))
+        let available = max(0, container.height - 2 * keyboardGap)
+        let target: CGFloat = expanded ? (phone ? available : 740) : (phone ? 295 : 360)
+        let height = min(available, target)
+        return CGSize(width: min(preferredWidth, max(container.width - 2 * inset, 0)), height: height)
     }
 }
 
-/// The card's own field surface; the sheet keeps the rounded border.
 struct MobileAddressFieldStyle: ViewModifier {
-    let isOverlay: Bool
+    let focused: Bool
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        if isOverlay {
-            content
-                .padding(.horizontal, 14)
-                .frame(minHeight: 50)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color(uiColor: .tertiarySystemFill))
-                )
-        } else {
-            content.textFieldStyle(.roundedBorder)
-        }
-    }
-}
-
-/// On the card the list shows the card's surface and 52 pt rows.
-struct MobileAddressOverlayListStyle: ViewModifier {
-    let isOverlay: Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if isOverlay {
-            content
-                .scrollContentBackground(.hidden)
-                .environment(\.defaultMinListRowHeight, 52)
-        } else {
-            content
-        }
+        content
+            .padding(.horizontal, 15)
+            .frame(minHeight: 52)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(MobileBrowserChromeTheme.mist)
+            )
+            .overlay {
+                Capsule(style: .continuous)
+                    .strokeBorder(MobileBrowserChromeTheme.lagoon.opacity(focused ? 0.85 : 0.25), lineWidth: focused ? 2 : 1)
+            }
     }
 }
 
@@ -226,3 +203,168 @@ enum MobileUITestColorScheme {
     }
 }
 #endif
+
+enum MobileCommandScope: String, CaseIterable {
+    case all, tabs, library, actions
+
+    var title: String {
+        switch self {
+        case .all: CompanionL10n.string("browser.command.all", fallback: "All")
+        case .tabs: CompanionL10n.string("browser.tabs.title", fallback: "Tabs")
+        case .library: CompanionL10n.string("browser.command.library", fallback: "Library")
+        case .actions: CompanionL10n.string("browser.search.actions", fallback: "Actions")
+        }
+    }
+}
+
+/// One ordered list for both touch and keyboard. Stable identifiers prevent a
+/// late library hit from replacing an explicitly highlighted result.
+struct MobileCommandItem: Identifiable {
+    let id: String
+    let scope: MobileCommandScope
+    let title: String
+    let detail: String
+    let icon: String
+    let action: () -> Void
+
+    init(_ id: String, _ scope: MobileCommandScope, _ title: String, _ icon: String,
+         _ detail: String = "", action: @escaping () -> Void) {
+        self.id = id
+        self.scope = scope
+        self.title = title
+        self.detail = detail
+        self.icon = icon
+        self.action = action
+    }
+}
+
+struct MobileAddressCommandResults: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mobileBrowserReduceMotionOverride) private var reduceOverride
+    @Environment(\.dynamicTypeSize) private var type
+    @Binding var scope: MobileCommandScope
+    @Binding var selection: String?
+    let items: [MobileCommandItem]
+    let query: String
+    let allowsLibrary: Bool
+    let expanded: Bool
+    let onInput: (String) -> Void
+    @State private var scrolled = false
+
+    var body: some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 0) {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        ForEach(MobileCommandScope.allCases, id: \.self) { filter in
+                            if allowsLibrary || filter != .library {
+                                Button {
+                                    selection = nil
+                                    scope = filter
+                                } label: {
+                                    Text(filter.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .padding(.horizontal, expanded ? 9 : 13).padding(.vertical, 8)
+                                        .foregroundStyle(scope == filter ? Color.white : Color.primary)
+                                        .background(scope == filter ? MobileBrowserChromeTheme.activeTab :
+                                            Color.primary.opacity(0.06), in: Capsule())
+                                        .frame(minHeight: 44).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(scope == filter ? .isSelected : [])
+                                .accessibilityIdentifier("browser.command.filter." + filter.rawValue)
+                            }
+                        }
+                    }
+                    .animation((reduceOverride ?? reduceMotion) ? nil : AhoiMotion.press(), value: scope)
+                }
+                .scrollIndicators(.hidden)
+                if expanded { MobileAddressCommandInputTools(onInput: onInput) }
+            }
+            ScrollViewReader { reader in
+                List {
+                    ForEach(MobileCommandScope.allCases, id: \.self) { group in
+                        let rows = items.filter { $0.scope == group }
+                        if !rows.isEmpty {
+                            Section {
+                                ForEach(rows) { item in
+                                    commandRow(item)
+                                        .id(item.id)
+                                        .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+                                        .listRowBackground(Color.clear)
+                                        .listRowSeparator(.hidden)
+                                }
+                            } header: {
+                                if expanded && group != .all && scope == .all {
+                                    Text(group == .tabs
+                                        ? CompanionL10n.string("browser.search.open_tabs", fallback: "Open tabs")
+                                        : group.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .listRowInsets(EdgeInsets())
+                                }
+                            }
+                        }
+                    }
+                }
+                .listStyle(.plain)
+                .listSectionSpacing(expanded ? .compact : .custom(2))
+                .scrollContentBackground(.hidden)
+                .environment(\.defaultMinListRowHeight, 48)
+                .overlay {
+                    if items.isEmpty { ContentUnavailableView.search(text: query) }
+                }
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top > 1
+                } action: { _, belowTop in scrolled = belowTop }
+                .onChange(of: selection) { _, id in
+                    if let id { reader.scrollTo(id) }
+                }
+                .onChange(of: query) { _, _ in
+                    if scrolled, let first = items.first { reader.scrollTo(first.id, anchor: .top) }
+                }
+                .onChange(of: items.first?.id) { _, first in
+                    if scrolled, selection == nil, let first { reader.scrollTo(first, anchor: .top) }
+                }
+            }
+        }
+    }
+
+    private func commandRow(_ item: MobileCommandItem) -> some View {
+        let focused = selection == item.id || (selection == nil && item.id == "browser.search.navigate")
+        // Keep the destination visible even before a tab or saved result is
+        // selected. A page title alone does not identify its source.
+        let destination = item.scope == .tabs || item.scope == .library
+        let detail = destination && !expanded
+            ? (URL(string: item.detail)?.host ?? item.detail) : item.detail
+        return Button(action: item.action) {
+            HStack(spacing: 12) {
+                Image(systemName: item.icon)
+                    .foregroundStyle(MobileBrowserChromeTheme.lagoon)
+                    .frame(width: 30, height: 34)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title).font(.body.weight(.medium)).lineLimit(type.isAccessibilitySize ? nil : 1)
+                    if !detail.isEmpty && (destination || expanded || focused || type.isAccessibilitySize) {
+                        Text(detail).font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(type.isAccessibilitySize ? 3 : 1).truncationMode(.middle)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: focused ? "return" : "arrow.up.right")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(focused ? MobileBrowserChromeTheme.lagoon : Color.secondary)
+                    .accessibilityHidden(true)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .background(focused ? MobileBrowserChromeTheme.lagoon.opacity(0.12) : .clear,
+                        in: RoundedRectangle(cornerRadius: 14))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(selection == item.id ? .defaultAction : nil)
+        .accessibilityIdentifier(item.id)
+        .accessibilityAddTraits(focused ? .isSelected : [])
+    }
+}

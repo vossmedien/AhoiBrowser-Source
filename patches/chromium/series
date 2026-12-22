@@ -129,7 +129,6 @@
 0116-ahoi-infobar-below-navigation-surface.patch
 0117-ahoi-safe-storage-key-guard.patch
 0118-ahoi-background-test-mode.patch
-0119-ahoi-translate-toolbar-button.patch
 0120-ahoi-first-run-setup.patch
 0121-ahoi-interrupted-restore-and-page-first-shortcuts.patch
 0130-ahoi-request-policy-purpose-and-websocket.patch
@@ -172,3 +171,5 @@
 0303-ahoi-wheel-end-before-back-forward-cache.patch
 0304-ahoi-handle-and-first-page-line-take-clicks.patch
 0305-ahoi-empty-workspace-omnibox-draft.patch
+0306-ahoi-backport-m160-published-security-fixes.patch
+0307-ahoi-backport-m160-searchbox-profile-checks.patch

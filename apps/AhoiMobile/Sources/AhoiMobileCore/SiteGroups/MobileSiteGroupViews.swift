@@ -337,6 +337,7 @@ struct MobileSiteGroupSettingsView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden).background(MobileBrowserChromeTheme.mist)
         .navigationTitle(CompanionL10n.string("sitegroups.title", fallback: "Website Groups"))
         .toolbar { if store.isEnabled { EditButton() } }
     }

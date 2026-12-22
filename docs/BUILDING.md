@@ -4,8 +4,8 @@
 
 Phase 0 targets Apple Silicon with macOS 26, Git and APFS. Disk admission uses estimated phase growth plus a safety
 reserve, as described below. The [toolchain file](../config/toolchain.json)
-pins the development and reference tools to Xcode 27.2 (27B52), macOS SDK 27.2
-(26B118) and iOS SDK 27.2 (24B8118). Use `--compatible-dev-xcode` for
+pins the development and reference tools to Xcode 27.3 (27C47), macOS SDK 27.3
+(26C57) and iOS SDK 27.3 (24C60). Use `--compatible-dev-xcode` for
 standalone development checks. The `dev` and `full-dev` scripts select this
 mode themselves. Upstream and release require the separately bound
 `pinned-reference` inputs with identical installed SDK builds.
@@ -21,7 +21,7 @@ nearly full system volume. Set an explicit absolute work root when needed:
 
 ```sh
 export AHOI_WORK_ROOT="/absolute/path/to/ahoi-work"
-export AHOI_XCODE_DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
+export AHOI_XCODE_DEVELOPER_DIR="/Applications/Xcode-27.3.app/Contents/Developer"
 ```
 
 The canonical work root may contain spaces. M160's pinned V8 revision
@@ -151,10 +151,10 @@ DEPS-declared revisions with the actual installed revisions. Fetch deliberately
 uses `--nohooks` and creates/revalidates the byte-exact, reviewable
 `config/gclient.py`; local solutions, `custom_vars`, or target overrides are
 rejected before sync and by all later provenance gates. The default hook step
-fails closed unless exact Xcode 27.2/27B52, its SDK builds, dependency closure, clean
+fails closed unless exact Xcode 27.3/27C47, its SDK builds, dependency closure, clean
 checkout, and build disk headroom all match. For local iteration,
 `--compatible-dev-xcode` selects the separately labeled development entry,
-which now resolves to the development Xcode 27.2/27B52 and its
+which now resolves to the development Xcode 27.3/27C47 and its
 exact SDK builds. That state remains rejected by the upstream/release
 provenance path. Fetch invalidates the prior hook record
 before every sync. More importantly, both build scripts run `gclient runhooks`
@@ -226,6 +226,10 @@ directory for an approved release. Never point release arguments at the warm
 development output. Only when provisioning a new output root on internal storage
 does the Inhouse helper allocate one with `inhouse-scratch ahoi-chromium`.
 
+Release builds need `AHOI_SPARKLE_FEED_URL` and `AHOI_SPARKLE_PUBLIC_ED_KEY`
+with the reviewed channel values from `config/release-policy.json`.
+`build-ahoi.sh` checks both before it compiles.
+
 Before reserving a release slot, compare the actual warm arguments with the
 requested profile. Run this from the checkout that will supply the release
 arguments, after the public export substitutes its open-codec profile if used.
@@ -235,7 +239,10 @@ python3 tools/gn_profile_warning.py "$AHOI_CHROMIUM_OUT_ROOT/AhoiRelease/args.gn
 ```
 
 Group all work for one profile together. The public and internal variants
-share `AhoiRelease`. Switching symbols or codecs changes Ninja commands even
+share `AhoiRelease`. Keep `symbol_level = 1` in both profiles. The public
+profile used `0` until 0.0.9, which changed every compiler command and forced a
+full rebuild on each switch. The shipped binaries are stripped either way.
+Switching codecs still rebuilds the code that depends on them, even
 when all object files still exist. The shared wrapper repeats this advisory
 before `gn gen`. It never logs values or changes the build configuration.
 Separately inspect `pgoProfile.changed` in the Chromium advance dry run.
@@ -617,7 +624,7 @@ distribution review and remains separate from core browsing.
 
 - `upstream-release`: unmodified Chromium control, ARM64, non-component.
 - `ahoi-dev`: faster local Ahoi iteration while retaining sandbox behavior;
-  uses the development provenance label for the current Xcode 27.2 toolchain.
+  uses the development provenance label for the current Xcode 27.3 toolchain.
 - `ahoi-release`: optimized, non-component, unsigned candidate for the later
   signing and notarization pipeline.
 
@@ -638,7 +645,7 @@ macOS-26 AppKit APIs belong in narrow Objective-C++ adapters guarded with
 `@available(macOS 26.0, *)` (or `__builtin_available`), with no AppKit-26 types
 leaking into generic Chromium headers. Do not use the deployment-target
 preprocessor macro to remove the new code: the shared compiler target remains
-13 by design; the linked SDK is 27.2 and `mac_sdk_min` stays 26.5 as a floor.
+13 by design; the linked SDK is 27.3 and `mac_sdk_min` stays 26.5 as a floor.
 
 No supported profile uses `--no-sandbox`, `--ignore-certificate-errors`, or a
 disabled site-isolation mode.

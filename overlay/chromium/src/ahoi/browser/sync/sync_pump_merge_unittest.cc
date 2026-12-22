@@ -209,7 +209,7 @@ TEST(SyncPumpMergeTest, OtherFailuresKeepTheGenericBackoff) {
   ASSERT_NO_FATAL_FAILURE(QueueLocalPage(&store));
   ASSERT_NO_FATAL_FAILURE(MarkEarlierTransportFailures(&store));
   MergeFakeProvider provider;
-  provider.upload_replies.push_back({.success = false, .error = "network"});
+  provider.upload_replies.push_back({.success = false, .error = "rate_limited"});
 
   SyncPump pump(&store, &provider);
   ASSERT_TRUE(pump.SyncNow({}, /*user_initiated=*/true));
@@ -220,6 +220,105 @@ TEST(SyncPumpMergeTest, OtherFailuresKeepTheGenericBackoff) {
   tasks.FastForwardBy(base::Minutes(10));
   EXPECT_EQ(provider.uploads.size(), 1u);
   EXPECT_TRUE(provider.download_tokens.empty());
+}
+
+TEST(SyncPumpMergeTest, NetworkReturnIsNotDelayedByAnEarlierLongOutage) {
+  base::test::TaskEnvironment tasks(
+      base::test::TaskEnvironment::TimeSource::MOCK_TIME);
+  SyncStore store;
+  ASSERT_TRUE(store.InitializeInMemory());
+  ASSERT_NO_FATAL_FAILURE(QueueLocalPage(&store));
+  ASSERT_NO_FATAL_FAILURE(MarkEarlierTransportFailures(&store));
+  MergeFakeProvider provider;
+  provider.upload_replies.push_back({.success = false, .error = "network"});
+
+  SyncPump pump(&store, &provider);
+  ASSERT_TRUE(pump.SyncNow({}, /*user_initiated=*/true));
+  tasks.RunUntilIdle();
+  EXPECT_EQ(store.GetRetryState().next_attempt - base::Time::Now(),
+            base::Minutes(1));
+}
+
+TEST(SyncPumpMergeTest, RefusedRecordKeepsReceiptsAndStillDownloads) {
+  base::test::TaskEnvironment tasks(
+      base::test::TaskEnvironment::TimeSource::MOCK_TIME);
+  SyncStore store;
+  ASSERT_TRUE(store.InitializeInMemory());
+  ASSERT_NO_FATAL_FAILURE(QueueLocalPage(&store));
+  const WorkspaceRecord refused{
+      .id = Id("10000000-0000-4000-8000-0000000000b0"),
+      .name = "Refused",
+      .sort_key = "0",
+      .created_at = Ts(1),
+      .modified_at = Ts(1),
+      .version = Version(kDeviceA, 2)};
+  ASSERT_EQ(store.PutLocalRecord(refused, "refused"), SyncStore::Result::kOk);
+  MergeFakeProvider provider;
+  provider.upload_replies.push_back(
+      {.success = false,
+       .acknowledged_ids = {"local-page", "unknown"},
+       .error = "provider_error"});
+  provider.download_replies.push_back({.next_token = "received"});
+
+  std::string failure;
+  SyncPump pump(&store, &provider);
+  ASSERT_TRUE(pump.SyncNow(base::BindLambdaForTesting(
+      [&](bool success, std::string error) {
+        EXPECT_FALSE(success);
+        failure = std::move(error);
+      })));
+  tasks.RunUntilIdle();
+
+  // The saved record left the queue, the refused one stays, and the server's
+  // changes arrived although the upload as a whole is reported as failed.
+  EXPECT_EQ(failure, "provider_error");
+  EXPECT_EQ(store.PendingOutboxCount(), 1);
+  EXPECT_EQ(store.GetChangeToken(), "received");
+  EXPECT_EQ(store.GetRetryState().last_error, "provider_error");
+  EXPECT_FALSE(pump.syncing_for_testing());
+}
+
+class SilentProvider final : public SyncProvider {
+ public:
+  void Upload(std::vector<SyncChange>, UploadCallback callback) override {
+    pending = std::move(callback);
+    ++uploads;
+  }
+  void Download(std::string, DownloadCallback) override {}
+  void CancelPendingOperations() override { ++cancellations; }
+  SyncAuthorization GetTransportAuthorization() override {
+    return base::BindRepeating([] { return true; });
+  }
+
+  UploadCallback pending;
+  int uploads = 0;
+  int cancellations = 0;
+};
+
+TEST(SyncPumpMergeTest, UnansweredProviderCallEndsAndRetries) {
+  base::test::TaskEnvironment tasks(
+      base::test::TaskEnvironment::TimeSource::MOCK_TIME);
+  SyncStore store;
+  ASSERT_TRUE(store.InitializeInMemory());
+  ASSERT_NO_FATAL_FAILURE(QueueLocalPage(&store));
+  SilentProvider provider;
+  std::string failure;
+  SyncPump pump(&store, &provider);
+  ASSERT_TRUE(pump.SyncNow(base::BindLambdaForTesting(
+      [&](bool, std::string error) { failure = std::move(error); })));
+  tasks.FastForwardBy(base::Minutes(5));
+
+  EXPECT_EQ(failure, "temporarily_unavailable");
+  EXPECT_EQ(provider.cancellations, 1);
+  EXPECT_FALSE(pump.syncing_for_testing());
+  // The late answer belongs to a call nobody waits for any more.
+  std::move(provider.pending).Run(true, {"local-page"}, "");
+  tasks.RunUntilIdle();
+  EXPECT_EQ(store.PendingOutboxCount(), 1);
+
+  tasks.FastForwardBy(base::Minutes(1));
+  ASSERT_TRUE(pump.SyncNow({}));
+  EXPECT_EQ(provider.uploads, 2);
 }
 
 }  // namespace ahoi::sync

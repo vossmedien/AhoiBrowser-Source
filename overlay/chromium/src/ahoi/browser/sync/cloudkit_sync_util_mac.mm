@@ -103,6 +103,13 @@ std::optional<EntityType> EntityTypeForDataClass(NSString* value) {
   return std::nullopt;
 }
 
+bool IsCloudKitThrottle(NSError* error) {
+  return [error.domain isEqualToString:CKErrorDomain] &&
+         (error.code == CKErrorRequestRateLimited ||
+          error.code == CKErrorServiceUnavailable ||
+          error.code == CKErrorZoneBusy);
+}
+
 std::string SafeCloudKitError(NSError* error) {
   if (!error) {
     return {};

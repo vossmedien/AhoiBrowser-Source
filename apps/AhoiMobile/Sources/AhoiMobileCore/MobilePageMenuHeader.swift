@@ -28,17 +28,28 @@ struct MobilePageMenuHeader: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title.isEmpty ? host : title)
                     .font(.headline)
-                    .lineLimit(2)
+                    .lineLimit(1)
+                if !title.isEmpty {
+                    Text(host)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 // Not a Label: a list row would move its icon to the row's
                 // icon column.
                 HStack(spacing: 4) {
                     Image(systemName: isSecure ? "lock.fill" : "lock.open")
-                    Text(connection)
+                    Text(securityState)
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
+            Spacer(minLength: 8)
+            Image(systemName: isSecure ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(isSecure ? MobileBrowserChromeTheme.lagoon : Color.orange)
+                .accessibilityHidden(true)
         }
+        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("browser.actions.site")
     }
@@ -59,6 +70,13 @@ struct MobilePageMenuHeader: View {
             )
         guard tab?.mode == .privateBrowsing else { return state }
         return CompanionL10n.string("browser.private", fallback: "Private") + " · " + state
+    }
+
+    private var securityState: String {
+        let separator = " · "
+        guard let last = connection.components(separatedBy: separator).last else { return connection }
+        guard tab?.mode == .privateBrowsing else { return last }
+        return CompanionL10n.string("browser.private", fallback: "Private") + separator + last
     }
 }
 

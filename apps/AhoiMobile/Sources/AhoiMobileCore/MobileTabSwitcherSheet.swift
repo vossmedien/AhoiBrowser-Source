@@ -4,102 +4,66 @@ import UIKit
 import AhoiCloudKitSpike
 
 struct MobileTabSwitcherSheet: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
-    @ObservedObject private var companionModel: CompanionAppModel
+    @ObservedObject var companionModel: CompanionAppModel
     @ObservedObject var browser: MobileBrowserController
-    @Binding private var isPresented: Bool
-    @Binding private var selectedMode: MobileBrowsingMode
+    @Binding var isPresented: Bool
+    @Binding var selectedMode: MobileBrowsingMode
     @Binding var renameTab: MobileTabRecord?
     @Binding var renameText: String
-    @Binding private var siteGroupSettingsPresented: Bool
+    @Binding var siteGroupSettingsPresented: Bool
+    let showsHierarchy: Bool
+    @Binding var collapsedFolders: Set<TreeNodeID>
+    let onSelectWorkspace: (WorkspaceID) -> Void
     @State private var tabEditMode: EditMode = .inactive
-    /// Forces a redraw when the 5 s undo offer ends.
     @State private var undoClock = Date()
-    @ObservedObject private var siteGroups = MobileSiteGroupStore.shared
-    @State private var siteGroupPrompt: MobileSiteGroupPrompt?
+    @ObservedObject var siteGroups = MobileSiteGroupStore.shared
+    @State var siteGroupPrompt: MobileSiteGroupPrompt?
     @AppStorage(MobileBrowserPreferences.unreadTabBadgeKey,
                 store: MobileBrowserPreferences.standardDeviceDefaults)
     private var unreadTabBadgeEnabled = false
 
-    init(
-        companionModel: CompanionAppModel,
-        browser: MobileBrowserController,
-        isPresented: Binding<Bool>,
-        selectedMode: Binding<MobileBrowsingMode>,
-        renameTab: Binding<MobileTabRecord?>,
-        renameText: Binding<String>,
-        siteGroupSettingsPresented: Binding<Bool>
-    ) {
-        _companionModel = ObservedObject(wrappedValue: companionModel)
-        _browser = ObservedObject(wrappedValue: browser)
-        _isPresented = isPresented
-        _selectedMode = selectedMode
-        _renameTab = renameTab
-        _renameText = renameText
-        _siteGroupSettingsPresented = siteGroupSettingsPresented
-    }
+    @Environment(\.verticalSizeClass) private var heightClass
+    @State private var tabsOnly = false
+    @State private var showsGrid = false
+    @State private var isSearching = false
+    @State private var query = ""
+    @State private var workspaceID: WorkspaceID?
+    @State private var favoritesFailure: MobileWorkspaceFavorites.Failure?
+    @State var selectedTabIDs = Set<UUID>()
+    @State private var showsDuplicateReview = false
+    @ObservedObject var snoozes = MobileTabSnoozeStore.shared
+    let onPresent: (MobilePresentation) -> Void
+    let onOpenTreeNode: (TreeNodeID) -> Void
+    let onCreate: (WorkspaceID?, MobileBrowsingMode) -> Void
 
     var body: some View {
         let closedGroup = siteGroups.closedGroupTabs(in: browser)
         NavigationStack {
             List {
-                Section {
-                    Picker("", selection: $selectedMode) {
-                        Text(CompanionL10n.string(
-                            "browser.tabs.normal",
-                            fallback: "Tabs"
-                        )).tag(MobileBrowsingMode.normal)
-                        Text(CompanionL10n.string(
-                            "browser.tabs.private",
-                            fallback: "Private"
-                        )).tag(MobileBrowsingMode.privateBrowsing)
+                if isSearching {
+                    let matches = searchResults
+                    if matches.isEmpty {
+                        ContentUnavailableView.search(text: query)
+                    } else {
+                        ForEach(matches) { tab in tabRow(tab) }
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .accessibilityLabel(CompanionL10n.string(
-                        "browser.tabs.mode",
-                        fallback: "Browsing mode"
-                    ))
-                    .accessibilityIdentifier("browser.tabs.mode")
-                    .frame(minHeight: 44)
-                }
-
-                if selectedMode == .normal {
-                    ForEach(companionModel.snapshot.visibleWorkspaces) { workspace in
-                        let workspaceTabs = browser.normalTabs.filter {
-                            $0.workspaceID == workspace.id
-                        }
-                        tabSections(workspaceTabs, workspaceName: workspace.name,
-                                    spaceID: MobileSiteGroupStore.spaceID(workspace.id))
-                    }
-                    tabSections(
-                        unassignedNormalTabs,
-                        workspaceName: CompanionL10n.string(
-                            "browser.tabs.unassigned",
-                            fallback: "No workspace"
-                        )
-                    )
+                } else if selectedMode == .normal {
+                    normalSections
                 } else if !browser.privateTabs.isEmpty {
-                    Section(CompanionL10n.string(
-                        "browser.tabs.private",
-                        fallback: "Private"
-                    )) {
+                    Section(CompanionL10n.string("tabs.open.private", fallback: "Private tabs")) {
                         tabCards(browser.privateTabs)
                     }
                 } else {
-                    Section {
-                        ContentUnavailableView(
-                            CompanionL10n.string(
-                                "browser.tabs.private.empty",
-                                fallback: "No Private Tabs"
-                            ),
-                            systemImage: "hand.raised"
-                        )
-                    }
+                    ContentUnavailableView(
+                        CompanionL10n.string("browser.tabs.private.empty", fallback: "No private tabs"),
+                        systemImage: "hand.raised"
+                    )
                 }
 
-                if !closedGroup.isEmpty, selectedMode == .normal {
+                if !isSearching, !closedGroup.isEmpty, selectedMode == .normal {
                     Section {
                         Button {
                             siteGroups.reopenClosedGroup(in: browser)
@@ -112,12 +76,15 @@ struct MobileTabSwitcherSheet: View {
                                 closedGroup.count == 1 ? "sitegroups.reopen.one" : "sitegroups.reopen",
                                 fallback: "Reopen %d tabs", closedGroup.count
                             ), systemImage: "arrow.uturn.backward")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain).foregroundStyle(.tint)
+                        .listRowBackground(Color.clear)
                         .accessibilityIdentifier("browser.sitegroup.reopen")
                     }
                 }
 
-                if let closed = browser.recentlyClosedTab,
+                if !isSearching, let closed = browser.recentlyClosedTab,
                    closed.mode == selectedMode,
                    closeUndoRemaining(browser) > 0 {
                     Section {
@@ -137,6 +104,8 @@ struct MobileTabSwitcherSheet: View {
                                 systemImage: "arrow.uturn.backward"
                             )
                         }
+                        .buttonStyle(.plain).foregroundStyle(.tint)
+                        .listRowBackground(Color.clear)
                         .accessibilityIdentifier("browser.tabs.undo-close")
                     }
                     // Hides the offer once the window has passed.
@@ -146,22 +115,33 @@ struct MobileTabSwitcherSheet: View {
                     }
                 }
 
-                if selectedMode == .normal {
+                if !isSearching, workspaceID == nil, selectedMode == .normal {
+                    MobileTabOrganizationSelectionBar(
+                        tabs: selectedTabs, model: companionModel, browser: browser,
+                        snoozes: snoozes, clearSelection: { selectedTabIDs.removeAll() }
+                    )
+                    MobileProjectSessionsSection(model: companionModel, browser: browser)
+                    MobileTabSnoozedSection(store: snoozes, tabs: browser.normalTabs)
                     MobileTabArchiveSection(companionModel: companionModel, browser: browser) {
                         dismissSwitcher()
                     }
                 }
             }
-            .accessibilityIdentifier(
-                tabEditMode.isEditing
-                    ? "browser.tabs.reorder-list"
-                    : "browser.tabs.list"
-            )
-            .safeAreaInset(edge: .bottom) {
-                if selectedMode == .normal, !tabEditMode.isEditing, !browser.normalTabs.isEmpty {
-                    MobileTabCloseAllBar(companionModel: companionModel, browser: browser, siteGroups: siteGroups)
+            .accessibilityIdentifier(tabEditMode.isEditing ? "browser.tabs.reorder-list" : "browser.tabs.list")
+            .listStyle(.plain)
+            .listSectionSpacing(.compact)
+            .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.immediately)
+            .background(selectedMode == .normal ? MobileBrowserChromeTheme.mist : MobileBrowserChromeTheme.privateBackground)
+            .id(tabsOnly)
+            .onChange(of: browser.selectedTab?.workspaceID) { tabsOnly = false }
+            .safeAreaInset(edge: .top, spacing: 0) { navigationHeader }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !tabEditMode.isEditing && !isSearching {
+                    MobileTabShelf(isPrivate: selectedMode == .privateBrowsing, onCreate: createTab, onPresent: onPresent)
                 }
             }
+            .favoritesFailureAlert($favoritesFailure)
             .siteGroupPrompts(siteGroups, prompt: $siteGroupPrompt, settingsPresented: $siteGroupSettingsPresented, workspaces: companionModel.snapshot.visibleWorkspaces)
             .navigationDestination(isPresented: Binding(
                 get: { renameTab != nil },
@@ -173,78 +153,32 @@ struct MobileTabSwitcherSheet: View {
                     renameTabPage(renameTab)
                 }
             }
-            .navigationTitle(selectedMode == .privateBrowsing
-                ? CompanionL10n.string("browser.tabs.private", fallback: "Private")
-                : CompanionL10n.string("browser.tabs.title", fallback: "Tabs"))
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(CompanionL10n.string("action.done", fallback: "Done")) {
-                        dismissSwitcher()
-                    }
-                    // Escape and Command-Period as a key command: `onKeyPress`
-                    // below only sees a literal Escape while a view inside
-                    // the sheet has focus, which the tab list never takes.
-                    // The rename page and the group settings on top own the
-                    // cancel key while they are open.
-                    .keyboardShortcut(renameTab == nil && !siteGroupSettingsPresented ? .cancelAction : nil)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("browser.tabs.done")
-                }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if selectedMode == .normal || !browser.privateTabs.isEmpty {
-                        Button {
-                            tabEditMode = tabEditMode.isEditing ? .inactive : .active
-                        } label: {
-                            Text(CompanionL10n.string(
-                                tabEditMode.isEditing ? "action.done" : "action.manage",
-                                fallback: tabEditMode.isEditing ? "Done" : "Manage"
-                            ))
-                        }
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("browser.tabs.edit")
-                    }
-                    Menu {
-                        Button {
-                            _ = browser.createTab(mode: selectedMode)
-                            dismissSwitcher()
-                        } label: {
-                            Label(
-                                selectedMode == .privateBrowsing
-                                    ? CompanionL10n.string(
-                                        "browser.new_private_tab",
-                                        fallback: "New private tab"
-                                    )
-                                    : CompanionL10n.string(
-                                        "browser.new_tab",
-                                        fallback: "New tab"
-                                    ),
-                                systemImage: selectedMode == .privateBrowsing
-                                    ? "hand.raised"
-                                    : "plus"
-                            )
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityIdentifier("browser.tabs.new")
-                    .accessibilityLabel(CompanionL10n.string(
-                        selectedMode == .privateBrowsing
-                            ? "browser.new_private_tab"
-                            : "browser.new_tab",
-                        fallback: selectedMode == .privateBrowsing
-                            ? "New private tab"
-                            : "New tab"
-                    ))
+            .navigationDestination(isPresented: $showsDuplicateReview) {
+                MobileTabDuplicateReview(groups: MobileTabOrganization.duplicateGroups(in: visibleNormalTabs)) { tab in
+                    browser.select(tab.id)
+                    showsDuplicateReview = false
+                    dismissSwitcher()
                 }
             }
+            .toolbar(.hidden, for: .navigationBar)
         }
-        .preferredColorScheme(selectedMode == .privateBrowsing ? .dark : nil)
-        .tint(selectedMode == .privateBrowsing ? MobileBrowserChromeTheme.privateAccent : nil)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .environment(\.colorScheme, selectedMode == .privateBrowsing ? .dark : colorScheme)
+        .tint(selectedMode == .privateBrowsing ? MobileBrowserChromeTheme.privateAccent : MobileBrowserChromeTheme.lagoon)
         .environment(\.editMode, $tabEditMode)
+        .onChange(of: companionModel.snapshot.visibleWorkspaces.map(\.id)) { _, ids in
+            if let workspaceID, !ids.contains(workspaceID) { self.workspaceID = nil }
+        }
         .onChange(of: selectedMode) { _, _ in
+            isSearching = false
+            query = ""
             tabEditMode = .inactive
+            selectedTabIDs.removeAll()
+        }
+        .onChange(of: browser.normalTabs.map(\.id)) { _, ids in
+            snoozes.prune(knownNormalIDs: Set(ids))
+            selectedTabIDs.formIntersection(Set(ids))
         }
         .onChange(of: isPresented) { _, presented in
             if !presented {
@@ -252,6 +186,7 @@ struct MobileTabSwitcherSheet: View {
                 renameTab = nil
                 renameText = ""
                 siteGroupSettingsPresented = false
+                selectedTabIDs.removeAll()
             }
         }
         .onKeyPress(.escape) {
@@ -261,8 +196,122 @@ struct MobileTabSwitcherSheet: View {
         .accessibilityAction(.escape) { cancelTopmost() }
     }
 
-    /// Escape closes what lies on top first, like the cancel key command:
-    /// the rename page, then the group settings, then the overview.
+    private var offersFolderNavigation: Bool {
+        showsHierarchy && selectedMode == .normal && heightClass != .compact && !showsGrid
+            && !isSearching && !tabEditMode.isEditing && (workspaceID == nil || workspaceID == browser.selectedTab?.workspaceID)
+            && MobileSidebarNavigation.hasFolders(companionModel, browser: browser)
+    }
+
+    /// The hierarchy already represents this Workspace's saved pages. Keeping
+    /// their live copies in a second section makes one page look like two
+    /// independent tabs. Temporary tabs continue below the tree.
+    private var hierarchyWorkspaceID: WorkspaceID? {
+        guard showsHierarchy, !(tabsOnly && offersFolderNavigation),
+              !tabEditMode.isEditing, !showsGrid,
+              (workspaceID == nil || workspaceID == browser.selectedTab?.workspaceID),
+              let tab = browser.selectedTab, tab.mode == .normal,
+              let id = tab.workspaceID,
+              companionModel.snapshot.visibleWorkspaces.contains(where: { $0.id == id }),
+              !browser.isSeparatedWorkspace(id) else { return nil }
+        return id
+    }
+
+    private var navigationHeader: some View {
+        VStack(spacing: 6) {
+            MobileTabNavigation(
+                spaces: selectedMode == .normal ? companionModel.snapshot.visibleWorkspaces : [],
+                workspaceID: Binding(get: { workspaceID }, set: { id in
+                    workspaceID = id
+                    if let id, id != browser.selectedTab?.workspaceID || browser.selectedTab?.mode != .normal {
+                        onSelectWorkspace(id)
+                    }
+                }), query: $query, isSearching: $isSearching,
+                showsGrid: $showsGrid, editing: $tabEditMode, isPrivate: selectedMode == .privateBrowsing,
+                canEdit: selectedMode == .normal ? !browser.normalTabs.isEmpty : !browser.privateTabs.isEmpty,
+                ownsCancel: renameTab == nil && !siteGroupSettingsPresented,
+                onReviewDuplicates: selectedMode == .normal && !MobileTabOrganization.duplicateGroups(in: visibleNormalTabs).isEmpty
+                    ? { showsDuplicateReview = true } : nil,
+                onDone: dismissSwitcher
+            )
+            MobileTabModePicker(selectedMode: $selectedMode)
+            if offersFolderNavigation {
+                MobileSidebarNavigation(tabsOnly: $tabsOnly, count: searchResults.count)
+            }
+        }
+        .padding(.bottom, 4)
+        .contentShape(Rectangle())
+        .highPriorityGesture(DragGesture(minimumDistance: 14).onEnded { drag in
+            if showsHierarchy, drag.translation.width < -32, abs(drag.translation.height) < 30 { dismissSwitcher() }
+        })
+        .background(selectedMode == .normal ? MobileBrowserChromeTheme.mist : MobileBrowserChromeTheme.privateBackground)
+    }
+
+    private func createTab() {
+        let target = workspaceID ?? browser.activeNormalWorkspaceID
+        onCreate(selectedMode == .normal ? target : nil, selectedMode)
+    }
+
+    private var searchResults: [MobileTabRecord] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let tabs = selectedMode == .normal ? visibleNormalTabs : browser.privateTabs
+        return tabs.filter {
+            (selectedMode == .privateBrowsing || workspaceID == nil || $0.workspaceID == workspaceID)
+                && (term.isEmpty || $0.displayTitle.localizedStandardContains(term)
+                    || $0.url?.localizedStandardContains(term) == true)
+        }
+    }
+
+    @ViewBuilder private var normalSections: some View {
+        let enabled = showsHierarchy && !(tabsOnly && offersFolderNavigation) && !tabEditMode.isEditing
+            && (workspaceID == nil || workspaceID == browser.selectedTab?.workspaceID)
+        MobileSidebarFavoritesMount(
+            model: companionModel, browser: browser, accentTint: MobileBrowserChromeTheme.lagoon,
+            enabled: enabled, showsEmptyFavorites: false, failure: $favoritesFailure,
+            onOpenTreeNode: { node in onOpenTreeNode(node); dismissSwitcher() }
+        ) { visible in
+            let id = visible ? hierarchyWorkspaceID : nil
+            let live = MobileSidebarSavedHierarchy.liveTabs(in: id, model: companionModel, tabs: visibleNormalTabs)
+            if let id {
+                MobileSidebarSavedHierarchy(
+                    model: companionModel, contentWorkspaceID: id, collapsedFolderIDs: $collapsedFolders,
+                    accentTint: MobileBrowserChromeTheme.lagoon,
+                    onOpenTreeNode: { node in onOpenTreeNode(node); dismissSwitcher() },
+                    savedTabs: live, activeTreeNodeID: browser.selectedTab?.treeNodeID,
+                    liveTabRow: { AnyView(tabRow($0)) },
+                    onDropTab: moveTabToFolder, onDropRoot: moveTabToWorkspace
+                )
+            }
+            openSections(excluding: Set(live.values.map(\.id)))
+        }
+    }
+
+    @ViewBuilder private func openSections(excluding represented: Set<UUID>) -> some View {
+        let spaces = companionModel.snapshot.visibleWorkspaces
+        if visibleNormalTabs.isEmpty || (workspaceID != nil && !visibleNormalTabs.contains { $0.workspaceID == workspaceID }) {
+            ContentUnavailableView(CompanionL10n.string("tabs.none", fallback: "No open tabs"), systemImage: "sidebar.left")
+        }
+        ForEach(spaces) { workspace in
+            if workspaceID == nil || workspaceID == workspace.id {
+                tabSections(visibleNormalTabs.filter { $0.workspaceID == workspace.id },
+                            workspaceName: workspace.name, workspaceID: workspace.id,
+                            spaceID: MobileSiteGroupStore.spaceID(workspace.id),
+                            excludedSavedTabIDs: represented)
+            }
+        }
+        if workspaceID == nil {
+            tabSections(unassignedNormalTabs, workspaceName: spaces.isEmpty ? "" :
+                CompanionL10n.string("browser.tabs.unassigned", fallback: "No workspace"), workspaceID: nil)
+            if !tabEditMode.isEditing && !visibleNormalTabs.isEmpty {
+                MobileTabCloseAllBar(companionModel: companionModel, browser: browser, siteGroups: siteGroups)
+                    .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
+            }
+        }
+        if !tabEditMode.isEditing && !showsGrid && !(tabsOnly && offersFolderNavigation) {
+            MobileSyncedTemporaryTabs(model: companionModel, browser: browser, workspace: workspaceID,
+                                      didOpen: dismissSwitcher)
+        }
+    }
+
     private func closeUndoRemaining(_ browser: MobileBrowserController) -> TimeInterval {
         guard let closedAt = browser.recentlyClosedAt else { return 0 }
         return max(0, MobileBrowserController.closeUndoWindow - Date().timeIntervalSince(closedAt))
@@ -283,16 +332,22 @@ struct MobileTabSwitcherSheet: View {
     private func tabSections(
         _ tabs: [MobileTabRecord],
         workspaceName: String,
-        spaceID: String = ""
+        workspaceID: WorkspaceID? = nil,
+        spaceID: String = "",
+        excludedSavedTabIDs: Set<UUID> = []
     ) -> some View {
-        let saved = tabs.filter(\.isSaved)
+        let saved = tabs.filter { $0.isSaved && !excludedSavedTabIDs.contains($0.id) }
         let temporary = tabs.filter { !$0.isSaved }
         if !saved.isEmpty {
-            Section(tabSectionTitle(
-                workspaceName: workspaceName,
-                kind: CompanionL10n.string("browser.tabs.saved", fallback: "Saved")
-            )) {
+            Section {
                 tabCards(saved)
+            } header: {
+                MobileTabWorkspaceDropHeader(title: tabSectionTitle(
+                    workspaceName: workspaceName,
+                    kind: CompanionL10n.string("browser.tabs.saved", fallback: "Saved")
+                ), workspaceID: workspaceID,
+                   acceptsDrop: workspaceID.map { !browser.isSeparatedWorkspace($0) } ?? true,
+                   onDrop: moveTabToWorkspace)
             }
         }
         let projection = siteGroups.project(temporary, scope: [spaceID])
@@ -309,11 +364,15 @@ struct MobileTabSwitcherSheet: View {
             }
         }
         if !projection.ungrouped.isEmpty {
-            Section(tabSectionTitle(
-                workspaceName: workspaceName,
-                kind: CompanionL10n.string("browser.tabs.temporary", fallback: "Temporary")
-            )) {
+            Section {
                 tabCards(projection.ungrouped)
+            } header: {
+                MobileTabWorkspaceDropHeader(title: tabSectionTitle(
+                    workspaceName: workspaceName,
+                    kind: CompanionL10n.string("browser.tabs.temporary", fallback: "Temporary")
+                ), workspaceID: workspaceID,
+                   acceptsDrop: workspaceID.map { !browser.isSeparatedWorkspace($0) } ?? true,
+                   onDrop: moveTabToWorkspace)
             }
         }
     }
@@ -332,7 +391,7 @@ struct MobileTabSwitcherSheet: View {
     }
 
     private var usesListPresentation: Bool {
-        tabEditMode.isEditing || dynamicTypeSize.isAccessibilitySize ||
+        !showsGrid || tabEditMode.isEditing || dynamicTypeSize.isAccessibilitySize ||
             voiceOverEnabled
     }
 
@@ -353,10 +412,7 @@ struct MobileTabSwitcherSheet: View {
                         MobileSplitLayout.live(containing: $0, in: companionModel.snapshot) != nil
                     } ?? false
                 },
-                onSelect: { tab in
-                    browser.select(tab.id)
-                    dismissSwitcher()
-                },
+                onSelect: { selectOrToggle($0) },
                 onClose: { closeTab($0.id) },
                 onUnmute: { browser.setTabMuted($0.id, false) }
             ) { tab in
@@ -366,25 +422,24 @@ struct MobileTabSwitcherSheet: View {
     }
 
     private func tabSectionTitle(workspaceName: String, kind: String) -> String {
-        CompanionL10n.format(
-            "browser.tabs.section",
-            fallback: "%@ · %@",
-            workspaceName,
-            kind
-        )
+        guard !workspaceName.isEmpty, workspaceID == nil else { return kind }
+        return CompanionL10n.format("browser.tabs.section", fallback: "%@ · %@", workspaceName, kind)
     }
 
     private func tabRow(_ tab: MobileTabRecord, grouped: Bool = false) -> some View {
         let isSelected = browser.selectedTabID == tab.id
-        let rowTint = tab.mode == .privateBrowsing ? MobileBrowserChromeTheme.privateAccent : Color.accentColor
+        let isMarked = selectedTabIDs.contains(tab.id)
+        let highlighted = isSelected && tab.mode == .normal
+        let rowTint = tab.mode == .privateBrowsing ? MobileBrowserChromeTheme.privateAccent : MobileBrowserChromeTheme.lagoon
         let unread = unreadTabBadgeEnabled ? tab.unreadTitle : nil
         return tabRowLayout {
             Button {
-                browser.select(tab.id)
-                dismissSwitcher()
+                selectOrToggle(tab)
             } label: {
                 HStack(spacing: 10) {
-                    tabIcon(tab)
+                    tabIcon(tab).foregroundStyle(Color.primary)
+                        .frame(width: 32, height: 32)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 9))
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 5) {
                             Text(unread?.title ?? tab.displayTitle)
@@ -400,19 +455,22 @@ struct MobileTabSwitcherSheet: View {
                                 MobileSplitLayout.live(containing: $0, in: companionModel.snapshot) != nil
                             } ?? false)
                         }
-                        Text(tab.url ?? CompanionL10n.string("browser.new_tab", fallback: "New tab"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                        if let url = tab.url, url != tab.displayTitle {
+                            Text(url).font(.caption).foregroundStyle(highlighted ? Color.white.opacity(0.85) : .secondary).lineLimit(1).truncationMode(.middle)
+                        }
                     }
                     Spacer()
                     if let unread {
                         MobileUnreadTabBadge(unread: unread, tint: rowTint)
                     }
                     if isSelected {
+                        Image(systemName: "checkmark")
+                            .font(.caption.bold())
+                            .foregroundStyle(highlighted ? .white : rowTint)
+                            .accessibilityHidden(true)
+                    }
+                    if isMarked {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 18))
-                            .frame(width: 24, height: 24)
                             .foregroundStyle(rowTint)
                             .accessibilityHidden(true)
                     }
@@ -452,8 +510,8 @@ struct MobileTabSwitcherSheet: View {
                 Button(role: .destructive) {
                     closeTab(tab.id)
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
+                    Image(systemName: "xmark").font(.subheadline.weight(.medium))
+                        .foregroundStyle(highlighted ? Color.white : .secondary)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -467,68 +525,17 @@ struct MobileTabSwitcherSheet: View {
             }
             .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil, alignment: .trailing)
         }
-        .listRowBackground(isSelected ? rowTint.opacity(0.13) : Color.clear)
+        .foregroundStyle(highlighted ? Color.white : .primary).tint(highlighted ? .white : rowTint)
+        .listRowInsets(EdgeInsets(top: 1, leading: 16, bottom: 1, trailing: 12))
+        .listRowSeparator(.hidden)
+        .listRowBackground(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(isSelected ? (tab.mode == .normal ? MobileBrowserChromeTheme.activeTab : rowTint.opacity(0.23)) : (isMarked ? rowTint.opacity(0.12) : Color.clear))
+                .padding(.horizontal, 10).padding(.vertical, 1)
+        )
         .contextMenu { tabContextMenu(tab, grouped: grouped) }
-    }
-
-    @ViewBuilder
-    private func tabContextMenu(_ tab: MobileTabRecord, grouped: Bool) -> some View {
-        Section {
-            Button {
-                Task { @MainActor in
-                    await Task.yield()
-                    beginRename(tab)
-                }
-            } label: {
-                Label(CompanionL10n.string("action.rename", fallback: "Rename"), systemImage: "pencil")
-            }
-            .accessibilityIdentifier("browser.tab-rename.\(tab.id.uuidString.lowercased())")
-            MobileTabMuteMenuItem(browser: browser, tab: tab)
-            Button {
-                browser.select(tab.id)
-                _ = browser.duplicateSelectedTab()
-                dismissSwitcher()
-            } label: {
-                Label(CompanionL10n.string("browser.duplicate_tab", fallback: "Duplicate Tab"), systemImage: "plus.square.on.square")
-            }
-        }
-        if tab.mode == .normal {
-            Section {
-                Button { toggleSaved(tab) } label: {
-                    Label(
-                        tab.isSaved
-                            ? CompanionL10n.string("browser.mark_temporary", fallback: "Make Temporary")
-                            : CompanionL10n.string("browser.mark_saved", fallback: "Save Tab"),
-                        systemImage: tab.isSaved ? "bookmark.slash" : "bookmark"
-                    )
-                }
-                .disabled(tab.sharedBindingState == .deferred || tab.sharedBindingState == .deleted ||
-                          (!tab.isSaved && tab.sharedTarget?.kind == .newTab))
-                Menu {
-                    Button {
-                        browser.moveTab(tab.id, to: nil)
-                        publishTab(tab.id)
-                    } label: {
-                        Label(CompanionL10n.string("browser.tabs.unassigned", fallback: "No workspace"),
-                              systemImage: companionModel.snapshot.visibleWorkspaces.contains(where: { $0.id == tab.workspaceID })
-                                ? "tray" : "checkmark")
-                    }
-                    ForEach(companionModel.snapshot.visibleWorkspaces) { workspace in
-                        Button {
-                            browser.moveTab(tab.id, to: workspace.id)
-                            publishTab(tab.id)
-                        } label: {
-                            Label(workspace.name, systemImage: tab.workspaceID == workspace.id
-                                  ? "checkmark" : MobileWorkspaceIconPolicy.systemName(for: workspace.icon))
-                        }
-                    }
-                } label: {
-                    Label(CompanionL10n.string("browser.move_to_workspace", fallback: "Move to Workspace"),
-                          systemImage: "folder")
-                }
-            }
-        }
-        MobileSiteGroupTabMenu(store: siteGroups, prompt: $siteGroupPrompt, tab: tab, isGrouped: grouped)
+        .onDrag { tabDragProvider(tab) }
+        .gesture(MobileTwoFingerTabSelection { toggleSelection(tab.id) })
     }
 
     private var tabRowLayout: AnyLayout {
@@ -551,23 +558,7 @@ struct MobileTabSwitcherSheet: View {
         Task { await companionModel.publishMobileTab(tab) }
     }
 
-    private func toggleSaved(_ tab: MobileTabRecord) {
-        let saved = !tab.isSaved
-        Task { @MainActor in
-            // Resolve an unbound local row/Inbox first. This is not an empty
-            // authoritative capture and does not touch a dormant row's runtime.
-            await companionModel.reconcilePublishedMobileTabs(browser)
-            _ = await browser.setSharedPagePersistence(for: tab.id, saved: saved) { current, didCommit in
-                if saved {
-                    return await companionModel.saveBrowserPage(current,
-                        workspaceID: current.workspaceID ?? SharedTabContract.inboxID, didCommit: didCommit)
-                }
-                return await companionModel.unsaveBrowserPage(current, didCommit: didCommit)
-            }
-        }
-    }
-
-    private func beginRename(_ tab: MobileTabRecord) {
+    func beginRename(_ tab: MobileTabRecord) {
         guard isPresented,
               let currentTab = browser.tabs.first(where: { $0.id == tab.id }) else {
             return
@@ -580,19 +571,21 @@ struct MobileTabSwitcherSheet: View {
         renameTab = currentTab
     }
 
-    private func dismissSwitcher() {
+    func dismissSwitcher() {
         tabEditMode = .inactive
         renameTab = nil
         renameText = ""
         siteGroupSettingsPresented = false
+        selectedTabIDs.removeAll()
         isPresented = false
     }
 
     private var unassignedNormalTabs: [MobileTabRecord] {
         let workspaceIDs = Set(companionModel.snapshot.visibleWorkspaces.map(\.id))
-        return browser.normalTabs.filter { tab in
+        return visibleNormalTabs.filter { tab in
             guard let workspaceID = tab.workspaceID else { return true }
             return !workspaceIDs.contains(workspaceID)
         }
     }
+
 }

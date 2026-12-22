@@ -236,6 +236,35 @@ TEST(CommandServiceTest, ExplicitPrefixesScopeLocallyAndNeverBecomeSearches) {
             CommandInputKind::kLocalOnly);
 }
 
+TEST(CommandServiceTest, PaletteAliasesStayLocalAcrossInputAndRanking) {
+  CommandService service;
+  CommandTestSchemeClassifier classifier;
+  ASSERT_TRUE(service.ReplaceItems(
+      CommandItemType::kFolder,
+      {MakeItem(CommandItemType::kFolder, "folder", u"Work")}));
+  ASSERT_TRUE(service.ReplaceItems(
+      CommandItemType::kWorkspace,
+      {MakeItem(CommandItemType::kWorkspace, "workspace", u"Work")}));
+  ASSERT_TRUE(service.ReplaceItems(
+      CommandItemType::kBrowserCommand,
+      {MakeItem(CommandItemType::kBrowserCommand, "browser.reload", u"Reload")}));
+
+  for (const auto* input : {u"@workspace", u"@workspace Work",
+                            u"  @Workspace\tWork", u"@WORKSPACE\u00a0work"}) {
+    EXPECT_TRUE(service.IsExplicitLocalQuery(input));
+    EXPECT_EQ(service.ParseInput(input, classifier).kind,
+              CommandInputKind::kLocalOnly);
+    const auto results = service.Query(input, 10u);
+    ASSERT_EQ(results.size(), 1u);
+    EXPECT_EQ(results.front().item.type, CommandItemType::kWorkspace);
+  }
+  EXPECT_FALSE(service.IsExplicitLocalQuery(u"@workspaces"));
+  EXPECT_EQ(service.ParseInput(u">commands", classifier).kind,
+            CommandInputKind::kLocalOnly);
+  EXPECT_EQ(service.Query(u">commands reload", 10u).size(), 1u);
+  EXPECT_TRUE(service.Query(u">commandsExtra reload", 10u).empty());
+}
+
 TEST(CommandServiceTest, QueryDeduplicatesUrlAcrossAllLocalSources) {
   CommandService service;
   CommandItem open =

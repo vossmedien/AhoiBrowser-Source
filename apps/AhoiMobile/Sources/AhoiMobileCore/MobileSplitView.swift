@@ -38,7 +38,11 @@ struct MobilePageDeck: View {
         let ids = tabIDs
         let inset: CGFloat = layout == nil ? 0 : 6
         VStack(spacing: inset) {
-            if let layout { header(layout) }
+            if let layout {
+                header(layout)
+            } else {
+                MobileSplitStrip(browser: browser, snapshot: companionModel.snapshot)
+            }
             MobilePaneLayout(
                 horizontal: layout?.axis != .vertical,
                 fractions: fractions(count: ids.count),

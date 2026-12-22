@@ -363,10 +363,7 @@ public struct MobileNavigationObservation: Equatable, Sendable {
 public enum MobileBrowserInputRouter {
     public static let defaultSearchTemplate = "https://duckduckgo.com/?q=%@"
 
-    public static func resolve(
-        _ input: String,
-        searchTemplate: String = defaultSearchTemplate
-    ) throws -> URL {
+    public static func resolve(_ input: String, searchTemplate: String = defaultSearchTemplate) throws -> URL {
         let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { throw MobileBrowserInputError.empty }
 
@@ -380,15 +377,7 @@ public enum MobileBrowserInputRouter {
             return try validateWebURL(inferred)
         }
 
-        guard searchTemplate.contains("%@") else {
-            throw MobileBrowserInputError.invalidSearchTemplate
-        }
-        let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "+&="))
-        guard let encoded = value.addingPercentEncoding(withAllowedCharacters: allowed),
-              let searchURL = URL(string: searchTemplate.replacingOccurrences(of: "%@", with: encoded)) else {
-            throw MobileBrowserInputError.invalidSearchTemplate
-        }
-        return try validateWebURL(searchURL)
+        return try searchURL(value, searchTemplate: searchTemplate)
     }
 
     public static func validateWebURL(_ url: URL) throws -> URL {
