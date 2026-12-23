@@ -457,6 +457,11 @@ TEST_F(ProfileSyncServiceTest,
   task_environment_.FastForwardBy(base::Milliseconds(100));
   DrainBackend(&service);
 
+  // The same process session goes on; the store must not refuse it.
+  EXPECT_TRUE(service.initialized());
+  EXPECT_EQ(1, ReadActivePayloadCount(&service, DatabasePath(*profile),
+                                      EntityType::kDeviceSession,
+                                      "\"active\":true"));
   const std::optional<StoreCounts> reenabled_counts =
       ReadCounts(&service, DatabasePath(*profile));
   ASSERT_TRUE(reenabled_counts.has_value());
@@ -468,6 +473,29 @@ TEST_F(ProfileSyncServiceTest,
 
   service.DetachUiBridge(&bridge);
   service.Shutdown();
+}
+
+TEST_F(ProfileSyncServiceTest, QuitEndsTheSessionButOptOutWritesNothing) {
+  for (const bool opt_out : {false, true}) {
+    SCOPED_TRACE(opt_out);
+    std::unique_ptr<TestingProfile> profile = CreateProfile();
+    profile->GetPrefs()->SetBoolean(kSyncEnabledPref, true);
+    const base::FilePath path = DatabasePath(*profile);
+    ProfileSyncService service(profile.get());
+    DrainBackend(&service);
+    ASSERT_EQ(1, ReadActivePayloadCount(&service, path,
+                                        EntityType::kDeviceSession,
+                                        "\"active\":true"));
+    if (opt_out) {
+      service.SetSyncEnabled(false);
+    }
+    service.Shutdown();
+    DrainBackendRunner(&service);
+    EXPECT_EQ(opt_out ? 1 : 0,
+              ReadActivePayloadCount(&service, path,
+                                     EntityType::kDeviceSession,
+                                     "\"active\":true"));
+  }
 }
 
 TEST_F(ProfileSyncServiceTest,

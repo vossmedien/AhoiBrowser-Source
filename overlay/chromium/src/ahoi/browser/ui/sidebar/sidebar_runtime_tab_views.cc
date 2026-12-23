@@ -16,6 +16,7 @@
 #include "ahoi/browser/ui/sidebar/sidebar_runtime_tab_support.h"
 #include "ahoi/browser/ui/sidebar/sidebar_selection_slide.h"
 #include "ahoi/browser/ui/sidebar/sidebar_split_layout.h"
+#include "ahoi/browser/ui/sidebar/sidebar_split_paint.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tab_list_host.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tab_loading_bar.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tab_title_label.h"
@@ -209,15 +210,11 @@ namespace ahoi::sidebar {
     if (!color.has_value()) {
       return;
     }
-    gfx::RectF surface(GetLocalBounds());
-    if (surface.IsEmpty()) {
-      return;
+    // The split row paints the shared surface and its active pane.
+    if (parent() && (!active_ || dragging_ || multi_selected_)) {
+      PaintSidebarSplitPane(canvas, *this,
+                            internal::OpenTabSplitPaneBounds(*this), *color);
     }
-    const bool workspace_active =
-        !dragging_ && !multi_selected_ && (active_ || search_selected_);
-    appearance::PaintSidebarRowSurface(canvas, this, surface, 0.0f, *color,
-                                       workspace_active,
-                                       /*split_segment=*/true);
 }
 
   bool OpenTabRowView::OnMousePressed(const ui::MouseEvent& event) {
@@ -311,7 +308,12 @@ namespace ahoi::sidebar {
                                     unread_badge_text_);
     }
     if (HasFocus() && !dragging_) {
-      internal::PaintOpenTabFocusOutline(canvas, *this, is_split_segment_);
+      if (is_split_segment_ && parent()) {
+        PaintSidebarSplitPaneFocus(canvas, *this,
+                                   internal::OpenTabSplitPaneBounds(*this));
+      } else {
+        internal::PaintOpenTabFocusOutline(canvas, *this);
+      }
     }
     if (!drop_position_.has_value()) {
       return;

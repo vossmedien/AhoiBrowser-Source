@@ -40,6 +40,7 @@ public struct AhoiMobileBrowserView: View {
     @State var addressFocusRequest = 0
     /// A new-tab command has an editor, but no tab until it has a valid URL.
     @State var pendingNewTab: MobileNewTabRequest?
+    @State private var privateDraftID = UUID()
     @State var compactCollapsedFolders: Set<TreeNodeID> = []
     @State var tabSwitcherMode: MobileBrowsingMode = .normal
     /// The in-page find bar is page chrome, not a modal presentation: it keeps
@@ -88,7 +89,7 @@ public struct AhoiMobileBrowserView: View {
     public var body: some View {
         evidenceBoundLayer
             .mobileBrowserCommandRegistration(browserCommandActions, router: commandRouter)
-            .background(MobileWebExtensionPopupAnchor(browser: browser).frame(width: 1, height: 1))
+            .background(MobileExtensionPopupAnchor(center: browser.extensions).frame(width: 1, height: 1))
             .background(MobileBrowserKeyboardFocusAnchor(router: commandRouter).frame(width: 1, height: 1))
             .background(MobilePrivateSceneShield(
                 title: CompanionL10n.string("browser.private.cover.title", fallback: "Private browsing protected"),
@@ -104,6 +105,8 @@ public struct AhoiMobileBrowserView: View {
                 dismissPrivatePresentations: dismissPrivatePresentations).frame(width: 0, height: 0)
                 .id(ObjectIdentifier(privateLock)))
             .onChange(of: browser.privateTabs.count) { _, _ in privateLock.privateSessionChanged() }
+            .onChange(of: isPrivateDraftOpen) { _, open in privateLock.setPrivateDraft(privateDraftID, open: open) }
+            .onDisappear { privateLock.setPrivateDraft(privateDraftID, open: false) }
             // UIKit's feedback generators stay silent when System Haptics is
             // off in Settings > Sounds & Haptics.
             .sensoryFeedback(trigger: browser.tabFeedback) { _, feedback in
@@ -287,7 +290,7 @@ public struct AhoiMobileBrowserView: View {
     }
 
     var performanceReduceMotionOverride: Bool? {
-        MobileWebExtensionPopupAnchor.reduceMotionProbe ?? MobilePerformanceLaunchRequest.currentReduceMotionOverride
+        MobilePerformanceLaunchRequest.currentReduceMotionOverride
     }
 
     var isPerformanceRuntime: Bool {

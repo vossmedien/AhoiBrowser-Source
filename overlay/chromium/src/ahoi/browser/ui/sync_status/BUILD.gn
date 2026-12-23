@@ -1,0 +1,97 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+# The sentences for one sync state and the devices to show; no Views, so
+# Settings uses it too.
+source_set("sync_status_summary") {
+  sources = [
+    "sync_status_summary.cc",
+    "sync_status_summary.h",
+  ]
+  public_deps = [
+    "//ahoi/browser/sync",
+    "//base",
+  ]
+  deps = [
+    "//ahoi/browser/sync:sync_policy",
+    "//base:i18n",
+  ]
+}
+
+source_set("sync_status_panel") {
+  sources = [
+    "sync_status_panel.cc",
+    "sync_status_panel.h",
+  ]
+  public_deps = [
+    ":sync_status_summary",
+    "//base",
+    "//ui/views",
+  ]
+  deps = [
+    "//ahoi/browser/ui:visual_style",
+    "//base:i18n",
+    "//chrome/app/vector_icons",
+    "//components/vector_icons",
+    "//ui/accessibility",
+    "//ui/base",
+    "//ui/color",
+    "//ui/gfx",
+  ]
+}
+
+if (is_mac) {
+  # The toolbar's cloud with its panel.
+  source_set("sync_status_button") {
+    sources = [
+      "sync_status_button.cc",
+      "sync_status_button.h",
+    ]
+    public_deps = [ "//ui/views" ]
+    deps = [
+      ":sync_status_panel",
+      ":sync_status_summary",
+      "//ahoi/browser/sync:profile_sync_service",
+      "//ahoi/browser/ui:visual_style",
+      "//base",
+      "//base:i18n",
+      "//cc/paint",
+      "//chrome/browser/profiles:profile",
+      "//chrome/browser/ui/browser_window",
+      "//chrome/browser/ui/color:color_headers",
+      "//chrome/browser/ui/views/toolbar",
+      "//components/vector_icons",
+      "//ui/accessibility",
+      "//ui/base",
+      "//ui/color",
+      "//ui/compositor",
+      "//ui/gfx",
+    ]
+  }
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [ "sync_status_unittest.cc" ]
+  deps = [
+    ":sync_status_panel",
+    ":sync_status_summary",
+    "//base",
+    "//testing/gtest",
+    "//ui/views",
+    "//ui/views:test_support",
+  ]
+}
+
+test("ahoi_sync_status_unittests") {
+  sources = [ "run_all_unittests.cc" ]
+  deps = [
+    ":unit_tests",
+    "//mojo/core/embedder",
+    "//ui/resources:ui_test_pak",
+    "//ui/views:test_support",
+  ]
+  data_deps = [ "//ui/resources:ui_test_pak_data" ]
+}

@@ -40,7 +40,11 @@ void SidebarTreeView::OnFolderExpansionChanging(const base::Uuid& node_id,
 }
 
 void SidebarTreeView::PrepareFolderExit(size_t first_row, size_t count) {
-  if (!pending_folder_reveal_ || pending_folder_reveal_->expanded) {
+  const bool closing_folder =
+      pending_folder_reveal_ && !pending_folder_reveal_->expanded;
+  // Single rows that go away shrink where they are.
+  if (!closing_folder && (pending_folder_reveal_ || count > kMaxGrowingRows ||
+                          !CanAnimateRows())) {
     return;
   }
   // The splice has removed model rows but the last materialized indices still
@@ -56,7 +60,9 @@ void SidebarTreeView::PrepareFolderExit(size_t first_row, size_t count) {
     row->SetExiting(true);
     row->set_drag_controller(nullptr);
     gfx::Rect target = row->bounds();
-    target.set_y(pending_folder_reveal_->origin_y);
+    if (closing_folder) {
+      target.set_y(pending_folder_reveal_->origin_y);
+    }
     target.set_height(0);
     row_bounds_animator_.AnimateViewTo(row, target);
   }

@@ -1,0 +1,93 @@
+diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
+index 7c20ec1..4da6fdd 100644
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -16543,7 +16543,7 @@ Please help our engineers fix this problem. Tell us what happened right before y
+       </message>
+       <if expr="is_macosx">
+         <message name="IDS_WEBAUTHN_YOUR_CHROME_PROFILE" desc="Menu item text. The user selects this to use a hardware-based authentication mechanism that is built in to the computer, such as a fingerprint reader. The credential itself is stored in the Chrome profile, however, and this text emphasizes that.">
+-          Your Chrome profile
++          AhoiBrowser on this Mac
+         </message>
+       </if>
+       <message name="IDS_WEBAUTHN_TRANSPORT_INTERNAL" desc="Menu item text. The user selects this to use a hardware-based authentication mechanism that is built in to the computer, such as a fingerprint reader.">
+@@ -16633,7 +16633,7 @@ Please help our engineers fix this problem. Tell us what happened right before y
+ 
+       <if expr="is_macosx">
+         <message name="IDS_WEBAUTHN_BLUETOOTH_PERMISSION" desc="Body text in a dialog that appears when the user has requested some function that depends on Bluetooth, but Chrome doesn't have permission to use Bluetooth. The action on this dialog is a button that will open the macOS System Settings so that the user can grant permission.">
+-          Chrome needs permission to use Bluetooth to connect to your device
++          AhoiBrowser needs permission to use Bluetooth to connect to your device
+         </message>
+       </if>
+ 
+@@ -16809,7 +16809,7 @@ Please help our engineers fix this problem. Tell us what happened right before y
+         On other devices
+       </message>
+       <message name="IDS_WEBAUTHN_SOURCE_CHROME_PROFILE" desc="The subtitle shown in a button that lets the user select a passkey to sign in, indicating that the passkey resides in the user's Chrome Profile.">
+-        Your Chrome profile
++        AhoiBrowser on this Mac
+       </message>
+       <message name="IDS_WEBAUTHN_SOURCE_ICLOUD_KEYCHAIN" desc="The subtitle shown in a button that lets the user select a passkey to sign in, indicating that the passkey resides in Apple Passwords. Apple Passwords is an Apple brand and should be translated the same as it is in Apple devices. If you edit the language code in https://support.apple.com/es-es/104955 you can see how Apple translates it in several languages. ('Passwords' is usually localized.)">
+         Apple Passwords
+diff --git a/chrome/app/password_manager_ui_strings.grdp b/chrome/app/password_manager_ui_strings.grdp
+index 5c48b5f..181ca3a 100644
+--- a/chrome/app/password_manager_ui_strings.grdp
++++ b/chrome/app/password_manager_ui_strings.grdp
+@@ -706,7 +706,7 @@
+   </message>
+   <if expr="is_macosx">
+     <message name="IDS_PASSWORD_MANAGER_UI_MANAGE_PASSKEYS_FROM_PROFILE_LABEL" desc="The label on a row that a user can click in order to see and delete passkeys saved on their computer. For consistency, the word 'passkey' is in the glossary with translations already suggested.">
+-      Manage passkeys in your Chrome profile
++      Manage passkeys saved by AhoiBrowser
+     </message>
+   </if>
+   <if expr="is_win">
+diff --git a/chrome/app/resources/generated_resources_de.xtb b/chrome/app/resources/generated_resources_de.xtb
+index 112f2f8..e25d3de 100644
+--- a/chrome/app/resources/generated_resources_de.xtb
++++ b/chrome/app/resources/generated_resources_de.xtb
+@@ -918,7 +918,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
+ <translation id="1994173015038366702">Website-URL</translation>
+ <translation id="1995916364271252349">Festlegen, welche Informationen Websites nutzen und anzeigen dürfen (z. B. Standort, Kamera, Pop-ups)</translation>
+ <translation id="199610894463449797">{0,plural, =1{Dieses Profil schließen}other{Dieses Profil schließen (# Fenster)}}</translation>
+-<translation id="1997433994358798851">Chrome benötigt eine Berechtigung, um sich mit deinem Gerät über Bluetooth zu verbinden</translation>
++<translation id="8355784176830630759">AhoiBrowser benötigt eine Berechtigung, um sich mit deinem Gerät über Bluetooth zu verbinden</translation>
+ <translation id="1997616988432401742">Meine Zertifikate</translation>
+ <translation id="1998715278591719161">Dürfen deine Handbewegungen verfolgen</translation>
+ <translation id="1999115740519098545">Beim Start</translation>
+@@ -6807,7 +6807,7 @@ Speichere deine Schlüsseldatei an einem sicheren Ort. Du benötigst die Datei,
+ <translation id="8461572080432076264">Seiteninhalt vorlesen</translation>
+ <translation id="8461973047386722744">Keine Passwörter gefunden</translation>
+ <translation id="846205103980293931">{NUM_TABS,plural, =1{Listenfeld mit 1 Element}other{Listenfeld mit {NUM_TABS} Elementen}}</translation>
+-<translation id="8463348458784127076">Passkeys in meinem Chrome-Profil verwalten</translation>
++<translation id="7916418559794100664">Von AhoiBrowser gespeicherte Passkeys verwalten</translation>
+ <translation id="8463955938112983119"><ph name="PLUGIN_NAME" /> deaktiviert.</translation>
+ <translation id="846399539692727039">ChromeOS Flex-Diagnose durchführen</translation>
+ <translation id="8465252176946159372">Ungültig</translation>
+@@ -7013,7 +7013,7 @@ Speichere deine Schlüsseldatei an einem sicheren Ort. Du benötigst die Datei,
+ <translation id="8678933587484842200">Wie soll diese Anwendung gestartet werden?</translation>
+ <translation id="8681886425883659911">Werbung auf Websites, die bekanntermaßen aufdringliche oder irreführende Anzeigen präsentieren, wird blockiert</translation>
+ <translation id="8683720831806477407">Updater-Anwendungsbereich</translation>
+-<translation id="8685540043423825702">Mein Chrome-Profil</translation>
++<translation id="8106680817924122915">AhoiBrowser auf diesem Mac</translation>
+ <translation id="8685882652128627032">Klicken, um das Dialogfeld „Website-Suchmaschine hinzufügen“ zu öffnen</translation>
+ <translation id="8687103160920393343">„<ph name="FILE_NAME" />“ abbrechen</translation>
+ <translation id="8687774873995698516"><ph name="HOST" /> immer daran hindern, Kennungen zum Wiedergeben geschützter Inhalte zu verwenden</translation>
+diff --git a/chrome/browser/webauthn/chrome_web_authentication_delegate.cc b/chrome/browser/webauthn/chrome_web_authentication_delegate.cc
+index b446fbb..db8fcc2 100644
+--- a/chrome/browser/webauthn/chrome_web_authentication_delegate.cc
++++ b/chrome/browser/webauthn/chrome_web_authentication_delegate.cc
+@@ -393,8 +393,11 @@ void ChromeWebAuthenticationDelegate::UpdateUserPasskeys(
+ ChromeWebAuthenticationDelegate::TouchIdAuthenticatorConfig
+ ChromeWebAuthenticationDelegate::TouchIdAuthenticatorConfigForProfile(
+     Profile* profile) {
+-  constexpr char kKeychainAccessGroup[] =
+-      MAC_TEAM_IDENTIFIER_STRING "." MAC_BUNDLE_IDENTIFIER_STRING ".webauthn";
++  // Ahoi: the group of its own from config/macos-entitlements.json. Upstream
++  // builds the name from a Team ID that the Ahoi branding leaves empty, because
++  // it also names groups of features Ahoi does not sign for. A build signed
++  // without the group offers no passkeys on this Mac.
++  constexpr char kKeychainAccessGroup[] = "ABCDE12345.app.ahoibrowser.webauthn";
+ 
+   std::string metadata_secret = profile->GetPrefs()->GetString(
+       webauthn::pref_names::kWebAuthnTouchIdMetadataSecretPrefName);

@@ -381,6 +381,11 @@ void CloudKitSyncProviderMac::CancelPendingOperations() {
   core_->CancelPendingOperations();
 }
 
+bool CloudKitSyncProviderMac::SendBeforeExit(const SyncChange& change,
+                                             base::TimeDelta timeout) {
+  return core_->SendBeforeExit(change, timeout);
+}
+
 void CloudKitSyncProviderMac::SetIncomingCallback(IncomingCallback callback) {
   core_->SetIncomingCallback(std::move(callback));
 }

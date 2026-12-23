@@ -19,6 +19,9 @@ constexpr bool IsChromeAccountSyncSupported() {
 
 inline constexpr base::TimeDelta kTombstoneRetention = base::Days(30);
 inline constexpr base::TimeDelta kSessionHeartbeatInterval = base::Minutes(5);
+// Quitting waits at most this long to tell the other devices. Windows are gone
+// by then; a crash or a lost connection still ends in the expiry below.
+inline constexpr base::TimeDelta kSessionEndSendTimeout = base::Seconds(3);
 inline constexpr base::TimeDelta kRemoteSessionActionableAge =
     base::Minutes(15);
 inline constexpr base::TimeDelta kRemoteSessionVisibleAge = base::Days(7);

@@ -203,6 +203,8 @@ void BrowserSidebarHostView::ShowOpenTabContextMenu(
                                 has_move_menu)) {
     spec.move_to = context_move_menu_model_.get();
   }
+  context_.site_group_model = site_groups_->CreateTabMenu(tab.get());
+  spec.site_group = context_.site_group_model.get();
   spec.destructive_color =
       GetColorProvider()->GetColor(visual_style::kErrorText);
   BuildTabMenu(spec, tab_menu_model, context_.tab_submenus, this,
@@ -225,6 +227,7 @@ void BrowserSidebarHostView::ShowOpenTabContextMenu(
   context_.model.reset();
   context_.tab_submenus = {};
   context_.split_arrange_model.reset();
+  context_.site_group_model.reset();
   context_move_menu_model_.reset();
   context_move_submenu_models_.clear();
   context_.move_destinations.clear();

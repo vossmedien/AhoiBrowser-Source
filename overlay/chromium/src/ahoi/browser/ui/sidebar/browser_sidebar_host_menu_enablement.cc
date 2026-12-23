@@ -142,6 +142,7 @@ bool BrowserSidebarHostView::IsCommandIdEnabled(int command_id) const {
       case kGoToSavedHome:
       case kHomeAddressMenu:
       case kTabMoreMenu:
+      case kSiteGroupMenu:
       case kCopyActivePageLink:
       case kCopyActivePageMarkdownLink:
       case kOpenActivePageInReadingMode:

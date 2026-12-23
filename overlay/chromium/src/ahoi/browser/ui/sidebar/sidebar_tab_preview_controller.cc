@@ -5,6 +5,7 @@
 
 #include <utility>
 
+#include "ahoi/browser/ui/motion/motion_tokens.h"
 #include "ahoi/browser/ui/sidebar/sidebar_drag_image.h"
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/functional/bind.h"
@@ -358,7 +359,18 @@ void SidebarTabPreviewController::UpdateBubble(
       base::IgnoreArgs<views::Widget::ClosedReason>(
           base::BindOnce(&SidebarTabPreviewController::OnBubbleClosed,
                          weak_ptr_factory_.GetWeakPtr())));
-  bubble_widget_->ShowInactive();
+  // Fades in where nothing was showing. The next row's card replaces the last
+  // one at once, so moving along the rows does not flicker.
+  if (base::TimeTicks::Now() - last_closed_ < motion::kQuick) {
+    bubble_widget_->ShowInactive();
+    return;
+  }
+  fade_ = std::make_unique<views::WidgetFadeAnimator>(bubble_widget_.get());
+  fade_->set_fade_in_duration(motion::kQuick);
+  fade_->set_tween_type(motion::kEaseOut);
+  fade_->set_show_type(
+      views::WidgetFadeAnimator::WidgetShowType::kShowInactive);
+  fade_->FadeIn();
 }
 
 void SidebarTabPreviewController::CloseBubble() {
@@ -375,6 +387,8 @@ void SidebarTabPreviewController::OnBubbleClosed() {
   preview_image_view_ = nullptr;
   shown_actions_.clear();
   card_hovered_ = false;
+  fade_.reset();
+  last_closed_ = base::TimeTicks::Now();
   // The delegate must outlive the Widget. Reset in that exact order; this is
   // the close callback contract for CLIENT_OWNS_WIDGET.
   bubble_widget_.reset();

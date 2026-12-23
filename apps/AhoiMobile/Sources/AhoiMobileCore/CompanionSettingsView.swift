@@ -9,6 +9,7 @@ public struct CompanionSettingsView: View {
     @Binding private var syncEnabled: Bool
     @AppStorage(MobileBrowserPreferences.harborHapticsKey) private var haptics = true
     private let contentBlocker: MobileContentBlocker?
+    private let extensions: MobileExtensionCenter?
     @Environment(\.dismiss) private var dismiss
 
     public init(model: CompanionAppModel, syncEnabled: Binding<Bool>) {
@@ -17,8 +18,12 @@ public struct CompanionSettingsView: View {
 
     /// Without a browser beside it (the stand-alone library) there is no
     /// content blocker to configure.
-    init(model: CompanionAppModel, syncEnabled: Binding<Bool>, contentBlocker: MobileContentBlocker?) {
+    init(
+        model: CompanionAppModel, syncEnabled: Binding<Bool>, contentBlocker: MobileContentBlocker?,
+        extensions: MobileExtensionCenter? = nil
+    ) {
         self.model = model
+        self.extensions = extensions
         self.contentBlocker = contentBlocker
         self._syncEnabled = syncEnabled
     }
@@ -28,6 +33,17 @@ public struct CompanionSettingsView: View {
             Form {
                 CompanionBrowserSettingsSection(model: model, contentBlocker: contentBlocker)
                 MobilePrivateLockSettingsSection(lock: model.privateSessionLock)
+                if let extensions {
+                    Section {
+                        NavigationLink {
+                            MobileExtensionSettingsView(center: extensions)
+                        } label: {
+                            Label(CompanionL10n.string("extensions.title", fallback: "Extensions"),
+                                  systemImage: "puzzlepiece.extension")
+                        }
+                        .accessibilityIdentifier("settings.extensions.link")
+                    }
+                }
                 Section {
                     NavigationLink { MobileBrowserGuide() } label: {
                         Label(MobileBrowserGuide.title, systemImage: "book")

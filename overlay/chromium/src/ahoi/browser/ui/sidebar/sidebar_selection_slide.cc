@@ -73,8 +73,7 @@ void SidebarSelectionSlide::Paint(gfx::Canvas* canvas) {
       visual_style::kSidebarTabRowHorizontalInset));
   appearance::PaintSidebarRowSurface(
       canvas, &*list_, bounds, visual_style::kSidebarTabCornerRadius,
-      visual_style::kSelectedSurface, /*active_workspace_pill=*/true,
-      /*split_segment=*/false);
+      visual_style::kSelectedSurface, /*active_workspace_pill=*/true);
 }
 
 void SidebarSelectionSlide::AnimationProgressed(const gfx::Animation*) {

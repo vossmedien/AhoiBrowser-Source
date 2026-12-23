@@ -4491,3 +4491,62 @@ patch therefore takes the whole branch 8195 series in upstream order:
 
 Same license and exclusions as patch 0306. Drop it with the first pin that
 contains the series.
+
+## `0308-ahoi-live-preview-registration.patch`
+
+- **Owner:** Desktop, live preview of local tabs between the user's own Macs
+  (23 December 2026, `ahoi/browser/live_preview`).
+- **Change:** Creates the profile service, allows its preference in the settings
+  page, gives the bar in a shown tab its identifier and access to the gate for
+  bars, registers the page `chrome://ahoi-live-preview` with the other internal
+  pages, and declares the Bonjour type `_ahoi-tab._tcp` with a reason for the
+  local network prompt of macOS.
+- **Tests:** `ahoi_live_preview_unittests`, `ahoi_page_test.ts`.
+- **Rebase/removal:** low; single lines next to existing Ahoi entries. The
+  identifier follows the one of `0114`.
+
+## `0309-ahoi-site-groups-settings-card.patch`
+
+- **Owner:** Desktop, website groups in the sidebar
+  (23 December 2026, `ahoi/browser/ui/site_groups`).
+- **Change:** Adds the two files of the settings card "Website-Gruppen" to the
+  file list of the settings page.
+- **Tests:** `ahoi_settings_private_unittests`, `ahoi_page_test.ts`.
+- **Rebase/removal:** low; two lines in the Ahoi block of `0001n`.
+
+## `0310-ahoi-toolbar-sync-status.patch`
+
+- **Owner:** Desktop, sync state in the toolbar
+  (23 December 2026, `ahoi/browser/ui/sync_status`).
+- **Change:** Adds Ahoi's cloud button before the profile button. The button
+  hides itself while Ahoi Sync is off and does not exist in private windows.
+- **Tests:** `ahoi_sync_status_unittests`.
+- **Rebase/removal:** low; one block in `ToolbarView::Init()` like the pin of
+  `0034`.
+
+## `0311-ahoi-pin-split-and-preview-motion.patch`
+
+- **Owner:** Desktop, motion (`docs/design/2026-11-22-bewegung/README.md`,
+  packages M2, M3 and M6; 23 December 2026).
+- **Change:** Pinning or releasing the sidebar moves margins, corner radius and
+  the width taken from the page through `SidebarDockMorph` instead of switching
+  them. Opening or closing a split moves the panes through `SplitPaneMorph`;
+  switching to a tab that is already split does not move. The ⌘-scroll label
+  fades through `ahoi::motion::FadeIn/FadeOut`.
+- **Reduced motion:** the sidebar and the panes change at once; a joining pane
+  and the label keep a 120 ms crossfade.
+- **Tests:** `sidebar_dock_morph_unittest.cc`, `split_pane_morph_unittest.cc`.
+
+## `0312-ahoi-passkeys-on-this-mac.patch`
+
+- **Owner:** Desktop, passkeys (#15, 23 December 2026).
+- **Change:** Names Ahoi's own Keychain group for Chromium's Touch ID
+  authenticator, so a passkey can be created and used on this Mac with Touch ID
+  or the login password. The key lives in the Secure Enclave and is not synced.
+  The dialogs call this place "AhoiBrowser on this Mac" instead of "Your Chrome
+  profile"; German is translated, other languages show English.
+- **Signing:** `config/macos-entitlements.json` carries the same group. The team
+  wildcard of both provisioning profiles already covers it; Apple's browser
+  passkey entitlement is not needed for this path, only for iCloud Keychain.
+- **Tests:** `tests/repository/test_macos_entitlements.py` and the ceremony in the
+  signed app.

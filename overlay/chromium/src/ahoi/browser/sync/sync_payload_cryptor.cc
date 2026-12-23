@@ -12,6 +12,7 @@
 #include "base/rand_util.h"
 #include "base/values.h"
 #include "crypto/aead.h"
+#include "crypto/hmac.h"
 
 namespace ahoi::sync {
 namespace {
@@ -19,8 +20,22 @@ namespace {
 constexpr size_t kKeySize = 32;
 constexpr size_t kNonceSize = 12;
 constexpr char kAlgorithm[] = "AES-256-GCM";
+constexpr std::string_view kLinkKeyPurpose = "ahoi-device-link-v1";
 
 }  // namespace
+
+std::optional<std::array<uint8_t, 32>> SyncPayloadCryptor::DeriveLinkKey()
+    const {
+  return std::nullopt;
+}
+
+std::optional<std::array<uint8_t, 32>>
+Aes256GcmSyncPayloadCryptor::DeriveLinkKey() const {
+  if (key_.size() != kKeySize) {
+    return std::nullopt;
+  }
+  return crypto::hmac::SignSha256(key_, base::as_byte_span(kLinkKeyPurpose));
+}
 
 Aes256GcmSyncPayloadCryptor::Aes256GcmSyncPayloadCryptor(
     std::vector<uint8_t> key,

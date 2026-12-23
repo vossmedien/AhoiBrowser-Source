@@ -35,6 +35,8 @@ TEST(SidebarMenuBuildersTest, OpenAndSavedTabsShareOneMenu) {
   open.page_actions = true;
   open.split = true;
   open.move_to = &move_to;
+  ui::SimpleMenuModel site_group(nullptr);
+  open.site_group = &site_group;
   menus::ActionMenuModel open_menu(nullptr);
   TabMenuSubmenus open_submenus;
   BuildTabMenu(open, open_menu, open_submenus, nullptr, SK_ColorBLACK);
@@ -67,7 +69,8 @@ TEST(SidebarMenuBuildersTest, OpenAndSavedTabsShareOneMenu) {
   EXPECT_EQ((std::vector<int>{kHomeAddressMenu, -1, kCopyActivePageMarkdownLink,
                               kOpenActivePageInReadingMode, -1, kSleepTab,
                               kToggleNeverSleep, -1, kCreateGroupAroundNode,
-                              kDuplicateNode, kRenameNode, kKeepOpenOnly}),
+                              kSiteGroupMenu, kDuplicateNode, kRenameNode,
+                              kKeepOpenOnly}),
             CommandIds(*saved_submenus.more));
   EXPECT_TRUE(menus::HasUniformIconGroups(*saved_submenus.more));
   // Only the trash is destructive: red label and icon, at the very end.

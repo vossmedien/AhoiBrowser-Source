@@ -534,6 +534,10 @@ struct DeviceTabsSnapshot {
   std::vector<WorkspaceRecord> workspaces;
   std::vector<RemoteTabRecord> local_tabs;
   std::vector<RemoteTabRecord> remote_tabs;
+  // Sorted, unique pages another device still lists as open. This includes
+  // devices that are offline or quit with the tab open, whose rows are not in
+  // `remote_tabs`. A temporary page missing here was closed over there.
+  std::vector<base::Uuid> remote_open_page_ids;
 
   friend bool operator==(const DeviceTabsSnapshot&,
                          const DeviceTabsSnapshot&) = default;

@@ -141,6 +141,8 @@ class SidebarTreeRowView final : public views::View,
   gfx::Rect MediaIndicatorBounds() const;
   gfx::Rect TrailingActionBounds() const;
   void UpdateTitleBounds();
+  // The title of a pane gives way to what its trailing slot shows.
+  void UpdateSplitTitleBounds();
   void ConfigureRenameEditor();
   void OnViewBlurred(views::View* observed_view) override;
   bool ShouldShowTrailingAction() const;

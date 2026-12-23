@@ -13,6 +13,7 @@ class TabInterface;
 namespace gfx {
 class Canvas;
 class Rect;
+class RectF;
 }
 
 namespace views {
@@ -45,11 +46,12 @@ void PaintUnreadTabBadge(gfx::Canvas* canvas,
                          const gfx::Rect& status_bounds,
                          const std::u16string& text);
 
-// Keyboard and reveal focus of an open tab row, visible like the favorite
-// tile's ring: the rounded row surface, or the flat cell of a split segment.
-void PaintOpenTabFocusOutline(gfx::Canvas* canvas,
-                              const views::View& row,
-                              bool split_segment);
+// The cell of a split pane in the row's own coordinates.
+gfx::RectF OpenTabSplitPaneBounds(const views::View& row);
+
+// Keyboard and reveal focus of an ordinary open tab row, visible like the
+// favorite tile's ring.
+void PaintOpenTabFocusOutline(gfx::Canvas* canvas, const views::View& row);
 
 }  // namespace ahoi::sidebar::internal
 

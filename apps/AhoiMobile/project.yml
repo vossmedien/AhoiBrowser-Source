@@ -27,19 +27,10 @@ targets:
     platform: iOS
     sources:
       - path: Sources/AhoiMobileCore
-        excludes:
-          - WebExtensionSpike
-    # MOB-EXT-01 (ADR 0012 §4) is a DEBUG-only diagnostic: its unpacked test
-    # extension reaches the framework bundle only in debug configurations, so a
-    # release bundle never carries it. See scripts/copy-extension-spike.sh.
     postBuildScripts:
       - name: Ahoi Content Blocker (development)
         script: |
           "$SRCROOT/scripts/prepare-content-blocker.sh"
-        basedOnDependencyAnalysis: false
-      - name: Mobile extension spike (debug only)
-        script: |
-          "$SRCROOT/scripts/copy-extension-spike.sh"
         basedOnDependencyAnalysis: false
     dependencies:
       - package: AhoiCloudKitSpike

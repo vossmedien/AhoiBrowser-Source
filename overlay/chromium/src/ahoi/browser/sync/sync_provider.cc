@@ -50,6 +50,11 @@ std::string SyncProvider::GetKeySetupIssue() {
 
 void SyncProvider::CancelPendingOperations() {}
 
+bool SyncProvider::SendBeforeExit(const SyncChange& change,
+                                  base::TimeDelta timeout) {
+  return false;
+}
+
 bool SyncProvider::IsAccountTransitionPending() {
   return false;
 }

@@ -31,10 +31,12 @@ enum class Event {
   kTabTreeRecovered,
   kTabTreeNeedsRecovery,
   kTabTreeTooNew,
+  kFileOnOtherDevice,
+  kInternalPageOnOtherDevice,
 };
 
-// The visible text. `detail` is a Workspace or file name where the event has
-// one; `count` is the number of tabs or folders an action affected.
+// The visible text. `detail` is a Workspace, file or device name where the event
+// has one; `count` is the number of tabs or folders an action affected.
 std::u16string Message(Event event,
                        const std::u16string& detail = std::u16string(),
                        size_t count = 1);

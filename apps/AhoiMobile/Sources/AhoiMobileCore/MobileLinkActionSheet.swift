@@ -86,7 +86,7 @@ struct MobileLinkActionSheet: View {
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.trailing)
                     .lineLimit(3)
-                    .textSelection(.enabled)
+                    .selectableText(isPrivate: link.sourceMode == .privateBrowsing)
             } label: {
                 Label(
                     CompanionL10n.string(
@@ -241,7 +241,10 @@ struct MobileLinkActionSheet: View {
             fallback: "Use Link"
         )) {
             Button {
-                UIPasteboard.general.url = MobilePageLink.withoutTrackingParameters(link.url)
+                MobilePasteboard.copy(
+                    MobilePageLink.withoutTrackingParameters(link.url),
+                    isPrivate: link.sourceMode == .privateBrowsing
+                )
                 finish()
             } label: {
                 Label(

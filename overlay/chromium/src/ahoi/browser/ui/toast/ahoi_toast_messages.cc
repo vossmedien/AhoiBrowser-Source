@@ -27,6 +27,15 @@ std::u16string Tabs(size_t count) {
                           (German() ? u" Tabs" : u" tabs");
 }
 
+std::u16string OnlyOnDevice(std::u16string subject,
+                            const std::u16string& device) {
+  return subject + (device.empty()
+                        ? Text(" lässt sich nur auf dem anderen Gerät öffnen",
+                               " only opens on the other device")
+                        : Text(" lässt sich nur auf „", " only opens on “") +
+                              device + Text("“ öffnen", "”"));
+}
+
 }  // namespace
 
 std::u16string Message(Event event,
@@ -66,6 +75,10 @@ std::u16string Message(Event event,
     case Event::kTabTreeTooNew:
       return Text("Seitenleiste stammt aus einer neueren Ahoi-Version",
                   "Sidebar belongs to a newer Ahoi version");
+    case Event::kFileOnOtherDevice:
+      return OnlyOnDevice(Text("Diese Datei", "This file"), detail);
+    case Event::kInternalPageOnOtherDevice:
+      return OnlyOnDevice(Text("Diese Seite", "This page"), detail);
   }
 }
 
@@ -90,6 +103,9 @@ const gfx::VectorIcon& Icon(Event event) {
     case Event::kTabTreeNeedsRecovery:
     case Event::kTabTreeTooNew:
       return vector_icons::kCloseIcon;
+    case Event::kFileOnOtherDevice:
+    case Event::kInternalPageOnOtherDevice:
+      return vector_icons::kDevicesIcon;
   }
 }
 

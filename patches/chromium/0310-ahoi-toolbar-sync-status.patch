@@ -1,0 +1,37 @@
+diff --git a/chrome/browser/ui/views/toolbar/BUILD.gn b/chrome/browser/ui/views/toolbar/BUILD.gn
+index 54ef04a..1649f43 100644
+--- a/chrome/browser/ui/views/toolbar/BUILD.gn
++++ b/chrome/browser/ui/views/toolbar/BUILD.gn
+@@ -231,6 +231,7 @@ source_set("impl") {
+   deps = [
+     ":toolbar",
+     "//ahoi/browser/ui/shell:navigation_pin_button",
++    "//ahoi/browser/ui/sync_status:sync_status_button",
+     "//base:i18n",
+     "//build:branding_buildflags",
+     "//cc/paint",
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+index a10a9ae..75a84a6 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+@@ -9,6 +9,7 @@
+ #include <utility>
+ 
+ #include "ahoi/browser/ui/shell/navigation_pin_button.h"
++#include "ahoi/browser/ui/sync_status/sync_status_button.h"
+ #include "base/command_line.h"
+ #include "base/containers/fixed_flat_map.h"
+ #include "base/feature_list.h"
+@@ -632,6 +633,12 @@ void ToolbarView::Init() {
+     UpdateGlicButtonVisibility();
+   }
+ 
++  if (browser_view_->IsAhoiBrowserSurface()) {
++    if (auto sync_button = ahoi::CreateSyncStatusButton(browser_)) {
++      AddChildView(std::move(sync_button));
++    }
++  }
++
+   if (!features::IsWebUIAvatarButtonEnabled()) {
+     avatar_ = AddChildView(std::make_unique<AvatarToolbarButton>(browser_));
+     bool show_avatar_toolbar_button =

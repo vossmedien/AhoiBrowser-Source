@@ -49,6 +49,26 @@ TEST_F(SiteGroupPrefsTest, RejectedDocumentsFallBackToDefaults) {
   EXPECT_EQ(DefaultSettings(), GetSiteGroupSettings(prefs_));
 }
 
+TEST_F(SiteGroupPrefsTest, IsOffUntilTheUserTurnsItOn) {
+  EXPECT_FALSE(AreSiteGroupsEnabled(prefs_));
+  prefs_.SetBoolean(kSiteGroupsEnabledPref, true);
+  EXPECT_TRUE(AreSiteGroupsEnabled(prefs_));
+}
+
+TEST_F(SiteGroupPrefsTest, RemembersClosedGroupsPerSpace) {
+  SetSiteGroupCollapsed(prefs_, "space-a", "base-youtube", true);
+  SetSiteGroupCollapsed(prefs_, "space-b", "auto:example.org", true);
+  EXPECT_TRUE(IsSiteGroupCollapsed(prefs_, "space-a", "base-youtube"));
+  EXPECT_FALSE(IsSiteGroupCollapsed(prefs_, "space-b", "base-youtube"));
+
+  ForgetCollapsedSiteGroups(prefs_, {"space-b"});
+  EXPECT_FALSE(IsSiteGroupCollapsed(prefs_, "space-a", "base-youtube"));
+  EXPECT_TRUE(IsSiteGroupCollapsed(prefs_, "space-b", "auto:example.org"));
+
+  SetSiteGroupCollapsed(prefs_, "space-b", "auto:example.org", false);
+  EXPECT_TRUE(prefs_.GetList(kSiteGroupsCollapsedPref).empty());
+}
+
 TEST_F(SiteGroupPrefsTest, UnregisteredProfileReadsDefaults) {
   sync_preferences::TestingPrefServiceSyncable bare;
   EXPECT_EQ(DefaultSettings(), GetSiteGroupSettings(bare));

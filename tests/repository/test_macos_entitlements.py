@@ -253,6 +253,7 @@ class MacOSEntitlementPolicyTests(unittest.TestCase):
                     [
                         "ABCDE12345.app.ahoibrowser.sync",
                         "ABCDE12345.app.ahoibrowser.commands",
+                        "ABCDE12345.app.ahoibrowser.webauthn",
                     ],
                     expected["keychain-access-groups"],
                 )
@@ -436,6 +437,7 @@ class MacOSEntitlementPolicyTests(unittest.TestCase):
                 "keychainAccessGroups": [
                     "ABCDE12345.app.ahoibrowser.sync",
                     "ABCDE12345.app.ahoibrowser.commands",
+                    "ABCDE12345.app.ahoibrowser.webauthn",
                 ],
                 "cloudKitEnvironment": "Development",
                 "apsEnvironment": "development",

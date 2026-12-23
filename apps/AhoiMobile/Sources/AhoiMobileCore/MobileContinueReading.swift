@@ -235,9 +235,7 @@ public enum MobileContinueReading {
 
     private static func permittedSourceURL(_ url: URL?) -> URL? {
         guard let safeURL = MobilePageLink.safeURL(url),
-              let host = safeURL.host?.lowercased(),
-              host != "localhost", !host.hasSuffix(".local"),
-              !isPrivateAddress(host),
+              isPublicHost(safeURL.host(percentEncoded: true)),
               !containsSensitiveTerm(safeURL.path) else { return nil }
         return MobilePageLink.withoutTrackingParameters(safeURL)
     }
@@ -271,16 +269,40 @@ public enum MobileContinueReading {
         return components.url
     }
 
-    private static func isPrivateAddress(_ host: String) -> Bool {
-        // Literal IPv6 is not needed for a cross-device reading link. Rejecting
-        // it avoids accidentally disclosing a local ULA or link-local address.
-        if host.contains(":") { return true }
-        let octets = host.split(separator: ".").compactMap { UInt8($0) }
-        guard octets.count == 4 else { return false }
-        return octets[0] == 10 || octets[0] == 127 ||
-            (octets[0] == 172 && (16...31).contains(octets[1])) ||
-            (octets[0] == 192 && octets[1] == 168) ||
-            (octets[0] == 169 && octets[1] == 254)
+    /// Names that only resolve in a local network, next to `.home.arpa`.
+    private static let localTopLevelNames: Set<String> = [
+        "corp", "home", "internal", "intranet", "invalid", "lan", "local",
+        "localdomain", "localhost", "private", "test",
+    ]
+
+    /// A reading link leaves this device, so it must not name a machine in the
+    /// local network. Anything unusual counts as local: one-word names, IPv6 and
+    /// every shortened, octal or hexadecimal spelling of an IPv4 address.
+    static func isPublicHost(_ value: String?) -> Bool {
+        guard var host = value?.lowercased() else { return false }
+        // A fully qualified "localhost." is the same machine as "localhost".
+        while host.hasSuffix(".") { host.removeLast() }
+        guard host.unicodeScalars.allSatisfy({
+            $0.isASCII && ($0.properties.isAlphabetic || $0.properties.numericType != nil || "-_.".unicodeScalars.contains($0))
+        }) else { return false }
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+        guard labels.count > 1, !labels.contains(""), let last = labels.last else { return false }
+        if last.first?.isNumber == true {
+            let octets = labels.compactMap { label in UInt8(label).flatMap { String($0) == label ? $0 : nil } }
+            guard octets.count == 4, labels.count == 4 else { return false }
+            return isPublicAddress(octets)
+        }
+        return !localTopLevelNames.contains(last) && host != "home.arpa" && !host.hasSuffix(".home.arpa")
+    }
+
+    private static func isPublicAddress(_ octets: [UInt8]) -> Bool {
+        switch (octets[0], octets[1]) {
+        case (0, _), (10, _), (127, _), (224..., _),
+             (100, 64...127), (169, 254), (172, 16...31), (192, 168), (198, 18...19):
+            false
+        case (192, 0): octets[2] != 0
+        default: true
+        }
     }
 
     private static func containsSensitiveTerm(_ value: String) -> Bool {

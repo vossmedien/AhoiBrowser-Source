@@ -6,6 +6,7 @@
 #include <ostream>
 #include <utility>
 
+#include "ahoi/browser/tab_tree/shared_settings_page.h"
 #include "ahoi/browser/tab_tree/shared_tab_target_policy.h"
 #include "base/strings/utf_string_conversions.h"
 
@@ -107,7 +108,13 @@ void InitializeSavedHome(TreeNode* node) {
 std::u16string GetSharedPageTitle(const TreeNode& node) {
   const auto target = GetSharedPageTarget(node);
   if (target && target->kind == SharedTabTargetKind::kLocalOnly) {
-    return u"Local page";
+    // Here the native address is known; elsewhere only the shared name is.
+    const auto settings = node.url.is_empty()
+                              ? SettingsPageForSharedTitle(node.title)
+                              : SettingsPageForUrl(node.url);
+    return target->local_scheme == "chrome" && settings
+               ? std::u16string(SharedSettingsPageTitle(*settings))
+               : u"Local page";
   }
   if (target && target->kind == SharedTabTargetKind::kNewTab) {
     return u"New tab";

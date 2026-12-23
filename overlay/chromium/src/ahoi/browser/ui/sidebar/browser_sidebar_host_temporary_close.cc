@@ -1,6 +1,7 @@
 // Copyright 2026 The AhoiBrowser Authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <set>
@@ -88,6 +89,8 @@ BrowserSidebarHostView::CollectUnopenedRemoteTemporaryNodeIds(
         .created_on_other_device =
             creator.has_value() && profile_sync_service_ &&
             *creator != profile_sync_service_->local_device_id(),
+        .open_on_other_device = std::ranges::binary_search(
+            device_tabs_snapshot_.remote_open_page_ids, node.id),
         .restored_from_archive = restored_archive_pages.contains(node.id)};
     if (ShouldDeleteUnopenedRemoteTemporaryPageOnCloseAll(
             node, facts, has_remote_presence)) {
@@ -152,9 +155,18 @@ void BrowserSidebarHostView::CloseAllTemporaryTabs(const ui::Event&) {
       tabs_to_close.push_back(tab->GetWeakPtr());
     }
   }
-  std::vector<base::Uuid> remote_node_ids =
-      CollectUnopenedRemoteTemporaryNodeIds(active_workspace);
+  CloseTemporaryTabs(std::move(tabs_to_close),
+                     CollectUnopenedRemoteTemporaryNodeIds(active_workspace));
+}
 
+void BrowserSidebarHostView::CloseTemporaryTabs(
+    std::vector<base::WeakPtr<tabs::TabInterface>> tabs_to_close,
+    std::vector<base::Uuid> remote_node_ids) {
+  if (!tab_strip_model_ || !controller_ || !session_bridge_) {
+    return;
+  }
+  const std::optional<base::Uuid> active_workspace =
+      controller_->view_model().workspace_id();
   // Ahoi intentionally keeps the browser window and workspace alive when the
   // last temporary tab is closed. The empty native surface is owned by
   // BrowserView; never create a synthetic replacement WebContents here.
@@ -162,7 +174,7 @@ void BrowserSidebarHostView::CloseAllTemporaryTabs(const ui::Event&) {
   if (close_all_temporary_ ||
       (tabs_to_close.empty() && remote_node_ids.empty()) ||
       !SidebarTabListAccess::BeforeCloseAll(this, tabs_to_close,
-                                            remote_node_ids.size())) {
+                                            remote_node_ids)) {
     return;
   }
   if (tabs_to_close.empty()) {

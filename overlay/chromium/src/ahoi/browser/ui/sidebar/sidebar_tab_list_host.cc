@@ -33,6 +33,7 @@
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/chrome_pages.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/tabs/tab_enums.h"
@@ -450,13 +451,78 @@ bool SidebarTabListAccess::Undo(BrowserSidebarHostView* host) {
   return false;
 }
 
+bool SidebarTabListAccess::ShowDialog(BrowserSidebarHostView* host,
+                                      std::unique_ptr<ui::DialogModel> dialog) {
+  if (!host->GetWidget() || host->structure_dialog_widget_) {
+    return false;
+  }
+  views::View* anchor = host->open_tabs_header_
+                            ? host->open_tabs_header_.get()
+                            : static_cast<views::View*>(host);
+  // #59 K2: the question opens beside the header, towards the page.
+  auto delegate = std::make_unique<views::BubbleDialogModelHost>(
+      std::move(dialog), anchor,
+      IsBrowserSidebarOnTrailingEdge(
+          *host->browser_->GetProfile()->GetPrefs())
+          ? views::BubbleBorder::RIGHT_CENTER
+          : views::BubbleBorder::LEFT_CENTER);
+  host->structure_dialog_widget_ = views::BubbleDialogDelegate::CreateBubble(
+      delegate.get(),
+      base::IgnoreArgs<views::Widget::ClosedReason>(
+          base::BindOnce(&BrowserSidebarHostView::OnStructureDialogClosed,
+                         host->weak_ptr_factory_.GetWeakPtr())));
+  if (host->structure_dialog_widget_) {
+    delegate.release();
+    host->structure_dialog_widget_->Show();
+  }
+  return true;
+}
+
+void SidebarTabListAccess::InstallSiteGroups(BrowserSidebarHostView* host) {
+  const base::WeakPtr<BrowserSidebarHostView> weak =
+      host->weak_ptr_factory_.GetWeakPtr();
+  SidebarSiteGroups::Host actions;
+  actions.workspace = base::BindRepeating(
+      [](base::WeakPtr<BrowserSidebarHostView> host) {
+        return host && host->controller_
+                   ? host->controller_->view_model().workspace_id()
+                   : std::optional<base::Uuid>();
+      },
+      weak);
+  actions.refresh = base::BindRepeating(
+      &BrowserSidebarHostView::ScheduleRuntimePresentationRefresh, weak,
+      /*coalesce=*/false);
+  actions.open_settings = base::BindRepeating(
+      [](base::WeakPtr<BrowserSidebarHostView> host) {
+        if (host) {
+          chrome::ShowSettingsSubPage(host->browser_.get(), "ahoi");
+        }
+      },
+      weak);
+  actions.close = base::BindRepeating(
+      &BrowserSidebarHostView::CloseTemporaryTabs, weak);
+  actions.show_dialog = base::BindRepeating(
+      [](base::WeakPtr<BrowserSidebarHostView> host,
+         std::unique_ptr<ui::DialogModel> dialog) {
+        if (host) {
+          ShowDialog(host.get(), std::move(dialog));
+        }
+      },
+      weak);
+  host->site_groups_ = std::make_unique<SidebarSiteGroups>(
+      host->open_tabs_container_, host->browser_->GetProfile(),
+      std::move(actions));
+  host->open_row_motion_ =
+      std::make_unique<SidebarOpenRowMotion>(*host->open_tabs_container_);
+}
+
 bool SidebarTabListAccess::BeforeCloseAll(
     BrowserSidebarHostView* host,
     const std::vector<base::WeakPtr<tabs::TabInterface>>& tabs,
-    size_t remote_count) {
+    const std::vector<base::Uuid>& remote_pages) {
   SidebarTabListState& state = StateFor(host);
   const bool confirmed = std::exchange(state.close_all_confirmed, false);
-  const size_t total_count = tabs.size() + remote_count;
+  const size_t total_count = tabs.size() + remote_pages.size();
   if (CloseAllNeedsConfirmation(total_count, confirmed)) {
     if (!host->GetWidget() || host->structure_dialog_widget_) {
       return false;
@@ -475,39 +541,24 @@ bool SidebarTabListAccess::BeforeCloseAll(
                 u"Saved tabs stay. Press ⌘Z to bring the tabs back.")))
             .AddOkButton(
                 base::BindOnce(
-                    [](base::WeakPtr<BrowserSidebarHostView> host) {
+                    [](base::WeakPtr<BrowserSidebarHostView> host,
+                       std::vector<base::WeakPtr<tabs::TabInterface>> tabs,
+                       std::vector<base::Uuid> remote_pages) {
                       // Leave the closing dialog first, then close the tabs.
                       base::SingleThreadTaskRunner::GetCurrentDefault()
                           ->PostTask(
                               FROM_HERE,
                               base::BindOnce(
                                   &SidebarTabListAccess::RunConfirmedCloseAll,
-                                  host));
+                                  host, std::move(tabs),
+                                  std::move(remote_pages)));
                     },
-                    weak),
+                    weak, tabs, remote_pages),
                 ui::DialogModel::Button::Params().SetLabel(SidebarTabListText(
                     u"Alle schließen", u"Close all")))
             .AddCancelButton(base::DoNothing())
             .Build();
-    views::View* anchor = host->open_tabs_header_
-                              ? host->open_tabs_header_.get()
-                              : static_cast<views::View*>(host);
-    // #59 K2: the question opens beside the header, towards the page.
-    auto delegate = std::make_unique<views::BubbleDialogModelHost>(
-        std::move(dialog), anchor,
-        IsBrowserSidebarOnTrailingEdge(
-            *host->browser_->GetProfile()->GetPrefs())
-            ? views::BubbleBorder::RIGHT_CENTER
-            : views::BubbleBorder::LEFT_CENTER);
-    host->structure_dialog_widget_ = views::BubbleDialogDelegate::CreateBubble(
-        delegate.get(),
-        base::IgnoreArgs<views::Widget::ClosedReason>(
-            base::BindOnce(&BrowserSidebarHostView::OnStructureDialogClosed,
-                           weak)));
-    if (host->structure_dialog_widget_) {
-      delegate.release();
-      host->structure_dialog_widget_->Show();
-    }
+    ShowDialog(host, std::move(dialog));
     return false;
   }
   if (tabs.empty()) {
@@ -547,13 +598,14 @@ void SidebarTabListAccess::RecordCloseAllRemoteDeleteUndo(
 }
 
 void SidebarTabListAccess::RunConfirmedCloseAll(
-    base::WeakPtr<BrowserSidebarHostView> host) {
+    base::WeakPtr<BrowserSidebarHostView> host,
+    std::vector<base::WeakPtr<tabs::TabInterface>> tabs,
+    std::vector<base::Uuid> remote_pages) {
   if (!host) {
     return;
   }
   StateFor(host.get()).close_all_confirmed = true;
-  host->CloseAllTemporaryTabs(
-      ui::KeyEvent(ui::EventType::kKeyPressed, ui::VKEY_UNKNOWN, ui::EF_NONE));
+  host->CloseTemporaryTabs(std::move(tabs), std::move(remote_pages));
   // Never carry the answer over to a later "Close all".
   if (host) {
     StateFor(host.get()).close_all_confirmed = false;

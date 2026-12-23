@@ -151,13 +151,16 @@ def _validate_policy_contract(value: dict[str, Any]) -> None:
     if groups != [
         f"{prefix}.app.ahoibrowser.sync",
         f"{prefix}.app.ahoibrowser.commands",
+        # Passkeys of this Mac; the name is also in patch 0312.
+        f"{prefix}.app.ahoibrowser.webauthn",
     ]:
-        raise SystemExit("macOS Keychain groups must be the two exact Ahoi groups")
+        raise SystemExit("macOS Keychain groups must be the three exact Ahoi groups")
     for name, item in (
         ("bundle identifier", bundle),
         ("CloudKit container", container),
         ("sync Keychain group", groups[0]),
         ("command Keychain group", groups[1]),
+        ("passkey Keychain group", groups[2]),
     ):
         _reject_unsafe_string(item, name)
 

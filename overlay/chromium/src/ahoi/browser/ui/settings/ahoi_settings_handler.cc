@@ -140,6 +140,14 @@ void AhoiSettingsHandler::RegisterMessages() {
       base::BindRepeating(&AhoiSettingsHandler::HandleCommitPortableImport,
                           base::Unretained(this)));
   web_ui()->RegisterMessageCallback(
+      "ahoiGetSiteGroups",
+      base::BindRepeating(&AhoiSettingsHandler::HandleGetSiteGroups,
+                          base::Unretained(this)));
+  web_ui()->RegisterMessageCallback(
+      "ahoiSiteGroupsAction",
+      base::BindRepeating(&AhoiSettingsHandler::HandleSiteGroupsAction,
+                          base::Unretained(this)));
+  web_ui()->RegisterMessageCallback(
       "ahoiGetLinkRouting",
       base::BindRepeating(&AhoiSettingsHandler::HandleGetLinkRouting,
                           base::Unretained(this)));

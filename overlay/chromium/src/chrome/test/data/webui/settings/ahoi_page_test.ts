@@ -309,4 +309,54 @@ suite('AhoiPage', () => {
             .getPref<boolean>('ahoi.developer_toolbar.show_toolkit_button')
             .value);
   });
+
+  test('websiteGroupsCardShowsAndSavesGroups', async () => {
+    const card = page.shadowRoot.querySelector('settings-ahoi-site-groups')!;
+    const status = {
+      enabled: true,
+      canChange: true,
+      threshold: 4,
+      rules: [{
+        id: 'base-x',
+        name: 'X',
+        domains: 'x.com, twitter.com',
+        color: 'grey',
+        enabled: true,
+        base: true,
+        spaces: [],
+      }],
+      colors: [{id: 'grey', name: 'Grey'}, {id: 'blue', name: 'Blue'}],
+      workspaces: [{id: 'w1', name: 'Work'}],
+      error: '',
+      errorLabel: '',
+      labels: {title: 'Site groups', thresholdFrom: 'From $1 tabs'},
+    };
+    webUIListenerCallback('ahoi-site-groups-changed', status);
+    await microtasksFinished();
+
+    const root = card.shadowRoot;
+    assertFalse(root.querySelector<HTMLElement>('#ahoiSiteGroups')!.hidden);
+    assertEquals(
+        '4',
+        root.querySelector<HTMLSelectElement>(
+                '#ahoiSiteGroupsThreshold')!.value);
+    assertEquals(1, root.querySelectorAll('.link-routing-rule').length);
+    const domains = root.querySelector<HTMLInputElement>(
+        'input[data-field="domains"]')!;
+    assertEquals('x.com, twitter.com', domains.value);
+    // "All Workspaces" is chosen and cannot be cleared by itself.
+    const all = root.querySelector<HTMLInputElement>('[data-space-id=""]')!;
+    assertTrue(all.checked);
+    assertTrue(all.disabled);
+    // Adding needs a website first.
+    const add = root.querySelector<HTMLButtonElement>(
+        '#ahoiSiteGroupsAddButton')!;
+    assertTrue(add.disabled);
+    const draft = root.querySelector<HTMLInputElement>(
+        '#ahoiSiteGroupsAddDomains')!;
+    draft.value = 'example.com';
+    draft.dispatchEvent(new Event('input'));
+    await microtasksFinished();
+    assertFalse(add.disabled);
+  });
 });

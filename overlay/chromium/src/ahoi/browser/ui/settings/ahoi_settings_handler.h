@@ -115,6 +115,13 @@ class AhoiSettingsHandler final : public content::WebUIMessageHandler,
   void HandleLinkRoutingAction(const base::ListValue& args);
   void HandleResolveLinkRoutingExample(const base::ListValue& args);
 
+  // Website groups of the open tabs (ahoi_settings_site_groups.cc).
+  Profile* SiteGroupsProfile() const;
+  base::DictValue BuildSiteGroupsStatus(std::string_view error) const;
+  void PushSiteGroupsStatus();
+  void HandleGetSiteGroups(const base::ListValue& args);
+  void HandleSiteGroupsAction(const base::ListValue& args);
+
   // Link-Peek switches (ahoi_settings_peek.cc), stored in this page's
   // Profile next to the sidebar's context-menu toggles.
   base::DictValue BuildPeekStatus() const;
@@ -204,6 +211,7 @@ class AhoiSettingsHandler final : public content::WebUIMessageHandler,
   // Observes the routing pref when this page's Profile is the main Profile,
   // so a "Für diese Website merken" choice appears without a reload.
   PrefChangeRegistrar link_routing_pref_registrar_;
+  PrefChangeRegistrar site_groups_pref_registrar_;
   // Shows a Peek switch flipped in the sidebar menu without a reload.
   PrefChangeRegistrar peek_pref_registrar_;
   // Shows a sidebar switch flipped in the Space menu without a reload.

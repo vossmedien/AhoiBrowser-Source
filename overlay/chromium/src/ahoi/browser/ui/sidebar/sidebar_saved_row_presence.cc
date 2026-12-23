@@ -20,7 +20,8 @@ bool ShouldPresentRemoteTemporaryPageRow(const tab_tree::TreeNode& node,
   return node.type == tab_tree::TreeNodeType::kSavedPage && !node.tombstone &&
          node.is_temporary && !node.parent_id.has_value() &&
          !facts.has_live_tab && !facts.archived &&
-         facts.created_on_other_device && !facts.restored_from_archive;
+         facts.created_on_other_device && facts.open_on_other_device &&
+         !facts.restored_from_archive;
 }
 
 bool ShouldDeleteUnopenedRemoteTemporaryPageOnCloseAll(
@@ -32,7 +33,8 @@ bool ShouldDeleteUnopenedRemoteTemporaryPageOnCloseAll(
       facts.has_live_tab || facts.archived || facts.restored_from_archive) {
     return false;
   }
-  return has_remote_presence || facts.created_on_other_device;
+  return has_remote_presence ||
+         (facts.created_on_other_device && facts.open_on_other_device);
 }
 
 }  // namespace ahoi::sidebar

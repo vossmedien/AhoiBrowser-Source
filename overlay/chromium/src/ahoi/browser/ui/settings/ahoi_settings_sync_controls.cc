@@ -13,7 +13,9 @@
 
 #include "ahoi/browser/sync/cloudkit_sync_configuration_mac.h"
 #include "ahoi/browser/sync/sync_status_presentation.h"
+#include "ahoi/browser/ui/sync_status/sync_status_summary.h"
 #include "base/i18n/icubridge/default_icu_locale.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
 
 namespace ahoi::settings {
@@ -25,65 +27,6 @@ bool HasCallbackId(const base::ListValue& args) {
 
 std::string Text(const char* de, const char* en) {
   return base::i18n::GetDefaultIcuLocale().language_subtag() == "de" ? de : en;
-}
-
-std::string SyncStatusLabel(sync::SyncStatusReason reason) {
-  using Reason = sync::SyncStatusReason;
-  switch (reason) {
-    case Reason::kOff:
-      return Text("Sync ist ausgeschaltet", "Sync is off");
-    case Reason::kStoreOpening:
-      return Text("Sync wird gestartet …", "Starting sync…");
-    case Reason::kStoreIncompatible:
-      return Text("Lokale Sync-Datenbank stammt aus einer älteren Testversion",
-                  "Local sync database is from an older test version");
-    case Reason::kStoreNewer:
-      return Text(
-          "Lokale Sync-Datenbank stammt aus einer neueren "
-          "AhoiBrowser-Version",
-          "Local sync database is from a newer AhoiBrowser version");
-    case Reason::kStoreUnavailable:
-      return Text("Lokale Sync-Datenbank kann nicht geöffnet werden",
-                  "Local sync database cannot be opened");
-    case Reason::kCloudKitNotConfigured:
-      return Text(
-          "Nur lokal · dieser Build ist ohne iCloud-Berechtigung "
-          "signiert",
-          "Local only · this build is signed without iCloud access");
-    case Reason::kAccountTransition:
-      return Text("iCloud-Accountwechsel benötigt Bestätigung",
-                  "iCloud account change needs confirmation");
-    case Reason::kZoneRecovery:
-      return Text("Sync-Zone benötigt Wiederherstellung",
-                  "Sync zone needs recovery");
-    case Reason::kICloudAccountUnavailable:
-      return Text(
-          "Nur lokal · auf diesem Mac ist kein iCloud-Account "
-          "angemeldet",
-          "Local only · no iCloud account is signed in on this Mac");
-    case Reason::kWaitingForKey:
-      return Text("Warten auf den gemeinsamen iCloud-Schlüssel",
-                  "Waiting for the shared iCloud key");
-    case Reason::kKeySetupInProgress:
-      return Text("Sync-Verbindung wird eingerichtet",
-                  "Setting up the sync connection");
-    case Reason::kKeySetupInterrupted:
-      return Text("Sync-Einrichtung unterbrochen", "Sync setup interrupted");
-    case Reason::kCloudKitUnavailable:
-      return Text("Nur lokal · CloudKit nicht verfügbar",
-                  "Local only · CloudKit unavailable");
-    case Reason::kSharedTabsStoreError:
-      return Text("Tabs dieses Macs werden nicht synchronisiert",
-                  "This Mac's tabs are not syncing");
-    case Reason::kRetryScheduled:
-      return Text("Neuer Sync-Versuch geplant", "Sync retry scheduled");
-    case Reason::kChangesPending:
-      return Text("Änderungen warten auf Abgleich",
-                  "Changes are waiting to sync");
-    case Reason::kReady:
-      return Text("Synchronisiert und bereit", "Synced and ready");
-  }
-  return {};
 }
 
 sync::SyncStatusPresentation CurrentSyncStatusPresentation(
@@ -125,6 +68,13 @@ base::DictValue AhoiSettingsHandler::BuildSyncControlsStatus(
   base::DictValue labels;
   // #109: the sync card's own disclosure, so "Erweitert" stays unique.
   labels.Set("details", Text("Sync-Optionen", "Sync options"));
+  labels.Set("livePreview", Text("Lokale Tabs auf meinen anderen Macs zeigen",
+                                 "Show local tabs on my other Macs"));
+  labels.Set("livePreviewHint",
+             Text("Nur Bild und nur im selben Netzwerk. Dieser Mac fragt "
+                  "jedes Mal, bevor er eine geöffnete Datei zeigt.",
+                  "Picture only, and only in the same network. This Mac asks "
+                  "every time before it shows an open file."));
   labels.Set("syncNow", Text("Jetzt synchronisieren", "Sync now"));
   labels.Set("retryKey",
              Text("Verbindung erneut prüfen", "Check connection again"));
@@ -184,7 +134,8 @@ base::DictValue AhoiSettingsHandler::BuildSyncControlsStatus(
                     : sync::SyncTransportStatus();
   const sync::SyncStatusPresentation presentation =
       CurrentSyncStatusPresentation(sync_service_);
-  result.Set("statusLabel", SyncStatusLabel(presentation.reason));
+  result.Set("statusLabel", base::UTF16ToUTF8(
+                                sync_status::StatusText(presentation.reason)));
   result.Set("syncEnabled", status.enabled);
   result.Set("providerAvailable", status.provider_available);
   result.Set("keySetupIssue", status.key_setup_issue);

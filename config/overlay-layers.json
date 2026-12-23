@@ -33,6 +33,7 @@
         "browser/navigation",
         "browser/extensions",
         "browser/importer",
+        "browser/live_preview",
         "browser/hooks"
       ]
     },

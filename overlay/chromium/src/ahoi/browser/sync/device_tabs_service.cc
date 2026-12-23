@@ -134,6 +134,10 @@ SyncStore::Result DeviceTabsService::Refresh() {
         !tab.session_id.is_valid() || !tab.tree_node_id) {
       continue;
     }
+    if (tab.device_id != local_device_id_ &&
+        available_devices.contains(tab.device_id)) {
+      next.remote_open_page_ids.push_back(*tab.tree_node_id);
+    }
     const auto page = pages.find(*tab.tree_node_id);
     if (page == pages.end() || !SharedPresenceMatchesPage(tab, *page->second)) {
       continue;
@@ -158,6 +162,9 @@ SyncStore::Result DeviceTabsService::Refresh() {
   };
   std::ranges::sort(next.local_tabs, order);
   std::ranges::sort(next.remote_tabs, order);
+  std::ranges::sort(next.remote_open_page_ids);
+  const auto repeated = std::ranges::unique(next.remote_open_page_ids);
+  next.remote_open_page_ids.erase(repeated.begin(), repeated.end());
   std::ranges::sort(next.devices, {}, &DeviceRecord::id);
   std::ranges::sort(next.sessions, {}, &DeviceSessionRecord::id);
   std::ranges::sort(next.workspaces, {}, &WorkspaceRecord::id);

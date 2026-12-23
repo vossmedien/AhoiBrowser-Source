@@ -49,6 +49,7 @@ struct TabMenuSpec {
   // Optional submenus prepared by the caller.
   raw_ptr<ui::SimpleMenuModel> split_arrange = nullptr;
   raw_ptr<ui::SimpleMenuModel> move_to = nullptr;
+  raw_ptr<ui::SimpleMenuModel> site_group = nullptr;
   // The trash row's icon: destructive actions show red and sit at the end
   // (board 20 Nov).
   SkColor destructive_color = kDestructiveMenuColor;

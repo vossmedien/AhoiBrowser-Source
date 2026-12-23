@@ -22,6 +22,22 @@ source_set("motion_trace") {
   deps = [ "//base" ]
 }
 
+# Crossfades for Views.
+source_set("view_fade") {
+  sources = [
+    "view_fade.cc",
+    "view_fade.h",
+  ]
+  public_deps = [ "//ui/views" ]
+  deps = [
+    ":motion_tokens",
+    "//base",
+    "//ui/compositor",
+    "//ui/gfx/animation",
+    "//ui/gfx/geometry",
+  ]
+}
+
 source_set("unit_tests") {
   testonly = true
   sources = [ "motion_tokens_unittest.cc" ]

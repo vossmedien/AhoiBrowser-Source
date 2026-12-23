@@ -95,6 +95,8 @@ public final class MobileBrowserController: ObservableObject {
     public private(set) var privateSessionGeneration: UInt64 = 0
     let normalWebsiteDataStore: WKWebsiteDataStore
     let contentBlocker: MobileContentBlocker
+    /// ADR 0012 section 4: the installed Web Extensions.
+    let extensions: MobileExtensionCenter
     let tabPreviews = MobileTabPreviewStore()
     /// ADR 0011 step 4: pages of a fully separated Workspace use its own
     /// `WKWebsiteDataStore(forIdentifier:)`, never the normal store.
@@ -150,9 +152,11 @@ public final class MobileBrowserController: ObservableObject {
         startupError: String? = nil,
         externalOpenReceiptURL: URL? = nil,
         normalWebsiteDataStore: WKWebsiteDataStore? = nil,
-        separatedWorkspaceDataStores: MobileSeparatedWorkspaceDataStores? = nil
+        separatedWorkspaceDataStores: MobileSeparatedWorkspaceDataStores? = nil,
+        extensions: MobileExtensionCenter? = nil
     ) {
         self.store = store
+        self.extensions = extensions ?? .shared
         self.normalWebsiteDataStore = normalWebsiteDataStore ?? .default()
         self.separatedWorkspaceDataStores = separatedWorkspaceDataStores
         self.contentBlocker = MobileContentBlocker()
@@ -216,6 +220,8 @@ public final class MobileBrowserController: ObservableObject {
         // Compile the bundled rules before creating the first WebPage. A
         // missing or invalid resource leaves blocking unavailable, never half on.
         await contentBlocker.prepare()
+        // Enabled extensions run before the first page loads.
+        await extensions.prepare()
         do {
             try await storagePreparation?()
             let snapshot = try await store.load()
@@ -413,6 +419,7 @@ public final class MobileBrowserController: ObservableObject {
             // Closing the final private tab ends that ephemeral session. A
             // replacement private tab receives a fresh non-persistent store.
             privateWebsiteDataStore = nil
+            extensions.endPrivateSession()
             downloadCoordinator.endPrivateSession()
         }
         if selectedTabID == id {
@@ -552,6 +559,7 @@ public final class MobileBrowserController: ObservableObject {
         for id in privateIDs { uiTestRetryResponses.removeValue(forKey: id) }
 #endif
         privateWebsiteDataStore = nil
+        extensions.endPrivateSession()
         downloadCoordinator.endPrivateSession()
         if let selectedTabID, privateIDs.contains(selectedTabID) {
             self.selectedTabID = normalTabs.last?.id

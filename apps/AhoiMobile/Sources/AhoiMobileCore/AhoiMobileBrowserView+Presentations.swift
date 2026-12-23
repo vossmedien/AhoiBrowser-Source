@@ -133,6 +133,11 @@ extension AhoiMobileBrowserView {
             browser: browser,
             permissions: permissions
         )
+        .modifier(MobileExtensionPromptModifier(
+            browser: browser,
+            center: browser.extensions,
+            isObscured: isAnyPresentationVisible || privateLock.isLocked && isPrivateContentVisible
+        ))
         .overlay {
             if let presenter = browser.selectedDialogPresenter {
                 MobileWebDialogHost(
@@ -217,7 +222,8 @@ extension AhoiMobileBrowserView {
             CompanionSettingsView(
                 model: companionModel,
                 syncEnabled: $syncEnabled,
-                contentBlocker: browser.contentBlocker
+                contentBlocker: browser.contentBlocker,
+                extensions: browser.extensions
             )
         case .firstRun:
             MobileFirstRunView(
@@ -302,9 +308,8 @@ extension AhoiMobileBrowserView {
             isPresented: presentationBinding(.browserActions),
             isRegularWidth: horizontalSizeClass == .regular,
             visibleDownloadCount: visibleDownloadCount,
-            onWebExtensionAction: { popup in
-                guard let action = MobileWebExtensionPopupAnchor.request(popup: popup) else { return }
-                afterActionsSheet(action)
+            onWebExtensionAction: { id, isPrivate in
+                afterActionsSheet { browser.extensions.performAction(for: id, isPrivate: isPrivate) }
             },
             onFindOnPage: { afterActionsSheet { findNavigatorPresented = true } },
             onPresentLibrary: { presentationRouter.present(.library) },
@@ -360,9 +365,13 @@ extension AhoiMobileBrowserView {
         }
     }
 
+    var isPrivateDraftOpen: Bool {
+        presentationRouter.presentation == .address && pendingNewTab?.mode == .privateBrowsing
+    }
+
     var isPrivateContentVisible: Bool {
         browser.selectedTab?.mode == .privateBrowsing ||
-            (presentationRouter.presentation == .address && pendingNewTab?.mode == .privateBrowsing) ||
+            isPrivateDraftOpen ||
             (presentationRouter.presentation == .tabs && tabSwitcherMode == .privateBrowsing)
     }
 
@@ -439,6 +448,7 @@ extension AhoiMobileBrowserView {
         renameTab = nil; renameText = ""; addressText = ""; pendingNewTab = nil
         tabGroupSettingsPresented = false
         findNavigatorPresented = false
+        browser.extensions.popup.close()
         // The private session is over: a reopened tab switcher must not keep
         // claiming private content, or the private scene shield clears it again
         // right after it appeared.

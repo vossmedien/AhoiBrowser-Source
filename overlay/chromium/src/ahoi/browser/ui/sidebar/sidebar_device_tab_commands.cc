@@ -129,6 +129,7 @@ bool HasRemoteDeviceTabsPresentationChange(
     const sync::DeviceTabsSnapshot& next,
     const base::Uuid& local_device_id) {
   if (previous.remote_tabs != next.remote_tabs ||
+      previous.remote_open_page_ids != next.remote_open_page_ids ||
       previous.workspaces != next.workspaces) {
     return true;
   }

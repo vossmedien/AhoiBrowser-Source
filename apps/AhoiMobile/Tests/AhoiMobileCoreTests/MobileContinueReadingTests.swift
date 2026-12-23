@@ -19,6 +19,22 @@ final class MobileContinueReadingTests: XCTestCase {
         XCTAssertEqual(recipients.map(\.id), [mac])
     }
 
+    func testOnlyPublicHostsMayLeaveTheDevice() {
+        let local = [
+            "localhost", "localhost.", "LOCALHOST..", "app.localhost.", "device.local", "device.local.",
+            "nas", "nas.", "router.lan", "db.internal.", "box.home.arpa.", "printer.localdomain",
+            "127.0.0.1", "127.0.0.1.", "127.1", "2130706433", "0x7f.0.0.1", "0x7f000001", "0177.0.0.1",
+            "0.0.0.0", "10.1.2.3", "100.64.0.1", "169.254.1.1", "172.20.0.1", "192.168.0.4", "198.18.0.1",
+            "224.0.0.1", "255.255.255.255", "[::1]", "::1", "localhos%74", "\u{FF4C}ocalhost.de", "a..de", "", ".",
+        ]
+        for host in local { XCTAssertFalse(MobileContinueReading.isPublicHost(host), host) }
+        XCTAssertFalse(MobileContinueReading.isPublicHost(nil))
+        for host in ["example.com", "example.com.", "WWW.Example.de", "xn--mller-kva.de", "local.example.com",
+                     "93.184.216.34", "100.128.0.1", "172.32.0.1", "3sat.de"] {
+            XCTAssertTrue(MobileContinueReading.isPublicHost(host), host)
+        }
+    }
+
     func testEmptyAnchorFallsBackToTextFragment() {
         let source = URL(string: "https://example.com/article#old-section")!
         let result = MobileContinueReading.destinationURL(

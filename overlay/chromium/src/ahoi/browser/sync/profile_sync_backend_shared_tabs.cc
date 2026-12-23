@@ -4,12 +4,14 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <tuple>
 #include <utility>
 
 #include "ahoi/browser/sync/device_tabs_service.h"
 #include "ahoi/browser/sync/native_tree_sync_journal.h"
 #include "ahoi/browser/sync/profile_sync_backend.h"
 #include "ahoi/browser/sync/sync_merge.h"
+#include "ahoi/browser/sync/sync_policy.h"
 #include "ahoi/browser/sync/sync_provider.h"
 #include "ahoi/browser/sync/sync_record_limits.h"
 #include "ahoi/browser/sync/sync_unified_validation.h"
@@ -311,7 +313,7 @@ SharedTabCaptureResult ProfileSyncBackend::ApplySharedTabCapture(
     if (!request.window_keys.contains(window)) {
       if (!old->second.tree_node_id ||
           !pages.contains(*old->second.tree_node_id)) {
-        continue;  // Detached window: preserve, never read it as a user close.
+        continue;  // Not part of this capture; CloseDetachedWindow() ends it.
       }
       // The page was opened again in another window. Its new row replaces the
       // detached one; keeping both made every later capture invalid.
@@ -327,13 +329,23 @@ SharedTabCaptureResult ProfileSyncBackend::ApplySharedTabCapture(
   for (const auto& [key, tab] : next) {
     committed_windows.insert_or_assign(key, captured_windows.at(key));
     const auto old = committed_live.find(key);
-    RemoteTabRecord value = old == committed_live.end()
-                                ? RemoteTabRecord{.id = tab.sync_id,
-                                                  .device_id = device_id_,
-                                                  .session_id = session_id_,
-                                                  .opened_at = now,
-                                                  .last_active = now}
-                                : old->second;
+    RemoteTabRecord value;
+    SyncRecord closed;
+    if (old != committed_live.end()) {
+      value = old->second;
+    } else if (store_->GetRecord(EntityType::kRemoteTab, tab.sync_id,
+                                 &closed) == SyncStore::Result::kOk) {
+      // Its window was closed before this one reported the moved tab. The same
+      // tab is open again; its creation time cannot change.
+      value = std::get<RemoteTabRecord>(closed);
+      value.tombstone = false;
+    } else {
+      value = {.id = tab.sync_id,
+               .device_id = device_id_,
+               .session_id = session_id_,
+               .opened_at = now,
+               .last_active = now};
+    }
     const auto previous = value;
     value.workspace_id = tab.workspace_id;
     value.tree_node_id = tab.tree_node_id;
@@ -409,7 +421,7 @@ SharedTabCaptureResult ProfileSyncBackend::ApplySharedTabCapture(
   return result;
 }
 
-SharedTabCaptureResult ProfileSyncBackend::ClearDetachedWindowSelection(
+SharedTabCaptureResult ProfileSyncBackend::CloseDetachedWindow(
     const std::string& window_key) {
   SharedTabCaptureResult result;
   result.readiness = SharedTabState();
@@ -422,20 +434,23 @@ SharedTabCaptureResult ProfileSyncBackend::ClearDetachedWindowSelection(
 
   const auto now = base::Time::Now();
   auto committed_live = live_tabs_;
+  auto committed_windows = live_tab_windows_;
   std::vector<SyncRecord> changes;
   for (const auto& [key, window] : live_tab_windows_) {
     if (window != window_key) {
       continue;
     }
+    committed_windows.erase(key);
     const auto found = committed_live.find(key);
-    if (found == committed_live.end() || !found->second.selected_in_window) {
+    if (found == committed_live.end()) {
       continue;
     }
-    auto cleared = found->second;
-    cleared.selected_in_window = false;
-    cleared.version = {.stamp = clock_.Tick(now)};
-    changes.emplace_back(cleared);
-    found->second = std::move(cleared);
+    auto closed = std::move(found->second);
+    committed_live.erase(found);
+    closed.tombstone = true;
+    FitRemoteTabRecordForSync(&closed);
+    closed.version = {.stamp = clock_.Tick(now)};
+    changes.emplace_back(std::move(closed));
   }
   if (changes.empty()) {
     result.disposition = SharedTabCaptureDisposition::kApplied;
@@ -453,6 +468,7 @@ SharedTabCaptureResult ProfileSyncBackend::ClearDetachedWindowSelection(
     return result;
   }
   live_tabs_ = std::move(committed_live);
+  live_tab_windows_ = std::move(committed_windows);
   result.disposition = SharedTabCaptureDisposition::kApplied;
   result.needs_sync = true;
   result.authorization = std::move(authority);
@@ -461,6 +477,58 @@ SharedTabCaptureResult ProfileSyncBackend::ClearDetachedWindowSelection(
     result.snapshot = tabs_service_->GetSnapshot();
   }
   return result;
+}
+
+bool ProfileSyncBackend::WriteSessionEnd(SyncAuthorization authority) {
+  if (!store_ || !session_record_.active || !authority || !authority.Run()) {
+    return false;
+  }
+  const base::Time now = base::Time::Now();
+  std::vector<SyncRecord> changes;
+  for (const auto& [key, live] : live_tabs_) {
+    RemoteTabRecord closed = live;
+    closed.tombstone = true;
+    FitRemoteTabRecordForSync(&closed);
+    closed.version = {.stamp = clock_.Tick(now)};
+    changes.emplace_back(std::move(closed));
+  }
+  auto ended = session_record_;
+  ended.active = false;
+  ended.last_seen = now;
+  ended.version = {.stamp = clock_.Tick(now)};
+  changes.emplace_back(std::move(ended));
+  if (store_->PutLocalBatch(changes, authority) != SyncStore::Result::kOk) {
+    return false;
+  }
+  session_record_.active = false;
+  live_tabs_.clear();
+  live_tab_windows_.clear();
+  return true;
+}
+
+void ProfileSyncBackend::EndSession(
+    std::shared_ptr<std::atomic<bool>> profile_cancelled) {
+  // Initialize() writes exactly these rows for a session that never ended, on
+  // the same profile lease. Writing them now does not need an attached window.
+  if (WriteSessionEnd(profile_authorization_) && provider_) {
+    // Peers hide every tab of an ended session, so one small record is enough.
+    // The tab rows and this record stay queued for the next start.
+    std::vector<SyncChange> ended;
+    if (store_->ReadOutbox(
+            1, &ended, /*include_bookmarks=*/false,
+            base::BindRepeating(
+                [](const base::Uuid& session_id, const SyncChange& change) {
+                  return change.entity_type == EntityType::kDeviceSession &&
+                         change.entity_id == session_id;
+                },
+                session_id_)) == SyncStore::Result::kOk &&
+        !ended.empty()) {
+      std::ignore =
+          provider_->SendBeforeExit(ended.front(), kSessionEndSendTimeout);
+    }
+  }
+  profile_cancelled->store(true, std::memory_order_release);
+  CloseSession();
 }
 
 std::optional<SharedTabProjection>

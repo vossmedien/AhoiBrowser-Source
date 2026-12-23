@@ -27,11 +27,6 @@ let package = Package(
             dependencies: [
                 .product(name: "AhoiCloudKitSpike", package: "cloudkit")
             ],
-            // MOB-EXT-01 (ADR 0012 §4) is a DEBUG-only diagnostic. SwiftPM cannot
-            // condition resources per configuration, so the Xcode project copies
-            // it for debug builds only (scripts/copy-extension-spike.sh) and no
-            // release bundle carries it.
-            exclude: ["WebExtensionSpike"],
             resources: [.process("Resources")]
         ),
         .executableTarget(

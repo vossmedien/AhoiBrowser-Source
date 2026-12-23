@@ -26,7 +26,7 @@ struct MobileBrowserActionsSheet: View {
 
     private let isRegularWidth: Bool
     private let visibleDownloadCount: Int
-    private let onWebExtensionAction: @MainActor (Bool) -> Void
+    private let onWebExtensionAction: @MainActor (UUID, Bool) -> Void
     private let onFindOnPage: @MainActor () -> Void
     let onPresentLibrary: @MainActor () -> Void
     private let onPresentHistory: @MainActor () -> Void
@@ -47,7 +47,7 @@ struct MobileBrowserActionsSheet: View {
         isPresented: Binding<Bool>,
         isRegularWidth: Bool,
         visibleDownloadCount: Int,
-        onWebExtensionAction: @escaping @MainActor (Bool) -> Void,
+        onWebExtensionAction: @escaping @MainActor (UUID, Bool) -> Void,
         onFindOnPage: @escaping @MainActor () -> Void,
         onPresentLibrary: @escaping @MainActor () -> Void,
         onPresentHistory: @escaping @MainActor () -> Void,
@@ -111,19 +111,14 @@ struct MobileBrowserActionsSheet: View {
                         .disabled(!pageActionsAllowed)
                 }
 
+                if browser.selectedPage?.url != nil {
+                    MobileExtensionPageSection(
+                        browser: browser, center: browser.extensions, onRunAction: onWebExtensionAction)
+                }
+
                 if let page = browser.selectedPage, page.url != nil {
                     Section(CompanionL10n.string("browser.actions.page", fallback: "Page")) {
                         MobilePageTextSizeRow(browser: browser)
-#if DEBUG
-                        if ProcessInfo.processInfo.arguments.contains(MobileWebExtensionRuntime.launchArgument),
-                           browser.selectedTab?.mode == .normal,
-                           !browser.isSeparatedWorkspace(browser.selectedTab?.workspaceID) {
-                            Button("Ahoi Spike · Default popup") { onWebExtensionAction(true) }
-                                .accessibilityIdentifier("browser.actions.spike.popup")
-                            Button("Ahoi Spike · Site permission") { onWebExtensionAction(false) }
-                                .accessibilityIdentifier("browser.actions.spike.permission")
-                        }
-#endif
                         Button(action: onFindOnPage) {
                             Label(
                                 CompanionL10n.string("browser.find", fallback: "Find on Page"),
@@ -492,10 +487,7 @@ struct MobileBrowserActionsSheet: View {
               let url = MobilePageLink.safeURL(page.url).map(MobilePageLink.withoutTrackingParameters)
         else { return }
         let value = markdown ? MobilePageLink.markdown(title: page.title, url: url) : url.absoluteString
-        // Private copies are explicit, but must not propagate through Universal Clipboard.
-        let options: [UIPasteboard.OptionsKey: Any] = browser.selectedTab?.mode == .privateBrowsing
-            ? [.localOnly: true] : [:]
-        UIPasteboard.general.setItems([["public.utf8-plain-text": value]], options: options)
+        MobilePasteboard.copy(value, isPrivate: browser.selectedTab?.mode == .privateBrowsing)
     }
 
     func openReader() {

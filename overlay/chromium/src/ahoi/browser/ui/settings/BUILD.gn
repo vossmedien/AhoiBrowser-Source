@@ -19,6 +19,23 @@ source_set("link_routing_settings_model") {
   ]
 }
 
+# Pure WebUI model of the website groups editor.
+source_set("site_groups_settings_model") {
+  sources = [
+    "site_groups_settings_model.cc",
+    "site_groups_settings_model.h",
+  ]
+  public_deps = [
+    ":link_routing_settings_model",
+    "//ahoi/browser/ui/site_groups:site_group_core",
+    "//base",
+  ]
+  deps = [
+    "//ahoi/browser/ui/site_groups:site_group_rows",
+    "//base:i18n",
+  ]
+}
+
 # Pure WebUI model of the keyboard shortcut editor.
 source_set("shortcut_settings_model") {
   sources = [
@@ -51,6 +68,7 @@ if (is_mac) {
       "ahoi_settings_portability.cc",
       "ahoi_settings_quick_answers.cc",
       "ahoi_settings_shortcuts.cc",
+      "ahoi_settings_site_groups.cc",
       "ahoi_settings_sync_controls.cc",
       "ahoi_settings_ubo.cc",
       "ahoi_settings_view_switches.cc",
@@ -58,6 +76,7 @@ if (is_mac) {
     public_deps = [
       ":link_routing_settings_model",
       ":shortcut_settings_model",
+      ":site_groups_settings_model",
       "//ahoi/browser/control:control",
       "//ahoi/browser/control:control_prefs",
       "//ahoi/browser/extensions:service",
@@ -83,6 +102,8 @@ if (is_mac) {
       "//ahoi/browser/popup:link_peek",
       "//ahoi/browser/privacy:privacy_mode",
       "//ahoi/browser/session:isolated_profiles",
+      "//ahoi/browser/ui/site_groups:site_group_prefs",
+      "//ahoi/browser/ui/sync_status:sync_status_summary",
       "//base:i18n",
       "//ui/base/accelerators/global_accelerator_listener",
     ]
@@ -110,11 +131,13 @@ if (!is_android) {
       "link_routing_settings_model_unittest.cc",
       "settings_private_prefs_unittest.cc",
       "shortcut_settings_model_unittest.cc",
+      "site_groups_settings_model_unittest.cc",
     ]
 
     deps = [
       ":link_routing_settings_model",
       ":shortcut_settings_model",
+      ":site_groups_settings_model",
       "//ahoi/browser/developer_toolkit:developer_toolkit_preferences",
       "//ahoi/browser/session:session_preferences",
       "//ahoi/browser/sync:profile_sync_preferences",

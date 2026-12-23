@@ -169,6 +169,12 @@ void BuildTabMenu(const TabMenuSpec& spec,
   }
   AddItem(more, kCreateGroupAroundNode,
           Text(IDS_AHOI_CONTEXT_NEW_GROUP_WITH_TAB), kGroupCustomIcon, color);
+  if (spec.site_group) {
+    more.AddSubMenuWithIcon(
+        kSiteGroupMenu, SidebarMenuText(u"Website-Gruppe", u"Site group"),
+        spec.site_group.get(),
+        menus::MenuIcon(vector_icons::kGlobeIcon, color));
+  }
   AddItem(more, kDuplicateNode, Text(IDS_AHOI_CONTEXT_DUPLICATE),
           vector_icons::kContentCopyIcon, color);
   if (spec.saved) {

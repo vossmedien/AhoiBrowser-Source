@@ -4,7 +4,7 @@
 #ifndef AHOI_BROWSER_UI_SIDEBAR_SIDEBAR_TAB_LIST_HOST_H_
 #define AHOI_BROWSER_UI_SIDEBAR_SIDEBAR_TAB_LIST_HOST_H_
 
-#include <cstddef>
+#include <memory>
 #include <string_view>
 #include <vector>
 
@@ -25,6 +25,7 @@ class TabInterface;
 }
 
 namespace ui {
+class DialogModel;
 class OSExchangeData;
 }
 
@@ -45,16 +46,22 @@ class SidebarTabListAccess {
   static void Install(BrowserSidebarHostView* host);
   // Installs the double click and the foreign drops of the open-tabs area.
   static void InstallOpenTabs(BrowserSidebarHostView* host);
+  // Connects the website groups of the open tabs (sidebar_site_groups.h).
+  static void InstallSiteGroups(BrowserSidebarHostView* host);
+  // Shows a question beside the open tabs, one at a time. False when another
+  // one is showing.
+  static bool ShowDialog(BrowserSidebarHostView* host,
+                         std::unique_ptr<ui::DialogModel> dialog);
   // Runs first in the host's ⌘Z: undoes the latest close-all or drop when no
   // newer saved-tree change exists. False leaves ⌘Z to the saved tree.
   static bool Undo(BrowserSidebarHostView* host);
   // Called by "Close all" with the local tabs and unopened remote temporary
   // tabs it is about to close. False when a confirmation was shown instead
-  // (P228); the answer runs close-all again.
+  // (P228); the answer closes the same tabs.
   static bool BeforeCloseAll(
       BrowserSidebarHostView* host,
       const std::vector<base::WeakPtr<tabs::TabInterface>>& tabs,
-      size_t remote_count = 0);
+      const std::vector<base::Uuid>& remote_pages);
   // Marks the active "Close all" undo entry as also covering an atomic remote
   // temporary-tab deletion in TabTreeStore so one ⌘Z restores both.
   static void RecordCloseAllRemoteDeleteUndo(BrowserSidebarHostView* host);
@@ -68,7 +75,10 @@ class SidebarTabListAccess {
       std::vector<base::WeakPtr<tabs::TabInterface>> tabs);
 
  private:
-  static void RunConfirmedCloseAll(base::WeakPtr<BrowserSidebarHostView> host);
+  static void RunConfirmedCloseAll(
+      base::WeakPtr<BrowserSidebarHostView> host,
+      std::vector<base::WeakPtr<tabs::TabInterface>> tabs,
+      std::vector<base::Uuid> remote_pages);
   // sidebar_tab_list_commands.cc: the keyboard tab-list commands.
   static bool RunListCommand(BrowserSidebarHostView* host,
                              std::string_view id);

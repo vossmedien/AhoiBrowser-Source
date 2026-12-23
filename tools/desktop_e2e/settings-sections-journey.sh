@@ -5,7 +5,8 @@
 # link routing card (<settings-ahoi-link-routing>) and the keyboard shortcut
 # editor (<settings-ahoi-shortcuts>) render inside the page with content
 # from their handlers: a titled card, the default route selector and at least
-# one shortcut command row. Results: <outdir>/results.json.
+# one shortcut command row. The site groups card (<settings-ahoi-site-groups>)
+# is also switched on and off, and must unlock its rules each time. Results: <outdir>/results.json.
 set -u
 APP=$1; OUT=$2; S=$(cd "$(dirname "$0")" && pwd)
 PORT=9389
@@ -78,9 +79,32 @@ result=$(eval_in "settings/ahoi" "$PROBE")
 [ -z "$result" ] && sleep 5 && result=$(eval_in "settings/ahoi" "$PROBE")
 curl -s http://127.0.0.1:$PORT/json >> "$OUT/run.txt"
 echo "probe $result" >> "$OUT/run.txt"
-python3 - "$result" "$OUT/results.txt" <<'PY'
+# Each state is [switch on, threshold locked].
+GROUPS_PROBE='(async () => {
+  const find = (root, selector) => {
+    const direct = root.querySelector(selector);
+    if (direct) return direct;
+    for (const el of root.querySelectorAll("*")) {
+      if (el.shadowRoot) { const hit = find(el.shadowRoot, selector); if (hit) return hit; }
+    }
+    return null;
+  };
+  const card = find(document, "settings-ahoi-site-groups");
+  const root = card && card.shadowRoot;
+  const toggle = root && root.querySelector("#ahoiSiteGroupsEnabled");
+  if (!toggle) return JSON.stringify({card: !!card});
+  const state = () => [toggle.checked, root.querySelector("#ahoiSiteGroupsThreshold").disabled];
+  const wait = () => new Promise(r => setTimeout(r, 1000));
+  const states = [state()];
+  for (let i = 0; i < 2; i++) { toggle.click(); await wait(); states.push(state()); }
+  return JSON.stringify({title: root.querySelector("#ahoiSiteGroups").pageTitle,
+    rules: root.querySelectorAll(".link-routing-rule").length, states});
+})()'
+groups=$(eval_in "settings/ahoi" "$GROUPS_PROBE")
+echo "groups $groups" >> "$OUT/run.txt"
+python3 - "$result" "$OUT/results.txt" "$groups" <<'PY'
 import json, sys
-raw, out = sys.argv[1:3]
+raw, out, groups = sys.argv[1:4]
 try:
     r = json.loads(raw)
 except Exception:
@@ -90,6 +114,14 @@ rows.append(("SETTINGS_link_routing_card_renders",
              "PASS" if r.get("routingTitle") and r.get("routingSelects", 0) > 0 else "FAIL:" + raw[:200]))
 rows.append(("SETTINGS_shortcut_editor_renders",
              "PASS" if r.get("shortcutRows", 0) > 0 else "FAIL:" + raw[:200]))
+try:
+    g = json.loads(groups)
+except Exception:
+    g = {}
+rows.append(("SETTINGS_site_groups_card_switches",
+             "PASS" if g.get("title") and g.get("rules", 0) > 0 and
+             g.get("states") == [[False, True], [True, False], [False, True]]
+             else "FAIL:" + groups[:200]))
 with open(out, "a") as f:
     for k, v in rows:
         f.write(f"{k} {v}\n")

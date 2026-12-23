@@ -19,6 +19,9 @@ inline constexpr char kSyncEnabledPref[] = "ahoi.sync.enabled";
 // this newly added category, and opening the bookmark shelf never changes it.
 inline constexpr char kBookmarkSyncEnabledPref[] =
     "ahoi.sync.bookmarks.enabled";
+// Whether open local files may be asked for by the user's other Macs. This Mac
+// only answers, and asks its user every time (live_preview/).
+inline constexpr char kLivePreviewEnabledPref[] = "ahoi.live_preview.enabled";
 inline constexpr char kDeviceIdPref[] = "ahoi.sync.device_id";
 inline constexpr char kDeviceDisplayNamePref[] =
     "ahoi.sync.device_display_name";

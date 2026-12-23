@@ -43,6 +43,8 @@ class CloudKitSyncProviderMac final : public SyncProvider {
   void Upload(std::vector<SyncChange> changes,
               UploadCallback callback) override;
   void Download(std::string change_token, DownloadCallback callback) override;
+  bool SendBeforeExit(const SyncChange& change,
+                      base::TimeDelta timeout) override;
   void SetIncomingCallback(IncomingCallback callback) override;
   void ReadPendingChanges(std::string change_token,
                           SyncAuthorization authorization,

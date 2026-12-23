@@ -189,7 +189,6 @@ class SidebarTreeView final : public views::View,
   bool drag_target_accepting_for_testing() const {
     return drag_target_accepting_;
   }
-  bool IsSplitSelectedForTesting(const base::Uuid& member) const;
   bool insertion_marker_visible_for_testing() const {
     return insertion_marker_ && insertion_marker_->GetVisible();
   }
@@ -415,7 +414,6 @@ class SidebarTreeView final : public views::View,
                         size_t divider_index,
                         double ratio,
                         bool done_resizing);
-  bool IsSplitRowSelected(const VisualRow& visual_row) const;
   SidebarTreeRowView* AcquireRow();
   void RecycleRow(const base::Uuid& node_id);
   void UpdateActiveDescendant();
@@ -529,6 +527,9 @@ class SidebarTreeView final : public views::View,
   std::vector<std::vector<base::Uuid>> materialized_split_clip_groups_;
   std::vector<std::vector<base::Uuid>> exiting_split_clip_groups_;
   std::optional<FolderReveal> pending_folder_reveal_;
+  // Single rows that were just added; they start flat at their own place.
+  static constexpr size_t kMaxGrowingRows = 4;
+  std::set<base::Uuid> growing_rows_;
   std::set<base::Uuid> exiting_rows_;
   bool exited_row_cleanup_pending_ = false;
   void ConfigureRowMotion(bool closing);

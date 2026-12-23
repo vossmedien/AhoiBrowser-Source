@@ -16,6 +16,8 @@ struct SavedRowRuntimeFacts {
   bool archived = false;
   // Sync provenance names another device as the page's creator.
   bool created_on_other_device = false;
+  // Another device still lists the page as open, even if it is offline now.
+  bool open_on_other_device = false;
   // A restored archive entry lists the page. Restore exposes the retained
   // rows unloaded; opening one rebuilds its split.
   bool restored_from_archive = false;
@@ -38,15 +40,16 @@ bool ShouldHideClosedTemporaryPageRow(const tab_tree::TreeNode& node,
 
 // Whether this tree node should be presented as a remote temporary tab row in
 // the sidebar's temporary tabs section (below "+ New tab") when no live local
-// tab is bound to it yet.
+// tab is bound to it yet. A page the other device no longer lists as open, for
+// example because its window was closed there, is not presented.
 bool ShouldPresentRemoteTemporaryPageRow(const tab_tree::TreeNode& node,
                                          const SavedRowRuntimeFacts& facts);
 
 // Whether "Close all temporary tabs" should tombstone this unopened tree node.
 // Only unparented, non-archived, non-restored temporary pages that are shown as
-// remote temporary tabs (via live remote presence or remote creation) qualify;
-// saved pages, folders, folder-parented temporary pages and hidden local
-// session orphans are never deleted here.
+// remote temporary tabs (via live remote presence, or remote creation while
+// still open over there) qualify; saved pages, folders, folder-parented
+// temporary pages and hidden session orphans are never deleted here.
 bool ShouldDeleteUnopenedRemoteTemporaryPageOnCloseAll(
     const tab_tree::TreeNode& node,
     const SavedRowRuntimeFacts& facts,

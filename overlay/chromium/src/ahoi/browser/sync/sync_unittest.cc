@@ -500,6 +500,9 @@ TEST(DeviceTabsServiceTest, PublishesNormalLocalAndRemoteTabsOnly) {
             SyncStore::Result::kOk);
   EXPECT_EQ(observer.last.local_tabs.size(), 1u);
   EXPECT_TRUE(observer.last.remote_tabs.empty());
+  // The offline device still lists its page as open.
+  EXPECT_EQ(observer.last.remote_open_page_ids,
+            std::vector<base::Uuid>{*remote.tree_node_id});
 
   // A Session's device_id is immutable, so the mismatch is a remote Presence
   // that claims the remote device but names the active local Session.
@@ -548,6 +551,16 @@ TEST(DeviceTabsServiceTest, PublishesNormalLocalAndRemoteTabsOnly) {
   EXPECT_EQ(service->store_for_testing()->PutLocalRecord(ended_session),
             SyncStore::Result::kOk);
   EXPECT_TRUE(observer.last.remote_tabs.empty());
+  EXPECT_TRUE(std::ranges::contains(observer.last.remote_open_page_ids,
+                                    *remote.tree_node_id));
+  // Closing its window ends the row while the shared page stays.
+  RemoteTabRecord closed = remote;
+  closed.tombstone = true;
+  closed.version = Version(kDeviceB, 58);
+  EXPECT_EQ(service->store_for_testing()->PutLocalRecord(closed),
+            SyncStore::Result::kOk);
+  EXPECT_FALSE(std::ranges::contains(observer.last.remote_open_page_ids,
+                                     *remote.tree_node_id));
   service->Unsubscribe(&observer);
 }
 

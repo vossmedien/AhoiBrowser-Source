@@ -11,19 +11,25 @@ Automatische Gruppierung offener Tabs nach Domain, je Workspace.
   `RegistrableDomainForHost` (Public Suffix List, private Registries eingeschlossen).
 - `site_group_controller.*` — der Per-Fenster-Zustand: Eingabe je Tab, SG-T3-Hysterese
   (`existing_auto`), Aufruf des Planners. Bewusst frei von `chrome/`-Includes.
-- `site_group_prefs.*` — Pref `ahoi.site_groups.settings` (ein Dict), geräte-lokal.
+- `site_group_edit.*` — jede Änderung an den Regeln (anlegen, umbenennen, verschieben,
+  Website umhängen, entfernen), ganz oder gar nicht, mit Fehlernamen. Von den Menüs der
+  Seitenleiste und der Einstellungskarte gemeinsam benutzt.
+- `site_group_rows.*` — aus den fertigen Zeilen „Offene Tabs“ die gezeigte Reihenfolge samt
+  Gruppen (`PlanRows`), ohne Views.
+- `site_group_prefs.*` — Prefs `ahoi.site_groups.settings` (ein Dict), `…enabled` und
+  `…collapsed`, geräte-lokal, im Hauptprofil.
 
 ## Was hier **nicht** hingehört
 
-- Keine Sidebar-Views, keine `views::`-Typen, keine Tab-Strip-Zugriffe. Ein Aufrufer in der
-  Sidebar sammelt die Tabs und reicht sie herein. Seit N-9 (1.11.2026) gibt es keinen
-  Aufrufer mehr; `browser_sidebar_host_presentation.cc` enthält keinen Planlauf.
+- Keine `views::`-Typen und keine Tab-Strip-Zugriffe. Die Ansicht liegt in
+  `../sidebar/sidebar_site_groups.*` und `sidebar_site_group_views.*`, die Einstellungskarte
+  in `../settings/site_groups_settings_model.*` und `ahoi_settings_site_groups.cc`.
 - Keine Sync-Allowlist: die Einstellung ist absichtlich nicht Teil des Setup-Sync.
-- Keine Sichtbarkeitslogik. Das Rendern der geplanten Gruppen ist T4 und noch offen.
-  Bis dahin ruft die Sidebar den Plan nicht auf, denn niemand würde ihn lesen.
 
 ## Verträge, die man nicht brechen darf
 
+- Die Gruppen sind nur Darstellung ([ADR 0016](../../../../../../../docs/decisions/0016-site-groups-are-a-sidebar-presentation.md)):
+  kein Verschieben im `TabStripModel`, keine Änderung an der abgeglichenen Reihenfolge.
 - Ausschlüsse: tree-parented Tabs, Tabs in Ordnern oder Nutzer-Tabgruppen und private
   Fenster sind `eligible = false` und erscheinen in keinem Plan.
 - `exempt` zählt nicht zur Schwelle; Ausnahmen sind laufzeitlokal.
@@ -32,7 +38,7 @@ Automatische Gruppierung offener Tabs nach Domain, je Workspace.
 
 ## Tests
 
-`ahoi_site_groups_unittests` (Planner, Controller, Prefs) und
+`ahoi_site_groups_unittests` (Planner, Controller, Regeln, Zeilen, Prefs) und
 `tests/repository/test_site_groups_fixtures.py`,
 `…/test_site_groups_planner_core.py` (Fixture-Spiegel `fixtures/site-groups/` ↔
 `testdata/`). Bei Fixture-Änderungen beide Kopien gemeinsam ändern.

@@ -1,0 +1,112 @@
+# Copyright 2026 The AhoiBrowser Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import("//testing/test.gni")
+
+# Wire format, both roles and the encrypted link. No browser types.
+source_set("core") {
+  sources = [
+    "live_preview_link.h",
+    "live_preview_protocol.cc",
+    "live_preview_protocol.h",
+    "preview_viewer.cc",
+    "preview_viewer.h",
+    "source_session.cc",
+    "source_session.h",
+  ]
+  public_deps = [ "//base" ]
+  deps = [ "//crypto" ]
+  if (is_mac) {
+    sources += [ "live_preview_link_mac.mm" ]
+    frameworks = [
+      "Foundation.framework",
+      "Network.framework",
+      "Security.framework",
+    ]
+  }
+}
+
+source_set("tab_picture_capturer") {
+  sources = [
+    "tab_picture_capturer.cc",
+    "tab_picture_capturer.h",
+  ]
+  public_deps = [
+    "//base",
+    "//components/viz/host",
+    "//content/public/browser",
+    "//skia",
+    "//ui/gfx/geometry",
+    "//url",
+  ]
+  deps = [
+    "//media",
+    "//media/capture/mojom:video_capture_buffer",
+    "//services/viz/privileged/mojom/compositing",
+    "//ui/gfx/codec",
+    "//ui/gfx/geometry:geometry_skia",
+  ]
+}
+
+source_set("live_preview") {
+  sources = [
+    "live_preview_page.h",
+    "live_preview_service.cc",
+    "live_preview_service.h",
+    "live_preview_service_factory.cc",
+    "live_preview_service_factory.h",
+    "live_preview_ui.cc",
+    "live_preview_ui.h",
+    "source_consent.cc",
+    "source_consent.h",
+  ]
+  public_deps = [
+    ":core",
+    "//ahoi/browser/sync:profile_sync_service",
+    "//base",
+    "//chrome/browser/profiles:profile",
+    "//components/keyed_service/core",
+    "//components/prefs",
+    "//content/public/browser",
+    "//url",
+  ]
+  deps = [
+    ":tab_picture_capturer",
+    "//ahoi/browser/session:session_bridge_api",
+    "//ahoi/browser/sync:profile_sync_preferences",
+    "//base:i18n",
+    "//chrome/browser/infobars",
+    "//chrome/browser/ui/browser_window",
+    "//components/constrained_window",
+    "//components/infobars/content",
+    "//components/infobars/core",
+    "//components/tabs:public",
+    "//content/public/common",
+    "//net",
+    "//ui/base",
+    "//ui/base/idle",
+    "//ui/base/mojom:ui_base_types",
+    "//ui/gfx",
+    "//ui/views",
+  ]
+}
+
+test("ahoi_live_preview_unittests") {
+  sources = [
+    "live_preview_protocol_unittest.cc",
+    "preview_roles_unittest.cc",
+    "tab_picture_size_unittest.cc",
+  ]
+  deps = [
+    ":core",
+    ":tab_picture_capturer",
+    "//base",
+    "//base/test:run_all_unittests",
+    "//base/test:test_support",
+    "//testing/gtest",
+    "//ui/gfx:test_support",
+  ]
+  if (is_mac) {
+    sources += [ "live_preview_link_mac_unittest.mm" ]
+  }
+}

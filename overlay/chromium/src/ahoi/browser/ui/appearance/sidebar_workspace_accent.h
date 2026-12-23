@@ -105,8 +105,7 @@ void PaintSidebarRowSurface(gfx::Canvas* canvas,
                             const gfx::RectF& bounds,
                             float corner_radius,
                             ui::ColorId fallback_surface_color,
-                            bool active_workspace_pill,
-                            bool split_segment);
+                            bool active_workspace_pill);
 
 // Paint-time views::Background helpers that stay in sync with theme flips and
 // live Workspace colour edits without rebuilding controls.

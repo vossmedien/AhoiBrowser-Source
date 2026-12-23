@@ -10,6 +10,7 @@
 #include "ahoi/browser/ui/appearance/sidebar_density_views.h"
 #include "ahoi/browser/ui/drag/sidebar_tab_drag_payload.h"
 #include "ahoi/browser/ui/sidebar/sidebar_runtime_tab_views.h"
+#include "ahoi/browser/ui/sidebar/sidebar_split_paint.h"
 #include "ahoi/browser/ui/visual_style.h"
 #include "cc/paint/paint_flags.h"
 #include "chrome/common/webui_url_constants.h"
@@ -128,9 +129,16 @@ void PaintUnreadTabBadge(gfx::Canvas* canvas,
       badge, gfx::Canvas::TEXT_ALIGN_CENTER);
 }
 
-void PaintOpenTabFocusOutline(gfx::Canvas* canvas,
-                              const views::View& row,
-                              bool split_segment) {
+gfx::RectF OpenTabSplitPaneBounds(const views::View& row) {
+  const views::View& group = *row.parent();
+  gfx::RectF pane = GetSidebarSplitPaneBounds(
+      GetSidebarSplitSurfaceBounds(group, group.GetContentsBounds()),
+      row.GetMirroredBounds());
+  pane.Offset(-row.GetMirroredX(), -row.y());
+  return pane;
+}
+
+void PaintOpenTabFocusOutline(gfx::Canvas* canvas, const views::View& row) {
   cc::PaintFlags ring;
   ring.setAntiAlias(true);
   ring.setColor(row.GetColorProvider()->GetColor(visual_style::kFocusRing));
@@ -140,16 +148,7 @@ void PaintOpenTabFocusOutline(gfx::Canvas* canvas,
       appearance::GetSidebarDensityMetricsForView(&row).row_vertical_inset,
       visual_style::kSidebarTabRowHorizontalInset);
   gfx::RectF outline(row.GetLocalBounds());
-  if (split_segment && row.parent()) {
-    // The split row clips its panes to the shared rounded surface; keep the
-    // ring inside the part of that surface this pane covers.
-    gfx::RectF group(row.parent()->GetContentsBounds());
-    group.Inset(surface_insets);
-    group.Offset(-row.GetMirroredX(), -row.y());
-    outline.Intersect(group);
-  } else {
-    outline.Inset(surface_insets);
-  }
+  outline.Inset(surface_insets);
   outline.Inset(1.0f);
   canvas->DrawRoundRect(outline, visual_style::kSidebarTabCornerRadius - 1.0f, ring);
 }

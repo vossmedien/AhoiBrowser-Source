@@ -11,6 +11,7 @@
 #include "ahoi/browser/ui/sidebar/sidebar_drag_image.h"
 #include "ahoi/browser/ui/sidebar/sidebar_multi_selection_paint.h"
 #include "ahoi/browser/ui/sidebar/sidebar_split_layout.h"
+#include "ahoi/browser/ui/sidebar/sidebar_split_paint.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tab_title_label.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view.h"
 #include "ahoi/browser/ui/appearance/sidebar_density_views.h"
@@ -476,26 +477,25 @@ void SidebarTreeRowView::OnPaintBackground(gfx::Canvas* canvas) {
              hovered_) {
     surface_color = visual_style::kHoverSurface;
   }
+  const bool is_split_cell = split_segment_count_ > 1 &&
+                             split_group_bounds_.has_value() &&
+                             !split_drop_target_;
+  gfx::RectF split_pane;
+  if (is_split_cell) {
+    split_pane = GetSidebarSplitPaneBounds(
+        GetSidebarSplitSurfaceBounds(*this, *split_group_bounds_), bounds());
+    split_pane.Offset(-x(), -y());
+  }
   if (surface_color && !owner_->IsSlidingTo(this)) {
     const bool active_pill = *surface_color == visual_style::kSelectedSurface;
-    const bool is_split_cell = split_segment_count_ > 1 &&
-                               split_group_bounds_.has_value() &&
-                               !split_drop_target_;
-    gfx::RectF row_surface = background;
-    if (is_split_cell) {
-      // The parent paints one shared rounded group. Segment state is a calm,
-      // flat cell clipped to that group instead of another rounded button.
-      row_surface = gfx::RectF(GetLocalBounds());
-      const gfx::Rect& group = *split_group_bounds_;
-      row_surface.Inset(gfx::InsetsF::TLBR(
-          y() == group.y() ? 1.0f : 0.0f, x() == group.x() ? 1.0f : 0.0f,
-          bounds().bottom() == group.bottom() ? 1.0f : 0.0f,
-          bounds().right() == group.right() ? 1.0f : 0.0f));
+    if (!is_split_cell) {
+      appearance::PaintSidebarRowSurface(
+          canvas, this, background, visual_style::kSidebarTabCornerRadius,
+          *surface_color, active_pill);
+    } else if (!active_pill) {
+      // The tree paints the shared group surface and its active pane.
+      PaintSidebarSplitPane(canvas, *this, split_pane, *surface_color);
     }
-    appearance::PaintSidebarRowSurface(
-        canvas, this, row_surface,
-        is_split_cell ? 0.0f : visual_style::kSidebarTabCornerRadius, *surface_color,
-        active_pill, is_split_cell);
   }
 
   // Before/after is painted once by the tree's insertion marker (#99); the
@@ -519,22 +519,14 @@ void SidebarTreeRowView::OnPaintBackground(gfx::Canvas* canvas) {
   }
 
   if (!multi_selected_ && selected_ && owner_->HasFocus()) {
-    if (split_segment_count_ > 1) {
-      // A focused split segment is its part of the shared, clipped group.
-      gfx::RectF focus(GetLocalBounds());
-      if (split_group_bounds_.has_value()) {
-        gfx::RectF group(*split_group_bounds_);
-        group.Offset(-x(), -y());
-        group.Inset(gfx::InsetsF::VH(
-            appearance::GetSidebarDensityMetricsForView(this)
-                .row_vertical_inset,
-            visual_style::kSidebarTabRowHorizontalInset));
-        focus.Intersect(group);
+    if (is_split_cell) {
+      // A click already raises the pane it selects; only the keyboard needs
+      // the ring as well.
+      const views::FocusManager* const manager = owner_->GetFocusManager();
+      if (manager && manager->focus_change_reason() ==
+                         views::FocusManager::FocusChangeReason::kFocusTraversal) {
+        PaintSidebarSplitPaneFocus(canvas, *this, split_pane);
       }
-      focus.Inset(1.0f);
-      canvas->DrawRoundRect(
-          focus, visual_style::kSidebarTabCornerRadius - 1.0f,
-          StrokeFlags(colors->GetColor(visual_style::kFocusRing), 2.0f));
     } else {
       gfx::RectF focus = background;
       focus.Inset(1.0f);

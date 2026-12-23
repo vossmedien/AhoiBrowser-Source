@@ -101,6 +101,7 @@ class CloudKitSyncProviderMac::Core
   bool Initialize() API_AVAILABLE(macos(14.0));
   void Upload(std::vector<SyncChange> changes, UploadCallback callback);
   void Download(std::string change_token, DownloadCallback callback);
+  bool SendBeforeExit(const SyncChange& change, base::TimeDelta timeout);
   void SetIncomingCallback(IncomingCallback callback);
   void ReadPendingChanges(std::string change_token,
                           SyncAuthorization authorization,

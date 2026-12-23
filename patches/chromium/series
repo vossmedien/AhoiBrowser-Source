@@ -173,3 +173,8 @@
 0305-ahoi-empty-workspace-omnibox-draft.patch
 0306-ahoi-backport-m160-published-security-fixes.patch
 0307-ahoi-backport-m160-searchbox-profile-checks.patch
+0308-ahoi-live-preview-registration.patch
+0309-ahoi-site-groups-settings-card.patch
+0310-ahoi-toolbar-sync-status.patch
+0311-ahoi-pin-split-and-preview-motion.patch
+0312-ahoi-passkeys-on-this-mac.patch

@@ -12,6 +12,7 @@ cr-view-manager [hidden-by-search] {
 }
 
 :host {
+  --ahoi-motion-normal: 180ms;
   --ahoi-motion-quick: 120ms;
   --ahoi-row-radius: 10px;
   --ahoi-row-hover: color-mix(in srgb, var(--cr-hover-background-color) 78%, transparent);
@@ -78,6 +79,7 @@ cr-view-manager [hidden-by-search] {
  * collapsed behind one calm row with the same inset as every other row. */
 .ahoi-disclosure {
   display: block;
+  interpolate-size: allow-keywords;
 }
 
 .ahoi-disclosure > summary {
@@ -118,7 +120,24 @@ cr-view-manager [hidden-by-search] {
   transition: transform var(--ahoi-motion-quick) ease-out;
 }
 
+/* The content opens to its own height and stays laid out until it is closed. */
+.ahoi-disclosure::details-content {
+  height: 0;
+  opacity: 0;
+  overflow: clip;
+  transition:
+      content-visibility var(--ahoi-motion-normal) allow-discrete,
+      height var(--ahoi-motion-normal) cubic-bezier(0.2, 0, 0, 1),
+      opacity var(--ahoi-motion-normal) ease-out;
+}
+
+.ahoi-disclosure[open]::details-content {
+  height: auto;
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .ahoi-disclosure::details-content,
   .ahoi-choice-row,
   .ahoi-disclosure > summary,
   .disclosure-chevron {
@@ -451,12 +470,12 @@ input[type=checkbox]:focus-visible {
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
 }
 
-/* Native text fields styled like cr-input, so every field on this page
- * matches the rest of Settings. */
+/* Native text fields with the outline of the selects next to them. */
 input[type=text],
 input[type=search] {
-  background-color: var(--cr-input-background-color);
-  border: none;
+  background-color: transparent;
+  border: 1px solid var(--color-combobox-container-outline,
+      var(--cr-fallback-color-neutral-outline));
   border-radius: var(--cr-input-border-radius, 8px);
   box-sizing: border-box;
   color: var(--cr-input-color, var(--cr-primary-text-color));

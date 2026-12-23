@@ -169,6 +169,9 @@ export function getHtml(this: SettingsAhoiPageElement) {
       </settings-toggle-button>
     </settings-section>
 
+    <settings-ahoi-site-groups .inSearchMode="${this.inSearchMode}">
+    </settings-ahoi-site-groups>
+
     <settings-ahoi-link-routing .inSearchMode="${this.inSearchMode}">
     </settings-ahoi-link-routing>
 
@@ -202,6 +205,13 @@ export function getHtml(this: SettingsAhoiPageElement) {
           pref-key="ahoi.sync.enabled"
           label="$i18n{ahoiSyncEnabled}"
           sub-label="$i18n{ahoiSyncEnabledSublabel}">
+      </settings-toggle-button>
+      <settings-toggle-button id="ahoiLivePreview" class="hr"
+          icon="settings:devices"
+          pref-key="ahoi.live_preview.enabled"
+          ?disabled="${!this.syncEnabledPref_?.value}"
+          label="${this.syncControlsStatus_?.labels.livePreview || ''}"
+          sub-label="${this.syncControlsStatus_?.labels.livePreviewHint || ''}">
       </settings-toggle-button>
       <details id="ahoiSyncDetails" class="ahoi-disclosure hr"
           ?open="${this.inSearchMode}">

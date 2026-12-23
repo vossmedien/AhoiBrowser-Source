@@ -323,7 +323,12 @@ class SidebarActionButton final : public views::Button {
   ~SidebarActionButton() override = default;
 
   void Layout(PassKey) override {
-    icon_->SetBoundsRect(GetLocalBounds());
+    // Also an overlay on the icon, such as the progress of downloads.
+    for (views::View* child : children()) {
+      if (!views::IsViewClass<views::FocusRing>(child)) {
+        child->SetBoundsRect(GetLocalBounds());
+      }
+    }
     LayoutSuperclass<views::Button>(this);
   }
 

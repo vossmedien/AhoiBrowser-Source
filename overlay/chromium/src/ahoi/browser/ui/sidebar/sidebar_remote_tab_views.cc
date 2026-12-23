@@ -5,11 +5,13 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <tuple>
 #include <utility>
 
 #include "ahoi/browser/menus/menu_icons.h"
+#include "ahoi/browser/tab_tree/shared_settings_page.h"
 #include "ahoi/browser/ui/appearance/sidebar_density_views.h"
 #include "ahoi/browser/ui/sidebar/sidebar_action_views.h"
 #include "ahoi/browser/ui/sidebar/sidebar_media_indicator.h"
@@ -83,6 +85,45 @@ const gfx::VectorIcon& DeviceIcon(sync::DeviceType type) {
   }
 }
 
+std::optional<tab_tree::SharedSettingsPage> SettingsPage(
+    const RemoteTabRowModel& model) {
+  return model.is_local_only_placeholder && model.tab.local_scheme == "chrome"
+             ? tab_tree::SettingsPageForSharedTitle(
+                   base::UTF8ToUTF16(model.tab.title))
+             : std::nullopt;
+}
+
+std::u16string LocalOnlyTitle(const RemoteTabRowModel& model) {
+  if (const auto settings = SettingsPage(model)) {
+    switch (*settings) {
+      case tab_tree::SharedSettingsPage::kHome:
+        return Text(u"Einstellungen", u"Settings");
+      case tab_tree::SharedSettingsPage::kAppearance:
+        return Text(u"Einstellungen · Darstellung", u"Settings · Appearance");
+      case tab_tree::SharedSettingsPage::kSearchEngine:
+        return Text(u"Einstellungen · Suchmaschine",
+                    u"Settings · Search engine");
+      case tab_tree::SharedSettingsPage::kAhoi:
+        return Text(u"Einstellungen · AhoiBrowser",
+                    u"Settings · AhoiBrowser");
+    }
+  }
+  const bool is_file = model.tab.local_scheme == "file";
+  const std::u16string kind = is_file ? Text(u"Datei auf ", u"File on ")
+                                      : Text(u"Interne Seite auf ",
+                                             u"Internal page on ");
+  switch (model.device_type) {
+    case sync::DeviceType::kMacDesktop:
+      return kind + Text(u"anderem Mac", u"another Mac");
+    case sync::DeviceType::kIPhone:
+      return kind + u"iPhone";
+    case sync::DeviceType::kIPad:
+      return kind + u"iPad";
+    case sync::DeviceType::kOther:
+      return kind + Text(u"anderem Gerät", u"another device");
+  }
+}
+
 class RemoteTabRowView final : public views::Button,
                                public views::ContextMenuController,
                                public ui::SimpleMenuModel::Delegate {
@@ -94,14 +135,15 @@ class RemoteTabRowView final : public views::Button,
                                           base::Unretained(this))),
         model_(std::move(model)),
         actions_(std::move(actions)) {
-    SetFocusBehavior(model_.is_local_only_placeholder ? FocusBehavior::NEVER
-                                                       : FocusBehavior::ALWAYS);
+    SetFocusBehavior(FocusBehavior::ALWAYS);
     SetNotifyEnterExitOnChild(true);
 
     favicon_ = AddChildView(std::make_unique<views::ImageView>());
     favicon_->SetImage(model_.is_local_only_placeholder
                             ? ui::ImageModel::FromVectorIcon(
-                                  vector_icons::kDescriptionIcon,
+                                  SettingsPage(model_)
+                                      ? vector_icons::kSettingsIcon
+                                      : vector_icons::kDescriptionIcon,
                                   visual_style::kMutedText, 16)
                             : std::move(model_.favicon));
     favicon_->SetImageSize(gfx::Size(16, 16));
@@ -114,7 +156,7 @@ class RemoteTabRowView final : public views::Button,
     fallback_->SetCanProcessEventsWithinSubtree(false);
 
     const std::u16string title = model_.is_local_only_placeholder
-                                     ? Text(u"Lokaler Tab", u"Local tab")
+                                     ? LocalOnlyTitle(model_)
                                      : model_.tab.title.empty()
                                            ? base::UTF8ToUTF16(model_.tab.url)
                                            : base::UTF8ToUTF16(model_.tab.title);
@@ -122,7 +164,8 @@ class RemoteTabRowView final : public views::Button,
     title_->SetSubpixelRenderingEnabled(false);
     title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     title_->SetElideBehavior(gfx::ELIDE_TAIL);
-    title_->SetEnabledColor(model_.is_local_only_placeholder
+    title_->SetEnabledColor(model_.is_local_only_placeholder &&
+                                    !SettingsPage(model_)
                                 ? visual_style::kMutedText
                                 : visual_style::kText);
     title_->SetCanProcessEventsWithinSubtree(false);
@@ -162,7 +205,7 @@ class RemoteTabRowView final : public views::Button,
     }
     SetTooltipText(details);
     GetViewAccessibility().SetRole(model_.is_local_only_placeholder
-                                       ? ax::mojom::Role::kStaticText
+                                       ? ax::mojom::Role::kButton
                                        : ax::mojom::Role::kTab);
     GetViewAccessibility().SetName(details.empty() ? title
                                                    : title + u" — " + details);
@@ -254,7 +297,7 @@ class RemoteTabRowView final : public views::Button,
 
   bool OnKeyPressed(const ui::KeyEvent& event) override {
     if (model_.is_local_only_placeholder) {
-      return false;
+      return views::Button::OnKeyPressed(event);
     }
     if (event.key_code() == ui::VKEY_ESCAPE && multi_active_ &&
         actions_.clear_multi_selection) {
@@ -387,6 +430,9 @@ class RemoteTabRowView final : public views::Button,
  private:
   void OnRowActivated(const ui::Event& event) {
     if (model_.is_local_only_placeholder) {
+      if (actions_.activate_local_only) {
+        actions_.activate_local_only.Run();
+      }
       return;
     }
     if (event.IsMouseEvent()) {
@@ -409,8 +455,7 @@ class RemoteTabRowView final : public views::Button,
             ? std::make_optional(visual_style::kDropTargetSurface)
         : (search_selected_ || HasFocus())
             ? std::make_optional(visual_style::kSelectedSurface)
-        : (!model_.is_local_only_placeholder &&
-           (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED))
+        : (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED)
             ? std::make_optional(visual_style::kHoverSurface)
             : std::nullopt;
     SetBackground(

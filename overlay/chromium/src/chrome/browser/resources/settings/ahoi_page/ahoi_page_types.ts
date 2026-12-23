@@ -116,6 +116,8 @@ export interface SyncControlsStatusResponse {
   }>;
   labels: {
     details: string,
+    livePreview: string,
+    livePreviewHint: string,
     syncNow: string,
     retryKey: string,
     extensions: string,
@@ -371,6 +373,51 @@ export interface LinkRoutingDraft {
   path: string;
   target: string;
   mode: LinkRoutingMode;
+}
+
+// Website groups of the open tabs (ahoi_site_groups.ts).
+export interface SiteGroupRule {
+  id: string;
+  name: string;
+  domains: string;
+  color: string;
+  enabled: boolean;
+  base: boolean;
+  // Empty: every Workspace.
+  spaces: string[];
+}
+
+export interface SiteGroupsStatusResponse {
+  enabled: boolean;
+  canChange: boolean;
+  threshold: number;
+  rules: SiteGroupRule[];
+  colors: Array<{id: string, name: string}>;
+  workspaces: Array<{id: string, name: string}>;
+  error: string;
+  errorLabel: string;
+  labels: {
+    title: string,
+    enabled: string,
+    enabledHint: string,
+    threshold: string,
+    thresholdOff: string,
+    thresholdFrom: string,
+    rules: string,
+    active: string,
+    base: string,
+    name: string,
+    domains: string,
+    color: string,
+    spaces: string,
+    allSpaces: string,
+    add: string,
+    moveUp: string,
+    moveDown: string,
+    remove: string,
+    restore: string,
+    restoreHint: string,
+  };
 }
 
 // Local browser control endpoint (ACP/1). The token is only present in the

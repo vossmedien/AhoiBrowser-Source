@@ -12,6 +12,7 @@
 
 #include "ahoi/browser/ui/drag/sidebar_tab_drag_payload.h"
 #include "ahoi/browser/ui/sidebar/sidebar_split_layout.h"
+#include "ahoi/browser/ui/sidebar/sidebar_split_paint.h"
 #include "ahoi/browser/ui/visual_style.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
@@ -649,54 +650,28 @@ void SidebarTreeView::OnPaintBackground(gfx::Canvas* canvas) {
                           accent_fill);
   }
 
-  cc::PaintFlags group_fill;
-  group_fill.setAntiAlias(true);
-  group_fill.setColor(colors->GetColor(visual_style::kRaisedSurface));
-  group_fill.setStyle(cc::PaintFlags::kFill_Style);
-  cc::PaintFlags separator;
-  separator.setAntiAlias(true);
-  separator.setColor(colors->GetColor(visual_style::kDivider));
-  separator.setStrokeWidth(1.0f);
-  separator.setStyle(cc::PaintFlags::kStroke_Style);
-
   for (size_t visual_index = 0; visual_index < visual_rows.size();
        ++visual_index) {
     const VisualRow& visual_row = visual_rows[visual_index];
     if (visual_row.model_indices.size() < 2) {
       continue;
     }
-    std::vector<gfx::Rect> segment_bounds;
-    segment_bounds.reserve(visual_row.model_indices.size());
+    std::vector<SidebarSplitPane> panes;
+    panes.reserve(visual_row.model_indices.size());
     gfx::Rect group_bounds;
     for (size_t segment_index = 0;
          segment_index < visual_row.model_indices.size(); ++segment_index) {
-      segment_bounds.push_back(
+      const size_t model_index = visual_row.model_indices[segment_index];
+      const gfx::Rect bounds = GetMirroredRect(
           GetSegmentBounds(visual_row, segment_index, row_width));
-      group_bounds.Union(segment_bounds.back());
+      panes.push_back({bounds, model_index < rows.size() &&
+                                   model().selected_node_id() ==
+                                       rows[model_index].node_id});
+      group_bounds.Union(bounds);
     }
-    gfx::RectF background(group_bounds);
-    background.Inset(gfx::InsetsF::VH(2.0f, 4.0f));
-    // Only the split on screen carries a surface. Raised and selected surface
-    // are nearly the same tone, so a filled resting split looked active.
-    if (IsSplitRowSelected(visual_row)) {
-      canvas->DrawRoundRect(background, visual_style::kSidebarTabCornerRadius,
-                            group_fill);
-    }
-    gfx::RectF outline_bounds = background;
-    outline_bounds.Inset(separator.getStrokeWidth() / 2.0f);
-    canvas->DrawRoundRect(outline_bounds,
-                          std::max(0.0f, visual_style::kSidebarTabCornerRadius -
-                                             separator.getStrokeWidth() / 2.0f),
-                          separator);
-
-    // Derive separators from actual pane adjacency rather than pane order.
-    // Inset by half the stroke as well as the painted background margin so no
-    // anti-aliased endpoint protrudes above, below or beside the group bubble.
-    gfx::RectF separator_bounds = outline_bounds;
-    for (const SidebarSplitSeparator& split_separator :
-         GetSidebarSplitSeparators(segment_bounds, separator_bounds)) {
-      canvas->DrawLine(split_separator.start, split_separator.end, separator);
-    }
+    PaintSidebarSplitSurface(
+        canvas, *this, GetSidebarSplitSurfaceBounds(*this, group_bounds),
+        panes);
   }
 }
 

@@ -193,6 +193,14 @@ std::optional<SyncStateSnapshot> ProfileSyncBackend::Initialize() {
                      .started_at = now,
                      .last_seen = now,
                      .version = {.stamp = clock_.Tick(now)}};
+  // Turning sync off and on again continues this process's session. When it
+  // started cannot change, or the store would refuse the row.
+  for (const SyncRecord& value : old_sessions) {
+    const auto& session = std::get<DeviceSessionRecord>(value);
+    if (session.id == session_id_) {
+      session_record_.started_at = session.started_at;
+    }
+  }
   if (!Put(session_record_)) {
     return std::nullopt;
   }
@@ -554,23 +562,7 @@ void ProfileSyncBackend::CloseSession() {
   // Service opt-out/shutdown revokes the original profile lease immediately.
   // Never bypass that lease through DeviceTabsService's low-level row helpers.
   // Session expiry is not deletion of the globally shared normal-tab tree.
-  auto authority = CaptureSharedAuthorization(true);
-  if (store_ && session_record_.active && authority && authority.Run()) {
-    const base::Time now = base::Time::Now();
-    std::vector<SyncRecord> changes;
-    for (const auto& [key, live] : live_tabs_) {
-      RemoteTabRecord closed = live;
-      closed.tombstone = true;
-      closed.version = {.stamp = clock_.Tick(now)};
-      changes.emplace_back(std::move(closed));
-    }
-    auto ended = session_record_;
-    ended.active = false;
-    ended.last_seen = now;
-    ended.version = {.stamp = clock_.Tick(now)};
-    changes.emplace_back(std::move(ended));
-    std::ignore = store_->PutLocalBatch(changes, authority);
-  }
+  std::ignore = WriteSessionEnd(CaptureSharedAuthorization(true));
   if (store_) { std::ignore = store_->Checkpoint(); }
   ResetBookmarkAuthorizationScope(false);
   transport_enabled_ = false;

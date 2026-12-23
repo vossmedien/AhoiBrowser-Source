@@ -189,8 +189,7 @@ class ActiveRowBackground final : public views::Background {
     bounds.Inset(gfx::InsetsF(insets_));
     PaintSidebarRowSurface(canvas, view, bounds, corner_radius_,
                            visual_style::kSelectedSurface,
-                           /*active_workspace_pill=*/true,
-                           /*split_segment=*/false);
+                           /*active_workspace_pill=*/true);
   }
 
   void OnViewThemeChanged(views::View* view) override { view->SchedulePaint(); }
@@ -469,8 +468,7 @@ void PaintSidebarRowSurface(gfx::Canvas* canvas,
                             const gfx::RectF& bounds,
                             float corner_radius,
                             ui::ColorId fallback_surface_color,
-                            bool active_workspace_pill,
-                            bool split_segment) {
+                            bool active_workspace_pill) {
   if (!view || !view->GetColorProvider() || bounds.IsEmpty()) {
     return;
   }
@@ -481,14 +479,6 @@ void PaintSidebarRowSurface(gfx::Canvas* canvas,
   const SkColor fill_color = tokens.has_value()
                                  ? tokens->active_pill_fill
                                  : colors->GetColor(fallback_surface_color);
-  if (split_segment) {
-    cc::PaintFlags fill;
-    fill.setAntiAlias(false);
-    fill.setStyle(cc::PaintFlags::kFill_Style);
-    fill.setColor(fill_color);
-    canvas->DrawRect(bounds, fill);
-    return;
-  }
   const SkColor border_color =
       tokens.has_value() ? tokens->active_pill_border : SK_ColorTRANSPARENT;
   DrawRoundedSurface(canvas, bounds, corner_radius, fill_color, border_color);

@@ -96,9 +96,14 @@ void SidebarTreeView::OnTreeReset() {
   ScheduleSynchronization(/*preferred_size_changed=*/true);
 }
 
-void SidebarTreeView::OnRowsInserted(size_t /*first_row*/, size_t /*count*/) {
+void SidebarTreeView::OnRowsInserted(size_t first_row, size_t count) {
   if (pending_folder_reveal_ && pending_folder_reveal_->expanded) {
     pending_folder_reveal_->splice_ready = true;
+  } else if (!pending_folder_reveal_ && count <= kMaxGrowingRows) {
+    // A new tab grows where it belongs; a bulk change appears at once.
+    for (size_t index = first_row; index < first_row + count; ++index) {
+      growing_rows_.insert(model().rows()[index].node_id);
+    }
   }
   InvalidateDragVisualRows();
   HandleVisualLayoutChanged();
@@ -422,26 +427,6 @@ gfx::Rect SidebarTreeView::GetSegmentBounds(const VisualRow& visual_row,
                 std::min(segment, remainder);
   const int width = base_width + (segment < remainder ? 1 : 0);
   return gfx::Rect(x, visual_row.y, std::max(width, 1), visual_row.height);
-}
-
-bool SidebarTreeView::IsSplitRowSelected(const VisualRow& visual_row) const {
-  const auto& rows = model().rows();
-  return std::ranges::any_of(visual_row.model_indices, [&](size_t index) {
-    return index < rows.size() &&
-           (model().selected_node_id() == rows[index].node_id ||
-            IsMultiSelected(rows[index].node_id));
-  });
-}
-
-bool SidebarTreeView::IsSplitSelectedForTesting(
-    const base::Uuid& member) const {
-  const auto& rows = model().rows();
-  return std::ranges::any_of(BuildVisualRows(), [&](const VisualRow& row) {
-    return row.model_indices.size() > 1 && IsSplitRowSelected(row) &&
-           std::ranges::any_of(row.model_indices, [&](size_t index) {
-             return rows[index].node_id == member;
-           });
-  });
 }
 
 void SidebarTreeView::SynchronizeSplitResizeAreas(

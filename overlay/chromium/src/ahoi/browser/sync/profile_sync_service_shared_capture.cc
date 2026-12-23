@@ -11,6 +11,7 @@
 #include "ahoi/browser/sync/profile_sync_service.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
+#include "base/task/sequenced_task_runner.h"
 
 namespace ahoi::sync {
 
@@ -84,8 +85,8 @@ void ProfileSyncService::StopSharedTabs() {
   shared_tab_provenance_.clear();
   linked_workspace_claims_.clear();
   registered_window_keys_.clear();
-  pending_detached_window_selection_clears_.clear();
-  detached_window_selection_clears_in_flight_.clear();
+  pending_detached_window_closes_.clear();
+  detached_window_closes_in_flight_.clear();
   shared_projection_pending_ = false;
   shared_projection_requested_ = false;
   capture_after_projection_ = false;
@@ -116,7 +117,9 @@ void ProfileSyncService::SetSharedTabState(SharedTabSyncState state) {
     observer.OnAhoiSharedTabSyncStateChanged(shared_tab_state_);
   }
   if (reopened) {
-    RetryDetachedWindowSelectionClears();
+    if (registered_window_keys_.empty()) {
+      CloseDetachedWindows();
+    }
     ScheduleLocalPublish();  // Fresh capture, never replay pre-recovery
                              // vectors.
   }
@@ -149,8 +152,8 @@ void ProfileSyncService::RequestSharedTabCapture(std::string window_key) {
   if (shutting_down_ || window_key.empty()) {
     return;
   }
-  pending_detached_window_selection_clears_.erase(window_key);
-  detached_window_selection_clears_in_flight_.erase(window_key);
+  pending_detached_window_closes_.erase(window_key);
+  detached_window_closes_in_flight_.erase(window_key);
   registered_window_keys_.insert(std::move(window_key));
   CancelSharedTabCapture();
   ScheduleLocalPublish();
@@ -172,13 +175,20 @@ void ProfileSyncService::RemoveWindowTabs(const std::string& window_key) {
   CancelSharedTabCapture();
   publish_timer_.Stop();
   if (sync_enabled_ && !shutting_down_ && !backend_.is_null()) {
-    pending_detached_window_selection_clears_.insert(window_key);
-    DispatchDetachedWindowSelectionClear(window_key);
+    // A closed window has no open tabs left, so its Presence rows are closed
+    // too. The shared pages themselves stay: closing a window is not deleting.
+    pending_detached_window_closes_.insert(window_key);
+    if (registered_window_keys_.empty()) {
+      CloseDetachedWindows();
+    } else {
+      // A remaining window may be unable to report itself for a while.
+      base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+          FROM_HERE,
+          base::BindOnce(&ProfileSyncService::CloseDetachedWindows,
+                         backend_weak_ptr_factory_.GetWeakPtr()),
+          base::Seconds(5));
+    }
   }
-  // Keep the accepted window rows and identity reservations. The backend keeps
-  // that window's Presence rows until explicit close or normal session expiry.
-  // Its selected hint is cleared above, so another live window cannot keep a
-  // detached tab visibly active forever.
   // Commands cannot target runtime keys whose host is no longer attached.
   const auto detached = window_tabs_.find(window_key);
   if (detached != window_tabs_.end()) {
@@ -334,38 +344,37 @@ void ProfileSyncService::OnSharedTabCaptureApplied(
   if (result.needs_sync) {
     SyncNow();
   }
+  CloseDetachedWindows();
 }
 
-void ProfileSyncService::DispatchDetachedWindowSelectionClear(
-    std::string window_key) {
+// Closes the rows of every window that is gone. While another window is still
+// attached this waits a moment for that window's next accepted capture: a tab
+// dragged over keeps its row there instead of being closed and opened again.
+void ProfileSyncService::CloseDetachedWindows() {
+  const std::set<std::string> pending = pending_detached_window_closes_;
+  for (const std::string& window_key : pending) {
+    DispatchDetachedWindowClose(window_key);
+  }
+}
+
+void ProfileSyncService::DispatchDetachedWindowClose(std::string window_key) {
   if (shutting_down_ || !sync_enabled_ || backend_.is_null() ||
       !shared_tab_state_.write_allowed ||
       registered_window_keys_.contains(window_key) ||
-      !pending_detached_window_selection_clears_.contains(window_key) ||
-      !detached_window_selection_clears_in_flight_.insert(window_key).second) {
+      !pending_detached_window_closes_.contains(window_key) ||
+      !detached_window_closes_in_flight_.insert(window_key).second) {
     return;
   }
-  backend_.AsyncCall(&ProfileSyncBackend::ClearDetachedWindowSelection)
+  backend_.AsyncCall(&ProfileSyncBackend::CloseDetachedWindow)
       .WithArgs(window_key)
-      .Then(base::BindOnce(
-          &ProfileSyncService::OnDetachedWindowSelectionCleared,
-          backend_weak_ptr_factory_.GetWeakPtr(), std::move(window_key)));
+      .Then(base::BindOnce(&ProfileSyncService::OnDetachedWindowClosed,
+                           backend_weak_ptr_factory_.GetWeakPtr(),
+                           std::move(window_key)));
 }
 
-void ProfileSyncService::RetryDetachedWindowSelectionClears() {
-  if (!shared_tab_state_.write_allowed) {
-    return;
-  }
-  for (const std::string& window_key :
-       pending_detached_window_selection_clears_) {
-    DispatchDetachedWindowSelectionClear(window_key);
-  }
-}
-
-void ProfileSyncService::OnDetachedWindowSelectionCleared(
-    std::string window_key,
-    SharedTabCaptureResult result) {
-  detached_window_selection_clears_in_flight_.erase(window_key);
+void ProfileSyncService::OnDetachedWindowClosed(std::string window_key,
+                                                SharedTabCaptureResult result) {
+  detached_window_closes_in_flight_.erase(window_key);
   if (shutting_down_ || !sync_enabled_ || backend_.is_null()) {
     return;
   }
@@ -374,11 +383,25 @@ void ProfileSyncService::OnDetachedWindowSelectionCleared(
   }
   if (result.disposition != SharedTabCaptureDisposition::kApplied ||
       !result.authorization || !result.authorization.Run()) {
-    pending_detached_window_selection_clears_.insert(std::move(window_key));
+    pending_detached_window_closes_.insert(std::move(window_key));
     SetSharedTabState(std::move(result.readiness));
     return;
   }
-  pending_detached_window_selection_clears_.erase(window_key);
+  pending_detached_window_closes_.erase(window_key);
+  // Release the identities of the closed tabs, not of those that moved on.
+  if (auto closed = window_tabs_.extract(window_key)) {
+    std::set<std::string> moved;
+    for (const auto& [window, tabs] : window_tabs_) {
+      for (const auto& tab : tabs) {
+        moved.insert(tab.stable_key);
+      }
+    }
+    for (const auto& tab : closed.mapped()) {
+      if (!moved.contains(tab.stable_key)) {
+        tab_sync_ids_.erase(tab.stable_key);
+      }
+    }
+  }
   SetSharedTabState(std::move(result.readiness));
   if (result.snapshot) {
     OnBackendSnapshot(std::move(result.snapshot));

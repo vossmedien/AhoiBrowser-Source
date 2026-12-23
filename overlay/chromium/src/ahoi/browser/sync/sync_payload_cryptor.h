@@ -4,6 +4,7 @@
 #ifndef AHOI_BROWSER_SYNC_SYNC_PAYLOAD_CRYPTOR_H_
 #define AHOI_BROWSER_SYNC_SYNC_PAYLOAD_CRYPTOR_H_
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -22,6 +23,9 @@ class SyncPayloadCryptor {
   virtual ~SyncPayloadCryptor() = default;
   virtual std::optional<std::string> Seal(std::string_view plaintext) = 0;
   virtual std::optional<std::string> Open(std::string_view envelope_json) = 0;
+  // A separate key for direct links between the user's own devices. It says
+  // nothing about the sync key, which never leaves this class.
+  virtual std::optional<std::array<uint8_t, 32>> DeriveLinkKey() const;
 };
 
 class Aes256GcmSyncPayloadCryptor final : public SyncPayloadCryptor {
@@ -32,6 +36,7 @@ class Aes256GcmSyncPayloadCryptor final : public SyncPayloadCryptor {
 
   std::optional<std::string> Seal(std::string_view plaintext) override;
   std::optional<std::string> Open(std::string_view envelope_json) override;
+  std::optional<std::array<uint8_t, 32>> DeriveLinkKey() const override;
 
  private:
   std::vector<uint8_t> key_;

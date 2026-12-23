@@ -156,6 +156,21 @@ class ProfileSyncServiceSharedCaptureTest : public testing::Test {
     service.registered_window_keys_.insert("window-1");
   }
 
+  // Waiting for the next capture of a remaining window, or closing now.
+  void CheckDetachedWindows(ProfileSyncService& service) {
+    PrepareCaptureTimer(service);
+    service.registered_window_keys_.insert("window-2");
+    service.RemoveWindowTabs("window-2");
+    EXPECT_TRUE(service.pending_detached_window_closes_.contains("window-2"));
+    EXPECT_TRUE(service.detached_window_closes_in_flight_.empty());
+    EXPECT_TRUE(service.publish_timer_.IsRunning());
+    service.RemoveWindowTabs("window-1");
+    EXPECT_EQ(2u, service.detached_window_closes_in_flight_.size());
+    // The same window attaches again before the answer arrives.
+    service.RequestSharedTabCapture("window-1");
+    EXPECT_FALSE(service.pending_detached_window_closes_.contains("window-1"));
+  }
+
   content::BrowserTaskEnvironment task_environment_{
       content::BrowserTaskEnvironment::TimeSource::MOCK_TIME};
 };
@@ -183,6 +198,19 @@ TEST_F(ProfileSyncServiceSharedCaptureTest,
   EXPECT_EQ(1, bridge.shared_capture_request_count());
   EXPECT_GT(bridge.last_shared_capture_generation(), 0u);
 
+  service.DetachUiBridge(&bridge);
+  service.Shutdown();
+}
+
+TEST_F(ProfileSyncServiceSharedCaptureTest,
+       ClosedWindowWaitsForTheNextCaptureOfARemainingWindow) {
+  auto profile = CreateProfile();
+  profile->GetPrefs()->SetBoolean(kSyncEnabledPref, true);
+  ProfileSyncService service(profile.get());
+  SharedCaptureTestBridge bridge;
+  service.AttachUiBridge(&bridge);
+  DrainBackend(&service);
+  CheckDetachedWindows(service);
   service.DetachUiBridge(&bridge);
   service.Shutdown();
 }

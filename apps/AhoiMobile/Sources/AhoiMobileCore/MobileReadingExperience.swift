@@ -154,7 +154,7 @@ struct MobileReadingExperienceView: View {
                             Text(verbatim: article.paragraphs[index])
                                 .font(.system(size: 18 * readingFontScale, design: typeface.design))
                                 .lineSpacing(7 * readingFontScale)
-                                .textSelection(.enabled)
+                                .selectableText(isPrivate: isPrivate)
                                 .id(index)
                                 .background(sectionPosition(index))
                         }
@@ -315,7 +315,7 @@ struct MobileReadingExperienceView: View {
                         Label(CompanionL10n.string("browser.reader.speak", fallback: "Read aloud"), systemImage: "speaker.wave.2")
                     }
                     .disabled(!allowsPersistentActions)
-                    Button { UIPasteboard.general.string = currentText } label: {
+                    Button { MobilePasteboard.copy(currentText, isPrivate: isPrivate) } label: {
                         Label(CompanionL10n.string("action.copy", fallback: "Copy"), systemImage: "doc.on.doc")
                     }
                     TextField(

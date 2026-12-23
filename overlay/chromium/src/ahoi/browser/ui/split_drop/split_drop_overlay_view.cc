@@ -3,6 +3,7 @@
 
 #include "ahoi/browser/ui/split_drop/split_drop_overlay_view.h"
 
+#include "ahoi/browser/ui/motion/view_fade.h"
 #include "ahoi/browser/ui/visual_style.h"
 #include "cc/paint/paint_flags.h"
 #include "third_party/skia/include/core/SkColor.h"
@@ -30,7 +31,7 @@ void SplitDropOverlayView::BeginDragPresentation() {
     return;
   }
   drag_active_ = true;
-  SetVisible(true);
+  motion::FadeIn(this, visual_style::kSplitDropStartScale);
   SchedulePaint();
 }
 

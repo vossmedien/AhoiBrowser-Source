@@ -7,6 +7,7 @@ master_icon="${1:-${repository_root}/assets/branding/ahoi-browser-icon-1024.png}
 mac_icon_mask="${repository_root}/assets/branding/macos-icon-mask-1024.png"
 mobile_app_icon="${repository_root}/apps/AhoiMobile/Sources/AhoiMobileApp/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
 theme_root="${repository_root}/overlay/chromium/src/chrome/app/theme"
+webui_images="${repository_root}/overlay/chromium/src/ui/webui/resources/images"
 chromium_theme="${theme_root}/chromium"
 mac_theme="${chromium_theme}/mac"
 app_icon_set="${mac_theme}/Assets.xcassets/AppIcon.appiconset"
@@ -82,7 +83,9 @@ compiled_assets="${staging_root}/compiled"
 mkdir -p \
   "${staged_theme}/chromium" \
   "${staged_theme}/default_100_percent/chromium" \
+  "${staged_theme}/default_100_percent/common" \
   "${staged_theme}/default_200_percent/chromium" \
+  "${staged_theme}/default_200_percent/common" \
   "${staged_app_icon_set}" \
   "${staged_iconset}" \
   "${compiled_assets}"
@@ -135,6 +138,23 @@ generate_icon 32 \
 generate_icon 64 \
   "${staged_theme}/default_200_percent/chromium/product_logo_32.png" \
   "${theme_root}/default_200_percent/chromium/product_logo_32.png"
+# Upstream shows its own ball for new tabs and the tab choice of a new split.
+generate_icon 16 \
+  "${staged_theme}/default_100_percent/common/favicon_ntp.png" \
+  "${theme_root}/default_100_percent/common/favicon_ntp.png"
+generate_icon 32 \
+  "${staged_theme}/default_200_percent/common/favicon_ntp.png" \
+  "${theme_root}/default_200_percent/common/favicon_ntp.png"
+
+# Internal pages use this one image as their product logo in dark mode.
+staged_dark_logo="${staging_root}/chrome_logo_dark.svg"
+magick "${staged_mac_master}" -filter Lanczos -resize '64x64!' -strip \
+  "${staging_root}/dark-logo.png"
+printf '<svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><image width="64" height="64" href="data:image/png;base64,%s"/></svg>\n' \
+  "$(base64 < "${staging_root}/dark-logo.png" | tr -d '\n')" \
+  > "${staged_dark_logo}"
+staged_files+=("${staged_dark_logo}")
+destination_files+=("${webui_images}/chrome_logo_dark.svg")
 
 for size in 16 32 64 128 256 512 1024; do
   generate_icon "${size}" \

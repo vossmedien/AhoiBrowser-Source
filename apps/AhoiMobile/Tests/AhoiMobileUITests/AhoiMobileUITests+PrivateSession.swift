@@ -36,11 +36,13 @@ extension AhoiMobileUITests {
         }
         app.buttons["settings.done"].tap()
 
-        app.buttons["browser.more"].tap()
-        let privateTab = app.buttons["browser.new-private-tab"]
-        XCTAssertTrue(privateTab.waitForExistence(timeout: 3))
-        privateTab.tap()
-        XCTAssertTrue(app.buttons["browser.address.private"].waitForExistence(timeout: 5))
+        // "New private tab" opens an address draft first; start with a real tab.
+        app.terminate()
+        app.launchArguments = Self.journeyLaunchArguments([
+            "-AhoiUITestFixture", "-AhoiUITestPrivateTabCount", "1", "-AhoiUITestSelectPrivate",
+        ])
+        app.launch()
+        XCTAssertTrue(app.buttons["browser.address.private"].waitForExistence(timeout: 8))
         attachScreenshot(named: "private-lock-before-background", of: app)
 
         XCUIDevice.shared.press(.home)
@@ -55,6 +57,54 @@ extension AhoiMobileUITests {
             "The shield must not expose private browser controls to accessibility."
         )
         attachScreenshot(named: "private-lock-after-return", of: app)
+    }
+
+    /// A private address that is still being typed has no tab yet. It needs the
+    /// same lock. AHOI_PRIVATE_LOCK_MATCH=1 says the caller answers Face ID.
+    @MainActor
+    func testPrivateAddressDraftIsShieldedBeforeItsFirstTab() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["AHOI_PRIVATE_LOCK_E2E"] == "1" else {
+            throw XCTSkip("Explicitly opt in to the device-authentication UI journey.")
+        }
+        let app = XCUIApplication()
+        app.launchArguments = Self.journeyLaunchArguments([])
+        app.launch()
+        defer { app.terminate() }
+        XCTAssertTrue(app.buttons["browser.address"].waitForExistence(timeout: 8))
+        openSettings(in: app)
+        let toggle = app.switches["settings.private.lock"]
+        revealSyncToggle(toggle, in: app)
+        if (toggle.value as? String) != "1" {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        }
+        let enabled = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "1"), object: toggle
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 4), .completed)
+        app.buttons["settings.done"].tap()
+
+        app.buttons["browser.more"].tap()
+        let privateTab = app.buttons["browser.new-private-tab"]
+        XCTAssertTrue(privateTab.waitForExistence(timeout: 3))
+        privateTab.tap()
+        let field = app.textFields["browser.address.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("geheimer entwurf")
+        attachScreenshot(named: "private-draft-before-background", of: app)
+
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        let unlock = app.buttons["browser.private.lock.unlock"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 8), "The first private draft must be locked.")
+        XCTAssertFalse(field.exists, "The shield must not expose the typed address.")
+        attachScreenshot(named: "private-draft-after-return", of: app)
+        guard environment["AHOI_PRIVATE_LOCK_MATCH"] == "1" else { return }
+        unlock.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        XCTAssertEqual(field.value as? String, "geheimer entwurf")
+        attachScreenshot(named: "private-draft-unlocked", of: app)
     }
 
     @MainActor
@@ -88,11 +138,13 @@ extension AhoiMobileUITests {
         }
         app.buttons["settings.done"].tap()
 
-        app.buttons["browser.more"].tap()
-        let privateTab = app.buttons["browser.new-private-tab"]
-        XCTAssertTrue(privateTab.waitForExistence(timeout: 3))
-        privateTab.tap()
-        XCTAssertTrue(app.buttons["browser.address.private"].waitForExistence(timeout: 5))
+        // "New private tab" opens an address draft first; start with a real tab.
+        app.terminate()
+        app.launchArguments = Self.journeyLaunchArguments([
+            "-AhoiUITestFixture", "-AhoiUITestPrivateTabCount", "1", "-AhoiUITestSelectPrivate",
+        ])
+        app.launch()
+        XCTAssertTrue(app.buttons["browser.address.private"].waitForExistence(timeout: 8))
         XCUIDevice.shared.press(.home)
         app.activate()
 

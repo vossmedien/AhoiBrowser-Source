@@ -28,6 +28,7 @@ import type {Route, SettingsRoutes} from '../router.js';
 import {getCss} from './ahoi_page.css.js';
 import './ahoi_link_routing.js';
 import './ahoi_shortcuts.js';
+import './ahoi_site_groups.js';
 
 import {getHtml} from './ahoi_page.html.js';
 import {SettingsAhoiPageSyncElement} from './ahoi_page_sync.js';

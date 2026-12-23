@@ -12,6 +12,7 @@
 #include "ahoi/browser/sync/sync_authorization.h"
 #include "ahoi/browser/sync/sync_model.h"
 #include "base/functional/callback.h"
+#include "base/time/time.h"
 
 namespace ahoi::sync {
 
@@ -61,6 +62,10 @@ class SyncProvider {
   virtual SyncAuthorization GetTransportAuthorization();
   virtual SyncAuthorization GetPermittedSettingSyncAuthorization(
       const base::Uuid& record_id);
+  // Sends the end of this device's session while the browser quits. Blocks for
+  // at most `timeout`; true once the server stored it. The change stays queued
+  // either way, so a failure only means that peers wait for the expiry.
+  virtual bool SendBeforeExit(const SyncChange& change, base::TimeDelta timeout);
   // Answers every open call as cancelled and fences its late completion. The
   // caller gave up waiting; nothing local is acknowledged or removed.
   virtual void CancelPendingOperations();

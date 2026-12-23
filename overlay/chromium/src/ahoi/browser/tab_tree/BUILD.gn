@@ -16,6 +16,17 @@ source_set("shared_tab_target_policy") {
   ]
 }
 
+source_set("shared_settings_page") {
+  sources = [
+    "shared_settings_page.cc",
+    "shared_settings_page.h",
+  ]
+  public_deps = [
+    "//base",
+    "//url",
+  ]
+}
+
 source_set("tab_tree") {
   sources = [
     "portable_workspace_selection.cc",
@@ -40,6 +51,7 @@ source_set("tab_tree") {
   ]
 
   public_deps = [
+    ":shared_settings_page",
     ":shared_tab_target_policy",
     "//ahoi/browser/themes",
     "//base",
@@ -51,6 +63,7 @@ source_set("tab_tree") {
 source_set("unit_tests") {
   testonly = true
   sources = [
+    "shared_settings_page_unittest.cc",
     "tab_tree_store_merge_workspace_unittest.cc",
     "tab_tree_store_persistence_unittest.cc",
     "tab_tree_store_snapshot_unittest.cc",

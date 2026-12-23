@@ -118,6 +118,8 @@ enum SidebarContextMenuCommand {
   kTabMoreMenu,
   // #117 K5: closes every folder of the shown Workspace, nested ones too.
   kCollapseAllFolders,
+  // SITEGROUPS: a tab's submenu; its rows belong to sidebar_site_groups.h.
+  kSiteGroupMenu,
   kLastSidebarContextMenuCommand,
 };
 

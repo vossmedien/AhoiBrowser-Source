@@ -40,6 +40,23 @@ source_set("site_group_controller") {
   public_deps = [ ":site_groups" ]
 }
 
+# Changes to the rules and the arrangement of the sidebar's rows, both without
+# Views so the menus, the settings page and the tests share them.
+source_set("site_group_rows") {
+  sources = [
+    "site_group_edit.cc",
+    "site_group_edit.h",
+    "site_group_rows.cc",
+    "site_group_rows.h",
+  ]
+  public_deps = [
+    ":site_group_controller",
+    ":site_groups",
+    "//base",
+    "//url",
+  ]
+}
+
 # ahoi.site_groups.settings (schemas/site-groups.schema.json) as one
 # dictionary; device-local, so not in the settings-sync allowlist.
 source_set("site_group_prefs") {
@@ -60,8 +77,10 @@ source_set("unit_tests") {
   testonly = true
   sources = [
     "site_group_controller_unittest.cc",
+    "site_group_edit_unittest.cc",
     "site_group_planner_unittest.cc",
     "site_group_prefs_unittest.cc",
+    "site_group_rows_unittest.cc",
   ]
   data = [
     "testdata/base-set.json",
@@ -71,6 +90,7 @@ source_set("unit_tests") {
     ":site_group_controller",
     ":site_group_core",
     ":site_group_prefs",
+    ":site_group_rows",
     ":site_groups",
     "//ahoi/test:source_root",
     "//base",

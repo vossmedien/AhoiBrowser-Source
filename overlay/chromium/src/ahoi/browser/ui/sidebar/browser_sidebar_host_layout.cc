@@ -32,6 +32,7 @@
 #include "ahoi/browser/ui/sidebar/sidebar_control_indicator_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_discovery_model.h"
 #include "ahoi/browser/ui/sidebar/sidebar_discovery_view.h"
+#include "ahoi/browser/ui/sidebar/sidebar_download_ring.h"
 #include "ahoi/browser/ui/sidebar/sidebar_drag_image.h"
 #include "ahoi/browser/ui/sidebar/sidebar_media_overlay_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_menu_presence.h"
@@ -383,6 +384,7 @@ BrowserSidebarHostView::BrowserSidebarHostView(
       l10n_util::GetStringUTF16(IDS_TAB_SEARCH_OPEN_TABS));
   open_tabs_container_ = tabs_surface->AddChildView(std::move(open_tabs));
   SidebarTabListAccess::InstallOpenTabs(this);
+  SidebarTabListAccess::InstallSiteGroups(this);
   // ScrollView expands its contents to at least the viewport. Giving the
   // temporary-tab target the remaining height makes the entire free lower
   // sidebar a valid saved-to-temporary or split-detach drop zone instead of
@@ -574,6 +576,7 @@ BrowserSidebarHostView::BrowserSidebarHostView(
         // Chromium menu strings carry Windows mnemonics ("&Verlauf").
         icon, gfx::RemoveAccelerator(l10n_util::GetStringUTF16(label_id))));
     actions_layout->SetFlexForView(action, 1);
+    return views::AsViewClass<views::Button>(action);
   };
   auto* split_action = actions->AddChildView(CreateSidebarSplitActionCell(
       base::BindRepeating(&BrowserSidebarHostView::RunBrowserCommand,
@@ -587,8 +590,9 @@ BrowserSidebarHostView::BrowserSidebarHostView(
       gfx::RemoveAccelerator(
           l10n_util::GetStringUTF16(IDS_NEW_INCOGNITO_WINDOW))));
   actions_layout->SetFlexForView(split_action, 2);
-  add_action(IDC_SHOW_DOWNLOADS, vector_icons::kDownloadIcon,
-             IDS_DOWNLOAD_HISTORY_TITLE);
+  AddDownloadRing(add_action(IDC_SHOW_DOWNLOADS, vector_icons::kDownloadIcon,
+                             IDS_DOWNLOAD_HISTORY_TITLE),
+                  browser_->GetProfile()->GetDownloadManager());
   add_action(IDC_SHOW_HISTORY, vector_icons::kHistoryIcon, IDS_HISTORY_MENU);
   add_action(IDC_OPTIONS, vector_icons::kSettingsChromeRefreshOldIcon,
              IDS_SETTINGS);

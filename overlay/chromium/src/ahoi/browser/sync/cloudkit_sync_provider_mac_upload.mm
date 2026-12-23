@@ -10,6 +10,8 @@
 #include <utility>
 
 #include "ahoi/browser/sync/browser_settings_sync_types.h"
+#include "base/location.h"
+#include "base/threading/scoped_blocking_call.h"
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunguarded-availability-new"
 #include "ahoi/browser/sync/cloudkit_sync_provider_mac_internal.h"
@@ -401,6 +403,104 @@ void CloudKitSyncProviderMac::Core::CompleteUpload(NSError* error,
       std::move(upload_callback_), generation, safe_error.empty(),
       {upload_acknowledgements_.begin(), upload_acknowledgements_.end()},
       safe_error);
+}
+
+// CKSyncEngine sends when it likes, which is too late for a process that is
+// about to end. This saves one record directly and waits for the answer.
+bool CloudKitSyncProviderMac::Core::SendBeforeExit(const SyncChange& change,
+                                                   base::TimeDelta timeout) {
+  const base::TimeTicks deadline = base::TimeTicks::Now() + timeout;
+  const std::string key = change.entity_id.AsLowercaseString();
+  __strong CKRecord* server = nil;
+  bool saved = false;
+  NSInteger code = 0;
+  // The second attempt answers a server copy this process had not seen yet.
+  for (int attempt = 0; attempt < 2 && !saved; ++attempt) {
+    __strong CKDatabase* database = nil;
+    __strong CKRecord* record = nil;
+    {
+      base::AutoLock guard(lock_);
+      SyncRecord ended;
+      if (!TransportAllowed() || operations_cancelling_ || !database_ ||
+          !zone_id_ || !cryptor_ ||
+          change.entity_type != EntityType::kDeviceSession ||
+          !ValidateChangeEnvelope(change, &ended)) {
+        return false;
+      }
+      const auto known = server_records_.find(key);
+      if (!server && known != server_records_.end()) {
+        server = known->second;
+      }
+      if (server) {
+        const auto stored = Decode(server);
+        SyncRecord stored_record;
+        if (!stored || !ValidateChangeEnvelope(*stored, &stored_record) ||
+            !DomainCovers(ended, stored_record)) {
+          return false;
+        }
+      }
+      const auto sealed = cryptor_->Seal(change.payload);
+      if (!sealed) {
+        return false;
+      }
+      record = EncodeCloudKitSyncRecord(
+          change, *sealed,
+          [[CKRecordID alloc] initWithRecordName:ToNSString(key)
+                                          zoneID:zone_id_],
+          server);
+      database = database_;
+    }
+    const base::TimeDelta remaining = deadline - base::TimeTicks::Now();
+    if (!record || !remaining.is_positive()) {
+      break;
+    }
+    CKModifyRecordsOperation* operation =
+        [[CKModifyRecordsOperation alloc] initWithRecordsToSave:@[ record ]
+                                              recordIDsToDelete:nil];
+    operation.savePolicy = CKRecordSaveIfServerRecordUnchanged;
+    CKOperationConfiguration* limits = [[CKOperationConfiguration alloc] init];
+    limits.qualityOfService = NSQualityOfServiceUserInitiated;
+    limits.timeoutIntervalForRequest = remaining.InSecondsF();
+    limits.timeoutIntervalForResource = remaining.InSecondsF();
+    operation.configuration = limits;
+    dispatch_semaphore_t answered = dispatch_semaphore_create(0);
+    __block NSError* failure = nil;
+    operation.modifyRecordsCompletionBlock =
+        ^(NSArray<CKRecord*>* saved_records, NSArray<CKRecordID*>* deleted_ids,
+          NSError* error) {
+          failure = error;
+          dispatch_semaphore_signal(answered);
+        };
+    [database addOperation:operation];
+    {
+      base::ScopedBlockingCall blocking(FROM_HERE,
+                                        base::BlockingType::WILL_BLOCK);
+      if (dispatch_semaphore_wait(
+              answered, dispatch_time(DISPATCH_TIME_NOW,
+                                      remaining.InNanoseconds()))) {
+        [operation cancel];
+        code = -1;
+        break;
+      }
+    }
+    NSError* error = failure;
+    NSDictionary* items = error.userInfo[CKPartialErrorsByItemIDKey];
+    if ([error.domain isEqualToString:CKErrorDomain] &&
+        error.code == CKErrorPartialFailure && items[record.recordID]) {
+      error = items[record.recordID];
+    }
+    saved = !error;
+    code = error.code;
+    server = [error.domain isEqualToString:CKErrorDomain] &&
+                     error.code == CKErrorServerRecordChanged
+                 ? error.userInfo[CKRecordChangedErrorServerRecordKey]
+                 : nil;
+    if (!server) {
+      break;
+    }
+  }
+  NSLog(@"AhoiSyncExit saved=%d code=%ld", saved, static_cast<long>(code));
+  return saved;
 }
 
 }  // namespace ahoi::sync

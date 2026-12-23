@@ -212,6 +212,11 @@ TEST(SidebarDeviceTabCommandsTest,
   EXPECT_TRUE(HasRemoteDeviceTabsPresentationChange(
       previous, remote_tab_changed, local_device));
 
+  sync::DeviceTabsSnapshot remote_page_closed = previous;
+  remote_page_closed.remote_open_page_ids.push_back(Uuid(kWorkspaceId));
+  EXPECT_TRUE(HasRemoteDeviceTabsPresentationChange(
+      previous, remote_page_closed, local_device));
+
   sync::DeviceTabsSnapshot remote_session_changed = previous;
   remote_session_changed.sessions.front().active = false;
   EXPECT_TRUE(HasRemoteDeviceTabsPresentationChange(

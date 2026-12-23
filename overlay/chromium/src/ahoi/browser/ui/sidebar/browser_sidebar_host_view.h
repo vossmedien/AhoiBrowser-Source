@@ -34,9 +34,11 @@
 #include "ahoi/browser/ui/sidebar/move_destination_menu_model.h"
 #include "ahoi/browser/ui/sidebar/sidebar_discovery_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_favorites_view.h"
+#include "ahoi/browser/ui/sidebar/sidebar_open_row_motion.h"
 #include "ahoi/browser/ui/sidebar/sidebar_presentation_state.h"
 #include "ahoi/browser/ui/sidebar/sidebar_recent_links_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_runtime_tab_views.h"
+#include "ahoi/browser/ui/sidebar/sidebar_site_groups.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tab_preview_controller.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_controller.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view_delegate.h"
@@ -261,6 +263,9 @@ class BrowserSidebarHostView final
   ui::ImageModel GetFaviconForUrl(const GURL& page_url);
   int ComputeTemporaryPageInsertIndex(const tab_tree::TreeNode& page);
   bool OpenRemoteTab(sync::RemoteTabRecord tab);
+  void ActivateLocalOnlyTab(const sync::RemoteTabRecord& tab,
+                            const std::u16string& device_name,
+                            bool can_ask_device);
   // Opens the page and, when it belongs to a split, the split's closed panes.
   bool OpenPageWithSplit(const tab_tree::TreeNode& node);
   void ActivateRuntimeTab(base::WeakPtr<tabs::TabInterface> tab);
@@ -271,6 +276,8 @@ class BrowserSidebarHostView final
       const std::optional<base::Uuid>& workspace_id,
       const std::vector<base::Uuid>& node_ids);
   void CloseAllTemporaryTabs(const ui::Event&);
+  void CloseTemporaryTabs(std::vector<base::WeakPtr<tabs::TabInterface>> tabs,
+                          std::vector<base::Uuid> remote_node_ids);
   bool CanDropOnRuntimeTab(std::optional<base::Uuid> source_node_id,
                            std::optional<int> source_runtime_handle,
                            base::WeakPtr<tabs::TabInterface> target,
@@ -757,6 +764,8 @@ class BrowserSidebarHostView final
   std::unique_ptr<ui::SimpleMenuModel> context_move_menu_model_;
   std::vector<std::unique_ptr<ui::SimpleMenuModel>>
       context_move_submenu_models_;
+  std::unique_ptr<SidebarSiteGroups> site_groups_;
+  std::unique_ptr<SidebarOpenRowMotion> open_row_motion_;
   std::unique_ptr<views::MenuRunner> context_menu_runner_;
   base::CallbackListSubscription session_presentation_subscription_;
   base::CallbackListSubscription tab_tree_presentation_subscription_;

@@ -325,6 +325,7 @@ void BrowserSidebarHostView::RefreshRuntimePresentation(
     PublishLocalDeviceTabs();
     PublishDeviceTabCommands();
   }
+  site_groups_->Clear();
   open_tabs_container_->RemoveAllChildViews();
   const std::optional<base::Uuid> active_workspace =
       controller_->view_model().workspace_id();
@@ -501,9 +502,18 @@ void BrowserSidebarHostView::RefreshRuntimePresentation(
                std::optional<int> source_runtime_handle,
                base::WeakPtr<tabs::TabInterface> target,
                OpenTabDropPosition position) {
-              return host && host->DropOnRuntimeTab(source_node_id,
-                                                    source_runtime_handle,
-                                                    target, position);
+              if (!host || !host->DropOnRuntimeTab(source_node_id,
+                                                   source_runtime_handle,
+                                                   target, position)) {
+                return false;
+              }
+              if (host && source_runtime_handle &&
+                  (position == OpenTabDropPosition::kBefore ||
+                   position == OpenTabDropPosition::kAfter)) {
+                host->site_groups_->OnTabDropped(*source_runtime_handle,
+                                                 target.get());
+              }
+              return true;
             },
             weak_ptr_factory_.GetWeakPtr()),
         this, std::move(origin_badge), bookmarked,
@@ -672,6 +682,9 @@ void BrowserSidebarHostView::RefreshRuntimePresentation(
   open_tabs_container_->InvalidateLayout();
   if (runtime_refresh_.auxiliary_ready) {
     RefreshRemoteTabPresentation();
+  } else {
+    site_groups_->Arrange(search_active, tab_strip_model_->GetActiveTab());
+    open_row_motion_->OnRowsRebuilt(active_workspace, search_active);
   }
   scroll_view_->InvalidateLayout();
   if (tree_view_) {

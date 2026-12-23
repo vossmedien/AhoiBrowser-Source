@@ -293,6 +293,16 @@ void ProfileSyncService::ApplyRemoteBatch(ProviderBatch batch) {
                            backend_weak_ptr_factory_.GetWeakPtr()));
 }
 
+void ProfileSyncService::ReadDeviceLinkKey(
+    base::OnceCallback<void(std::optional<std::array<uint8_t, 32>>)> callback) {
+  if (shutting_down_ || !sync_enabled_ || backend_.is_null()) {
+    std::move(callback).Run(std::nullopt);
+    return;
+  }
+  backend_.AsyncCall(&ProfileSyncBackend::ReadDeviceLinkKey)
+      .Then(std::move(callback));
+}
+
 void ProfileSyncService::Refresh() {
   if (shutting_down_ || !sync_enabled_ || backend_.is_null()) {
     return;
@@ -468,7 +478,6 @@ void ProfileSyncService::ConfirmCloudKitZoneRecovery() {
 }
 
 void ProfileSyncService::Shutdown() {
-  RevokeProfileAuthorization();
   StopSharedTabs();
   if (shutting_down_) {
     return;
@@ -495,10 +504,15 @@ void ProfileSyncService::Shutdown() {
   weak_ptr_factory_.InvalidateWeakPtrs();
   observers_.Clear();
   window_tabs_.clear();
-  if (!backend_.is_null()) {
-    backend_.AsyncCall(&ProfileSyncBackend::CloseSession);
-    backend_.Reset();
+  if (backend_.is_null()) {
+    RevokeProfileAuthorization();
+    return;
   }
+  // Quitting is not an opt-out: the backend still signs this session off, then
+  // revokes the profile lease itself. StopBackend() revokes it at once.
+  backend_.AsyncCall(&ProfileSyncBackend::EndSession)
+      .WithArgs(profile_scope_cancelled_);
+  backend_.Reset();
 }
 
 void ProfileSyncService::OnSyncCompleted(
@@ -595,7 +609,9 @@ void ProfileSyncService::OnBackendState(
   }
   backend_ready_ = true;
   SetSharedTabState(state->shared_tabs);
-  RetryDetachedWindowSelectionClears();
+  if (registered_window_keys_.empty()) {
+    CloseDetachedWindows();
+  }
   const bool first_initialization = !initialized_;
   initialized_ = true;
   const bool transport_changed = transport_status_ != state->transport;

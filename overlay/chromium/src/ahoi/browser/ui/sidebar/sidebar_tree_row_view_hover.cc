@@ -17,14 +17,22 @@ namespace ahoi::sidebar {
 // leaves unchanged rows and their titles unpainted (#138).
 void SidebarTreeRowView::OnMouseEntered(const ui::MouseEvent& /*event*/) {
   hovered_ = true;
+  UpdateSplitTitleBounds();
   owner_->OnRowHoverChanged(this, true);
   SchedulePaint();
 }
 
 void SidebarTreeRowView::OnMouseExited(const ui::MouseEvent& /*event*/) {
   hovered_ = false;
+  UpdateSplitTitleBounds();
   owner_->OnRowHoverChanged(this, false);
   SchedulePaint();
+}
+
+void SidebarTreeRowView::UpdateSplitTitleBounds() {
+  if (is_split_segment()) {
+    UpdateTitleBounds();
+  }
 }
 
 void SidebarTreeRowView::SetSelected(bool selected) {
@@ -46,6 +54,7 @@ void SidebarTreeRowView::SetMultiSelected(bool multi_selected) {
   GetViewAccessibility().SetIsSelected(
       owner_->has_multi_selection() ? multi_selected_ : selected_);
   if (changed) {
+    UpdateSplitTitleBounds();
     SchedulePaint();
   }
 }

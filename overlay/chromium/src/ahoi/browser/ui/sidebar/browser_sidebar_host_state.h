@@ -289,6 +289,7 @@ struct SidebarContextMenuState {
   ContextMenuScope scope = ContextMenuScope::kNone;
   // Declared before `model`, which refers to them as submenus.
   std::unique_ptr<ui::SimpleMenuModel> split_arrange_model;
+  std::unique_ptr<ui::SimpleMenuModel> site_group_model;
   // ADR 0015 (#30): separated Profiles of "Mit Profil verknüpfen".
   std::unique_ptr<ui::SimpleMenuModel> link_profile_model;
   std::vector<std::string> link_profile_dirs;

@@ -1,0 +1,513 @@
+diff --git a/chrome/browser/ui/views/frame/DEPS b/chrome/browser/ui/views/frame/DEPS
+index 741e53e..893d5d5 100644
+--- a/chrome/browser/ui/views/frame/DEPS
++++ b/chrome/browser/ui/views/frame/DEPS
+@@ -24,6 +24,7 @@ specific_include_rules = {
+     "+ahoi/browser/ui/developer_toolkit",
+     "+ahoi/browser/ui/empty_state",
+     "+ahoi/browser/ui/modal_overlay_controller.h",
++    "+ahoi/browser/ui/motion",
+     "+ahoi/browser/ui/privacy",
+     "+ahoi/browser/ui/shell",
+     "+ahoi/browser/ui/sidebar",
+@@ -43,7 +44,7 @@ specific_include_rules = {
+   "contents_container_outline\\.(cc|h)": [
+     "+ahoi/browser/ui/visual_style.h",
+   ],
+-  "multi_contents_view\\.cc": [
++  "multi_contents_view\\.(cc|h)": [
+     "+ahoi/browser/ui/empty_state",
+     "+ahoi/browser/ui/split_drop",
+     "+ahoi/browser/ui/visual_style.h",
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 013e434..f9bd4c4 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -33,6 +33,7 @@
+ #include "ahoi/browser/ui/modal_overlay_controller.h"
+ #include "ahoi/browser/ui/popup/popup_overlay_controller.h"
+ #include "ahoi/browser/ui/sidebar/sidebar_link_copy.h"
++#include "ahoi/browser/ui/motion/view_fade.h"
+ #include "ahoi/browser/ui/privacy/privacy_mode_controller.h"
+ #include "ahoi/browser/ui/shell/navigation_page_identity.h"
+ #include "ahoi/browser/ui/shell/navigation_surface_controller.h"
+@@ -4217,6 +4218,7 @@ void BrowserView::OnSplitTabChanged(const SplitTabChange& change) {
+               return container->GetVisible() &&
+                      container->contents_view()->HasFocus();
+             });
++        multi_contents_view_->StartAhoiSplitMorph();
+         ShowSplitView(GetActiveContentsWebView()->HasFocus() ||
+                       !GetFocusManager()->GetFocusedView() || no_pane_focused);
+       }
+@@ -4250,6 +4252,7 @@ void BrowserView::OnSplitTabChanged(const SplitTabChange& change) {
+           browser_->GetTabStripModel()->GetActiveTab();
+ 
+       if (active_tab->GetSplit() == change.split_id) {
++        multi_contents_view_->StartAhoiSplitMorph();
+         ShowSplitView(/*focus_active_view=*/false);
+       }
+       break;
+@@ -4265,6 +4268,7 @@ void BrowserView::OnSplitTabChanged(const SplitTabChange& change) {
+                           const std::pair<tabs::TabInterface*, int>& pair) {
+                         return pair.first->GetContents() == active_web_contents;
+                       })) {
++        multi_contents_view_->StartAhoiSplitMorph();
+         HideSplitView();
+       }
+       break;
+@@ -6223,13 +6227,14 @@ bool BrowserView::ShowAhoiTabSwitchPreview(int delta) {
+   multi_contents_view_->ReorderChildView(
+       ahoi_tab_switch_preview_label_,
+       multi_contents_view_->children().size() - 1);
+-  ahoi_tab_switch_preview_label_->SetVisible(true);
++  ahoi::motion::FadeIn(ahoi_tab_switch_preview_label_);
+   ahoi_tab_switch_preview_timer_.Start(
+       FROM_HERE, base::Milliseconds(650),
+       base::BindOnce(
+           [](base::WeakPtr<BrowserView> browser_view) {
+             if (browser_view && browser_view->ahoi_tab_switch_preview_label_) {
+-              browser_view->ahoi_tab_switch_preview_label_->SetVisible(false);
++              ahoi::motion::FadeOut(
++                  browser_view->ahoi_tab_switch_preview_label_);
+             }
+           },
+           weak_ptr_factory_.GetWeakPtr()));
+@@ -6315,7 +6320,7 @@ void BrowserView::ClearAhoiTabSwitchPreview() {
+ #if BUILDFLAG(IS_MAC)
+   ahoi_tab_switch_preview_timer_.Stop();
+   if (ahoi_tab_switch_preview_label_) {
+-    ahoi_tab_switch_preview_label_->SetVisible(false);
++    ahoi::motion::FadeOut(ahoi_tab_switch_preview_label_);
+   }
+   ahoi_tab_switch_preview_origin_.reset();
+   ahoi_tab_switch_preview_target_.reset();
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+index 7a92297..f5d57f0 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -1625,11 +1625,16 @@ gfx::Rect BrowserViewTabbedLayoutImpl::CalculateTopContainerLayout(
+     // are hard obstructions for browser chrome. The visible extent follows the
+     // card on every animation tick, so the navigation surface never overlaps
+     // it and never retains a stale full-width gap after unmount.
++    // While the card is being pinned or released, the page has already given
++    // up part of that width.
++    const auto* const sidebar = views().vertical_tab_strip_region_view.get();
++    const int region_width =
++        layout_data_->horizontal_layout.vertical_tab_strip_width;
+     params.InsetHorizontal(
+-        views()
+-            .vertical_tab_strip_region_view
+-            ->GetAhoiSidebarVisibleExtentForLayout(
+-                layout_data_->horizontal_layout.vertical_tab_strip_width),
++        std::max(0,
++                 sidebar->GetAhoiSidebarVisibleExtentForLayout(region_width) -
++                     sidebar->GetAhoiSidebarViewportReservationForLayout(
++                         region_width)),
+         /*leading=*/!IsAhoiSidebarOnTrailingEdge(views()));
+   }
+   const int original_top = params.visual_client_area.y();
+@@ -1965,7 +1970,11 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+               ? static_cast<float>(
+                     views()
+                         .vertical_tab_strip_region_view
+-                        ->GetAhoiSidebarVisibilityFractionForLayout())
++                        ->GetAhoiSidebarVisibilityFractionForLayout() *
++                    std::min(
++                        1.0, views()
++                                 .vertical_tab_strip_region_view
++                                 ->GetAhoiSidebarFloatFractionForLayout()))
+               : 0.0f);
+     } else if (vertical_tabs_bottom_corner_amount > 0.0) {
+       shadow_frame->SetShadowCornerRadius(vertical_tabs_bottom_corner_size);
+diff --git a/chrome/browser/ui/views/frame/multi_contents_view.cc b/chrome/browser/ui/views/frame/multi_contents_view.cc
+index 4d5379f..0c88195 100644
+--- a/chrome/browser/ui/views/frame/multi_contents_view.cc
++++ b/chrome/browser/ui/views/frame/multi_contents_view.cc
+@@ -444,6 +444,33 @@ void MultiContentsView::ShowSplitView(
+   InvalidateLayout();
+ }
+ 
++void MultiContentsView::StartAhoiSplitMorph() {
++  if (!GetWidget() || !GetWidget()->IsVisible() || IsActivePaneMaximized()) {
++    return;
++  }
++  ahoi::split_drop::SplitPaneMorph::Panes shown;
++  for (ContentsContainerView* const container : contents_container_views_) {
++    content::WebContents* const page =
++        container->contents_view()->web_contents();
++    if (page && container->GetVisible() && !container->bounds().IsEmpty()) {
++      shown.emplace_back(page, container->bounds());
++    }
++  }
++  if (!shown.empty()) {
++    ahoi_split_morph_.Start(std::move(shown));
++  }
++}
++
++void MultiContentsView::OnAhoiSplitMorphProgressed() {
++  for (ContentsContainerView* const container : contents_container_views_) {
++    if (ui::Layer* const layer = container->contents_view()->layer()) {
++      layer->SetOpacity(ahoi_split_morph_.OpacityFor(
++          container->contents_view()->web_contents()));
++    }
++  }
++  InvalidateLayout();
++}
++
+ void MultiContentsView::CloseSplitView() {
+   RestoreSplitPresentation();
+   if (!IsInSplitView()) {
+@@ -917,6 +944,8 @@ views::ProposedLayout MultiContentsView::CalculateProposedLayout(
+                                        ahoi_empty_state_view_->GetVisible(),
+                                        available_space);
+   }
++  // The four-pane branch below consumes `available_space`.
++  const gfx::Rect ahoi_morph_area = available_space;
+   std::array<gfx::Rect, kMaxContents> pane_rects;
+   std::array<gfx::Rect, kMaxContents - 1> resize_rects;
+   const size_t pane_count = GetVisiblePaneCount();
+@@ -1126,6 +1155,18 @@ views::ProposedLayout MultiContentsView::CalculateProposedLayout(
+     pane_rects[2] = secondary_region;
+   }
+ 
++  if (ahoi_split_morph_.is_animating() && !IsActivePaneMaximized()) {
++    for (size_t index = 0; index < pane_count; ++index) {
++      pane_rects[index] = ahoi_split_morph_.BoundsFor(
++          contents_container_views_[index]->contents_view()->web_contents(),
++          pane_rects[index], ahoi_morph_area, horizontal);
++    }
++    for (gfx::Rect& divider : resize_rects) {
++      divider = ahoi_split_morph_.BoundsFor(/*page=*/nullptr, divider,
++                                            ahoi_morph_area, horizontal);
++    }
++  }
++
+   for (size_t index = 0; index < contents_container_views_.size(); ++index) {
+     layouts.child_layouts.emplace_back(contents_container_views_[index].get(),
+                                        index < pane_count &&
+diff --git a/chrome/browser/ui/views/frame/multi_contents_view.h b/chrome/browser/ui/views/frame/multi_contents_view.h
+index cf846b9..40ee84a 100644
+--- a/chrome/browser/ui/views/frame/multi_contents_view.h
++++ b/chrome/browser/ui/views/frame/multi_contents_view.h
+@@ -11,8 +11,10 @@
+ #include <optional>
+ #include <vector>
+ 
++#include "ahoi/browser/ui/split_drop/split_pane_morph.h"
+ #include "ahoi/browser/ui/visual_style.h"
+ #include "base/callback_list.h"
++#include "base/functional/bind.h"
+ #include "base/functional/callback_forward.h"
+ #include "base/gtest_prod_util.h"
+ #include "base/memory/raw_ptr.h"
+@@ -118,6 +120,11 @@ class MultiContentsView
+   // and resize handle.
+   void CloseSplitView();
+ 
++  // Moves the panes from where they are now to where the next layout puts
++  // them. Called right before a split opens, closes or changes its pages; a
++  // switch to a tab that is already split does not move.
++  void StartAhoiSplitMorph();
++
+   // Visually swaps the two contents of the active split view by doing an
+   // in-place swap of contents_container_views_, while also reordering the view
+   // hierarchy and updating active_index_.
+@@ -340,6 +347,11 @@ class MultiContentsView
+   // by the existing split; reset before binding/membership/active-pane changes.
+   std::optional<size_t> maximized_pane_count_;
+ 
++  void OnAhoiSplitMorphProgressed();
++  ahoi::split_drop::SplitPaneMorph ahoi_split_morph_{
++      base::BindRepeating(&MultiContentsView::OnAhoiSplitMorphProgressed,
++                          base::Unretained(this))};
++
+   raw_ptr<BrowserView> browser_view_;
+   std::unique_ptr<MultiContentsViewDelegate> delegate_;
+ 
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index 4383d23..d659c3f 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -392,6 +392,7 @@ VerticalTabStripRegionView::~VerticalTabStripRegionView() {
+   // members, so relying on member teardown alone would make cancellation
+   // callbacks unnecessarily fragile.
+   ahoi_sidebar_presentation_animator_.Reset(false);
++  ahoi_sidebar_dock_morph_.SetFloating(false, /*animate=*/false);
+   // Base destruction no longer dispatches our OnTabStripViewWillClear hook.
+   if (auto* container = ahoi::sidebar::GetPrivateBrowserSidebarTabContainer(
+           ahoi_sidebar_tree_view_);
+@@ -580,13 +581,20 @@ void VerticalTabStripRegionView::ApplyAhoiSidebarPresentation() {
+     ahoi_sidebar_visual_floating_ =
+         ahoi_sidebar_edge_revealed_ ||
+         ahoi::sidebar::IsFloating(ahoi_sidebar_presentation_mode_);
+-    ahoi_sidebar_visual_edge_revealed_ = ahoi_sidebar_edge_revealed_;
++    if (ahoi_sidebar_visual_floating_) {
++      // Docking leaves from the margins the card had.
++      ahoi_sidebar_visual_edge_revealed_ = ahoi_sidebar_edge_revealed_;
++    }
++    // Only a sidebar that is fully on screen morphs. One that opens arrives in
++    // its final shape.
++    ahoi_sidebar_dock_morph_.SetFloating(
++        ahoi_sidebar_visual_floating_,
++        ahoi_sidebar_presentation_initialized_ &&
++            ahoi_sidebar_presentation_animator_.target_visible() &&
++            ahoi_sidebar_presentation_animator_.visibility_fraction() == 1.0);
+   }
+-  ahoi_sidebar_tree_view_->SetProperty(
+-      views::kMarginsKey,
+-      GetAhoiSidebarMargins(
+-          ahoi_sidebar_visual_floating_, ahoi_sidebar_visual_edge_revealed_,
+-          toolbar_height_for_layout_, IsAhoiSidebarOnTrailingEdge()));
++  ahoi_sidebar_tree_view_->SetProperty(views::kMarginsKey,
++                                       CurrentAhoiSidebarMargins());
+ 
+   if (!ahoi_sidebar_presentation_initialized_) {
+     ahoi_sidebar_presentation_initialized_ = true;
+@@ -609,10 +617,7 @@ void VerticalTabStripRegionView::ApplyAhoiSidebarAnimationState() {
+       ahoi_sidebar_presentation_animator_.ShouldKeepSurfaceMounted();
+   const int region_width = width() > 0 ? width() : GetPreferredSize().width();
+   const int horizontal_travel =
+-      ahoi_sidebar_visual_floating_
+-          ? std::max(0, region_width -
+-                            ahoi::visual_style::kFloatingSidebarTrailingInset)
+-          : region_width;
++      GetAhoiSidebarFullExtent(region_width);
+   const auto visual_state =
+       ahoi_sidebar_presentation_animator_.visual_state(horizontal_travel);
+   ahoi_sidebar_tree_view_->SetVisible(keep_mounted);
+@@ -642,21 +647,23 @@ void VerticalTabStripRegionView::ApplyAhoiSidebarAnimationState() {
+     // The tree owns every moving pixel. Keep the stock region background only
+     // in the stable docked end state so it cannot flash at the window edge.
+     background->SetVisible(
+-        !ahoi_sidebar_visual_floating_ && keep_mounted &&
++        GetAhoiSidebarFloatFractionForLayout() == 0.0 && keep_mounted &&
+         ahoi_sidebar_presentation_animator_.target_visible() &&
+-        !ahoi_sidebar_presentation_animator_.is_animating());
++        !IsAhoiSidebarPresentationAnimating());
+   }
+-  SetAhoiSidebarRoundedClip(ahoi_sidebar_visual_floating_ && keep_mounted);
++  SetAhoiSidebarRoundedClip(
++      keep_mounted ? GetAhoiSidebarFloatFractionForLayout() : 0.0);
+   SchedulePaint();
+ }
+ 
+-void VerticalTabStripRegionView::SetAhoiSidebarRoundedClip(bool enabled) {
++void VerticalTabStripRegionView::SetAhoiSidebarRoundedClip(double fraction) {
+   if (!ahoi_sidebar_tree_view_ || !ahoi_sidebar_tree_view_->layer()) {
+     return;
+   }
+   ui::Layer* const sidebar_layer = ahoi_sidebar_tree_view_->layer();
++  const bool enabled = fraction > 0.0;
+   const gfx::RoundedCornersF radii(
+-      enabled ? ahoi::visual_style::kFloatingSidebarCornerRadius : 0.0f);
++      ahoi::visual_style::kFloatingSidebarCornerRadius * fraction);
+   sidebar_layer->SetRoundedCornerRadius(radii);
+   sidebar_layer->SetIsFastRoundedCorner(enabled);
+   // Rounded corner radii define the shape while masks-to-bounds guarantees
+@@ -667,7 +674,8 @@ void VerticalTabStripRegionView::SetAhoiSidebarRoundedClip(bool enabled) {
+ 
+ void VerticalTabStripRegionView::ResetAhoiSidebarAnimationForStockChrome() {
+   ahoi_sidebar_viewport_refresh_pending_ = false;
+-  SetAhoiSidebarRoundedClip(false);
++  SetAhoiSidebarRoundedClip(0.0);
++  ahoi_sidebar_dock_morph_.SetFloating(false, /*animate=*/false);
+   ahoi_sidebar_presentation_animator_.Reset(true);
+   ahoi_sidebar_presentation_initialized_ = false;
+   ahoi_sidebar_visual_floating_ = false;
+@@ -695,22 +703,58 @@ void VerticalTabStripRegionView::OnSidebarPresentationAnimationUpdated() {
+   ahoi_sidebar_viewport_refresh_pending_ =
+       ahoi_sidebar_tree_view_ &&
+       ahoi_sidebar_presentation_animator_.target_visible() &&
+-      !ahoi_sidebar_presentation_animator_.is_animating() &&
++      !IsAhoiSidebarPresentationAnimating() &&
+       ahoi_sidebar_presentation_animator_.visibility_fraction() == 1.0;
+   // Top chrome, viewport reservation and the content-card leading gutter all
+   // consume this animation fraction. Recompute BrowserView on every tick so
+   // they track the card's physical trailing edge instead of jumping at unmount.
+   browser_view()->InvalidateLayout();
+-  if (!ahoi_sidebar_presentation_animator_.is_animating()) {
++  if (!IsAhoiSidebarPresentationAnimating()) {
+     PreferredSizeChanged();
+     InvalidateLayout();
+   }
+ }
+ 
++void VerticalTabStripRegionView::OnAhoiSidebarDockMorphProgressed() {
++  if (!ahoi_sidebar_tree_view_) {
++    return;
++  }
++  ahoi_sidebar_tree_view_->SetProperty(views::kMarginsKey,
++                                       CurrentAhoiSidebarMargins());
++  // The page gives up or takes back its width in the same frame.
++  OnSidebarPresentationAnimationUpdated();
++}
++
++gfx::Insets VerticalTabStripRegionView::CurrentAhoiSidebarMargins() const {
++  const bool trailing_edge = IsAhoiSidebarOnTrailingEdge();
++  return ahoi::sidebar::MorphSidebarMargins(
++      GetAhoiSidebarMargins(/*floating=*/false, /*edge_revealed=*/false,
++                            toolbar_height_for_layout_, trailing_edge),
++      GetAhoiSidebarMargins(/*floating=*/true,
++                            ahoi_sidebar_visual_edge_revealed_,
++                            toolbar_height_for_layout_, trailing_edge),
++      GetAhoiSidebarFloatFractionForLayout());
++}
++
++double VerticalTabStripRegionView::GetAhoiSidebarFloatFractionForLayout()
++    const {
++  return ahoi_sidebar_dock_morph_.value();
++}
++
++int VerticalTabStripRegionView::GetAhoiSidebarFullExtent(
++    int region_width) const {
++  return std::max(
++      0, region_width -
++             base::ClampRound(
++                 ahoi::visual_style::kFloatingSidebarTrailingInset *
++                 GetAhoiSidebarFloatFractionForLayout()));
++}
++
+ bool VerticalTabStripRegionView::IsAhoiSidebarFloating() const {
+   return ahoi_sidebar_tree_view_ &&
+          ahoi_sidebar_presentation_animator_.ShouldKeepSurfaceMounted() &&
+          (ahoi_sidebar_visual_floating_ || ahoi_sidebar_edge_revealed_ ||
++          GetAhoiSidebarFloatFractionForLayout() > 0.0 ||
+           ahoi::sidebar::IsFloating(ahoi_sidebar_presentation_mode_));
+ }
+ 
+@@ -730,20 +774,17 @@ int VerticalTabStripRegionView::GetAhoiSidebarVisibleExtentForLayout(
+       !ahoi_sidebar_presentation_animator_.ShouldKeepSurfaceMounted()) {
+     return 0;
+   }
+-  const int full_extent =
+-      ahoi_sidebar_visual_floating_
+-          ? std::max(0, region_width -
+-                            ahoi::visual_style::kFloatingSidebarTrailingInset)
+-          : std::max(0, region_width);
+-  return base::ClampRound(full_extent *
++  return base::ClampRound(GetAhoiSidebarFullExtent(region_width) *
+                           GetAhoiSidebarVisibilityFractionForLayout());
+ }
+ 
+ int VerticalTabStripRegionView::GetAhoiSidebarViewportReservationForLayout(
+     int region_width) const {
+-  return ahoi_sidebar_visual_floating_
+-             ? 0
+-             : GetAhoiSidebarVisibleExtentForLayout(region_width);
++  // The spring may pass its target by two percent.
++  const double docked =
++      std::clamp(1.0 - GetAhoiSidebarFloatFractionForLayout(), 0.0, 1.0);
++  return base::ClampRound(GetAhoiSidebarVisibleExtentForLayout(region_width) *
++                          docked);
+ }
+ 
+ int VerticalTabStripRegionView::GetAhoiContentCardLeadingInsetForLayout()
+@@ -751,22 +792,17 @@ int VerticalTabStripRegionView::GetAhoiContentCardLeadingInsetForLayout()
+   if (!ahoi_sidebar_tree_view_) {
+     return ahoi::visual_style::kContentCardInset;
+   }
+-  if (ahoi_sidebar_visual_floating_) {
+-    return 0;
+-  }
+-  return base::ClampRound(ahoi::visual_style::kContentCardInset *
++  const double docked =
++      std::clamp(1.0 - GetAhoiSidebarFloatFractionForLayout(), 0.0, 1.0);
++  return base::ClampRound(ahoi::visual_style::kContentCardInset * docked *
+                           GetAhoiSidebarVisibilityFractionForLayout());
+ }
+ 
+ int VerticalTabStripRegionView::GetAhoiSidebarHorizontalOffsetForLayout(
+     int region_width) const {
+-  const int full_extent =
+-      ahoi_sidebar_visual_floating_
+-          ? std::max(0, region_width -
+-                            ahoi::visual_style::kFloatingSidebarTrailingInset)
+-          : std::max(0, region_width);
+   return std::max(
+-      0, full_extent - GetAhoiSidebarVisibleExtentForLayout(region_width));
++      0, GetAhoiSidebarFullExtent(region_width) -
++             GetAhoiSidebarVisibleExtentForLayout(region_width));
+ }
+ 
+ double VerticalTabStripRegionView::GetAhoiSidebarVisibilityFractionForLayout()
+@@ -778,7 +814,8 @@ double VerticalTabStripRegionView::GetAhoiSidebarVisibilityFractionForLayout()
+ 
+ bool VerticalTabStripRegionView::IsAhoiSidebarPresentationAnimating() const {
+   return ahoi_sidebar_tree_view_ &&
+-         ahoi_sidebar_presentation_animator_.is_animating();
++         (ahoi_sidebar_presentation_animator_.is_animating() ||
++          ahoi_sidebar_dock_morph_.is_animating());
+ }
+ 
+ bool VerticalTabStripRegionView::IsAnimatingSize() const {
+@@ -918,9 +955,7 @@ void VerticalTabStripRegionView::SetToolbarHeightForLayout(int toolbar_height) {
+   toolbar_height_for_layout_ = std::max(0, toolbar_height);
+   top_button_container_->SetToolbarHeightForLayout(toolbar_height_for_layout_);
+   if (ahoi_sidebar_tree_view_) {
+-    const gfx::Insets margins = GetAhoiSidebarMargins(
+-        ahoi_sidebar_visual_floating_, ahoi_sidebar_visual_edge_revealed_,
+-        toolbar_height_for_layout_, IsAhoiSidebarOnTrailingEdge());
++    const gfx::Insets margins = CurrentAhoiSidebarMargins();
+     const gfx::Insets* current =
+         ahoi_sidebar_tree_view_->GetProperty(views::kMarginsKey);
+     if (current && *current == margins) {
+@@ -1144,7 +1179,7 @@ void VerticalTabStripRegionView::Layout(PassKey) {
+     const bool settled_visible =
+         ahoi_sidebar_tree_view_ &&
+         ahoi_sidebar_presentation_animator_.target_visible() &&
+-        !ahoi_sidebar_presentation_animator_.is_animating() &&
++        !IsAhoiSidebarPresentationAnimating() &&
+         ahoi_sidebar_presentation_animator_.visibility_fraction() == 1.0 &&
+         ahoi_sidebar_tree_view_->GetVisible();
+     ahoi_sidebar_viewport_refresh_pending_ = false;
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
+index a09be98..1f85342 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
+@@ -8,10 +8,12 @@
+ #include <memory>
+ #include <optional>
+ 
++#include "ahoi/browser/ui/sidebar/sidebar_dock_morph.h"
+ #include "ahoi/browser/ui/sidebar/sidebar_presentation_animator.h"
+ #include "ahoi/browser/ui/sidebar/sidebar_presentation_state.h"
+ #include "base/callback_list.h"
+ #include "base/containers/flat_set.h"
++#include "base/functional/bind.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/time/time.h"
+ #include "base/timer/timer.h"
+@@ -124,6 +126,8 @@ class VerticalTabStripRegionView final
+   int GetAhoiContentCardLeadingInsetForLayout() const;
+   int GetAhoiSidebarHorizontalOffsetForLayout(int region_width) const;
+   double GetAhoiSidebarVisibilityFractionForLayout() const;
++  // 0 docked, 1 floating, in between while the sidebar is pinned or released.
++  double GetAhoiSidebarFloatFractionForLayout() const;
+   bool IsAhoiSidebarPresentationAnimating() const;
+   // Places the Ahoi sidebar at the window's trailing edge instead of the
+   // leading one (issue #59). Its reservation, travel, margins and resize grip
+@@ -276,7 +280,8 @@ class VerticalTabStripRegionView final
+   void ApplyAhoiSidebarPresentation();
+   void RestoreAhoiTabStripToContentArea(views::View* container);
+   void ApplyAhoiSidebarAnimationState();
+-  void SetAhoiSidebarRoundedClip(bool enabled);
++  // 0 has no clip, 1 the full radius of the floating card.
++  void SetAhoiSidebarRoundedClip(double fraction);
+   void ResetAhoiSidebarAnimationForStockChrome();
+   void HideAhoiSidebarEdgeRevealIfAllowed();
+ 
+@@ -322,6 +327,14 @@ class VerticalTabStripRegionView final
+   bool ahoi_sidebar_viewport_refresh_pending_ = false;
+   ahoi::sidebar::SidebarPresentationAnimator
+       ahoi_sidebar_presentation_animator_{this};
++  // Between docked and floating while the sidebar stays visible.
++  gfx::Insets CurrentAhoiSidebarMargins() const;
++  int GetAhoiSidebarFullExtent(int region_width) const;
++  void OnAhoiSidebarDockMorphProgressed();
++  ahoi::sidebar::SidebarDockMorph ahoi_sidebar_dock_morph_{
++      base::BindRepeating(
++          &VerticalTabStripRegionView::OnAhoiSidebarDockMorphProgressed,
++          base::Unretained(this))};
+   base::OneShotTimer ahoi_sidebar_edge_hide_timer_;
+   views::ViewTracker ahoi_sidebar_default_focus_view_tracker_;
+   int resize_area_width_;

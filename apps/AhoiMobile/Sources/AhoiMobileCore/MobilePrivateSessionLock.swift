@@ -41,10 +41,19 @@ public final class MobilePrivateSessionLock: ObservableObject {
     private var epoch: UInt64 = 0
     private var attempt: Attempt?
     private var successfulAttempt: Attempt?
+    /// What the lock protects: the private session or, before its first tab
+    /// exists, a private address that is still being typed.
+    private enum Subject: Equatable { case session(UInt64), draft(UInt64) }
+    private var drafts: Set<UUID> = []
+    private var draftGeneration: UInt64 = 0
+    private var subject: Subject? {
+        if let session = sessionGeneration() { return .session(session) }
+        return drafts.isEmpty ? nil : .draft(draftGeneration)
+    }
     private struct Attempt {
         let epoch: UInt64
         let scene: String
-        let session: UInt64
+        let subject: Subject
         let disableAfter: Bool
     }
 
@@ -57,7 +66,7 @@ public final class MobilePrivateSessionLock: ObservableObject {
 
     func setEnabled(_ enabled: Bool) {
         guard enabled != isEnabled, !isAuthenticating else { return }
-        if !enabled, isLocked, sessionGeneration() != nil {
+        if !enabled, isLocked, subject != nil {
             authenticate(disableAfter: true)
             return
         }
@@ -69,7 +78,7 @@ public final class MobilePrivateSessionLock: ObservableObject {
         }
         invalidateAttempt()
         isEnabled = enabled
-        isLocked = enabled && sessionGeneration() != nil
+        isLocked = enabled && subject != nil
         defaults.set(enabled, forKey: Self.preferenceKey)
         authenticationFailed = false
         changes.send()
@@ -83,7 +92,7 @@ public final class MobilePrivateSessionLock: ObservableObject {
 
     func sceneBecameInactive(_ scene: String) {
         activeScenes.remove(scene)
-        if isEnabled, sessionGeneration() != nil { isLocked = true }
+        if isEnabled, subject != nil { isLocked = true }
         // The system authentication prompt itself can make the scene inactive.
         // Keep the shield; a real background/disconnect invalidates the attempt.
         changes.send()
@@ -92,7 +101,7 @@ public final class MobilePrivateSessionLock: ObservableObject {
     func sceneEnteredBackground(_ scene: String) {
         activeScenes.remove(scene)
         invalidateAttempt()
-        if isEnabled, sessionGeneration() != nil { isLocked = true }
+        if isEnabled, subject != nil { isLocked = true }
         changes.send()
     }
 
@@ -100,8 +109,19 @@ public final class MobilePrivateSessionLock: ObservableObject {
         sceneEnteredBackground(scene)
     }
 
+    /// Every window reports its own open private address editor.
+    func setPrivateDraft(_ id: UUID, open: Bool) {
+        if open {
+            if drafts.isEmpty { draftGeneration &+= 1 }
+            guard drafts.insert(id).inserted else { return }
+        } else {
+            guard drafts.remove(id) != nil else { return }
+        }
+        privateSessionChanged()
+    }
+
     func privateSessionChanged() {
-        if sessionGeneration() == nil {
+        if subject == nil {
             invalidateAttempt()
             isLocked = false
             authenticationFailed = false
@@ -110,20 +130,20 @@ public final class MobilePrivateSessionLock: ObservableObject {
     }
 
     func authenticate(scene: String? = nil, disableAfter: Bool = false) {
-        guard isEnabled, isLocked, !isAuthenticating, let session = sessionGeneration(),
+        guard isEnabled, isLocked, !isAuthenticating, let subject,
               let scene = scene ?? activeScenes.sorted().first, activeScenes.contains(scene) else { return }
         invalidateAttempt()
         let context = makeAuthenticator()
         guard context.isAvailable() else {
             context.cancel(); authenticationFailed = true; changes.send(); return
         }
-        let request = Attempt(epoch: epoch, scene: scene, session: session, disableAfter: disableAfter)
+        let request = Attempt(epoch: epoch, scene: scene, subject: subject, disableAfter: disableAfter)
         attempt = request; authenticator = context; isAuthenticating = true; authenticationFailed = false
         changes.send()
         context.evaluate(reason: CompanionL10n.string("browser.private.lock.reason", fallback: "Unlock private browsing")) { [weak self] success in
             guard let self, self.attempt?.epoch == request.epoch, self.epoch == request.epoch else { return }
             self.authenticator = nil; self.attempt = nil; self.isAuthenticating = false
-            guard success, self.sessionGeneration() == request.session else {
+            guard success, self.subject == request.subject else {
                 self.authenticationFailed = true; self.changes.send(); return
             }
             // Never uncover an inactive scene while LocalAuthentication returns.
@@ -135,7 +155,7 @@ public final class MobilePrivateSessionLock: ObservableObject {
 
     private func finish(_ request: Attempt) {
         guard epoch == request.epoch, activeScenes.contains(request.scene),
-              sessionGeneration() == request.session, isEnabled else { return }
+              subject == request.subject, isEnabled else { return }
         successfulAttempt = nil
         isLocked = false
         if request.disableAfter {

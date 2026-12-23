@@ -1,0 +1,13 @@
+diff --git a/chrome/browser/resources/settings/BUILD.gn b/chrome/browser/resources/settings/BUILD.gn
+index 8804a6e..5daf066 100644
+--- a/chrome/browser/resources/settings/BUILD.gn
++++ b/chrome/browser/resources/settings/BUILD.gn
+@@ -138,6 +138,8 @@ build_webui("build") {
+     "ahoi_page/ahoi_page_types.ts",
+     "ahoi_page/ahoi_shortcuts.html.ts",
+     "ahoi_page/ahoi_shortcuts.ts",
++    "ahoi_page/ahoi_site_groups.html.ts",
++    "ahoi_page/ahoi_site_groups.ts",
+     "ahoi_page/ahoi_ubo.html.ts",
+     "ahoi_page/ahoi_ubo.ts",
+     "a11y_page/a11y_browser_proxy.ts",

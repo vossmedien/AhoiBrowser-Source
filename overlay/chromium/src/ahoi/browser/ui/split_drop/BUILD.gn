@@ -31,6 +31,8 @@ source_set("split_drop") {
     "split_keyboard_actions.cc",
     "split_keyboard_actions.h",
     "split_pane_binding_lifecycle.h",
+    "split_pane_morph.cc",
+    "split_pane_morph.h",
   ]
 
   public_deps = [
@@ -46,6 +48,9 @@ source_set("split_drop") {
 
   deps = [
     "//ahoi/browser/ui:visual_style",
+    "//ahoi/browser/ui/motion:motion_tokens",
+    "//ahoi/browser/ui/motion:motion_trace",
+    "//ahoi/browser/ui/motion:view_fade",
     "//ahoi/browser/ui/sidebar:browser_sidebar",
     "//cc/paint",
     "//ahoi/browser/chromium_deps",
@@ -67,6 +72,7 @@ source_set("unit_tests") {
     "split_drop_overlay_view_unittest.cc",
     "split_keyboard_actions_unittest.cc",
     "split_pane_binding_lifecycle_unittest.cc",
+    "split_pane_morph_unittest.cc",
   ]
   deps = [
     ":split_drop",

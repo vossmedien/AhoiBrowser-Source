@@ -10,10 +10,13 @@
 #include <utility>
 #include <vector>
 
+#include "ahoi/browser/live_preview/live_preview_service.h"
+#include "ahoi/browser/live_preview/live_preview_service_factory.h"
 #include "ahoi/browser/navigation/command_service.h"
 #include "ahoi/browser/session/session_bridge.h"
 #include "ahoi/browser/sync/profile_sync_service.h"
 #include "ahoi/browser/sync/sync_policy.h"
+#include "ahoi/browser/tab_tree/shared_settings_page.h"
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_device_tab_commands.h"
 #include "ahoi/browser/ui/sidebar/sidebar_remote_tab_views.h"
@@ -22,6 +25,7 @@
 #include "ahoi/browser/ui/sidebar/sidebar_temporary_tab_order.h"
 #include "ahoi/browser/ui/sidebar/sidebar_temporary_tab_units.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view.h"
+#include "ahoi/browser/ui/toast/ahoi_toast.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/i18n/icubridge/default_icu_locale.h"
@@ -172,6 +176,7 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
       !open_tabs_container_ || !open_tabs_header_) {
     return;
   }
+  site_groups_->Clear();
   remote_tabs_container_->RemoveAllChildViews();
   std::vector<views::View*> previous_rows;
   for (views::View* child : open_tabs_container_->children()) {
@@ -290,6 +295,13 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
           }
         },
         weak_host);
+    if (is_local_only_placeholder) {
+      actions.activate_local_only =
+          base::BindRepeating(&BrowserSidebarHostView::ActivateLocalOnlyTab,
+                              weak_host, tab, device_name,
+                              remote_actions_available &&
+                                  device_type == sync::DeviceType::kMacDesktop);
+    }
     actions.take_over = base::BindRepeating(
         [](base::WeakPtr<BrowserSidebarHostView> host,
            sync::RemoteTabRecord remote_tab) {
@@ -394,8 +406,8 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
   }
 
   // Remote temporary pages synced via TabTreeStore may exist without a live
-  // RemoteTabRecord (e.g. before presence arrives or while the other device is
-  // offline). Keep them visible in the temporary section rather than "Saved".
+  // RemoteTabRecord (e.g. while the other device is offline). Keep those it
+  // still lists as open visible in the temporary section rather than "Saved".
   if (controller_ && session_bridge_ && session_bridge_->is_ready() &&
       profile_sync_service_) {
     const SidebarTreeViewModel& tree_model = controller_->view_model();
@@ -420,6 +432,8 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
           .created_on_other_device =
               creator.has_value() &&
               *creator != profile_sync_service_->local_device_id(),
+          .open_on_other_device = std::ranges::binary_search(
+              device_tabs_snapshot_.remote_open_page_ids, node->id),
           .restored_from_archive = restored_archive_pages.contains(node->id)};
       if (!ShouldPresentRemoteTemporaryPageRow(*node, facts)) {
         continue;
@@ -569,6 +583,11 @@ void BrowserSidebarHostView::RefreshRemoteTabPresentation() {
   remote_tabs_container_->InvalidateLayout();
   open_tabs_header_->SetVisible(!open_tabs_container_->children().empty() &&
                                 !search_active);
+  site_groups_->Arrange(search_active, tab_strip_model_
+                                           ? tab_strip_model_->GetActiveTab()
+                                           : nullptr);
+  open_row_motion_->OnRowsRebuilt(controller_->view_model().workspace_id(),
+                                  search_active);
   open_tabs_container_->InvalidateLayout();
 }
 
@@ -608,6 +627,42 @@ int BrowserSidebarHostView::ComputeTemporaryPageInsertIndex(
           : empty_order;
   return ComputeRemoteTabInsertIndex(previous_order, live_units, page.id,
                                      fallback_index, first_non_pinned_index);
+}
+
+void BrowserSidebarHostView::ActivateLocalOnlyTab(
+    const sync::RemoteTabRecord& tab,
+    const std::u16string& device_name,
+    bool can_ask_device) {
+  const auto open = [this](const GURL& url) {
+    NavigateParams params(browser_, url, ui::PAGE_TRANSITION_AUTO_BOOKMARK);
+    params.disposition = WindowOpenDisposition::kNewForegroundTab;
+    ::Navigate(&params);
+    ScheduleCloseSidebarDiscoveryAfterActivation();
+  };
+  const auto settings =
+      tab.local_scheme == "chrome"
+          ? tab_tree::SettingsPageForSharedTitle(base::UTF8ToUTF16(tab.title))
+          : std::nullopt;
+  if (settings) {
+    open(tab_tree::SettingsPageUrl(*settings));
+    return;
+  }
+  const bool is_file = tab.local_scheme == "file";
+  auto* const previews =
+      is_file && can_ask_device && tab.tree_node_id
+          ? live_preview::LivePreviewServiceFactory::GetForProfile(
+                browser_->GetProfile())
+          : nullptr;
+  if (previews) {
+    previews->AllowStart(*tab.tree_node_id, tab.device_id);
+    open(live_preview::LivePreviewService::PreviewUrl(*tab.tree_node_id,
+                                                      tab.device_id));
+    return;
+  }
+  toast::Show(browser_,
+              is_file ? toast::Event::kFileOnOtherDevice
+                      : toast::Event::kInternalPageOnOtherDevice,
+              device_name);
 }
 
 bool BrowserSidebarHostView::OpenRemoteTab(sync::RemoteTabRecord tab) {

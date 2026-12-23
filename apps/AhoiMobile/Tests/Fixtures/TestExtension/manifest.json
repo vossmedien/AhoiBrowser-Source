@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Ahoi Test Flag",
+  "version": "1.0",
+  "description": "Test fixture: puts a flag on the test page.",
+  "permissions": ["storage", "tabs"],
+  "host_permissions": ["https://example.com/*"],
+  "content_scripts": [
+    { "matches": ["https://example.com/*"], "js": ["content.js"], "run_at": "document_end" }
+  ],
+  "action": { "default_title": "Ahoi Test Flag", "default_popup": "popup.html" }
+}

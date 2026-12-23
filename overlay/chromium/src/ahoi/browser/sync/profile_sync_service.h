@@ -4,6 +4,7 @@
 #ifndef AHOI_BROWSER_SYNC_PROFILE_SYNC_SERVICE_H_
 #define AHOI_BROWSER_SYNC_PROFILE_SYNC_SERVICE_H_
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <map>
@@ -162,6 +163,11 @@ class ProfileSyncService final
   // Provider seam used by the macOS CloudKit transport. The merge, inbox and
   // token update occur atomically on the store sequence.
   void ApplyRemoteBatch(ProviderBatch batch);
+  // Null without a verified sync key. For links between the user's own devices
+  // in the same network; never stored or sent.
+  void ReadDeviceLinkKey(
+      base::OnceCallback<void(std::optional<std::array<uint8_t, 32>>)>
+          callback);
   void Refresh();
   void SyncNow();
   void SyncNowFromUser();
@@ -258,9 +264,9 @@ class ProfileSyncService final
   void OnSharedTabSupportUpdated(std::optional<SyncStateSnapshot> snapshot);
   void SetSharedTabState(SharedTabSyncState state);
   void OnSharedTabCaptureApplied(SharedTabCaptureResult result);
-  void DispatchDetachedWindowSelectionClear(std::string window_key);
-  void RetryDetachedWindowSelectionClears();
-  void OnDetachedWindowSelectionCleared(std::string window_key,
+  void DispatchDetachedWindowClose(std::string window_key);
+  void CloseDetachedWindows();
+  void OnDetachedWindowClosed(std::string window_key,
                                         SharedTabCaptureResult result);
   void RefreshSharedTabProjection();
   void OnSharedTabProjection(uint64_t native_revision,
@@ -391,8 +397,8 @@ class ProfileSyncService final
   size_t ui_bridge_attachment_count_ = 0;
   std::map<std::string, std::vector<LocalTabState>> window_tabs_;
   std::set<std::string> registered_window_keys_;
-  std::set<std::string> pending_detached_window_selection_clears_;
-  std::set<std::string> detached_window_selection_clears_in_flight_;
+  std::set<std::string> pending_detached_window_closes_;
+  std::set<std::string> detached_window_closes_in_flight_;
   std::map<std::string, LocalTabCapture> pending_window_captures_;
   uint64_t shared_capture_generation_ = 0;
   bool shared_capture_submitted_ = false;

@@ -11,6 +11,7 @@
 #include "ahoi/browser/tab_tree/tab_tree_model.h"
 #include "ahoi/browser/tab_tree/tab_tree_store.h"
 #include "ahoi/browser/ui/sidebar/browser_sidebar_host_view.h"
+#include "ahoi/browser/ui/sidebar/sidebar_site_groups.h"
 #include "ahoi/browser/ui/sidebar/sidebar_temporary_tab_order.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tab_stops.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_view_model.h"
@@ -63,7 +64,8 @@ std::optional<size_t> FindShownRow(const SidebarTreeViewModel& model,
 // splits with a temporary pane in the synchronised temporary-tree order.
 SidebarTabStops BuildSidebarTabStops(const SidebarTreeViewModel& model,
                                      SessionBridge& bridge,
-                                     TabStripModel& tab_strip_model) {
+                                     TabStripModel& tab_strip_model,
+                                     const SidebarSiteGroups& site_groups) {
   const std::optional<base::Uuid>& workspace = model.workspace_id();
   const auto is_workspace_tab = [&](tabs::TabInterface* tab) {
     if (!tab) {
@@ -195,10 +197,24 @@ SidebarTabStops BuildSidebarTabStops(const SidebarTreeViewModel& model,
   for (const TemporaryStop& stop : temporary_stops) {
     temporary_units.push_back(stop.unit);
   }
-  for (size_t index :
-       CanonicalLiveTemporaryUnitOrder(temporary_units,
-                                       canonical_temporary_ids)) {
-    stops.AddStop(std::move(temporary_stops[index].handles));
+  std::vector<size_t> order = CanonicalLiveTemporaryUnitOrder(
+      temporary_units, canonical_temporary_ids);
+  // Website groups move rows and can hide them (SG-O5).
+  const std::vector<std::pair<int, bool>> shown = site_groups.ShownTabs();
+  const auto shown_position = [&](size_t index) {
+    return std::ranges::find(shown, temporary_stops[index].handles.front(),
+                             &std::pair<int, bool>::first);
+  };
+  if (!shown.empty()) {
+    std::ranges::stable_sort(order, {}, shown_position);
+  }
+  for (size_t index : order) {
+    const auto row = shown_position(index);
+    if (row != shown.end() && !row->second) {
+      stops.AddHiddenTabs(std::move(temporary_stops[index].handles));
+    } else {
+      stops.AddStop(std::move(temporary_stops[index].handles));
+    }
   }
   return stops;
 }
@@ -211,7 +227,8 @@ BrowserSidebarHostView::ResolveRelativeRuntimeTab(int delta) const {
     return nullptr;
   }
   const SidebarTabStops stops = BuildSidebarTabStops(
-      controller_->view_model(), *session_bridge_, *tab_strip_model_);
+      controller_->view_model(), *session_bridge_, *tab_strip_model_,
+      *site_groups_);
   tabs::TabInterface* const active = tab_strip_model_->GetActiveTab();
   const std::optional<int> target = stops.Step(
       active ? std::optional<int>(active->GetHandle().raw_value())
@@ -229,7 +246,8 @@ BrowserSidebarHostView::ResolveNumberedRuntimeTab(
     return nullptr;
   }
   const SidebarTabStops stops = BuildSidebarTabStops(
-      controller_->view_model(), *session_bridge_, *tab_strip_model_);
+      controller_->view_model(), *session_bridge_, *tab_strip_model_,
+      *site_groups_);
   tabs::TabInterface* const active = tab_strip_model_->GetActiveTab();
   const std::optional<int> active_handle =
       active ? std::optional<int>(active->GetHandle().raw_value())

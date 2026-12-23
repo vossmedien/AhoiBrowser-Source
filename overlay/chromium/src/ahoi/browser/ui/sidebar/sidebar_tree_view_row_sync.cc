@@ -242,14 +242,19 @@ void SidebarTreeView::SynchronizeRows(const gfx::Rect& visible_bounds) {
     gfx::Rect target_bounds = GetSegmentBounds(
         visual_rows[position.visual_row], position.segment, row_width);
     target_bounds.Offset(0, DropGhostOffsetForRow(target_bounds));
+    std::optional<int> entry_origin = FolderEntryOrigin(index);
+    if (!entry_origin && growing_rows_.contains(node_id)) {
+      entry_origin = target_bounds.y();
+    }
     PositionRow(row, target_bounds, row_bounds_animation_pending_ && rich_motion,
-                was_materialized, FolderEntryOrigin(index));
+                was_materialized, entry_origin);
     if (position.segment_count == 1) {
       row->SetSplitGroupClipBounds(std::nullopt);
     }
     ReorderChildView(row, child_order++);
   }
   row_bounds_animation_pending_ = false;
+  growing_rows_.clear();
   if (pending_folder_reveal_ && pending_folder_reveal_->splice_ready) {
     pending_folder_reveal_.reset();
   }

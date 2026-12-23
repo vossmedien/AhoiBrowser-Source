@@ -1,6 +1,7 @@
 // Copyright 2026 The AhoiBrowser Authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <atomic>
 #include <memory>
 #include <optional>
 #include <string>
@@ -14,9 +15,11 @@
 #include "ahoi/browser/sync/sync_merge.h"
 #include "ahoi/browser/sync/sync_model.h"
 #include "ahoi/browser/sync/sync_provider.h"
+#include "ahoi/browser/sync/sync_serialization.h"
 #include "ahoi/browser/sync/sync_store.h"
 #include "base/files/scoped_temp_dir.h"
 #include "base/functional/bind.h"
+#include "base/memory/raw_ptr.h"
 #include "base/strings/stringprintf.h"
 #include "base/test/task_environment.h"
 #include "base/time/time.h"
@@ -52,6 +55,14 @@ class ReadyTestProvider final : public SyncProvider {
     std::move(callback).Run(false, {}, "cancelled");
   }
   SyncAuthorization GetTransportAuthorization() override { return Approved(); }
+  bool SendBeforeExit(const SyncChange& change, base::TimeDelta) override {
+    if (sent_before_exit) {
+      sent_before_exit->push_back(change);
+    }
+    return true;
+  }
+
+  raw_ptr<std::vector<SyncChange>> sent_before_exit = nullptr;
 };
 
 class CountingStoreObserver final : public SyncStoreObserver {
@@ -86,7 +97,12 @@ class ProfileSyncBackendPerfTest : public testing::Test {
     backend_ = std::make_unique<ProfileSyncBackend>(
         directory_.GetPath().AppendASCII("perf.sqlite"), Id(1), Id(2),
         "Perf Mac", /*transport_enabled=*/false, /*history_retention_days=*/90,
-        /*bookmark_sync_enabled=*/false, Approved());
+        /*bookmark_sync_enabled=*/false,
+        base::BindRepeating(
+            [](std::shared_ptr<std::atomic<bool>> cancelled) {
+              return !cancelled->load();
+            },
+            profile_cancelled_));
     ASSERT_TRUE(backend_->Initialize().has_value());
   }
 
@@ -122,11 +138,16 @@ class ProfileSyncBackendPerfTest : public testing::Test {
 
   SyncStore& store() { return *backend_->store_; }
   ProfileSyncBackend& backend() { return *backend_; }
+  void ReplaceProvider(std::unique_ptr<SyncProvider> provider) {
+    backend_->provider_ = std::move(provider);
+  }
   HlcStamp TickClock(base::Time now) { return backend_->clock_.Tick(now); }
 
   base::test::TaskEnvironment task_environment_{
       base::test::TaskEnvironment::TimeSource::MOCK_TIME};
   base::ScopedTempDir directory_;
+  std::shared_ptr<std::atomic<bool>> profile_cancelled_ =
+      std::make_shared<std::atomic<bool>>(false);
   std::unique_ptr<ProfileSyncBackend> backend_;
 };
 
@@ -215,7 +236,7 @@ TEST_F(ProfileSyncBackendPerfTest,
 }
 
 TEST_F(ProfileSyncBackendPerfTest,
-       ClearDetachedWindowSelectionRetainsItsPresenceRow) {
+       ClosedWindowEndsItsRowsAndKeepsPagesAndOtherWindows) {
   EnableSharedTabWriteAuthority();
 
   const base::Time now = base::Time::Now();
@@ -278,20 +299,23 @@ TEST_F(ProfileSyncBackendPerfTest,
   ASSERT_EQ(SharedTabCaptureDisposition::kApplied,
             backend().ApplySharedTabCapture(std::move(request)).disposition);
 
-  const SharedTabCaptureResult cleared =
-      backend().ClearDetachedWindowSelection("detached");
-  EXPECT_EQ(SharedTabCaptureDisposition::kApplied, cleared.disposition);
-  EXPECT_TRUE(cleared.needs_sync);
+  const SharedTabCaptureResult closed =
+      backend().CloseDetachedWindow("detached");
+  EXPECT_EQ(SharedTabCaptureDisposition::kApplied, closed.disposition);
+  EXPECT_TRUE(closed.needs_sync);
   SyncRecord stored;
   ASSERT_EQ(SyncStore::Result::kOk,
             store().GetRecord(EntityType::kRemoteTab, Id(42), &stored));
-  const auto& retained = std::get<RemoteTabRecord>(stored);
-  EXPECT_FALSE(retained.tombstone);
-  EXPECT_FALSE(retained.selected_in_window);
-  EXPECT_EQ(page.id, retained.tree_node_id);
+  EXPECT_TRUE(IsTombstone(stored));
+  ASSERT_EQ(SyncStore::Result::kOk,
+            store().GetRecord(EntityType::kTreeNode, page.id, &stored));
+  EXPECT_FALSE(IsTombstone(stored));
   ASSERT_EQ(SyncStore::Result::kOk,
             store().GetRecord(EntityType::kRemoteTab, Id(44), &stored));
+  EXPECT_FALSE(IsTombstone(stored));
   EXPECT_TRUE(std::get<RemoteTabRecord>(stored).selected_in_window);
+  // Closing it again finds nothing left and publishes nothing.
+  EXPECT_FALSE(backend().CloseDetachedWindow("detached").needs_sync);
 }
 
 // Close a window, then open the same page in another one: the page keeps its
@@ -359,6 +383,50 @@ TEST_F(ProfileSyncBackendPerfTest, ReopenedPageReplacesItsDetachedPresence) {
   // Publishing goes on, also for later closes.
   EXPECT_EQ(SharedTabCaptureDisposition::kApplied, capture(3, "second", {}));
   EXPECT_TRUE(is_closed(63));
+  EXPECT_EQ(SharedTabCaptureDisposition::kApplied,
+            backend().CloseDetachedWindow("first").disposition);
+  EXPECT_TRUE(is_closed(62));
+  // A tab that was dragged out is reported by its new window only after the
+  // old one is gone. It is the same tab with the same row, not an error.
+  EXPECT_EQ(SharedTabCaptureDisposition::kApplied,
+            capture(4, "third", {{62, 52}}));
+  EXPECT_FALSE(is_closed(62));
+}
+
+TEST_F(ProfileSyncBackendPerfTest, QuittingEndsTheSessionAndSendsItOnce) {
+  EnableSharedTabWriteAuthority();
+  std::vector<SyncChange> sent;
+  auto provider = std::make_unique<ReadyTestProvider>();
+  provider->sent_before_exit = &sent;
+  ReplaceProvider(std::move(provider));
+  // The last window is gone, so no window can answer a capture any more.
+  ASSERT_TRUE(backend().SetSharedTabNativeSupport({}).has_value());
+
+  backend().EndSession(profile_cancelled_);
+  EXPECT_TRUE(profile_cancelled_->load());
+  ASSERT_EQ(1u, sent.size());
+  SyncRecord ended;
+  ASSERT_TRUE(ValidateChangeEnvelope(sent.front(), &ended));
+  EXPECT_EQ(Id(2), std::get<DeviceSessionRecord>(ended).id);
+  EXPECT_FALSE(std::get<DeviceSessionRecord>(ended).active);
+  SyncRecord stored;
+  ASSERT_EQ(SyncStore::Result::kOk,
+            store().GetRecord(EntityType::kDeviceSession, Id(2), &stored));
+  EXPECT_FALSE(std::get<DeviceSessionRecord>(stored).active);
+  // The queued copy still reaches the server when this send was lost.
+  EXPECT_GT(store().PendingOutboxCount(), 0);
+}
+
+TEST_F(ProfileSyncBackendPerfTest, RevokedProfileNeitherWritesNorSendsAnEnd) {
+  std::vector<SyncChange> sent;
+  auto provider = std::make_unique<ReadyTestProvider>();
+  provider->sent_before_exit = &sent;
+  ReplaceProvider(std::move(provider));
+  profile_cancelled_->store(true);
+  const int64_t outbox = store().PendingOutboxCount();
+  backend().EndSession(profile_cancelled_);
+  EXPECT_TRUE(sent.empty());
+  EXPECT_EQ(outbox, store().PendingOutboxCount());
 }
 
 TEST_F(ProfileSyncBackendPerfTest, DecodedRecordsFollowEveryWrite) {

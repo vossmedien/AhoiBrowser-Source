@@ -46,6 +46,17 @@ bool ProfileSyncBackend::RetrySyncKeySetup() {
 #endif
 }
 
+std::optional<std::array<uint8_t, 32>> ProfileSyncBackend::ReadDeviceLinkKey()
+    const {
+#if BUILDFLAG(IS_MAC)
+  if (ProfileScopeActive() && transport_enabled_ && provider_ &&
+      device_link_authorization_ && device_link_authorization_.Run()) {
+    return device_link_key_;
+  }
+#endif
+  return std::nullopt;
+}
+
 void ProfileSyncBackend::InitializeProviderIfAvailable() {
   if (!ProfileScopeActive() || !transport_enabled_ || !store_ || provider_) {
     return;
@@ -88,6 +99,8 @@ void ProfileSyncBackend::OnKeyBootstrapResult(
     return;
   }
   configuration.verified_key_sha256 = result.key_sha256;
+  device_link_key_ = result.cryptor->DeriveLinkKey();
+  device_link_authorization_ = result.authorization;
   configuration.verified_key_authorization = std::move(result.authorization);
   provider_ = CloudKitSyncProviderMac::Create(
       configuration,

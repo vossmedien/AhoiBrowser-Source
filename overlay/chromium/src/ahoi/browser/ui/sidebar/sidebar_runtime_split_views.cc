@@ -12,6 +12,7 @@
 #include "ahoi/browser/ui/sidebar/sidebar_runtime_tab_views.h"
 #include "ahoi/browser/ui/appearance/sidebar_density_views.h"
 #include "ahoi/browser/ui/sidebar/sidebar_split_layout.h"
+#include "ahoi/browser/ui/sidebar/sidebar_split_paint.h"
 #include "ahoi/browser/ui/sidebar/sidebar_split_resize_area.h"
 #include "ahoi/browser/ui/sidebar/sidebar_tree_row_view.h"
 #include "ahoi/browser/ui/visual_style.h"
@@ -45,75 +46,6 @@
 namespace ahoi::sidebar {
 namespace {
 
-// Paints separators above the pane rows, keeping selected/hovered backgrounds
-// from erasing them. The shared rounded surface already identifies the group;
-// an inset outline would make its fill shorter than an ordinary tab's fill.
-class OpenTabSplitChromeView final : public views::View {
-  METADATA_HEADER(OpenTabSplitChromeView, views::View)
-
- public:
-  OpenTabSplitChromeView(size_t pane_count,
-                         const split_tabs::SplitTabVisualData& visual_data)
-      : pane_count_(pane_count), visual_data_(visual_data) {
-    CHECK_GE(pane_count_, 2u);
-    SetCanProcessEventsWithinSubtree(false);
-    GetViewAccessibility().SetIsIgnored(true);
-  }
-
-  OpenTabSplitChromeView(const OpenTabSplitChromeView&) = delete;
-  OpenTabSplitChromeView& operator=(const OpenTabSplitChromeView&) = delete;
-  ~OpenTabSplitChromeView() override = default;
-
-  void SetVisualData(const split_tabs::SplitTabVisualData& visual_data) {
-    visual_data_ = visual_data;
-    SchedulePaint();
-  }
-
-  void OnPaint(gfx::Canvas* canvas) override {
-    views::View::OnPaint(canvas);
-    const ui::ColorProvider* const colors = GetColorProvider();
-    if (!colors || width() <= 0 || height() <= 0) {
-      return;
-    }
-
-    gfx::RectF group_bounds(GetLocalBounds());
-    group_bounds.Inset(
-        gfx::InsetsF::VH(appearance::GetSidebarDensityMetricsForView(this)
-                             .row_vertical_inset,
-                         visual_style::kSidebarTabRowHorizontalInset));
-    if (group_bounds.IsEmpty()) {
-      return;
-    }
-
-    std::vector<gfx::Rect> pane_bounds;
-    pane_bounds.reserve(pane_count_);
-    const gfx::Rect bounds = GetLocalBounds();
-    for (size_t pane = 0; pane < pane_count_; ++pane) {
-      pane_bounds.push_back(
-          GetSplitSegmentBounds(bounds, pane, pane_count_, visual_data_));
-    }
-
-    cc::PaintFlags separator;
-    separator.setAntiAlias(true);
-    separator.setColor(colors->GetColor(visual_style::kDivider));
-    separator.setStrokeWidth(1.0f);
-    separator.setStyle(cc::PaintFlags::kStroke_Style);
-    gfx::RectF separator_bounds = group_bounds;
-    separator_bounds.Inset(separator.getStrokeWidth() / 2.0f);
-    for (const SidebarSplitSeparator& split_separator :
-         GetSidebarSplitSeparators(pane_bounds, separator_bounds)) {
-      canvas->DrawLine(split_separator.start, split_separator.end, separator);
-    }
-  }
-
- private:
-  const size_t pane_count_;
-  split_tabs::SplitTabVisualData visual_data_;
-};
-
-BEGIN_METADATA(OpenTabSplitChromeView)
-END_METADATA
-
 // A live Chromium split is one visual row in the sidebar as well. Temporary
 // panes and mixed saved/temporary collections live in this composite runtime
 // representation, following SplitTabData rather than inferring membership
@@ -137,8 +69,6 @@ class OpenTabSplitRowView final : public views::View {
       SetOpenTabSplitSegmentPresentation(pane);
       pane_views_.push_back(pane);
     }
-    chrome_overlay_ = AddChildView(std::make_unique<OpenTabSplitChromeView>(
-        pane_views_.size(), visual_data_));
   }
 
   OpenTabSplitRowView(const OpenTabSplitRowView&) = delete;
@@ -166,17 +96,7 @@ class OpenTabSplitRowView final : public views::View {
           GetSplitSegmentBounds(bounds, index, count, visual_data_));
       pane_views_[index]->SetBoundsRect(pane_bounds.back());
     }
-    auto* const chrome =
-        views::AsViewClass<OpenTabSplitChromeView>(chrome_overlay_);
-    CHECK(chrome);
-    chrome->SetVisualData(visual_data_);
-    chrome_overlay_->SetBoundsRect(bounds);
-
-    gfx::RectF paint_bounds(bounds);
-    paint_bounds.Inset(
-        gfx::InsetsF::VH(appearance::GetSidebarDensityMetricsForView(this)
-                             .row_vertical_inset,
-                         visual_style::kSidebarTabRowHorizontalInset));
+    const gfx::RectF paint_bounds = GetSidebarSplitSurfaceBounds(*this, bounds);
     SkPathBuilder clip_builder;
     clip_builder.addRRect(SkRRect::MakeRectXY(gfx::RectFToSkRect(paint_bounds),
                                               visual_style::kSidebarTabCornerRadius,
@@ -207,51 +127,21 @@ class OpenTabSplitRowView final : public views::View {
           GetSidebarSplitDividerHitBounds(dividers[index]));
       resize_areas_[index]->SetVisible(!resize_callback_.is_null());
     }
-    // Areas are appended after the panes and the chrome, so they already stay
+    // Areas are appended after the panes, so they already stay
     // on top. Reordering here would invalidate the layout from within itself
     // and never settle with two or more dividers.
   }
 
   void OnPaintBackground(gfx::Canvas* canvas) override {
     views::View::OnPaintBackground(canvas);
-    const ui::ColorProvider* const colors = GetColorProvider();
-    if (!colors || width() <= 0 || height() <= 0) {
-      return;
+    std::vector<SidebarSplitPane> panes;
+    panes.reserve(pane_views_.size());
+    for (const views::View* pane : pane_views_) {
+      panes.push_back({pane->GetMirroredBounds(), IsOpenTabRowActive(pane)});
     }
-    // Only the split on screen carries a surface. Raised and selected surface
-    // are nearly the same tone, so a filled resting split looked active.
-    if (!HasActivePane()) {
-      cc::PaintFlags outline;
-      outline.setAntiAlias(true);
-      outline.setColor(colors->GetColor(visual_style::kDivider));
-      outline.setStrokeWidth(1.0f);
-      outline.setStyle(cc::PaintFlags::kStroke_Style);
-      gfx::RectF outline_bounds(GetLocalBounds());
-      outline_bounds.Inset(
-          gfx::InsetsF::VH(appearance::GetSidebarDensityMetricsForView(this)
-                                   .row_vertical_inset +
-                               0.5f,
-                           visual_style::kSidebarTabRowHorizontalInset + 0.5f));
-      if (!outline_bounds.IsEmpty()) {
-        canvas->DrawRoundRect(outline_bounds,
-                              visual_style::kSidebarTabCornerRadius - 0.5f,
-                              outline);
-      }
-      return;
-    }
-    gfx::RectF background(GetLocalBounds());
-    background.Inset(
-        gfx::InsetsF::VH(appearance::GetSidebarDensityMetricsForView(this)
-                             .row_vertical_inset,
-                         visual_style::kSidebarTabRowHorizontalInset));
-    if (background.IsEmpty()) {
-      return;
-    }
-    cc::PaintFlags fill;
-    fill.setAntiAlias(true);
-    fill.setColor(colors->GetColor(visual_style::kRaisedSurface));
-    fill.setStyle(cc::PaintFlags::kFill_Style);
-    canvas->DrawRoundRect(background, visual_style::kSidebarTabCornerRadius, fill);
+    PaintSidebarSplitSurface(
+        canvas, *this, GetSidebarSplitSurfaceBounds(*this, GetContentsBounds()),
+        panes);
   }
 
   // A split row is one visual row, so the divider band must resolve to a pane
@@ -324,12 +214,6 @@ class OpenTabSplitRowView final : public views::View {
   }
 
  private:
-  bool HasActivePane() const {
-    return std::ranges::any_of(pane_views_, [](const views::View* pane) {
-      return IsOpenTabRowActive(pane);
-    });
-  }
-
   bool ResizeSplit(size_t divider_index, double ratio, bool done_resizing) {
     if (!resize_callback_ ||
         !resize_callback_.Run(divider_index, ratio, done_resizing)) {
@@ -396,7 +280,6 @@ class OpenTabSplitRowView final : public views::View {
   split_tabs::SplitTabVisualData visual_data_;
   const SidebarSplitResizeCallback resize_callback_;
   std::vector<raw_ptr<views::View>> pane_views_;
-  raw_ptr<views::View> chrome_overlay_ = nullptr;
   raw_ptr<views::View> drag_pane_ = nullptr;
   std::vector<raw_ptr<SidebarSplitResizeArea>> resize_areas_;
 };

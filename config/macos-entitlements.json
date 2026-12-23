@@ -12,7 +12,8 @@
     "cloudKitContainerIdentifier": "iCloud.app.ahoibrowser.AhoiBrowser",
     "keychainAccessGroups": [
       "ABCDE12345.app.ahoibrowser.sync",
-      "ABCDE12345.app.ahoibrowser.commands"
+      "ABCDE12345.app.ahoibrowser.commands",
+      "ABCDE12345.app.ahoibrowser.webauthn"
     ]
   },
   "runtimeConfiguration": {

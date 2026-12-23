@@ -13,9 +13,11 @@
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "base/uuid.h"
 #include "ui/gfx/image/image_skia.h"
+#include "ui/views/animation/widget_fade_animator.h"
 #include "ui/views/view_tracker.h"
 
 namespace views {
@@ -134,6 +136,9 @@ class SidebarTabPreviewController final {
   raw_ptr<views::ImageView> preview_image_view_ = nullptr;
   std::unique_ptr<views::BubbleDialogDelegate> bubble_delegate_;
   std::unique_ptr<views::Widget> bubble_widget_;
+  // Observes `bubble_widget_`; reset first.
+  std::unique_ptr<views::WidgetFadeAnimator> fade_;
+  base::TimeTicks last_closed_;
   base::WeakPtrFactory<SidebarTabPreviewController> weak_ptr_factory_{this};
 };
 

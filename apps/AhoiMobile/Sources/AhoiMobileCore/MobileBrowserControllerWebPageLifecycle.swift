@@ -132,11 +132,6 @@ extension MobileBrowserController {
                                                         url: page.url, title: page.title)
                             guard self.isCurrentNavigationCallback(page: page, tabID: tabID,
                                                                    generation: callbackGeneration) else { return }
-#if DEBUG
-                            if ProcessInfo.processInfo.arguments.contains(MobileWebExtensionRuntime.launchArgument) {
-                                await MobileWebExtensionPopupAnchor.probe(page: page)
-                            }
-#endif
                             if let tab = self.tabs.first(where: { $0.id == tabID }),
                                tab.mode == .normal, !self.isSeparatedWorkspace(tab.workspaceID) {
                                 await self.applySavedSiteDisplaySettings(on: page, tabID: tabID)
@@ -305,8 +300,7 @@ extension MobileBrowserController {
         let contentController = configuration.userContentController
         contentBlocker.configure(contentController, host: nil, mode: mode)
         configuration.upgradeKnownHostsToHTTPS = true
-        // MOB-EXT-01 spike (ADR 0012): only with `-AhoiWebExtensionSpike`.
-        MobileWebExtensionRuntime.shared.attach(
+        extensions.attach(
             to: &configuration,
             mode: mode,
             usesDefaultWebsiteDataStore: websiteDataStore === normalWebsiteDataStore

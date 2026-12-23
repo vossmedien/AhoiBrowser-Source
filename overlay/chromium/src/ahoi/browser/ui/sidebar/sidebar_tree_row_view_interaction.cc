@@ -104,6 +104,11 @@ gfx::Rect SidebarTreeRowView::TitleBounds() const {
   int title_end = media_indicator_.IsEmpty() ? TrailingActionBounds().x()
                                              : MediaIndicatorBounds().x();
   title_end -= kTitleTrailingGap;
+  // A pane has little room: its title uses the trailing slot while it is empty.
+  if (is_split_segment() && media_indicator_.IsEmpty() && !hovered_ &&
+      !sleeping_ && !multi_selected_) {
+    title_end = width() - kTitleTrailingGap;
+  }
   // A split-drop preview labels the destination in the logical leading half.
   // The Label already tail-elides, so the trailing half stays visually clear
   // for the incoming pane preview in both LTR and RTL layouts.

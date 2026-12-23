@@ -14,6 +14,7 @@ ahoi_extension_setup_types_unittest
 ahoi_extension_ui_unittests
 ahoi_first_run_unittests
 ahoi_http_auth_unittests
+ahoi_live_preview_unittests
 ahoi_media_handoff_unittests
 ahoi_media_mini_player_ui_unittests
 ahoi_media_unittests
@@ -34,6 +35,7 @@ ahoi_sidebar_tree_unittests
 ahoi_site_groups_unittests
 ahoi_split_drop_unittests
 ahoi_startup_policy_unittests
+ahoi_sync_status_unittests
 ahoi_sync_unittests
 ahoi_tab_organization_unittests
 ahoi_tab_switcher_unittests

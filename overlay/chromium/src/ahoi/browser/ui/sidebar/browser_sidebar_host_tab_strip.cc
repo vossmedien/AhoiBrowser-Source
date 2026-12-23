@@ -168,6 +168,7 @@ void BrowserSidebarHostView::OnTabStripModelChanged(
       tab_strip_model == tab_strip_model_) {
     UpdateOpenTabRowsActiveState(open_tabs_container_,
                                  tab_strip_model_->GetActiveTab(), reduced_motion_);
+    site_groups_->OnActiveTabChanged(tab_strip_model_->GetActiveTab());
     // Selection-only changes bypass the full presentation refresh. Coalesce
     // capture in the sync service without rebuilding or walking the sidebar.
     if (selection.active_tab_changed() && profile_sync_ui_attached_ &&

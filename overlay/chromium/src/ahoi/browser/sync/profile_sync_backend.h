@@ -4,6 +4,7 @@
 #ifndef AHOI_BROWSER_SYNC_PROFILE_SYNC_BACKEND_H_
 #define AHOI_BROWSER_SYNC_PROFILE_SYNC_BACKEND_H_
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <map>
@@ -65,6 +66,8 @@ class ProfileSyncBackend : public SyncStoreObserver {
   // Why the last Initialize() could not open the local store; empty after a
   // successful open. Values match SyncTransportStatus::local_store_issue.
   std::string local_store_issue() const { return local_store_issue_; }
+  // Only while the sync key belongs to the current, verified account.
+  std::optional<std::array<uint8_t, 32>> ReadDeviceLinkKey() const;
   void SetIncomingStateCallback(
       base::RepeatingCallback<void(std::optional<SyncStateSnapshot>,
                                    SyncAuthorization)> callback);
@@ -74,10 +77,8 @@ class ProfileSyncBackend : public SyncStoreObserver {
       SharedTabNativeSupport support);
   void BeginSharedTabCapture(uint64_t generation);
   SharedTabCaptureResult ApplySharedTabCapture(SharedTabCaptureRequest request);
-  // A detached window remains as retained Presence, but cannot remain the
-  // selected window on another device.
-  SharedTabCaptureResult ClearDetachedWindowSelection(
-      const std::string& window_key);
+  // Closes the Presence rows a closed window still owns. Shared pages stay.
+  SharedTabCaptureResult CloseDetachedWindow(const std::string& window_key);
   std::optional<SharedTabProjection> ReadSharedTabProjection();
   std::optional<PreparedSharedTabProjection> PrepareSharedTabProjection(
       NativeTreeSyncSnapshot native,
@@ -150,6 +151,9 @@ class ProfileSyncBackend : public SyncStoreObserver {
   // tombstones after the opt-out boundary.
   void SuspendWithoutPersisting();
   void CloseSession();
+  // Ordinary quit: ends the session locally, tells the other devices within a
+  // short bounded wait, revokes the profile lease and closes.
+  void EndSession(std::shared_ptr<std::atomic<bool>> profile_cancelled);
 
  private:
   friend class BookmarkSyncAuthorizationTest;
@@ -192,6 +196,7 @@ class ProfileSyncBackend : public SyncStoreObserver {
   void RevokeSharedCapture();
   BookmarkSyncAuthorization CaptureBookmarkAuthorization();
   void ResetBookmarkAuthorizationScope(bool renew);
+  bool WriteSessionEnd(SyncAuthorization authority);
   bool EnforceRetention(base::Time now);
   std::optional<SyncStateSnapshot> CurrentState();
   void OnSyncFinished(
@@ -241,6 +246,8 @@ class ProfileSyncBackend : public SyncStoreObserver {
   std::unique_ptr<CloudKitSyncKeyBootstrapMac> key_bootstrap_;
   std::vector<base::OnceCallback<void(std::optional<SyncStateSnapshot>)>>
       key_setup_waiters_;
+  std::optional<std::array<uint8_t, 32>> device_link_key_;
+  SyncAuthorization device_link_authorization_;
 #endif
   std::string key_setup_issue_;
   base::TimeTicks last_key_setup_retry_;

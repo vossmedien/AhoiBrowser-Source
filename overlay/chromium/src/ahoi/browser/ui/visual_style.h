@@ -387,6 +387,8 @@ inline constexpr base::TimeDelta kTabSwitchTransitionDuration =
 inline constexpr base::TimeDelta kTabSwitchRapidCyclingThreshold =
     base::Milliseconds(220);
 inline constexpr float kTabSwitchInitialOpacity = 0.88f;
+// The drop zones of a split grow into place from here.
+inline constexpr float kSplitDropStartScale = 0.98f;
 inline constexpr base::TimeDelta kModalFadeInDuration = motion::kQuick;
 inline constexpr base::TimeDelta kModalFadeOutDuration =
     motion::Resolve(motion::Token::kQuick, motion::Direction::kExit, false);

@@ -17,6 +17,7 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ptr.h"
+#include "base/test/icu_test_util.h"
 #include "base/time/time.h"
 #include "base/uuid.h"
 #include "testing/gtest/include/gtest/gtest.h"
@@ -462,17 +463,23 @@ TEST_F(SidebarTabsSurfaceViewTest,
 }
 
 TEST_F(SidebarTabsSurfaceViewTest,
-       LocalOnlyRemotePlaceholderIsPassiveAndDoesNotExposeTarget) {
+       LocalOnlyRemoteRowExplainsAndDoesNotExposeTarget) {
+  base::test::ScopedRestoreICUDefaultLocale locale("de");
   int opened = 0;
+  int explained = 0;
   RemoteTabRowModel model;
+  model.device_type = sync::DeviceType::kMacDesktop;
   model.tab.id = base::Uuid::GenerateRandomV4();
   model.tab.device_id = base::Uuid::GenerateRandomV4();
   model.tab.url = "file:///private/secret-plan.pdf";
   model.tab.title = "Secret plan";
+  model.tab.local_scheme = "file";
   model.is_local_only_placeholder = true;
   RemoteTabRowActions actions;
   actions.open_here = base::BindRepeating(
       [](int* count, sync::RemoteTabRecord) { ++*count; }, &opened);
+  actions.activate_local_only =
+      base::BindRepeating([](int* count) { ++*count; }, &explained);
 
   auto widget = CreateTestWidget(views::Widget::InitParams::CLIENT_OWNS_WIDGET);
   auto* row = widget->SetContentsView(
@@ -485,14 +492,16 @@ TEST_F(SidebarTabsSurfaceViewTest,
       ui::EF_LEFT_MOUSE_BUTTON, ui::EF_LEFT_MOUSE_BUTTON));
   row->OnMouseReleased(ui::MouseEvent(
       ui::EventType::kMouseReleased, center, center, base::TimeTicks::Now(),
-      ui::EF_NONE, ui::EF_LEFT_MOUSE_BUTTON));
+      ui::EF_LEFT_MOUSE_BUTTON, ui::EF_LEFT_MOUSE_BUTTON));
   EXPECT_EQ(0, opened);
-  EXPECT_EQ(views::View::FocusBehavior::NEVER, row->GetFocusBehavior());
+  EXPECT_EQ(1, explained);
+  EXPECT_EQ(views::View::FocusBehavior::ALWAYS, row->GetFocusBehavior());
 
   ui::AXNodeData ax_data;
   row->GetViewAccessibility().GetAccessibleNodeData(&ax_data);
   const std::string name = ax_data.GetStringAttribute(
       ax::mojom::StringAttribute::kName);
+  EXPECT_EQ("Datei auf anderem Mac", name);
   EXPECT_EQ(std::string::npos, name.find("secret-plan.pdf"));
   EXPECT_EQ(std::string::npos, name.find("Secret plan"));
 }

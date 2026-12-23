@@ -37,6 +37,8 @@ struct RemoteTabRowModel {
   ui::ImageModel favicon;
   bool remote_actions_available = false;
   bool selected_elsewhere = false;
+  // The tab shows a local file or an internal page. Its address stays on the
+  // other device, so the row names the kind instead of a title.
   bool is_local_only_placeholder = false;
 };
 
@@ -49,6 +51,9 @@ struct RemoteTabRowActions {
   ~RemoteTabRowActions();
 
   base::RepeatingCallback<void(sync::RemoteTabRecord)> open_here;
+  // Runs instead of `open_here` for a local-only placeholder: opens the same
+  // settings page here, asks for a live preview or explains why neither works.
+  base::RepeatingClosure activate_local_only;
   base::RepeatingCallback<void(sync::RemoteTabRecord)> take_over;
   // A remote focus callback is intentionally optional. Callers must supply it
   // only when the command has a provisioned signing identity and the target
