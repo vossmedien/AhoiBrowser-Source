@@ -128,7 +128,10 @@ class ProfileSyncServiceSharedCaptureTest : public testing::Test {
     EXPECT_LE(delay(), base::Minutes(1));
     EXPECT_GT(delay(), base::Seconds(50));
     transport.retry = {};
+    // A device that quit is often only restarting, but not forever.
     peer.active = false;
+    EXPECT_EQ(delay(), base::Seconds(30));
+    service.last_live_peer_ -= base::Minutes(16);
     EXPECT_EQ(delay(), base::Minutes(5));
     peer.active = true;
     peer.last_seen = now - base::Hours(1);

@@ -20,6 +20,13 @@ geöffnete Tabs, Footer, Suche, Kontextmenüs.
   „+ Neuer Tab“, Footer-Zeile).
 - `sidebar_selection_slide.*` — pro Liste eine bewegte Auswahlfläche für benachbarte,
   sichtbare Tabs. Nur die lokale Auswahl steuert sie.
+- `sidebar_open_row_motion.*` — neue offene Tabs wachsen auf, geschlossene hinterlassen eine
+  zugleitende Lücke. Eine Zeile gilt über Tab-Handle **oder** geteilte Seiten-ID als dieselbe;
+  ein Tab, der vom Gerätetab zum eigenen Tab wird (oder zurück), ist weder neu noch geschlossen.
+- `sidebar_open_row_continuity.*` — der Host ersetzt bei jeder Auffrischung alle offenen Zeilen.
+  Diese Klasse trägt laufende Auswahlbewegung und Schwebezustand auf die neuen Zeilen.
+- `sidebar_opening_page.*` — Name und Symbol einer Seite, die die Liste schon kennt, bleiben
+  stehen, bis der neue Tab eigene geladen hat. Gilt nur für genau diese Adresse.
 - `sidebar_runtime_*` — Zeilen der geöffneten Tabs, Drop-Ziele, Split-Zeilen.
 - `sidebar_temporary_tab_*` — stabile Zusammenführung und Einfügeposition lokaler und
   ungeöffneter Remote-Temporary-Tabs (inkl. Live-Einheiten aus `TabStripModel`).

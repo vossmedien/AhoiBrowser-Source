@@ -4550,3 +4550,15 @@ contains the series.
   passkey entitlement is not needed for this path, only for iCloud Keychain.
 - **Tests:** `tests/repository/test_macos_entitlements.py` and the ceremony in the
   signed app.
+
+## `0313-ahoi-no-save-of-split-chooser.patch`
+
+- **Owner:** Desktop, saving a tab (#159, 23 December 2026).
+- **Change:** ⌘D does nothing while the active pane still shows the chooser of a
+  new split. `SessionBridge::SaveTabAtWorkspaceRoot()` refuses the chooser for
+  every caller; `BrowserView` reports the key as handled so that Chromium's
+  bookmark dialog does not open instead.
+- **Tests:** `SessionBridgeTest.DoesNotSaveTheChooserOfANewSplit` and ⌘D in the
+  built app, on the chooser and on a page.
+- **Rebase/removal:** low; one condition in `SaveCurrentTabToAhoiTree()` of
+  `0001k`.

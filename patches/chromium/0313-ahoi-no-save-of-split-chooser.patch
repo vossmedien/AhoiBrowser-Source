@@ -1,0 +1,16 @@
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index f9bd4c45c076e3babe4835228f66c35edc361610..6ffb46c092f3b902255696c74776bb13095051ee 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -7013,6 +7013,11 @@ bool BrowserView::SaveCurrentTabToAhoiTree() {
+   if (!session_bridge || !session_bridge->is_ready() || !active_tab) {
+     return false;
+   }
++  // The chooser of a new split is no page. Take the key anyway: an unhandled
++  // one opens Chromium's bookmark dialog for the chooser.
++  if (ahoi::SessionBridge::IsSplitTabChooser(active_tab)) {
++    return true;
++  }
+   if (!session_bridge->SaveTabAtWorkspaceRoot(browser_.get(), active_tab)
+            .has_value()) {
+     return false;

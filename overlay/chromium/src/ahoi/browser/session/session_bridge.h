@@ -438,10 +438,13 @@ class SessionBridge : public KeyedService,
   // Promotes a live temporary tab into a persistent saved-page row at the end
   // of the active workspace root. Repeated calls are idempotent and return the
   // existing durable node id. The bridge is never constructed for OTR
-  // profiles, so this path cannot persist incognito state.
+  // profiles, so this path cannot persist incognito state. The chooser of a
+  // new split is no page and is not saved.
   std::optional<base::Uuid> SaveTabAtWorkspaceRoot(
       BrowserWindowInterface* browser,
       tabs::TabInterface* tab);
+  // Whether `tab` still shows the chooser ("Select a tab") of a new split.
+  static bool IsSplitTabChooser(tabs::TabInterface* tab);
   void UnbindTreeNodeFromTab(tabs::TabInterface* tab);
   // Converts a saved runtime tab back to a temporary tab while retaining its
   // workspace assignment, so it appears below the saved-tree separator.

@@ -8,6 +8,7 @@
 
 #include "ahoi/browser/ui/motion/motion_tokens.h"
 #include "ahoi/browser/ui/motion/motion_trace.h"
+#include "ahoi/browser/ui/sidebar/sidebar_remote_tab_views.h"
 #include "ahoi/browser/ui/sidebar/sidebar_runtime_tab_views.h"
 #include "base/auto_reset.h"
 #include "base/numerics/safe_conversions.h"
@@ -24,22 +25,16 @@ namespace {
 // More rows than this come from a restore or a bulk close.
 constexpr size_t kMaxMovingRows = 4;
 
-std::optional<int> KeyOf(views::View* row) {
-  if (const auto tab = GetOpenTabForView(row)) {
-    return tab->GetHandle().raw_value();
-  }
-  for (views::View* const child : row->children()) {
-    if (const auto key = KeyOf(child)) {
-      return key;
-    }
-  }
-  return std::nullopt;
-}
-
 }  // namespace
 
-SidebarOpenRowMotion::SidebarOpenRowMotion(views::View& rows)
+bool SidebarOpenRowMotion::Key::Matches(const Key& other) const {
+  return (tab && tab == other.tab) || (page && page == other.page);
+}
+
+SidebarOpenRowMotion::SidebarOpenRowMotion(views::View& rows,
+                                           PageOfTab page_of_tab)
     : rows_(rows),
+      page_of_tab_(std::move(page_of_tab)),
       animation_(motion::kNormal,
                  gfx::LinearAnimation::kDefaultFrameRate,
                  this) {}
@@ -60,21 +55,32 @@ void SidebarOpenRowMotion::OnRowsRebuilt(
     return;
   }
 
-  std::map<Key, int> added;
+  const auto listed = [](const std::vector<Row>& rows, const Row& row) {
+    return std::ranges::any_of(
+        rows, [&](const Row& other) { return other.key.Matches(row.key); });
+  };
+  // Rows of another device come and go with its reports and never move the
+  // list by themselves.
+  std::vector<Row> added;
   for (const Row& row : now) {
-    if (row.height > 0 && !std::ranges::contains(before, row.key, &Row::key)) {
-      added.emplace(row.key, row.height);
+    if (row.key.tab && row.height > 0 && !listed(before, row)) {
+      added.push_back(row);
     }
   }
-  std::map<Key, int> gaps;
+  std::vector<Row> gaps;
   size_t removed = 0;
   int gap = 0;
   for (const Row& row : before) {
-    if (row.height > 0 && !std::ranges::contains(now, row.key, &Row::key)) {
+    if (row.height == 0) {
+      continue;
+    }
+    if (listed(now, row)) {
+      if (gap > 0) {
+        gaps.push_back({row.key, std::exchange(gap, 0)});
+      }
+    } else if (row.key.tab) {
       gap += row.height;
       ++removed;
-    } else if (row.height > 0 && gap > 0) {
-      gaps.emplace(row.key, std::exchange(gap, 0));
     }
   }
   const size_t changed = added.size() + removed;
@@ -109,6 +115,23 @@ void SidebarOpenRowMotion::AnimationEnded(const gfx::Animation* animation) {
   }
 }
 
+std::optional<SidebarOpenRowMotion::Key> SidebarOpenRowMotion::KeyOf(
+    views::View* row) const {
+  if (const auto tab = GetOpenTabForView(row)) {
+    return Key{.tab = tab->GetHandle().raw_value(),
+               .page = page_of_tab_.Run(tab.get())};
+  }
+  if (const auto remote = GetRemoteTabForView(row)) {
+    return Key{.page = remote->tree_node_id};
+  }
+  for (views::View* const child : row->children()) {
+    if (const auto key = KeyOf(child)) {
+      return key;
+    }
+  }
+  return std::nullopt;
+}
+
 std::vector<SidebarOpenRowMotion::Row> SidebarOpenRowMotion::ReadRows() const {
   std::vector<Row> rows;
   for (views::View* const child : rows_->children()) {
@@ -138,20 +161,24 @@ void SidebarOpenRowMotion::Apply() {
       is_animating() ? gfx::Tween::CalculateValue(motion::kEaseOut,
                                                   animation_.GetCurrentValue())
                      : 1.0;
+  const auto find = [](const std::vector<Row>& rows, const Key& key) {
+    return std::ranges::find_if(
+        rows, [&](const Row& row) { return row.key.Matches(key); });
+  };
   for (views::View* const child : rows_->children()) {
     const auto key = KeyOf(child);
     if (!key) {
       continue;
     }
-    if (const auto row = growing_.find(*key); row != growing_.end()) {
+    if (const auto row = find(growing_, *key); row != growing_.end()) {
       child->SetPreferredSize(
           gfx::Size(child->GetPreferredSize().width(),
-                    base::ClampRound(row->second * progress)));
+                    base::ClampRound(row->height * progress)));
     }
-    if (const auto gap = gaps_.find(*key); gap != gaps_.end()) {
+    if (const auto gap = find(gaps_, *key); gap != gaps_.end()) {
       child->SetProperty(
           views::kMarginsKey,
-          gfx::Insets::TLBR(base::ClampRound(gap->second * (1.0 - progress)), 0,
+          gfx::Insets::TLBR(base::ClampRound(gap->height * (1.0 - progress)), 0,
                             0, 0));
     }
   }

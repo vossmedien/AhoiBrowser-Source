@@ -269,6 +269,10 @@ void BrowserSidebarHostView::OnRuntimeTabHoverChanged(
   if (!tab_preview_controller_ || !tab || !tab_strip_model_) {
     return;
   }
+  if (hovered && runtime_refresh_.restoring_row_hover &&
+      tab.get() == tab_strip_model_->GetActiveTab()) {
+    return;  // The tab was just opened; a rebuild is no reason to preview it.
+  }
   if (hovered) {
     InvalidateAndCloseGroupRecentBubble();
     thumbnails_.release_timer.Stop();

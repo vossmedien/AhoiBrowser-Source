@@ -85,10 +85,12 @@ namespace ahoi::sidebar {
                  ui::ImageModel origin_badge,
                  bool bookmarked,
                  RuntimeTabSelectionCallback selection_callback,
-                 bool show_unread_badge)
+                 bool show_unread_badge,
+                 std::u16string known_title)
       : tab_(tab ? tab->GetWeakPtr() : base::WeakPtr<tabs::TabInterface>()),
         runtime_tab_handle_(tab ? tab->GetHandle().raw_value() : -1),
-        drag_title_(internal::StableTabTitle(tab)),
+        drag_title_(known_title.empty() ? internal::StableTabTitle(tab)
+                                        : std::move(known_title)),
         saved_node_id_(std::move(saved_node_id)),
         activate_callback_(std::move(activate_callback)),
         close_callback_(std::move(close_callback)),
@@ -440,7 +442,8 @@ std::unique_ptr<views::View> CreateOpenTabRowView(
     ui::ImageModel origin_badge,
     bool bookmarked,
     RuntimeTabSelectionCallback selection_callback,
-    bool show_unread_badge) {
+    bool show_unread_badge,
+    std::u16string known_title) {
   return std::make_unique<OpenTabRowView>(
       tab, std::move(saved_node_id), std::move(favicon), media_alert,
       std::move(status_text), active, sleeping, drag_enabled,
@@ -450,7 +453,7 @@ std::unique_ptr<views::View> CreateOpenTabRowView(
       std::move(drop_target_claim_callback), std::move(can_drop_callback),
       std::move(drop_callback), context_menu_controller,
       std::move(origin_badge), bookmarked, std::move(selection_callback),
-      show_unread_badge);
+      show_unread_badge, std::move(known_title));
 }
 
 base::WeakPtr<tabs::TabInterface> GetOpenTabForView(views::View* view) {

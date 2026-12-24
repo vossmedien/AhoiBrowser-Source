@@ -387,6 +387,21 @@ TEST_F(SessionBridgeTest, DuplicatesWorkspaceTreeAndPlacesItAfterSource) {
                                            std::nullopt));
 }
 
+TEST_F(SessionBridgeTest, DoesNotSaveTheChooserOfANewSplit) {
+  AddTab(browser(), GURL(chrome::kChromeUISplitViewNewTabPageURL));
+  task_environment()->RunUntilIdle();
+  tabs::TabInterface* const tab =
+      browser()->GetTabStripModel()->GetTabAtIndex(0);
+  EXPECT_TRUE(SessionBridge::IsSplitTabChooser(tab));
+  EXPECT_FALSE(bridge_->SaveTabAtWorkspaceRoot(browser(), tab).has_value());
+  EXPECT_FALSE(bridge_->FindTreeNodeIdForTab(tab).has_value());
+
+  // The page chosen there is an ordinary page and saves as before.
+  NavigateAndCommit(tab->GetContents(), GURL("https://example.test/chosen"));
+  EXPECT_FALSE(SessionBridge::IsSplitTabChooser(tab));
+  EXPECT_TRUE(bridge_->SaveTabAtWorkspaceRoot(browser(), tab).has_value());
+}
+
 TEST_F(SessionBridgeTest, SavesTemporaryTabAtWorkspaceRootIdempotently) {
   CommandService* command_service =
       CommandServiceFactory::GetForProfile(profile());

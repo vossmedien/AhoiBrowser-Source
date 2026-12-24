@@ -344,6 +344,12 @@ bool SessionBridge::BindTreeNodeToTab(const tab_tree::TreeNode& node,
   return true;
 }
 
+// static
+bool SessionBridge::IsSplitTabChooser(tabs::TabInterface* tab) {
+  return tab && session_internal::GetRuntimeTabUrl(tab->GetContents()) ==
+                    GURL(chrome::kChromeUISplitViewNewTabPageURL);
+}
+
 std::optional<base::Uuid> SessionBridge::SaveTabAtWorkspaceRoot(
     BrowserWindowInterface* browser,
     tabs::TabInterface* tab) {
@@ -357,7 +363,7 @@ std::optional<base::Uuid> SessionBridge::SaveTabAtWorkspaceRoot(
   auto window_it = windows_.find(browser);
   if (runtime_it == runtime_tabs_.end() || window_it == windows_.end() ||
       runtime_it->second.tab_strip_model != window_it->second.tab_strip_model ||
-      !runtime_it->second.web_contents) {
+      !runtime_it->second.web_contents || IsSplitTabChooser(tab)) {
     return std::nullopt;
   }
   if (runtime_it->second.node_id.has_value()) {

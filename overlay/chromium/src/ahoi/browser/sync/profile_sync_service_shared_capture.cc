@@ -9,6 +9,7 @@
 #include "ahoi/browser/sync/device_tabs_service.h"
 #include "ahoi/browser/sync/profile_sync_backend.h"
 #include "ahoi/browser/sync/profile_sync_service.h"
+#include "ahoi/browser/sync/sync_policy.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/task/sequenced_task_runner.h"
@@ -25,10 +26,12 @@ void ProfileSyncService::ScheduleAutomaticSync(bool failed) {
   const auto now = base::Time::Now();
   auto delay = base::Minutes(5);
   const auto& status = transport_status_;
-  if (!failed && ui_bridge_ && status.enabled && status.provider_available &&
+  const bool ready =
+      !failed && ui_bridge_ && status.enabled && status.provider_available &&
       !status.account_transition_pending && !status.zone_recovery_pending &&
       status.key_setup_issue.empty() && status.local_store_issue.empty() &&
-      status.retry.next_attempt <= now &&
+      status.retry.next_attempt <= now;
+  if (ready &&
       std::ranges::any_of(snapshot_.sessions, [&](const auto& peer) {
         return peer.device_id.is_valid() && peer.device_id != local_device_id_ &&
                peer.last_seen <= now + base::Minutes(1) &&
@@ -44,6 +47,12 @@ void ProfileSyncService::ScheduleAutomaticSync(bool failed) {
         std::ranges::any_of(snapshot_.local_tabs, recent) ||
         std::ranges::any_of(snapshot_.remote_tabs, recent);
     delay = active ? base::Seconds(5) : base::Seconds(30);
+    last_live_peer_ = base::TimeTicks::Now();
+  } else if (ready && !last_live_peer_.is_null() &&
+             base::TimeTicks::Now() - last_live_peer_ <
+                 kRemoteSessionActionableAge) {
+    // A device that just quit is often only restarting.
+    delay = base::Seconds(30);
   }
   if (!failed && status.retry.next_attempt > now) {
     // Try again when the pump may, not at the next multiple of five minutes.

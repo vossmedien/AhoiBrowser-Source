@@ -453,6 +453,7 @@ class ProfileSyncService final
   base::OneShotTimer history_sync_timer_;
   base::OneShotTimer sync_timer_;
   base::TimeTicks last_activation_refresh_;
+  base::TimeTicks last_live_peer_;
   base::CancelableTaskTracker history_task_tracker_;
   PrefChangeRegistrar sync_pref_registrar_;
   // Separated namespace only: schedules its zone's retirement (WS-ISO-20)

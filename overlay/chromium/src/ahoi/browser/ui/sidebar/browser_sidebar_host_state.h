@@ -185,6 +185,8 @@ struct SidebarRuntimeRefreshState {
   // Pages selected on another device; expiry triggers a runtime refresh.
   std::set<base::Uuid> remote_selected_pages;
   base::OneShotTimer remote_selection_expiry;
+  // A rebuilt row learns that the pointer already rests on it.
+  bool restoring_row_hover = false;
 };
 
 // The hover bubble listing a group's recently opened links.

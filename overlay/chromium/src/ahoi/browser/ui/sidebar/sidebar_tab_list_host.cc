@@ -513,7 +513,17 @@ void SidebarTabListAccess::InstallSiteGroups(BrowserSidebarHostView* host) {
       host->open_tabs_container_, host->browser_->GetProfile(),
       std::move(actions));
   host->open_row_motion_ =
-      std::make_unique<SidebarOpenRowMotion>(*host->open_tabs_container_);
+      std::make_unique<SidebarOpenRowMotion>(
+          *host->open_tabs_container_,
+          base::BindRepeating(
+              [](base::WeakPtr<BrowserSidebarHostView> host,
+                 const tabs::TabInterface* tab) {
+                return host && host->session_bridge_
+                           ? host->session_bridge_->FindSharedTreeNodeIdForTab(
+                                 tab)
+                           : std::nullopt;
+              },
+              weak));
 }
 
 bool SidebarTabListAccess::BeforeCloseAll(

@@ -63,6 +63,16 @@ void SidebarSelectionSlide::Move(views::View* previous,
   slide_.Show();
 }
 
+void SidebarSelectionSlide::ContinueOn(views::View* row) {
+  if (!is_moving() || target_.view()) {
+    return;
+  }
+  target_.SetView(row);
+  if (!IsMovingTo(row)) {
+    Finish();
+  }
+}
+
 void SidebarSelectionSlide::Paint(gfx::Canvas* canvas) {
   if (!IsMovingTo(target_.view())) {
     return;

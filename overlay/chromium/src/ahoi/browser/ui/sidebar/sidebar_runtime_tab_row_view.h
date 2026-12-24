@@ -92,7 +92,8 @@ class OpenTabRowView final : public views::View, public views::DragController {
                  ui::ImageModel origin_badge,
                  bool bookmarked,
                  RuntimeTabSelectionCallback selection_callback,
-                 bool show_unread_badge);
+                 bool show_unread_badge,
+                 std::u16string known_title);
 
   OpenTabRowView(const OpenTabRowView&) = delete;
   OpenTabRowView& operator=(const OpenTabRowView&) = delete;
@@ -100,6 +101,7 @@ class OpenTabRowView final : public views::View, public views::DragController {
 
   base::WeakPtr<tabs::TabInterface> tab() const { return tab_; }
   bool active() const { return active_; }
+  bool hovered() const { return hovered_; }
   const std::optional<base::Uuid>& saved_node_id() const {
     return saved_node_id_;
   }

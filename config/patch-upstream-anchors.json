@@ -2242,7 +2242,7 @@
       ]
     },
     "chrome/browser/ui/views/frame/browser_view.cc": {
-      "after": "a2f615b6f3aad1a993b7656f2eb9d00551f1196268744ab57d73f6df19f6c2c8",
+      "after": "3802cb20271b319c7330668525d6f30d22c542c614ca92b6508682c8cfff9101",
       "before": "23be10c131f922bb8f2c1941b5675faefe3c56e660d86f4ab5ff843d1591ce5c",
       "overlay": false,
       "patches": [
@@ -2273,7 +2273,8 @@
         "0296-ahoi-history-swipe-and-tab-transition.patch",
         "0304-ahoi-handle-and-first-page-line-take-clicks.patch",
         "0305-ahoi-empty-workspace-omnibox-draft.patch",
-        "0311-ahoi-pin-split-and-preview-motion.patch"
+        "0311-ahoi-pin-split-and-preview-motion.patch",
+        "0313-ahoi-no-save-of-split-chooser.patch"
       ]
     },
     "chrome/browser/ui/views/frame/browser_view.h": {

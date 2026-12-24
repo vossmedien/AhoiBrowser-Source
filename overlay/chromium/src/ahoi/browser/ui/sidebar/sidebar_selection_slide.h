@@ -24,6 +24,10 @@ class SidebarSelectionSlide final : public views::AnimationDelegateViews {
   ~SidebarSelectionSlide() override;
   void Move(views::View* previous, views::View* next, bool enabled);
   bool IsMovingTo(const views::View* row) const;
+  bool is_moving() const { return slide_.is_animating(); }
+  // The list was rebuilt during the slide: goes on to the row that now shows
+  // the selected tab, or ends when that row is somewhere else.
+  void ContinueOn(views::View* row);
   void Paint(gfx::Canvas* canvas);
 
  private:

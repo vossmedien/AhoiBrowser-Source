@@ -165,7 +165,9 @@ std::unique_ptr<views::View> CreateOpenTabRowView(
     RuntimeTabSelectionCallback selection_callback = {},
     // Shows a leading "(3)" of the page title as an unread badge
     // (appearance::kSidebarUnreadBadgeEnabledPref).
-    bool show_unread_badge = false);
+    bool show_unread_badge = false,
+    // Shown instead of the tab's own title unless empty (GetOpenTabLook()).
+    std::u16string known_title = {});
 
 base::WeakPtr<tabs::TabInterface> GetOpenTabForView(views::View* view);
 std::optional<base::Uuid> GetSavedNodeForOpenTabView(views::View* view);

@@ -29,6 +29,8 @@
 #include "ahoi/browser/ui/sidebar/sidebar_drag_image.h"
 #include "ahoi/browser/ui/sidebar/sidebar_media_indicator.h"
 #include "ahoi/browser/ui/sidebar/sidebar_multi_selection_paint.h"
+#include "ahoi/browser/ui/sidebar/sidebar_open_row_continuity.h"
+#include "ahoi/browser/ui/sidebar/sidebar_opening_page.h"
 #include "ahoi/browser/ui/sidebar/sidebar_recent_links_view.h"
 #include "ahoi/browser/ui/sidebar/sidebar_remote_tab_views.h"
 #include "ahoi/browser/ui/sidebar/sidebar_runtime_tab_views.h"
@@ -325,6 +327,7 @@ void BrowserSidebarHostView::RefreshRuntimePresentation(
     PublishLocalDeviceTabs();
     PublishDeviceTabCommands();
   }
+  SidebarOpenRowContinuity row_continuity(*open_tabs_container_);
   site_groups_->Clear();
   open_tabs_container_->RemoveAllChildViews();
   const std::optional<base::Uuid> active_workspace =
@@ -460,8 +463,10 @@ void BrowserSidebarHostView::RefreshRuntimePresentation(
       status += l10n_util::GetStringUTF16(
           IDS_NTP_MODULES_HISTORY_CLUSTERS_BOOKMARKED);
     }
+    OpenTabLook look = GetOpenTabLook(tab, session_bridge_->tab_tree_store(),
+                                      shared_id, favicon_cache_);
     auto row = CreateOpenTabRowView(
-        tab, saved_node_id, GetLiveTabFavicon(tab), GetMediaAlertForTab(tab),
+        tab, saved_node_id, std::move(look.favicon), GetMediaAlertForTab(tab),
         std::move(status), tab == tab_strip_model_->GetActiveTab(),
         ahoi::memory::IsTabSleeping(tab), /*drag_enabled=*/!search_active,
         base::BindRepeating(&BrowserSidebarHostView::ActivateRuntimeTab,
@@ -524,7 +529,7 @@ void BrowserSidebarHostView::RefreshRuntimePresentation(
               return host && host->OnRuntimeMultiSelect(tab, event);
             },
             weak_ptr_factory_.GetWeakPtr()),
-        unread_badges);
+        unread_badges, std::move(look.title));
     if (remote_selected) {
       row->SetBorder(CreateRemoteSelectionDot());
     }
@@ -750,6 +755,7 @@ void BrowserSidebarHostView::RefreshRuntimePresentation(
     discovery_view_->InvalidatePrimaryResultSelection();
   }
   PreferredSizeChanged();
+  row_continuity.Restore(runtime_refresh_.restoring_row_hover);
 }
 
 ui::ImageModel BrowserSidebarHostView::GetFaviconForUrl(const GURL& page_url) {
